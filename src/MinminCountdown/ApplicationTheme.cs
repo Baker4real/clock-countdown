@@ -69,6 +69,7 @@ internal sealed class ApplicationTheme : IDisposable
         Token("SegmentSelectedForegroundColor", "SegmentSelectedForegroundBrush", "#FF3B190D", SystemColorRole.HighlightText),
         Token("WorkspacePanelColor", "WorkspacePanelBrush", "#00FFFDFC", SystemColorRole.Window),
         Token("WorkspacePanelLineColor", "WorkspacePanelLineBrush", "#00F6DFD3", SystemColorRole.WindowText),
+        Token("FloatingVectorCardColor", "FloatingVectorCardBrush", "#EBFFFDFB", SystemColorRole.Window),
 
         // 强调与控件
         Token("PrimaryCountdownNumberColor", "PrimaryCountdownNumberBrush", "#FFC0102F", SystemColorRole.WindowText),
@@ -331,6 +332,23 @@ internal sealed class ApplicationTheme : IDisposable
         trigger.Setters.Add(new Setter(property, new DynamicResourceExtension(contrastKey)));
         style.Triggers.Add(trigger);
         surface.Style = style;
+    }
+
+    internal static void ApplyFloatingVectorCardSurface(System.Windows.Controls.Border surface)
+    {
+        var style = new Style(typeof(System.Windows.Controls.Border), surface.Style);
+        style.Setters.Add(new Setter(
+            System.Windows.Controls.Border.BackgroundProperty,
+            new DynamicResourceExtension("FloatingVectorCardBrush")));
+        style.Setters.Add(new Setter(
+            System.Windows.Controls.Border.BorderBrushProperty,
+            new DynamicResourceExtension("WhisperBorderBrush")));
+        style.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(12)));
+        var contrast = new Trigger { Property = IsSystemContrastProperty, Value = true };
+        contrast.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(0)));
+        style.Triggers.Add(contrast);
+        surface.Style = style;
+        surface.BorderThickness = new Thickness(1);
     }
 
     private static Color SystemColorFor(SystemColorRole role, SystemContrastPalette palette) => role switch

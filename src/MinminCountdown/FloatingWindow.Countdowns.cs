@@ -111,7 +111,7 @@ public sealed partial class FloatingWindow
                 Opacity = 0.8,
                 IsHitTestVisible = false
             };
-            // #250：主次倒计时行底色同用 §13.3 RadiusCard（次行不再另写 6）。
+            // #250：主倒计时行继续消费 §13.3 RadiusCard。
             tint.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
             tint.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
             root.Children.Add(tint);
@@ -133,11 +133,9 @@ public sealed partial class FloatingWindow
             var tint = new Border
             {
                 Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
-                Opacity = 0.72,
                 IsHitTestVisible = false
             };
-            tint.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
-            tint.SetResourceReference(Border.BackgroundProperty, "CardAltBrush");
+            ApplicationTheme.ApplyFloatingVectorCardSurface(tint);
             root.Children.Add(tint);
         }
 
@@ -150,7 +148,10 @@ public sealed partial class FloatingWindow
             IsHitTestVisible = false
         };
         rule.SetResourceReference(Border.BackgroundProperty, theme.BorderBrushKey);
-        root.Children.Add(rule);
+        if (isPrimary)
+        {
+            root.Children.Add(rule);
+        }
 
         root.Children.Add(content);
         return new Border

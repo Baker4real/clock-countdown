@@ -329,6 +329,10 @@ Add-ToolingCheck -Name 'process-capture:explicit-encoding' -Passed ($captureProb
 $ornamentScene = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-MainDayOrnamentScene.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'ornament:day-scene' -Passed ($LASTEXITCODE -eq 0) -Detail (($ornamentScene -join ' ') -replace '\s+', ' ')
 
+# #359：外壳白槽、标题暗斑、双管理图极边/耳尖/16px羽化的独立像素采样与负控制，不开窗口。
+$issue359SceneAssets = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-Issue359SceneAssets.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'ornament:issue-359-scene-assets' -Passed ($LASTEXITCODE -eq 0) -Detail (($issue359SceneAssets -join ' ') -replace '\s+', ' ')
+
 # 隔离启动器遇到崩溃对话框要立即结束进程，不挂到阶段超时；对话框只弹在自建的隔离桌面上。
 $crashDialogWatchdog = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-IsolatedCrashDialogWatchdog.ps1') 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($LASTEXITCODE -eq 0) -Detail (($crashDialogWatchdog -join ' ') -replace '\s+', ' ')

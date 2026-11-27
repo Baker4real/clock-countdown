@@ -15,6 +15,52 @@ namespace MinminCountdown;
 
 internal static partial class ValidationExercises
 {
+    // #357 gate 修复：在官方低影响预检里直接复用生产快速切换探针，重复真实工作区切换以提高复现率。
+    public static bool RunSegmentIndicatorRapidSwitchBehavior()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-segment-rapid-{Guid.NewGuid():N}.json");
+        var workspace = DesktopWorkspace.Load(path, new SettingsStore());
+        using var theme = new ApplicationTheme(Application.Current.Resources);
+        using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        try
+        {
+            PrepareOffscreenValidationWindow(main);
+            main.Show();
+            WindowValidationInput.Pump(main.Dispatcher);
+            main.UpdateLayout();
+            theme.Apply();
+            var runner = new MainWindowValidationScenariosRunner(main, workspace);
+            for (var cycle = 0; cycle < 3; cycle++)
+            {
+                var scenarios = cycle == 0
+                    ? runner.RunValidationScenarios(exerciseNoteAdd: false, theme).InteractionStates
+                    : runner.ProbeMainWindowInteractionStates();
+                if (scenarios.PressedStateGeometryStable && scenarios.SegmentIndicatorRapidSwitchStaysAligned)
+                    continue;
+                Console.Error.WriteLine("SEGMENT_RAPID_PREFLIGHT_FAILURE " +
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        Cycle = cycle,
+                        scenarios.PressedStateGeometryStable,
+                        scenarios.SegmentIndicatorRapidSwitchStaysAligned,
+                        scenarios.SegmentIndicatorGeometryMatches,
+                        scenarios.SegmentIndicatorReducedMotionIsImmediate
+                    }));
+                return false;
+            }
+            return true;
+        }
+        finally
+        {
+            main.Close();
+            WindowValidationInput.Pump(main.Dispatcher);
+            theme.Apply();
+            DeleteSettingsFiles(path);
+            DeleteFileIfPresent(path + ".log");
+        }
+    }
+
     // #253：走实际按钮的输入与 Click 路径，CompositionTarget.Rendering 必须捕获 10%–90% 的真实中间帧。
     // 程序移交、键盘和关闭客户区动画均即时；这里只量箭头，展开的面板和窗口布局不执行动画。
     public static bool RunDisclosureArrowMotionBehavior()

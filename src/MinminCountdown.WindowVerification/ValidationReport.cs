@@ -60,6 +60,7 @@ internal static partial class ValidationReport
         Check("MainWorkbenchDensity", ValidationExercises.RunMainWorkbenchDensityPreflight);
         Check("FloatingScrollContextHint", ValidationExercises.RunFloatingScrollContextHintPreflight);
         Check("DisclosureArrowMotion", ValidationExercises.RunDisclosureArrowMotionBehavior);
+        Check("SegmentIndicatorRapidSwitch", ValidationExercises.RunSegmentIndicatorRapidSwitchBehavior);
         Check("ReminderCenterEntryVisualIdentity", ValidationExercises.ProbeReminderCenterEntryVisualIdentity);
         Check("WindowUiFontFamily", () => RunWindowUiFontFamilyPreflight(assetRoot));
         if (Check("MainWindowWorkAreaFit", () => ValidationExercises.RunMainWindowWorkAreaFitBehavior(assetRoot)))

@@ -849,7 +849,9 @@ internal static partial class ValidationExercises
             window.Show();
             WindowValidationInput.Pump(window.Dispatcher);
             var body = (window.Content as Border)?.Child as StackPanel;
-            var texts = body?.Children.OfType<TextBlock>().ToArray() ?? Array.Empty<TextBlock>();
+            var texts = body is null
+                ? Array.Empty<TextBlock>()
+                : VisualDescendants<TextBlock>(body).ToArray();
             Must(texts.Any(text => text.IsVisible &&
                 text.Text.Contains("任务栏", StringComparison.Ordinal) &&
                 text.Text.Contains("托盘", StringComparison.Ordinal) &&
@@ -867,7 +869,14 @@ internal static partial class ValidationExercises
                     InstanceActivationFailureWindow.DismissButtonText,
                     StringComparison.Ordinal));
 
+            var shellRadiusIsNativeOrFallback = window.Content is Border shell &&
+                (shell.CornerRadius == new CornerRadius(0) || shell.CornerRadius == new CornerRadius(8));
+            var dismissStyleMatches = dismiss is not null &&
+                ReferenceEquals(dismiss.Style, window.FindResource("PrimaryButton"));
             return window.Title == InstanceActivationFailureWindow.PromptTitle &&
+                   !window.AllowsTransparency &&
+                   shellRadiusIsNativeOrFallback &&
+                   dismissStyleMatches &&
                    texts.Any(text =>
                        string.Equals(
                            text.Text,

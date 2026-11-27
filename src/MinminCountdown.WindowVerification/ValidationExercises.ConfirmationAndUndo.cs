@@ -227,7 +227,8 @@ internal static partial class ValidationExercises
                         StringComparison.Ordinal) &&
                     dialog.CancelButton.IsDefault &&
                     dialog.CancelButton.IsCancel &&
-                    !dialog.ConfirmButton.IsDefault,
+                    !dialog.ConfirmButton.IsDefault &&
+                    dialog.BodyText.Text.Contains("确定完成「完成确认探针便签」", StringComparison.Ordinal),
                     "完成便签确认框没有以取消为安全默认或确认文案不是「确认完成」。"));
             Must(center.RequestComplete(key), "无法再次点击真实完成便签控件。");
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);

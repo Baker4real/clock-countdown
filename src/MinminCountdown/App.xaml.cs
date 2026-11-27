@@ -1492,7 +1492,7 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
                 new ConfirmationDialog(
                     center,
                     "完成便签",
-                    $"确定完成“{noteSource.Note.Text}”吗？完成将清除该便签在提醒中心的全部条目。",
+                    ConfirmationCopy.Complete(noteSource.Note.Text),
                     confirmText: "确认完成",
                     confirmStyleKey: "SecondaryButton").ShowDialog() != true)
             {

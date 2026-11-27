@@ -920,11 +920,21 @@ internal static partial class ValidationReport
                             new Rect(0, 0, dialog.CancelButton.ActualWidth, dialog.CancelButton.ActualHeight));
                         var confirmBounds = dialog.ConfirmButton.TransformToAncestor(root).TransformBounds(
                             new Rect(0, 0, dialog.ConfirmButton.ActualWidth, dialog.ConfirmButton.ActualHeight));
+                        var semanticIcon = Descendants<Border>(dialog).SingleOrDefault(border =>
+                            string.Equals(
+                                AutomationProperties.GetAutomationId(border),
+                                "ConfirmationSemanticIcon",
+                                StringComparison.Ordinal));
                         var themed =
                             dialog.WindowStyle == WindowStyle.None &&
+                            !dialog.AllowsTransparency &&
                             Equals(dialog.Background, Application.Current.FindResource("BackgroundBrush")) &&
                             dialog.Content is Border border &&
-                            Equals(border.BorderBrush, Application.Current.FindResource("PeachLineBrush"));
+                            Equals(border.BorderBrush, Application.Current.FindResource("PeachLineBrush")) &&
+                            dialog.BodyText.LineHeight == 24 &&
+                            semanticIcon is { IsVisible: true } &&
+                            Equals(semanticIcon.Background, Application.Current.FindResource("DangerBrush")) &&
+                            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(semanticIcon) is null;
                         var buttonsVisible =
                             dialog.CancelButton.IsVisible &&
                             dialog.ConfirmButton.IsVisible &&
@@ -1043,7 +1053,7 @@ internal static partial class ValidationReport
         string contentKind,
         string title,
         string subject) =>
-        new(contentKind, title, subject, $"确定删除“{subject}”吗？");
+        new(contentKind, title, subject, $"确定删除「{subject}」吗？");
 
     private static bool RunConfirmationDialogAction(
         Window owner,

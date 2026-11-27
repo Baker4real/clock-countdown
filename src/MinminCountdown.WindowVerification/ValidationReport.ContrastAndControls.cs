@@ -1227,11 +1227,29 @@ internal static partial class ValidationReport
                 MeasureSystemDialogPrimaryButton("SettingsRecovery", recoveryButton),
                 MeasureSystemDialogPrimaryButton("InstanceActivationFailure", activationButton)
             };
-            // #150：静态色必须是现役主画布/主文字/主行动（及其文字）的副本，
-            // 窗口本身是无边框暖粉壳（无系统默认窗口铬）。
+            // 兼容既有报告字段名；#368 起同时核对共享语义资源与真实系统高对比映射。
             var usesActiveStaticPalette =
                 UsesActiveWarmShell(recovery) &&
                 UsesActiveWarmShell(activation);
+            var contrastPalette = new ApplicationTheme.SystemContrastPalette(
+                Color.FromRgb(10, 20, 36),
+                Colors.White,
+                Color.FromRgb(24, 38, 60),
+                Colors.White,
+                Color.FromRgb(255, 230, 0),
+                Colors.Black,
+                Color.FromRgb(184, 196, 212));
+            using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                contrast.ChangeColors(contrastPalette);
+                PumpDispatcher();
+                usesActiveStaticPalette &=
+                    UsesActiveWarmShell(recovery) &&
+                    UsesActiveWarmShell(activation) &&
+                    UsesSystemContrastPalette(recovery, contrastPalette) &&
+                    UsesSystemContrastPalette(activation, contrastPalette);
+            }
+            PumpDispatcher();
             return new SystemDialogPrimaryButtonContrastValidation(
                 measurements.All(measurement => measurement.ContrastRatio >= 4.5),
                 measurements.All(measurement =>
@@ -1249,47 +1267,81 @@ internal static partial class ValidationReport
 
     private static bool UsesActiveWarmShell(Window window)
     {
-        var canvasColor = Application.Current.FindResource("CanvasColor") as Color?;
-        var shellLineColor = Application.Current.FindResource("PeachLineColor") as Color?;
-        var inkColor = Application.Current.FindResource("InkColor") as Color?;
-        var mainActionColor = Application.Current.FindResource("MainActionColor") as Color?;
-        var mainActionTextColor = Application.Current.FindResource("MainActionTextColor") as Color?;
         var button = LogicalDescendants<Button>(window).First();
         return window.WindowStyle == WindowStyle.None &&
-               window.AllowsTransparency &&
-               Equals(window.Background, Brushes.Transparent) &&
+               !window.AllowsTransparency &&
+               Equals(window.Background, window.FindResource("CanvasBrush")) &&
                window.Content is Border shell &&
                Equals(shell.BorderThickness, new Thickness(1)) &&
-               canvasColor is { } canvas &&
-               shell.Background is SolidColorBrush shellBackground &&
-               shellBackground.Color == canvas &&
-               shellLineColor is { } shellLine &&
-               shell.BorderBrush is SolidColorBrush shellBorder &&
-               shellBorder.Color == shellLine &&
-               inkColor is { } ink &&
-               window.Foreground is SolidColorBrush foreground &&
-               foreground.Color == ink &&
-               mainActionColor is { } mainAction &&
-               button.Background is SolidColorBrush buttonBackground &&
-               buttonBackground.Color == mainAction &&
-               mainActionTextColor is { } mainActionText &&
-               button.Foreground is SolidColorBrush buttonText &&
-               buttonText.Color == mainActionText;
+               shell.CornerRadius == new CornerRadius(8) &&
+               Equals(shell.Background, window.FindResource("CanvasBrush")) &&
+               Equals(shell.BorderBrush, window.FindResource("PeachLineBrush")) &&
+               Equals(window.Foreground, window.FindResource("InkBrush")) &&
+               ReferenceEquals(button.Style, window.FindResource("PrimaryButton")) &&
+               Equals(button.Background, window.FindResource("MainActionGradientBrush")) &&
+               Equals(button.Foreground, window.FindResource("MainActionTextBrush"));
+    }
+
+    private static bool UsesSystemContrastPalette(
+        Window window,
+        ApplicationTheme.SystemContrastPalette palette)
+    {
+        if (window.Content is not Border shell ||
+            shell.Background is not SolidColorBrush surface ||
+            shell.BorderBrush is not SolidColorBrush border ||
+            surface.Color != palette.Window ||
+            border.Color != palette.WindowText)
+        {
+            return false;
+        }
+
+        var textsUseWindowText = LogicalDescendants<TextBlock>(window).All(text =>
+            text.Foreground is SolidColorBrush foreground && foreground.Color == palette.WindowText);
+        var buttonsUseSystemRoles = LogicalDescendants<Button>(window).All(button =>
+        {
+            var primary = ReferenceEquals(button.Style, window.FindResource("PrimaryButton"));
+            var secondary = ReferenceEquals(button.Style, window.FindResource("SecondaryButton"));
+            if (!primary && !secondary ||
+                button.Foreground is not SolidColorBrush foreground ||
+                button.Background is not SolidColorBrush background ||
+                button.BorderBrush is not SolidColorBrush buttonBorder)
+            {
+                return false;
+            }
+
+            var expectedForeground = primary ? palette.HighlightText : palette.WindowText;
+            var expectedBackground = primary ? palette.Highlight : palette.Window;
+            return foreground.Color == expectedForeground &&
+                   background.Color == expectedBackground &&
+                   buttonBorder.Color == (primary ? palette.Highlight : palette.WindowText);
+        });
+        return textsUseWindowText && buttonsUseSystemRoles;
     }
 
     private static SystemDialogPrimaryButtonContrastMeasurement MeasureSystemDialogPrimaryButton(
         string window,
         Button button)
     {
-        var background = button.Background as SolidColorBrush;
         var foreground = button.Foreground as SolidColorBrush;
-        var ratio = background is not null && foreground is not null
-            ? ContrastRatio(background.Color, foreground.Color)
+        var backgroundColors = button.Background switch
+        {
+            SolidColorBrush solid => new[] { solid.Color },
+            LinearGradientBrush gradient => gradient.GradientStops.Select(stop => stop.Color).ToArray(),
+            _ => Array.Empty<Color>()
+        };
+        var ratio = foreground is not null && backgroundColors.Length > 0
+            ? backgroundColors.Min(color => ContrastRatio(color, foreground.Color))
             : 0;
+        var backgroundDescription = button.Background switch
+        {
+            SolidColorBrush solid => solid.Color.ToString(),
+            LinearGradientBrush gradient => gradient.GradientStops[^1].Color.ToString(),
+            _ => string.Empty
+        };
         return new SystemDialogPrimaryButtonContrastMeasurement(
             window,
             foreground?.Color.ToString() ?? string.Empty,
-            background?.Color.ToString() ?? string.Empty,
+            backgroundDescription,
             ratio);
     }
 
@@ -1632,6 +1684,12 @@ internal static partial class ValidationReport
             ShowInTaskbar = false,
             Opacity = 0
         };
+        var recovery = SettingsRecoveryWindow.CreateForValidation("启动窗标题拖动验证", canRecover: true);
+        recovery.ShowInTaskbar = false;
+        recovery.Opacity = 0;
+        var activation = InstanceActivationFailureWindow.CreateForValidation();
+        activation.ShowInTaskbar = false;
+        activation.Opacity = 0;
         try
         {
             reminder.Show();
@@ -1696,20 +1754,41 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var editorInteractiveDoesNotDrag =
                 editor.NativeWindowDragRequestCount == editorRequestsBeforeInteractive;
+
+            recovery.Show();
+            activation.Show();
+            PumpDispatcher();
+            recovery.DragHeaderForValidation.RaiseEvent(CreateHeaderDragGesture());
+            activation.DragHeaderForValidation.RaiseEvent(CreateHeaderDragGesture());
+            PumpDispatcher();
+            var startupHeadersRequestDrag =
+                recovery.NativeWindowDragRequestCountForValidation == 1 &&
+                activation.NativeWindowDragRequestCountForValidation == 1 &&
+                recovery.NativeWindowDragCompletionCountForValidation == 0 &&
+                activation.NativeWindowDragCompletionCountForValidation == 0;
+            Descendants<Button>(recovery).First().RaiseEvent(CreateHeaderDragGesture());
+            Descendants<Button>(activation).First().RaiseEvent(CreateHeaderDragGesture());
+            PumpDispatcher();
+            var startupInteractiveDoesNotDrag =
+                recovery.NativeWindowDragRequestCountForValidation == 1 &&
+                activation.NativeWindowDragRequestCountForValidation == 1;
+
             var resizeModeUnchanged =
                 reminder.ResizeMode == ResizeMode.CanResizeWithGrip &&
                 editor.ResizeMode == ResizeMode.CanResizeWithGrip;
 
             return new SecondaryWindowHeaderDragValidation(
-                reminderHeaderRequestsDrag && editorHeaderRequestsDrag,
+                reminderHeaderRequestsDrag && editorHeaderRequestsDrag && startupHeadersRequestDrag,
                 reminderKeepsManual && editorKeepsManual,
-                reminderInteractiveDoesNotDrag && editorInteractiveDoesNotDrag,
+                reminderInteractiveDoesNotDrag && editorInteractiveDoesNotDrag && startupInteractiveDoesNotDrag,
                 firstAppearanceTopRight,
                 closeCancelledWithItems,
                 resizeModeUnchanged);
         }
         finally
         {
+            activation.Close();
+            recovery.Close();
             editor.Close();
             reminder.ForceClose();
         }

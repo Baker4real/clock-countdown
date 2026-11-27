@@ -1480,15 +1480,28 @@ internal static class SecondaryWindowChrome
     };
 }
 
+internal sealed class SilentDecorativeBorder : Border
+{
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
+}
+
 internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
 {
     private static ResourceDictionary? _sharedWpfUiResources;
     private Style? _dayCancelStyle;
     private Style? _dayConfirmStyle;
     private bool _systemContrastApplied;
+    private readonly bool _dangerConfirmation;
+    private SilentDecorativeBorder? _semanticIcon;
 
     internal void ApplyTheme()
     {
+        if (_semanticIcon is not null)
+        {
+            _semanticIcon.Visibility = ApplicationTheme.HighContrastEnabled
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
         // 局部别名复制的是画刷实例；由共享字典随 PaletteChanged 统一重取，此处补齐按钮系统对比度样式。
         if (_sharedWpfUiResources is not null)
         {
@@ -1520,7 +1533,19 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         string message,
         string confirmText = "确认删除",
         string confirmStyleKey = "DangerButton")
+        : this(owner, title, message, confirmText, confirmStyleKey, dwmChromeHost: null)
     {
+    }
+
+    internal ConfirmationDialog(
+        Window owner,
+        string title,
+        string message,
+        string confirmText,
+        string confirmStyleKey,
+        IDwmWindowChromeHost? dwmChromeHost)
+    {
+        _dangerConfirmation = string.Equals(confirmStyleKey, "DangerButton", StringComparison.Ordinal);
         // #205/#314：WPF-UI 资源字典进程内只构建一次并在确认框实例间共享；始终留在
         // 确认框窗口级 Resources，不触碰 Application.Current.Resources。
         Resources = GetSharedWpfUiResources();
@@ -1538,6 +1563,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         WindowWorkAreaGeometry.TrackChanges(this, () => WindowWorkAreaGeometry.Fit(this,
             MonitorWorkAreaResolver.ResolveForWindow(this).WorkAreaDip, 18));
         WindowStyle = WindowStyle.None;
+        DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = false;
@@ -1550,7 +1576,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
         IsPrimaryButtonEnabled = true;
         SecondaryButtonText = confirmText;
-        SecondaryButtonAppearance = string.Equals(confirmStyleKey, "DangerButton", StringComparison.Ordinal)
+        SecondaryButtonAppearance = _dangerConfirmation
             ? Wpf.Ui.Controls.ControlAppearance.Danger
             : Wpf.Ui.Controls.ControlAppearance.Secondary;
         IsSecondaryButtonEnabled = true;
@@ -1566,17 +1592,27 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         var heading = new TextBlock
         {
             Text = title,
-            FontWeight = FontWeights.SemiBold
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
         };
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         AutomationProperties.SetAutomationId(heading, "ConfirmationHeading");
+        _semanticIcon = CreateSemanticIcon(_dangerConfirmation);
+        var headingRow = new Grid();
+        headingRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headingRow.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(heading, 1);
+        headingRow.Children.Add(_semanticIcon);
+        headingRow.Children.Add(heading);
         var body = new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 0),
+            LineHeight = 24,
             VerticalAlignment = VerticalAlignment.Top
         };
+        body.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush");
         BodyText = body;
         AutomationProperties.SetAutomationId(body, "ConfirmationBody");
         var bodyScroller = new ScrollViewer
@@ -1589,18 +1625,83 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         BodyScroller = bodyScroller;
         AutomationProperties.SetAutomationId(bodyScroller, "ConfirmationBodyScroller");
         Grid.SetRow(bodyScroller, 1);
-        layout.Children.Add(heading);
+        layout.Children.Add(headingRow);
         layout.Children.Add(bodyScroller);
-        var surface = new Border
-        {
-            Child = layout,
-            BorderThickness = new Thickness(1)
-        };
-        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
-        surface.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
+        var surface = new Border { Child = layout };
+        surface.SetResourceReference(Border.BackgroundProperty, "BackgroundBrush");
+        // #368：DWM 成功时由系统承担圆角/阴影/暖边；失败时只保留这一层圆角内容暖边，消除框套框。
+        DwmWindowChrome.AttachSecondaryWindow(
+            this,
+            surface,
+            "PeachLineColor",
+            "PeachLineBrush",
+            DwmWindowChrome.ConfirmationDialogEvents,
+            host: dwmChromeHost,
+            fallbackCornerRadius: 8);
         Content = surface;
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) => ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+    }
+
+    private SilentDecorativeBorder CreateSemanticIcon(bool danger)
+    {
+        var icon = new SilentDecorativeBorder
+        {
+            Width = 22,
+            Height = 22,
+            Margin = new Thickness(0, 0, 10, 0),
+            CornerRadius = new CornerRadius(11),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Focusable = false,
+            Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible
+        };
+        icon.SetResourceReference(Border.BackgroundProperty, danger ? "DangerBrush" : "MainActionBrush");
+        AutomationProperties.SetAutomationId(icon, "ConfirmationSemanticIcon");
+        if (!danger)
+        {
+            var check = new WpfPath
+            {
+                Width = 11,
+                Height = 11,
+                Data = IconGeometries.Resolve(this, IconGeometries.Checkmark),
+                Stretch = Stretch.Uniform,
+                StrokeThickness = 1.8,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                IsHitTestVisible = false
+            };
+            check.SetResourceReference(WpfPath.StrokeProperty, "MainActionTextBrush");
+            icon.Child = check;
+            return icon;
+        }
+
+        var warning = new Grid { IsHitTestVisible = false };
+        var stem = new System.Windows.Shapes.Rectangle
+        {
+            Width = 2,
+            Height = 7,
+            RadiusX = 1,
+            RadiusY = 1,
+            Margin = new Thickness(0, 5, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false
+        };
+        stem.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainActionTextBrush");
+        var dot = new System.Windows.Shapes.Ellipse
+        {
+            Width = 2,
+            Height = 2,
+            Margin = new Thickness(0, 0, 0, 4),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false
+        };
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainActionTextBrush");
+        warning.Children.Add(stem);
+        warning.Children.Add(dot);
+        icon.Child = warning;
+        return icon;
     }
 
     private void OnPaletteChanged(object? sender, EventArgs args) => ApplyTheme();

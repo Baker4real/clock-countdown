@@ -259,8 +259,8 @@ internal static class DatePickerSingleBoxScenario
                 $"{site.Name} 外框 Surface 未覆盖整框：picker={picker.ActualWidth:0.##}x{picker.ActualHeight:0.##}，surface={surface.ActualWidth:0.##}x{surface.ActualHeight:0.##}。");
         }
 
-        // 2) 常态外框为 1 DIP ControlBorderBrush，内部文本框与箭头按钮均无内层边框与底色遮挡
-        var expectedIdleBorder = RequiredBrush(picker, "ControlBorderBrush");
+        // 2) #357 常态外框为 1 DIP InputSlotBorderBrush，内部文本框与箭头按钮均无内层边框与底色遮挡
+        var expectedIdleBorder = RequiredBrush(picker, "InputSlotBorderBrush");
         if (!ThicknessEquals(surface.BorderThickness, 1) ||
             !BrushColorMatches(surface.BorderBrush, expectedIdleBorder))
         {

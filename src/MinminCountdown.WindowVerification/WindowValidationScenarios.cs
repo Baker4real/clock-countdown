@@ -2027,42 +2027,41 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
             // —— 主次按钮角色：倒计时页唯一实心主行动是「＋ 添加倒计时」；
             WindowValidationInput.ClosePopupForCleanup(window.PreferencesPopup);
-            // #217「保存设置」为 CardAlt 次级表面 + 主文字色 + 可辨识的常态边界。
-            var solidPrimaryButtons = ProbeVisualDescendants<Button>(window.CountdownWorkspaceBody)
-                .Where(button => ReferenceEquals(button.Background, window.FindResource("MainActionBrush")))
+            // #357「保存设置」为暖奶油软胶囊 + 主文字色 + 轻柔暖边。
+            var primaryButtons = ProbeVisualDescendants<Button>(window.CountdownWorkspaceBody)
+                .Where(button => ReferenceEquals(button.Background, window.FindResource("MainActionGradientBrush")))
                 .ToArray();
             var primarySecondaryRolesDistinct =
-                solidPrimaryButtons.Length == 1 &&
-                ReferenceEquals(solidPrimaryButtons[0], window.SaveCountdownButton) &&
-                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("CardAltBrush")) &&
-                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("ControlBorderBrush")) &&
+                primaryButtons.Length == 1 &&
+                ReferenceEquals(primaryButtons[0], window.SaveCountdownButton) &&
+                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("SecondaryCapsuleBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("SecondaryCapsuleBorderBrush")) &&
                 ReferenceEquals(window.SavePreferencesButton.Foreground, window.FindResource("InkBrush")) &&
                 ApplicationTheme.MeetsContrast(
-                    (Color)window.FindResource("CardAltColor"),
+                    (Color)window.FindResource("SecondaryCapsuleColor"),
                     (Color)window.FindResource("InkColor"),
-                    4.5) &&
-                ReferenceEquals(window.SaveNoteButton.Background, window.FindResource("MainActionBrush"));
+                    7) &&
+                ReferenceEquals(window.SaveNoteButton.Background, window.FindResource("MainActionGradientBrush"));
 
-            // —— 白纸输入面：主窗倒计时页输入控件表面为 PanelBrush，与画布色分开；
-            // #312 单框日期控件由外层 Surface 承接 PanelBrush，内部文本框与箭头按钮保持透明不遮挡。
+            // #357 输入控件由外层 Surface 承接纯白 InputSlotBrush，内部文本框与箭头按钮保持透明不遮挡。
             window.CountdownDate.ApplyTemplate();
             var dateSurface = window.CountdownDate.Template.FindName("Surface", window.CountdownDate) as Border;
             var dateTextBox = window.CountdownDate.Template.FindName("PART_TextBox", window.CountdownDate)
                 as System.Windows.Controls.Primitives.DatePickerTextBox;
             var dateButton = window.CountdownDate.Template.FindName("PART_Button", window.CountdownDate) as Button;
             var inputSurfacesWhitePaper =
-                ReferenceEquals(window.CountdownName.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.MonthlySalary.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.CountdownTime.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.DisplayPrecision.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.CountdownDate.Background, window.FindResource("PanelBrush")) &&
+                ReferenceEquals(window.CountdownName.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.MonthlySalary.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.CountdownTime.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.DisplayPrecision.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.CountdownDate.Background, window.FindResource("InputSlotBrush")) &&
                 dateSurface is not null &&
-                ReferenceEquals(dateSurface.Background, window.FindResource("PanelBrush")) &&
+                ReferenceEquals(dateSurface.Background, window.FindResource("InputSlotBrush")) &&
                 dateTextBox is not null &&
                 dateTextBox.Background is SolidColorBrush { Color.A: 0 } &&
                 dateButton is not null &&
                 dateButton.Background is SolidColorBrush { Color.A: 0 } &&
-                !((Color)window.FindResource("PanelColor")).Equals((Color)window.FindResource("BackgroundColor"));
+                !((Color)window.FindResource("InputSlotColor")).Equals((Color)window.FindResource("BackgroundColor"));
 
             // —— 文本选区高亮：独立语义色（不得复用 PeachLine 结构线色）且 0.4 合成肉眼可辨。
             var selectionBrush = window.CountdownName.SelectionBrush;
@@ -6860,10 +6859,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             }
         }
 
-        AddForEach("TextBox", textBoxes, "CanvasBrush", "InkBrush", "ControlBorderBrush", "ActiveBrush", "CardBrush");
-        AddForEach("DatePicker", datePickers, "CanvasBrush", "InkBrush", "ControlBorderBrush");
-        AddForEach("ComboBox", comboBoxes, "CanvasBrush", "InkBrush", "ControlBorderBrush");
-        AddForEach("TagSelector", [window.FloatingTags, window.FloatingTags.PopupTrigger], "CardAltBrush", "InkBrush", "ControlBorderBrush");
+        AddForEach("TextBox", textBoxes, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush", "ActiveBrush", "CardBrush");
+        AddForEach("DatePicker", datePickers, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
+        AddForEach("ComboBox", comboBoxes, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
+        AddForEach("TagSelector", [window.FloatingTags, window.FloatingTags.PopupTrigger], "CanvasBrush", "InkBrush", "ControlBorderBrush", "SecondaryCapsuleBrush", "SecondaryCapsuleBorderBrush");
 
         if (!checks["TagSelectorPopup"])
         {
@@ -6984,7 +6983,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         textBox.ApplyTemplate();
         var surfaceMatches = textBox.Style is not null &&
             textBox.Template is not null &&
-            Equals(textBox.Background, textBox.TryFindResource("CanvasBrush")) &&
+            Equals(textBox.Background, textBox.TryFindResource("InputSlotBrush")) &&
             Equals(
                 textBox.Foreground,
                 textBox.TryFindResource(
@@ -6992,8 +6991,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     ReferenceEquals(textBox, window.FloatingNoteSearch)
                         ? "FloatingNoteInputTextBrush"
                         : "InkBrush")) &&
-            Equals(textBox.BorderBrush, textBox.TryFindResource("ControlBorderBrush")) &&
-            UsesQuickAddResources(textBox, "CanvasBrush", "InkBrush", "ControlBorderBrush");
+            Equals(textBox.BorderBrush, textBox.TryFindResource("InputSlotBorderBrush")) &&
+            UsesQuickAddResources(textBox, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
         return surfaceMatches &&
             UsesQuickAddResources(textBox, "ActiveBrush", "CardBrush");
     }
@@ -7044,8 +7043,15 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
     private bool ControlUsesQuickAddSurface(Control control)
     {
-        var surfaceKey = control is Button ? "CardAltBrush" : "CanvasBrush";
-        var borderKey = control is System.Windows.Controls.Calendar ? "PeachLineBrush" : "ControlBorderBrush";
+        var input = control is TextBox or DatePicker or ComboBox;
+        var surfaceKey = control is Button
+            ? "SecondaryCapsuleBrush"
+            : input ? "InputSlotBrush" : "CanvasBrush";
+        var borderKey = control is System.Windows.Controls.Calendar
+            ? "PeachLineBrush"
+            : control is Button
+                ? "SecondaryCapsuleBorderBrush"
+                : input ? "InputSlotBorderBrush" : "ControlBorderBrush";
         return control.Style is not null &&
             control.Template is not null &&
             Equals(control.Background, control.TryFindResource(surfaceKey)) &&

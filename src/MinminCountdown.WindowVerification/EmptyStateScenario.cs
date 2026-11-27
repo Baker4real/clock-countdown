@@ -344,20 +344,19 @@ internal static class EmptyStateScenario
         guide.ApplyTemplate();
         var surface = guide.Template?.FindName("Surface", guide) as Border;
         var primaryBrush = main.FindResource("MainActionBrush") as SolidColorBrush;
-        var outerSurfaceBrush = main.FindResource(countdowns ? "BackgroundBrush" : "CardBrush") as SolidColorBrush;
+        var secondaryBorder = main.FindResource("SecondaryCapsuleBorderBrush") as SolidColorBrush;
         var hasRestingClickableAffordance =
             surface is not null &&
             primaryBrush is not null &&
-            outerSurfaceBrush is not null &&
+            secondaryBorder is not null &&
             surface.Background is SolidColorBrush { Color.A: byte.MaxValue } surfaceBg &&
             surfaceBg.Color != primaryBrush.Color &&
             surface.BorderBrush is SolidColorBrush { Color.A: byte.MaxValue } surfaceBorder &&
+            surfaceBorder.Color == secondaryBorder.Color &&
             surface.BorderThickness.Left >= 1 &&
             surface.BorderThickness.Top >= 1 &&
             guide.Foreground is SolidColorBrush { Color.A: byte.MaxValue } guideFg &&
-            ApplicationTheme.MeetsContrast(outerSurfaceBrush.Color, surfaceBorder.Color, 3.0) &&
-            ApplicationTheme.MeetsContrast(surfaceBg.Color, surfaceBorder.Color, 3.0) &&
-            ApplicationTheme.MeetsContrast(surfaceBg.Color, guideFg.Color, 4.5);
+            ApplicationTheme.MeetsContrast(surfaceBg.Color, guideFg.Color, 7.0);
         return new MainEmptyStateView(
             content.IsVisible,
             message.IsVisible ? message.Text : null,

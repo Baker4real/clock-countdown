@@ -1179,10 +1179,10 @@ internal static partial class ValidationReport
                 workStart,
                 workEnd
             }
-            // #151 保持白纸输入面；#217 输入控件使用可辨识的常态边界。
+            // #357 使用纯白输入槽与玫瑰陶土常态边。
             .All(control =>
-                ReferenceEquals(control.Background, Application.Current.FindResource("PanelBrush")) &&
-                ReferenceEquals(control.BorderBrush, Application.Current.FindResource("ControlBorderBrush")) &&
+                ReferenceEquals(control.Background, Application.Current.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(control.BorderBrush, Application.Current.FindResource("InputSlotBorderBrush")) &&
                 ReferenceEquals(control.Foreground, Application.Current.FindResource("InkBrush")));
         countdownDate.ApplyTemplate();
         // 内部横向留白 16→12、前导图标位 48→36（管理窗等比收缩；#328 截止时刻同步带时钟图标位 36）。
@@ -1486,9 +1486,9 @@ internal static partial class ValidationReport
             ["NoteSearchSyncsFromSharedFilter"] = Must(mainUiPolish.NoteSearchSyncsFromSharedFilter, "主窗口搜索框回填共享筛选态"),
             ["FloatingEmptyStateTextIsolationBehavior"] = Must(floatingEmptyStateTextIsolationBehavior, "悬浮窗命中与遮挡门禁（#143）"),
             ["TagPopupFollowsDayTheme"] = Must(tagPopupFollowsDayTheme, "打开的标签弹层保持日间主题"),
-            ["WarmYellowPaletteMatchesLegacy"] = Must(warmYellowPaletteMatchesLegacy, "全局主题恢复旧版暖黄日间色"),
-            ["PrimaryButtonHoverTextContrast"] = Must(primaryButtonHoverTextContrast, "主操作按钮悬停时保持玫粉底白字的可读对比度"),
-            ["MainActionTextContrast"] = Must(mainActionTextContrast, "主窗口与悬浮窗主操作白字在默认、悬停与按下色上均达到 4.5:1 对比度（#199）"),
+            ["WarmYellowPaletteMatchesLegacy"] = Must(warmYellowPaletteMatchesLegacy, "全局主题恢复现役暖奶油与珊瑚玫瑰日间色"),
+            ["PrimaryButtonHoverTextContrast"] = Must(primaryButtonHoverTextContrast, "主操作按钮悬停渐变逐端点保持浅白文字可读性（#357）"),
+            ["MainActionTextContrast"] = Must(mainActionTextContrast, "主窗口与悬浮窗主操作浅白字在默认/悬停渐变端点与按下纯色上均达到 4.5:1 对比度（#357）"),
             ["MainActionPalette"] = new
             {
                 Default = Application.Current.FindResource("MainActionBrush")?.ToString() ?? string.Empty,
@@ -1502,8 +1502,8 @@ internal static partial class ValidationReport
             ["TagChipTextContrast"] = Must(tagChipTextContrast, "标签芯片在日间主题下保持暖墨文字的可读对比度"),
             ["ThemedInteractiveStates"] = Must(mainThemeTemplate && comboThemed && dateFamilyThemed, "主题化交互控件具备视觉状态反馈（#129 自 U1 迁移）"),
             ["ThemeTextContrast"] = Must(contrast, "暖色主题满足全部文字对比度对（#129 自 U1 迁移）"),
-            ["MainIdleTextInputBoundaryContrast"] = Must(mainIdleTextInputBoundaryContrast, "未聚焦的名称输入框真实边界对五种浅色表面及输入底色达到 3:1（#217）"),
-            ["IdleControlBoundariesVisible"] = Must(idleControlBoundaries.Values.All(value => value), "选择控件、输入和次级按钮的真实常态边界可见（#217）"),
+            ["MainIdleTextInputBoundaryContrast"] = Must(mainIdleTextInputBoundaryContrast, "未聚焦名称框的真实模板使用 InputSlotBrush 纯白槽、1 DIP InputSlotBorderBrush 玫瑰边及 ≥4.5:1 浓墨文字（#357）"),
+            ["IdleControlBoundariesVisible"] = Must(idleControlBoundaries.Values.All(value => value), "选择控件保留 ControlBorder 语义；输入与次级按钮真实常态边分别使用 InputSlotBorder/SecondaryCapsuleBorder 分层语义（#357）"),
             ["IdleControlBoundaryChecks"] = idleControlBoundaries,
             ["NoteCompletionUndoFeedback"] = Must(ValidationExercises.RunNoteCompletionUndoFeedback(), "#233 两窗真实完成、重新打开事务、失败回滚、唯一撤销槽及10秒到期行为"),
             ["NoteBatchKeyboardCompletion"] = Must(ValidationExercises.RunNoteBatchKeyboardCompletion(), "#235 键盘多选与原子完成，推进cursor并移除对应中心条目，失败整批保留"),
@@ -1699,8 +1699,8 @@ internal static partial class ValidationReport
             ["MainPreferenceErrorsBelowFields"] = Must(countdownEditingGates.PreferenceErrorsAtSource, "月薪/上下班时间格式错误出现在对应字段下方（#151）"),
             ["MainPrimarySecondaryButtonRolesDistinct"] = Must(
                 countdownEditingGates.PrimarySecondaryRolesDistinct,
-                "倒计时页唯一实心主行动为＋添加倒计时，保存设置为CardAlt次级表面，便签＋添加仍为主按钮（#217）"),
-            ["MainInputSurfaceWhitePaper"] = Must(countdownEditingGates.InputSurfacesWhitePaper, "倒计时编辑输入面使用白纸面板色并与画布分开（#151）"),
+                "倒计时页唯一渐变主行动为＋添加倒计时，保存设置为暖奶油软胶囊，便签＋添加仍为主按钮（#357）"),
+            ["MainInputSurfaceWhitePaper"] = Must(countdownEditingGates.InputSurfacesWhitePaper, "倒计时编辑输入面使用 InputSlotBrush 纯白槽并与画布分开（#357）"),
             ["MainTextSelectionHighlightDistinct"] = Must(countdownEditingGates.SelectionHighlightDistinct, "文本选区高亮为独立语义色且选中后肉眼可辨（#151）"),
             ["MainStatusBarSurfaceErrorContrast"] = Must(countdownEditingGates.StatusBarErrorContrast, "状态栏消费状态条表面且错误字达信息文本对比（#151）"),
             ["MainReminderRadioSelectedContrast"] = Must(countdownEditingGates.ReminderRadioSelectedContrast, "提醒规则选中圆点与描边达非文本对比门槛（#151）"),

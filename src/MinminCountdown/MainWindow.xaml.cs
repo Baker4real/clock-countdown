@@ -444,7 +444,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         var frame = new DispatcherFrame();
         var deadlineUtc = DateTime.UtcNow.AddMilliseconds(300);
-        var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        // 在实际渲染优先级观察终态，避免高负载下 Background 定时器饿死而误报不对齐。
+        var timer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(10)
         };

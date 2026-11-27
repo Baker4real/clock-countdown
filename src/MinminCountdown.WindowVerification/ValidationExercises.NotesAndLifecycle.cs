@@ -60,9 +60,14 @@ internal static partial class ValidationExercises
             bool AtRest(double expected) => Math.Abs(rotation.Angle - expected) < 0.01 && !rotation.HasAnimatedProperties;
             void AssertNoLayoutAnimation()
             {
+                var animatedElements = VisualDescendants<FrameworkElement>(main)
+                    .Where(element => element.HasAnimatedProperties)
+                    .Select(element => $"{element.GetType().Name}:{element.Name}")
+                    .ToArray();
                 Must(new Size(main.ActualWidth, main.ActualHeight) == windowSize && !main.HasAnimatedProperties &&
-                    !VisualDescendants<FrameworkElement>(main).Any(element => element.HasAnimatedProperties),
-                    $"#253：{label}只允许箭头 RenderTransform 旋转，不得给面板布局或窗口尺寸挂动画。");
+                    animatedElements.Length == 0,
+                    $"#253：{label}只允许箭头 RenderTransform 旋转，不得给面板布局或窗口尺寸挂动画；" +
+                    $"windowAnimated={main.HasAnimatedProperties}，elements={string.Join(",", animatedElements)}。");
             }
             void AssertImmediate(double expected, string phase)
             {

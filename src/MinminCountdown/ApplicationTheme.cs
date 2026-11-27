@@ -37,16 +37,29 @@ internal sealed class ApplicationTheme : IDisposable
         Token("ActiveHoverColor", "ActiveHoverBrush", "#FFB84A36", SystemColorRole.Highlight),
         // #151：文本选区高亮独立语义色（不得复用 1px 结构线色）。
         Token("SelectionColor", "SelectionBrush", "#FFD4526A", SystemColorRole.Highlight),
-        // #199：主窗口与悬浮窗统一使用深玫粉主行动；Danger 保留砖红。
-        Token("MainActionColor", "MainActionBrush", "#FFC23E68", SystemColorRole.Highlight),
-        Token("MainActionHoverColor", "MainActionHoverBrush", "#FFB0355D", SystemColorRole.Highlight),
-        Token("MainActionPressedColor", "MainActionPressedBrush", "#FF9B2D50", SystemColorRole.Highlight),
-        Token("MainActionFocusColor", "MainActionFocusBrush", "#FFA87324", SystemColorRole.Highlight),
-        Token("MainActionTextColor", "MainActionTextBrush", "#FFFDFC", SystemColorRole.HighlightText),
-        // 历史珊瑚语义色；#217 次级按钮使用 CardAlt + ControlBorder。
+        // #357（用户 2026-11-27 改定）：纯色语义供菜单、勾选和日历等消费；按钮表面另用冻结纵向渐变。
+        Token("MainActionColor", "MainActionBrush", "#FFC33957", SystemColorRole.Highlight),
+        Token("MainActionTopColor", "MainActionTopBrush", "#FFBD405C", SystemColorRole.Highlight),
+        Token("MainActionHoverColor", "MainActionHoverBrush", "#FFB82E4C", SystemColorRole.Highlight),
+        Token("MainActionHoverTopColor", "MainActionHoverTopBrush", "#FFC23A58", SystemColorRole.Highlight),
+        Token("MainActionPressedColor", "MainActionPressedBrush", "#FFA62642", SystemColorRole.Highlight),
+        Token("MainActionFocusColor", "MainActionFocusBrush", "#FFC33957", SystemColorRole.Highlight),
+        Token("MainActionTextColor", "MainActionTextBrush", "#FFFDFB", SystemColorRole.HighlightText),
+        Token("MainActionInnerHighlightColor", "MainActionInnerHighlightBrush", "#38FFFFFF", SystemColorRole.HighlightText),
+        // 历史珊瑚语义色保留给既有调用；#357 次级按钮与输入槽使用独立分层语义。
         Token("CoralActionColor", "CoralActionBrush", "#FFD68481", SystemColorRole.Window),
         Token("PeachLineColor", "PeachLineBrush", "#FFF6DFD3", SystemColorRole.WindowText),
         Token("ControlBorderColor", "ControlBorderBrush", "#FFA87866", SystemColorRole.WindowText),
+        Token("WhisperBorderColor", "WhisperBorderBrush", "#FFF2DCD0", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleColor", "SecondaryCapsuleBrush", "#FFF9EAE1", SystemColorRole.Window),
+        Token("SecondaryCapsuleBorderColor", "SecondaryCapsuleBorderBrush", "#FFEBCAC0", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleHoverColor", "SecondaryCapsuleHoverBrush", "#FFFCEEE7", SystemColorRole.Window),
+        Token("SecondaryCapsuleHoverBorderColor", "SecondaryCapsuleHoverBorderBrush", "#FFCFA090", SystemColorRole.Highlight),
+        Token("SecondaryCapsulePressedColor", "SecondaryCapsulePressedBrush", "#FFF6D6C8", SystemColorRole.Window),
+        Token("InputSlotColor", "InputSlotBrush", "#FFFFFFFF", SystemColorRole.Window),
+        Token("InputSlotBorderColor", "InputSlotBorderBrush", "#FFC99686", SystemColorRole.WindowText),
+        Token("InputSlotInsetColor", "InputSlotInsetBrush", "#0A3B190D", SystemColorRole.WindowText),
+        Token("InputSlotHoverBorderColor", "InputSlotHoverBorderBrush", "#FFB07868", SystemColorRole.Highlight),
         Token("DangerColor", "DangerBrush", "#FFB74C39", SystemColorRole.WindowText),
         Token("SuccessColor", "SuccessBrush", "#FF266B5E", SystemColorRole.Highlight),
         Token("TagColor", "TagBrush", "#FFF7E8", SystemColorRole.Control),
@@ -60,7 +73,7 @@ internal sealed class ApplicationTheme : IDisposable
         // 强调与控件
         Token("PrimaryCountdownNumberColor", "PrimaryCountdownNumberBrush", "#FFC0102F", SystemColorRole.WindowText),
         Token("PinkTintColor", "PinkTintBrush", "#FFFEDDDE", SystemColorRole.Window),
-        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#FFC23E68", SystemColorRole.Highlight),
+        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#FFC33957", SystemColorRole.Highlight),
         Token("PinkBadgeColor", "PinkBadgeBrush", "#FFFD97A1", SystemColorRole.Window),
         Token("PinkBlockColor", "PinkBlockBrush", "#FEE0E4", SystemColorRole.Window),
         Token("PinkTintSoftColor", "PinkTintSoftBrush", "#FEF0F1", SystemColorRole.Window),
@@ -100,7 +113,7 @@ internal sealed class ApplicationTheme : IDisposable
         Token("FloatingDayPlushGlowColor", "FloatingDayPlushGlowBrush", "#B9794E", SystemColorRole.Window)
     ];
 
-    // 主题画刷一律是冻结的 SolidColorBrush：配色变化时整枚替换资源条目，不就地改色。
+    // Tokens 与组件别名生成冻结 SolidColorBrush；主按钮的独立渐变资源也只整枚替换，不就地改色。
     // 就地改色会让 WPF 渲染线程遍历共享画刷的监听者，曾因悬空监听者以 0xC0000409 崩溃。
     // 窗口内的 DynamicResource 自动重取；复制了画刷实例的局部字典与窗口树外的托盘菜单
     // 由各自登记的 PaletteChanged 处理按应用资源重取。
@@ -211,6 +224,7 @@ internal sealed class ApplicationTheme : IDisposable
         try
         {
             WritePalette(resources, static token => token.Color);
+            WriteMainActionGradients(resources, highContrast: false);
         }
         finally
         {
@@ -232,6 +246,7 @@ internal sealed class ApplicationTheme : IDisposable
             SetBrush(_resources, "SystemContrastDisabledTextBrush", systemColors.GrayText);
             SetBrush(_resources, "SystemContrastControlBrush", systemColors.Control);
             WritePalette(_resources, token => highContrast ? SystemColorFor(token.SystemRole, systemColors) : token.Color);
+            WriteMainActionGradients(_resources, highContrast);
             ApplyMotionTokens();
         }
         finally
@@ -256,6 +271,47 @@ internal sealed class ApplicationTheme : IDisposable
         {
             SetBrush(resources, alias.Brush, colors[alias.Color]);
         }
+    }
+
+    private static void WriteMainActionGradients(ResourceDictionary resources, bool highContrast)
+    {
+        if (highContrast)
+        {
+            // 与纯色语义共享同一冻结系统画刷，真实模板中的 DynamicResource 会立即收敛为实心 Highlight。
+            resources["MainActionGradientBrush"] = resources["MainActionBrush"];
+            resources["MainActionHoverGradientBrush"] = resources["MainActionHoverBrush"];
+            return;
+        }
+
+        SetVerticalGradient(resources, "MainActionGradientBrush", "MainActionTopColor", "MainActionColor");
+        SetVerticalGradient(resources, "MainActionHoverGradientBrush", "MainActionHoverTopColor", "MainActionHoverColor");
+    }
+
+    private static void SetVerticalGradient(
+        ResourceDictionary resources,
+        string key,
+        string topColorKey,
+        string bottomColorKey)
+    {
+        var top = (Color)resources[topColorKey];
+        var bottom = (Color)resources[bottomColorKey];
+        if (resources[key] is LinearGradientBrush { IsFrozen: true } current &&
+            current.StartPoint == new Point(0, 0) && current.EndPoint == new Point(0, 1) &&
+            current.GradientStops.Count == 2 &&
+            current.GradientStops[0].Offset == 0 && current.GradientStops[0].Color == top &&
+            current.GradientStops[1].Offset == 1 && current.GradientStops[1].Color == bottom)
+        {
+            return;
+        }
+
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+            GradientStops = [new GradientStop(top, 0), new GradientStop(bottom, 1)]
+        };
+        brush.Freeze();
+        resources[key] = brush;
     }
 
     private static void SetBrush(ResourceDictionary resources, string key, Color color)
@@ -345,9 +401,14 @@ internal sealed class ApplicationTheme : IDisposable
 
     internal static bool MeetsContrast(Brush background, Brush foreground, double minimum)
     {
-        return background is SolidColorBrush backgroundBrush &&
-            foreground is SolidColorBrush foregroundBrush &&
-            MeetsContrast(backgroundBrush.Color, foregroundBrush.Color, minimum);
+        if (foreground is not SolidColorBrush foregroundBrush) return false;
+        return background switch
+        {
+            SolidColorBrush backgroundBrush => MeetsContrast(backgroundBrush.Color, foregroundBrush.Color, minimum),
+            LinearGradientBrush gradient => gradient.GradientStops.Count > 0 &&
+                gradient.GradientStops.All(stop => MeetsContrast(stop.Color, foregroundBrush.Color, minimum)),
+            _ => false
+        };
     }
 
     internal static bool MeetsContrast(Color first, Color second, double minimum)

@@ -69,6 +69,8 @@ internal static class Program
     internal const string FloatingNoteBodyWidthOptionBGeometryFactName = "FloatingNoteBodyWidthOptionBGeometryAndDateStrip";
     internal const string FloatingNoteBodyWidthOptionBScrollSearchFactName = "FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky";
     internal const string ThemeLayeredControlSurfacesFactName = "ThemeLayeredControlSurfacesAndContrast";
+    internal const string FormControlSurfaceAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
+    internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -224,6 +226,12 @@ internal static class Program
         "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
         "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
         "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）";
+    private const string FormControlSurfaceAlignmentFactMeaning =
+        "全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；" +
+        "倒计时、便签、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP，题定行高为 41/40 DIP（#358）";
+    private const string TextBoxSinglePaddingFactMeaning =
+        "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
+        "倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -296,7 +304,9 @@ internal static class Program
             [ViewModelSourceGeneratorsFactName] = false,
             [FloatingNoteBodyWidthOptionBGeometryFactName] = false,
             [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false,
-            [ThemeLayeredControlSurfacesFactName] = false
+            [ThemeLayeredControlSurfacesFactName] = false,
+            [FormControlSurfaceAlignmentFactName] = false,
+            [TextBoxSinglePaddingFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -655,6 +665,14 @@ internal static class Program
                 () => ThemeLayeredControlSurfaceScenario.Run(
                     theme,
                     ThemeLayeredControlSurfacesFactMeaning));
+            RunFact(
+                FormControlSurfaceAlignmentFactName,
+                FormControlSurfaceAlignmentFactMeaning,
+                () => ControlBoxModelScenario.RunFormAlignment(FormControlSurfaceAlignmentFactMeaning));
+            RunFact(
+                TextBoxSinglePaddingFactName,
+                TextBoxSinglePaddingFactMeaning,
+                () => ControlBoxModelScenario.RunTextPadding(TextBoxSinglePaddingFactMeaning));
         }
         catch (Exception exception)
         {

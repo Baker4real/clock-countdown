@@ -134,12 +134,13 @@
                   focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
                   focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -189,12 +190,13 @@
                   focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                   focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -263,12 +265,13 @@
                   focus:MotionBehavior.HoverBackgroundResourceKey="PinkAccentStrongBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusPill}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -350,12 +353,13 @@
                   focus:MotionBehavior.HoverBackgroundResourceKey="FloatingHeaderHoverBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -543,9 +547,15 @@
                       CornerRadius="{DynamicResource RadiusControl}" />
               <!-- #303：内容槽固定保留 1 DIP 边框位，Surface 在 1/2 DIP 焦点与错误边之间切换时不挤动布局或内容。 -->
               <Border x:Name="ContentSlot" BorderThickness="1" BorderBrush="Transparent">
-                <ScrollViewer x:Name="PART_ContentHost"
-                              Margin="{TemplateBinding Padding}"
-                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                <!-- #358：ContentSlot 1 DIP + TextBoxView 2 DIP 是固定内部原点；左右等量补偿保留内容宽度和右缘，
+                     使首字符实测位置恰为控件声明的 Padding，而不是再悬空 3 DIP。 -->
+                <Border x:Name="TextOriginCompensation" Margin="-3,0,3,0">
+                  <ScrollViewer x:Name="PART_ContentHost"
+                                Margin="{TemplateBinding Padding}"
+                                Padding="0"
+                                focus:TextBoxContentHostPaddingPolicy.IsEnabled="True"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Border>
               </Border>
               <Border x:Name="InputSlotTopInset"
                       Height="1"
@@ -907,6 +917,8 @@
           <ControlTemplate TargetType="{x:Type primitives:DatePickerTextBox}">
             <ScrollViewer x:Name="PART_ContentHost"
                           Margin="{TemplateBinding Padding}"
+                          Padding="0"
+                          focus:TextBoxContentHostPaddingPolicy.IsEnabled="True"
                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                           Focusable="False"
                           HorizontalScrollBarVisibility="Hidden"

@@ -114,12 +114,13 @@
                           focus:MotionBehavior.HoverBackgroundResourceKey="PinkTintBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="{DynamicResource FocusBorderThickness}"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -242,22 +243,22 @@
                           focus:MotionBehavior.HoverBackgroundResourceKey="CardAltBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="2"
-                              CornerRadius="{DynamicResource RadiusControl}">
-                        <Border x:Name="Surface"
-                                Margin="2"
-                                Padding="{TemplateBinding Padding}"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{DynamicResource RadiusControl}"
-                                RenderTransformOrigin="0.5,0.5">
-                          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                            VerticalAlignment="Center"
-                                            RecognizesAccessKey="True" />
-                        </Border>
+                              CornerRadius="{DynamicResource RadiusControl}" />
+                      <Border x:Name="Surface"
+                              Margin="0"
+                              Padding="{TemplateBinding Padding}"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              CornerRadius="{DynamicResource RadiusControl}"
+                              RenderTransformOrigin="0.5,0.5">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
                       </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -321,12 +322,13 @@
                           focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                           focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="2"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -399,12 +401,13 @@
                           focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
                           focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="3"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -691,7 +694,7 @@
             <Style TargetType="{x:Type TextBox}"
                    BasedOn="{StaticResource {x:Type TextBox}}">
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
-              <Setter Property="Padding" Value="13,0" />
+              <Setter Property="Padding" Value="12,0" />
             </Style>
             <Style TargetType="{x:Type ComboBox}"
                    BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -1356,7 +1359,7 @@
                                        TextWrapping="Wrap"
                                        Visibility="Collapsed" />
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19,0,0">
+                          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19.5,0,0">
                             <Button x:Name="SaveCountdownButton" Width="133" Height="41" MinHeight="41"
                                     Content="添加倒计时" Style="{StaticResource MainPrimaryButton}" />
                             <!-- 展开入口为矢量 V 形（与便签日期分组箭头同一画法，2px 圆头描边绑定按钮前景）：
@@ -1707,7 +1710,7 @@
                                          AcceptsReturn="True" TextWrapping="Wrap"
                                          MaxHeight="50" VerticalScrollBarVisibility="Auto"
                                          MaxLength="140" />
-                                <TextBlock Margin="13,0,0,0"
+                                <TextBlock Margin="12,0,0,0"
                                            Height="21"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"

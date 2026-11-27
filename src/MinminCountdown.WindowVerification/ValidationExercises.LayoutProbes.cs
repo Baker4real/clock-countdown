@@ -533,7 +533,7 @@ internal static partial class ValidationExercises
                     openSource is null ||
                     !ButtonHasIconAndText(acknowledge, "知道了") ||
                     !ButtonHasIconTextAndChevron(snooze, "稍后提醒") ||
-                    snooze.ContextMenu is not { Items.Count: 5 } ||
+                    snooze.ContextMenu is not { Items.Count: 6 } ||
                     !ButtonHasIconAndText(openSource, "打开来源") ||
                     expectComplete != (complete is not null))
                 {
@@ -742,7 +742,8 @@ internal static partial class ValidationExercises
                     snoozeButton.Content is StackPanel snoozeContent &&
                     snoozeContent.Children[2] is System.Windows.Shapes.Path chevron &&
                     ReferenceEquals(chevron.Stroke, inkBrush) &&
-                    snoozeButton.ContextMenu is { Items.Count: 5 };
+                    snoozeButton.ContextMenu is { Items.Count: 6 } snoozeMenu &&
+                    snoozeMenu.Items[4] is Separator { Focusable: false };
                 if (!scheduledClock || !scheduledFitsCard || !divider || !snoozeMenuButtonMatches)
                 {
                     return false;

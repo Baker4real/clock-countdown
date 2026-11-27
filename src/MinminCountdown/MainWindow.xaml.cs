@@ -224,6 +224,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     // #211：用户经真实拖动/缩放（WM_EXITSIZEMOVE）调整过的几何在本次运行内保留，不持久化。
     private bool _hasUserWindowPlacement;
     private DwmWindowChromeResult _dwmWindowChromeResult = DwmWindowChromeResult.NotAttempted;
+    private readonly IDwmWindowChromeHost? _dwmChromeHost;
     private CountdownReminderMode _countdownReminderMode = CountdownReminderMode.None;
     private IReadOnlyList<ReminderRule> _countdownReminderRules = Array.Empty<ReminderRule>();
     private IReadOnlyList<ReminderRule> _noteReminderRules = Array.Empty<ReminderRule>();
@@ -320,12 +321,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         DesktopWorkspace desktopWorkspace,
         HolidayCalendar calendar,
         DiagnosticLogger logger,
-        string assetRoot)
+        string assetRoot,
+        IDwmWindowChromeHost? dwmChromeHost = null)
     {
         _desktopWorkspace = desktopWorkspace;
         _calendar = calendar;
         _logger = logger;
+        _dwmChromeHost = dwmChromeHost;
         InitializeComponent();
+        OverlaySurfaceMaterial.Apply(FilterPopup);
+        OverlaySurfaceMaterial.Apply(TagManagerPopup);
+        OverlaySurfaceMaterial.Apply(PreferencesPopup);
         _workspaceTabIndicator = new SegmentIndicator(
             MainWorkspaceTabHost,
             MainWorkspaceTabIndicatorLayer,
@@ -366,7 +372,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             () => _hasUserWindowPlacement = true);
         SourceInitialized += (_, _) =>
         {
-            _dwmWindowChromeResult = DwmWindowChrome.ApplyMainWindow(this, _logger);
+            _dwmWindowChromeResult = DwmWindowChrome.ApplyMainWindow(this, _logger, _dwmChromeHost);
         };
         IsVisibleChanged += (_, args) =>
         {

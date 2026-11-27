@@ -1,11 +1,14 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:focus="clr-namespace:MinminCountdown">
+  <!-- #360：所有原生菜单共享同一可视 Surface 与透明阴影安全槽。 -->
   <Style x:Key="SharedMenuItemStyle" TargetType="{x:Type MenuItem}">
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-    <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
-    <Setter Property="Padding" Value="16,9" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="Padding" Value="12,8" />
     <Setter Property="FontFamily" Value="{DynamicResource UiFontFamily}" />
     <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -14,17 +17,37 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type MenuItem}">
-          <!-- 这些叶命令没有图标、勾选或子菜单；绑定实际表面，避免原生主题画蓝色高亮。 -->
-          <Border Background="{TemplateBinding Background}"
+          <Border x:Name="Surface"
+                  Background="{TemplateBinding Background}"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
                   CornerRadius="{DynamicResource RadiusControl}"
                   Padding="{TemplateBinding Padding}">
-            <ContentPresenter ContentSource="Header"
-                              RecognizesAccessKey="True"
-                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter x:Name="LeadingIcon"
+                                Width="14"
+                                Height="14"
+                                Margin="0,0,8,0"
+                                Content="{TemplateBinding Icon}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
+              <ContentPresenter Grid.Column="1"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Grid>
           </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Icon" Value="{x:Null}">
+              <Setter TargetName="LeadingIcon" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="LeadingIcon" Property="Margin" Value="0" />
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -33,7 +56,7 @@
         <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
       </Trigger>
-      <!-- 原生菜单以高亮表达键盘焦点；显式焦点分支与既有高亮同帧换色。 -->
+      <!-- 原生菜单以高亮表达键盘焦点；显式焦点分支与高亮同帧换色。 -->
       <Trigger Property="IsKeyboardFocused" Value="True">
         <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
@@ -45,22 +68,68 @@
          TargetType="{x:Type MenuItem}"
          BasedOn="{StaticResource SharedMenuItemStyle}">
     <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+    <Style.Triggers>
+      <Trigger Property="IsHighlighted" Value="True">
+        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+      </Trigger>
+      <!-- 日间直接使用砖红 DangerBrush；高对比改由系统 Highlight/HighlightText 承担，不新增同值 alias。 -->
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsHighlighted" Value="True" />
+          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+      </MultiTrigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsKeyboardFocused" Value="True" />
+          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+      </MultiTrigger>
+    </Style.Triggers>
   </Style>
 
+  <Style x:Key="SharedMenuSeparatorStyle" TargetType="{x:Type Separator}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="KeyboardNavigation.IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Separator}">
+          <Border Height="1"
+                  Margin="0,4"
+                  Background="{DynamicResource PeachLineBrush}"
+                  IsHitTestVisible="False" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="{x:Type Separator}" BasedOn="{StaticResource SharedMenuSeparatorStyle}" />
+
   <Style x:Key="SharedContextMenuStyle" TargetType="{x:Type ContextMenu}">
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="4" />
-    <Setter Property="HasDropShadow" Value="True" />
+    <Setter Property="HasDropShadow" Value="False" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-    <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource OverlaySurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OverlayBorderBrush}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ContextMenu}">
-          <Border Background="{TemplateBinding Background}"
+          <Border x:Name="Surface"
+                  Style="{DynamicResource OverlaySurfaceStyle}"
+                  Margin="{DynamicResource OverlaySafetySlotThickness}"
+                  Background="{TemplateBinding Background}"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="{DynamicResource RadiusOverlay}"
                   Padding="{TemplateBinding Padding}">
             <ScrollViewer CanContentScroll="True"
                           Focusable="False"
@@ -72,6 +141,5 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
-    <Setter Property="ItemContainerStyle" Value="{StaticResource SharedMenuItemStyle}" />
   </Style>
 </ResourceDictionary>

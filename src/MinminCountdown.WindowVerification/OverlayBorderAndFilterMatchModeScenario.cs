@@ -11,42 +11,18 @@ using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
 
-// #305：四个弹层（筛选、标签管理、显示设置、标签选择）边界对比度、筛选匹配方式条件披露与弹层焦点生命周期的独立窗口验证。
+// #360：四个业务弹层与标签选择器的透明安全槽、纯暖瓷 Surface、暖棕弥散阴影、系统高对比硬边、
+// 筛选匹配方式条件披露与弹层焦点生命周期的独立窗口验证。
 internal static class OverlayBorderAndFilterMatchModeScenario
 {
     private const double MinimumBorderContrast = 3.0;
     private const double GeometryTolerance = 0.5;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
-    private static readonly Color ExpectedDayControlBorder = ParseColor("#FFA87866");
-    private static readonly Color ExpectedDayCanvas = ParseColor("#FFFDF3EB");
-    private static readonly Color ExpectedDayBackground = ParseColor("#FFFDF0E4");
-    private static readonly Color ExpectedDayCard = ParseColor("#FFFEFCFB");
-
-    private static readonly (string Name, string ResourceKey)[] MainAdjacentSurfaces =
-    [
-        ("CanvasBrush", "CanvasBrush"),
-        ("BackgroundBrush", "BackgroundBrush"),
-        ("CardBrush", "CardBrush"),
-        ("PanelBrush", "PanelBrush"),
-        ("CardAltBrush", "CardAltBrush"),
-        ("NoteBrush", "NoteBrush"),
-        ("NoteWhiteBrush", "NoteWhiteBrush"),
-        ("StatusBarBrush", "StatusBarBrush"),
-        ("CharacterPanelBrush", "CharacterPanelBrush"),
-        ("CanvasDeepBrush", "CanvasDeepBrush")
-    ];
-
-    private static readonly (string Name, string ResourceKey)[] FloatingAdjacentSurfaces =
-    [
-        ("BackgroundBrush", "BackgroundBrush"),
-        ("CardBrush", "CardBrush"),
-        ("PanelBrush", "PanelBrush"),
-        ("CardAltBrush", "CardAltBrush"),
-        ("NoteBrush", "NoteBrush"),
-        ("NoteWhiteBrush", "NoteWhiteBrush"),
-        ("PinkTintSoftBrush", "PinkTintSoftBrush")
-    ];
+    private static readonly Color ExpectedDayOverlayBorder = ParseColor("#FFE6CBC0");
+    private static readonly Color ExpectedDayOverlaySurface = ParseColor("#FFFFFFFE");
+    private static readonly Color ExpectedDayOverlayShadow = ParseColor("#1E3B190D");
+    private static readonly Thickness ExpectedSafetySlot = new(10, 6, 10, 14);
 
     internal static (bool Passed, string Explanation) RunOverlayBordersAndContrast(
         ApplicationTheme theme,
@@ -65,7 +41,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                     var expectedRadius = RequiredCornerRadius(main, "RadiusOverlay");
                     var overlays = CollectOverlayDescriptors(main, floating, probe);
 
-                    // 1) 日间主题：逐一打开四个弹层（全部 6 个实例），核对边界角色、底色、圆角、无投影及对各邻近表面的 WCAG ≥ 3:1 对比度。
+                    // 1) 日间主题：逐一打开四个业务弹层（全部 6 个实例），核对透明安全槽、真实 Surface/外槽尺寸、纯暖瓷底、1 DIP 暖瓷边及共享暖棕弥散阴影。
                     foreach (var overlay in overlays)
                     {
                         overlay.PrepareHost();
@@ -138,7 +114,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                         }
                     }
 
-                    // 退出系统对比度后全部 6 个实例恢复暖粉日间 ControlBorderBrush 与原底色。
+                    // 退出系统对比度后全部 6 个实例恢复纯暖瓷 Surface、暖瓷边与弥散阴影。
                     SettleBoth(main, floating);
                     foreach (var overlay in overlays)
                     {
@@ -210,80 +186,134 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         ICollection<string> failures,
         ICollection<string>? contrastLogs)
     {
-        if (overlay.Popup.Child is not Border surface)
+        if (overlay.Popup.Child is not FrameworkElement contentHost ||
+            ResolveVisibleSurface(contentHost) is not Border surface)
         {
-            failures.Add($"{overlay.Name}：Popup.Child 不是 Border。");
+            failures.Add($"{overlay.Name}：Popup.Child 没有可视 Border Surface。");
             return;
         }
 
+        contentHost.UpdateLayout();
         surface.UpdateLayout();
-        var expectedBorderBrush = RequiredBrush(overlay.ResourceScope, "ControlBorderBrush");
-        if (!ReferenceEquals(surface.BorderBrush, expectedBorderBrush))
+        var expectedBorderBrush = overlay.ResourceScope.TryFindResource("OverlayBorderBrush") as SolidColorBrush;
+        var expectedSurfaceBrush = overlay.ResourceScope.TryFindResource("OverlaySurfaceBrush") as SolidColorBrush;
+        if (expectedBorderBrush is null || expectedSurfaceBrush is null)
         {
-            failures.Add(
-                $"{overlay.Name}：日间边界未绑定 ControlBorderBrush（actual={DescribeBrush(surface.BorderBrush)}, expected={DescribeBrush(expectedBorderBrush)}）。");
+            failures.Add($"{overlay.Name}：缺少 OverlayBorderBrush / OverlaySurfaceBrush 语义资源。");
+        }
+        else if (!ReferenceEquals(surface.BorderBrush, expectedBorderBrush) ||
+                 !ReferenceEquals(surface.Background, expectedSurfaceBrush))
+        {
+            failures.Add($"{overlay.Name}：Surface 未动态消费共享 OverlayBorderBrush / OverlaySurfaceBrush。");
         }
 
         if (surface.BorderBrush is not SolidColorBrush actualBorderBrush ||
-            actualBorderBrush.Color != ExpectedDayControlBorder)
+            actualBorderBrush.Color != ExpectedDayOverlayBorder)
         {
             failures.Add(
-                $"{overlay.Name}：日间边界色值不等于 ControlBorderColor（actual={DescribeBrush(surface.BorderBrush)}, expected={ExpectedDayControlBorder}）。");
+                $"{overlay.Name}：日间暖瓷边不等于 #E6CBC0（actual={DescribeBrush(surface.BorderBrush)}）。");
+        }
+
+        if (surface.Background is not SolidColorBrush actualBackground ||
+            actualBackground.Color != ExpectedDayOverlaySurface)
+        {
+            failures.Add(
+                $"{overlay.Name}：日间 Surface 不等于纯暖瓷白 #FFFFFE（actual={DescribeBrush(surface.Background)}）。");
         }
 
         if (surface.BorderThickness != new Thickness(1))
         {
-            failures.Add($"{overlay.Name}：边界厚度不为 1 DIP（actual={surface.BorderThickness}）。");
-        }
-
-        if (surface.Background is not SolidColorBrush actualBackground ||
-            actualBackground.Color != overlay.ExpectedDayBackground)
-        {
-            failures.Add(
-                $"{overlay.Name}：弹层底色改变（actual={DescribeBrush(surface.Background)}, expected={overlay.ExpectedDayBackground}）。");
+            failures.Add($"{overlay.Name}：暖瓷边厚度不为 1 DIP（actual={surface.BorderThickness}）。");
         }
 
         if (surface.CornerRadius != expectedRadius)
         {
-            failures.Add($"{overlay.Name}：弹层圆角改变（actual={surface.CornerRadius}, expected={expectedRadius}）。");
+            failures.Add($"{overlay.Name}：Surface 圆角改变（actual={surface.CornerRadius}, expected={expectedRadius}）。");
         }
 
-        if (surface.Effect is not null || HasAnyDropShadowEffect(surface))
-        {
-            failures.Add($"{overlay.Name}：弹层不得添加投影（Effect={surface.Effect?.GetType().Name ?? "descendant-DropShadow"}）。");
-        }
+        VerifySafetySlotAndRealGeometry(overlay, contentHost, surface, failures, "日间");
+        VerifyDayShadow(overlay.Name, surface, failures);
+        contrastLogs?.Add(
+            $"{overlay.Name}: Surface={surface.ActualWidth:0.##}×{surface.ActualHeight:0.##}, " +
+            $"Outer={OuterSlotSize(contentHost)}");
+    }
 
-        if (surface.BorderBrush is not SolidColorBrush borderSolid ||
-            surface.Background is not SolidColorBrush backgroundSolid)
+    private static void VerifyDayShadow(
+        string overlayName,
+        Border surface,
+        ICollection<string> failures)
+    {
+        if (surface.Effect is not DropShadowEffect shadow)
         {
+            failures.Add($"{overlayName}：可视 Surface 缺少共享暖棕弥散阴影。");
             return;
         }
 
-        var measurements = new List<string>();
-        var ownContrast = ComputeContrastRatio(borderSolid.Color, backgroundSolid.Color);
-        measurements.Add($"own({backgroundSolid.Color})={ownContrast:0.00}:1");
-        if (ownContrast < MinimumBorderContrast)
+        if (shadow.Color != ExpectedDayOverlayShadow ||
+            Math.Abs(shadow.BlurRadius - 20) > 0.001 ||
+            Math.Abs(shadow.ShadowDepth - 6) > 0.001 ||
+            Math.Abs(shadow.Direction - 270) > 0.001 ||
+            Math.Abs(shadow.Opacity - 1) > 0.001)
         {
-            failures.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"{overlay.Name}：边界对自身底色对比度不足 3:1（{ownContrast:0.00}:1）"));
+            failures.Add(
+                $"{overlayName}：阴影参数不符（color={shadow.Color}, blur={shadow.BlurRadius}, depth={shadow.ShadowDepth}, direction={shadow.Direction}, opacity={shadow.Opacity}）。");
         }
-
-        foreach (var (surfaceName, resourceKey) in overlay.AdjacentSurfaces)
-        {
-            var adjacentColor = RequiredBrush(Application.Current.Resources, resourceKey).Color;
-            var ratio = ComputeContrastRatio(borderSolid.Color, adjacentColor);
-            measurements.Add($"{surfaceName}={ratio:0.00}:1");
-            if (ratio < MinimumBorderContrast)
-            {
-                failures.Add(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{overlay.Name}：边界对邻近表面 {surfaceName}({adjacentColor}) 对比度不足 3:1（{ratio:0.00}:1）"));
-            }
-        }
-
-        contrastLogs?.Add($"{overlay.Name}({borderSolid.Color}): {string.Join(", ", measurements)}");
     }
+
+    private static void VerifySafetySlotAndRealGeometry(
+        OverlayDescriptor overlay,
+        FrameworkElement contentHost,
+        Border surface,
+        ICollection<string> failures,
+        string phase)
+    {
+        if (contentHost.Margin != ExpectedSafetySlot)
+        {
+            failures.Add($"{overlay.Name}（{phase}）：透明安全槽不是左右 10、上 6、下 14 DIP（actual={contentHost.Margin}）。");
+        }
+
+        if (surface.ActualWidth <= 0 || surface.ActualHeight <= 0)
+        {
+            failures.Add($"{overlay.Name}（{phase}）：可视 Surface 没有真实正尺寸。");
+            return;
+        }
+
+        var expectedOuter = OuterSlotSize(contentHost);
+        if (VisualTreeHelper.GetParent(contentHost) is not FrameworkElement popupRoot ||
+            Math.Abs(popupRoot.ActualWidth - expectedOuter.Width) > GeometryTolerance ||
+            Math.Abs(popupRoot.ActualHeight - expectedOuter.Height) > GeometryTolerance)
+        {
+            failures.Add(
+                $"{overlay.Name}（{phase}）：真实外槽不等于 Surface + 左右 10 / 上下 6+14 DIP" +
+                $"（surface={surface.ActualWidth:0.##}×{surface.ActualHeight:0.##}, expectedOuter={expectedOuter}, popupRoot={(VisualTreeHelper.GetParent(contentHost) as FrameworkElement)?.RenderSize}）。");
+        }
+
+        if (overlay.Name == "MainWindow.PreferencesPopup" && Math.Abs(surface.ActualWidth - 444) > GeometryTolerance)
+        {
+            failures.Add($"{overlay.Name}（{phase}）：显示设置可视 Surface 宽度应保持 444 DIP（actual={surface.ActualWidth}）。");
+        }
+    }
+
+    private static FrameworkElement? ResolveVisibleSurface(FrameworkElement contentHost)
+    {
+        if (contentHost is Border border)
+        {
+            return border;
+        }
+
+        if (contentHost is System.Windows.Controls.Calendar calendar)
+        {
+            calendar.ApplyTemplate();
+            return calendar.Template?.FindName("Surface", calendar) as Border;
+        }
+
+        return null;
+    }
+
+    private static Size OuterSlotSize(FrameworkElement contentHost) =>
+        new(
+            contentHost.ActualWidth + contentHost.Margin.Left + contentHost.Margin.Right,
+            contentHost.ActualHeight + contentHost.Margin.Top + contentHost.Margin.Bottom);
 
     private static void VerifyHighContrastOverlay(
         OverlayDescriptor overlay,
@@ -292,13 +322,16 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         CornerRadius expectedRadius,
         ICollection<string> failures)
     {
-        if (overlay.Popup.Child is not Border surface)
+        if (overlay.Popup.Child is not FrameworkElement contentHost ||
+            ResolveVisibleSurface(contentHost) is not Border surface)
         {
-            failures.Add($"{overlay.Name}（{phase}）：Popup.Child 不是 Border。");
+            failures.Add($"{overlay.Name}（{phase}）：Popup.Child 没有可视 Border Surface。");
             return;
         }
 
+        contentHost.UpdateLayout();
         surface.UpdateLayout();
+        VerifySafetySlotAndRealGeometry(overlay, contentHost, surface, failures, phase);
         if (surface.BorderBrush is not SolidColorBrush borderSolid || borderSolid.Color != palette.WindowText)
         {
             failures.Add(
@@ -316,7 +349,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             failures.Add($"{overlay.Name}（{phase}）：系统对比度下圆角改变（actual={surface.CornerRadius}）。");
         }
 
-        if (surface.Effect is not null || HasAnyDropShadowEffect(surface))
+        if (contentHost.Effect is not null || HasAnyDropShadowEffect(contentHost))
         {
             failures.Add($"{overlay.Name}（{phase}）：系统对比度下出现投影。");
         }
@@ -905,6 +938,10 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         var floatingTags = Required<TagSelector>(floating, "FloatingTags");
         var countdownExpandButton = Required<Button>(main, "CountdownEditorExpandButton");
         var countdownExpandedFields = Required<FrameworkElement>(main, "MainCountdownTimeTagRow");
+        var displayPrecision = Required<ComboBox>(main, "DisplayPrecision");
+        var countdownDate = Required<DatePicker>(main, "CountdownDate");
+        var comboPopup = TemplatedPopup(displayPrecision);
+        var calendarPopup = TemplatedPopup(countdownDate);
 
         return
         [
@@ -914,8 +951,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 filterPopup,
                 filterButton,
                 main,
-                ExpectedDayCanvas,
-                MainAdjacentSurfaces,
                 () =>
                 {
                     probe.ShowWorkspace(WorkspaceKind.Notes);
@@ -927,8 +962,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 tagManagerPopup,
                 tagManagerButton,
                 main,
-                ExpectedDayCanvas,
-                MainAdjacentSurfaces,
                 () =>
                 {
                     probe.ShowWorkspace(WorkspaceKind.Notes);
@@ -940,8 +973,29 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 preferencesPopup,
                 preferencesButton,
                 main,
-                ExpectedDayBackground,
-                MainAdjacentSurfaces,
+                () =>
+                {
+                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    SettleLayout(main);
+                }),
+            new OverlayDescriptor(
+                "Shared.ComboBox.Popup",
+                main,
+                comboPopup,
+                displayPrecision,
+                main,
+                () =>
+                {
+                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    preferencesPopup.IsOpen = true;
+                    SettleLayout(main);
+                }),
+            new OverlayDescriptor(
+                "Shared.Calendar.Popup",
+                main,
+                calendarPopup,
+                countdownDate,
+                main,
                 () =>
                 {
                     probe.ShowWorkspace(WorkspaceKind.Countdowns);
@@ -953,8 +1007,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 countdownTags.Popup,
                 countdownTags.PopupTrigger,
                 main,
-                ExpectedDayCanvas,
-                MainAdjacentSurfaces,
                 () =>
                 {
                     probe.ShowWorkspace(WorkspaceKind.Countdowns);
@@ -971,8 +1023,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 noteTags.Popup,
                 noteTags.PopupTrigger,
                 main,
-                ExpectedDayCanvas,
-                MainAdjacentSurfaces,
                 () =>
                 {
                     probe.ShowWorkspace(WorkspaceKind.Notes);
@@ -984,8 +1034,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 floatingTags.Popup,
                 floatingTags.PopupTrigger,
                 floatingTags,
-                ExpectedDayCard,
-                FloatingAdjacentSurfaces,
                 () =>
                 {
                     floating.ShowWorkspace(WorkspaceKind.Notes);
@@ -1119,15 +1167,44 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         WindowValidationInput.ClosePopupForCleanup(overlay.Popup);
         overlay.HostWindow.Activate();
         SettleWindow(overlay.HostWindow);
-        ClickButton(overlay.Trigger, overlay.HostWindow.Dispatcher);
+        switch (overlay.Trigger)
+        {
+            case ButtonBase button:
+                ClickButton(button, overlay.HostWindow.Dispatcher);
+                break;
+            case ComboBox comboBox:
+                comboBox.IsDropDownOpen = true;
+                break;
+            case DatePicker datePicker:
+                datePicker.IsDropDownOpen = true;
+                break;
+            default:
+                throw new InvalidOperationException($"{overlay.Name}：不支持的弹层触发器 {overlay.Trigger.GetType().Name}。");
+        }
         _ = WindowValidationInput.WaitUntil(overlay.HostWindow.Dispatcher, () => overlay.Popup.IsOpen, 1000);
         SettleWindow(overlay.HostWindow);
     }
 
     private static void ClosePopup(OverlayDescriptor overlay)
     {
+        switch (overlay.Trigger)
+        {
+            case ComboBox comboBox:
+                comboBox.IsDropDownOpen = false;
+                break;
+            case DatePicker datePicker:
+                datePicker.IsDropDownOpen = false;
+                break;
+        }
         WindowValidationInput.ClosePopupForCleanup(overlay.Popup);
         SettleWindow(overlay.HostWindow);
+    }
+
+    private static Popup TemplatedPopup(Control control)
+    {
+        control.ApplyTemplate();
+        return control.Template?.FindName("PART_Popup", control) as Popup
+            ?? throw new InvalidOperationException($"{control.Name} 缺少 PART_Popup。");
     }
 
     private static void ClickButton(ButtonBase button, System.Windows.Threading.Dispatcher dispatcher)
@@ -1248,10 +1325,8 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         string Name,
         Window HostWindow,
         Popup Popup,
-        Button Trigger,
+        FrameworkElement Trigger,
         FrameworkElement ResourceScope,
-        Color ExpectedDayBackground,
-        IReadOnlyList<(string Name, string ResourceKey)> AdjacentSurfaces,
         Action PrepareHost);
 
     private sealed record FilterFixtureSeed(string WorkTagId, string LifeTagId, string UrgentTagId);

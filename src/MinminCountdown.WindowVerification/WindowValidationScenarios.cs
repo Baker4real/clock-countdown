@@ -5773,7 +5773,6 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     WindowValidationInput.Pump(window.Dispatcher);
                 }
 
-                var expectedHighlight = (Application.Current.FindResource("MainActionBrush") as SolidColorBrush)?.Color;
                 var expectedText = (Application.Current.FindResource("MainActionTextBrush") as SolidColorBrush)?.Color;
                 for (var index = 0; index < items.Length; index++)
                 {
@@ -5794,10 +5793,12 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                         failures.Add($"「{item.Header}」挂了默认系统 FocusVisualStyle");
                     }
 
-                    if ((item.Background as SolidColorBrush)?.Color != expectedHighlight ||
+                    var expectedItemHighlight = (Application.Current.FindResource(
+                        index == items.Length - 1 ? "DangerBrush" : "MainActionBrush") as SolidColorBrush)?.Color;
+                    if ((item.Background as SolidColorBrush)?.Color != expectedItemHighlight ||
                         (item.Foreground as SolidColorBrush)?.Color != expectedText)
                     {
-                        failures.Add($"「{item.Header}」高亮色未使用共享主行动色");
+                        failures.Add($"「{item.Header}」高亮色未使用共享{(index == items.Length - 1 ? "危险" : "主行动")}色");
                     }
                 }
 
@@ -6605,7 +6606,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             checks["TagSelectorPopup"] =
                 tagPopupOpened &&
                 popupRoot is Border popupSurface &&
-                BorderUsesQuickAddSurface(popupSurface, "ControlBorderBrush") &&
+                BorderUsesQuickAddSurface(popupSurface, "OverlayBorderBrush") &&
                 popupSearch is not null &&
                 TextBoxUsesQuickAddTheme(popupSearch);
             checks["CheckBox"] = popupCheckBox is not null && CheckBoxUsesQuickAddTheme(popupCheckBox);
@@ -7051,9 +7052,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         var input = control is TextBox or DatePicker or ComboBox;
         var surfaceKey = control is Button
             ? "SecondaryCapsuleBrush"
-            : input ? "InputSlotBrush" : "CanvasBrush";
+            : control is System.Windows.Controls.Calendar
+                ? "OverlaySurfaceBrush"
+                : input ? "InputSlotBrush" : "CanvasBrush";
         var borderKey = control is System.Windows.Controls.Calendar
-            ? "PeachLineBrush"
+            ? "OverlayBorderBrush"
             : control is Button
                 ? "SecondaryCapsuleBorderBrush"
                 : input ? "InputSlotBorderBrush" : "ControlBorderBrush";
@@ -7065,10 +7068,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             UsesQuickAddResources(control, surfaceKey, "InkBrush", borderKey);
     }
 
-    private bool BorderUsesQuickAddSurface(Border border, string borderResourceKey = "PeachLineBrush") =>
-        Equals(border.Background, border.TryFindResource("CanvasBrush")) &&
+    private bool BorderUsesQuickAddSurface(Border border, string borderResourceKey = "OverlayBorderBrush") =>
+        Equals(border.Background, border.TryFindResource("OverlaySurfaceBrush")) &&
         Equals(border.BorderBrush, border.TryFindResource(borderResourceKey)) &&
-        UsesQuickAddResources(border, "CanvasBrush", borderResourceKey);
+        UsesQuickAddResources(border, "OverlaySurfaceBrush", borderResourceKey);
 
     private bool UsesQuickAddResources(FrameworkElement element, params string[] keys) =>
         keys.All(key =>

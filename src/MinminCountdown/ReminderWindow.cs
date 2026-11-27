@@ -1151,6 +1151,8 @@ internal sealed class ReminderCenterWindow : Window
             AutomationProperties.SetAutomationId(menuItem, automationId);
             if (option == ReminderSnoozeOption.Custom)
             {
+                // #360：预设与自由输入之间使用共享不可聚焦暖粉分隔线。
+                menu.Items.Add(new Separator());
                 menuItem.Click += (_, _) =>
                 {
                     if (menu.IsOpen)

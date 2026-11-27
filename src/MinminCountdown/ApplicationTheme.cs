@@ -20,6 +20,11 @@ internal sealed class ApplicationTheme : IDisposable
         Token("BackgroundColor", "BackgroundBrush", "#FFFDF0E4", SystemColorRole.Window),
         Token("CardColor", "CardBrush", "#FFFEFCFB", SystemColorRole.Window),
         Token("PanelColor", "PanelBrush", "#FFFFFDFC", SystemColorRole.Window),
+        // #360：浮层独立暖瓷 Surface、细边、弥散阴影与未选中 hover；高对比由 Surface 样式去阴影。
+        Token("OverlaySurfaceColor", "OverlaySurfaceBrush", "#FFFFFFFE", SystemColorRole.Window),
+        Token("OverlayBorderColor", "OverlayBorderBrush", "#FFE6CBC0", SystemColorRole.WindowText),
+        Token("OverlayShadowColor", "OverlayShadowBrush", "#1E3B190D", SystemColorRole.WindowText),
+        Token("OverlayHoverColor", "OverlayHoverBrush", "#FFFCEAE3", SystemColorRole.Control),
         Token("CardAltColor", "CardAltBrush", "#FFFEF9F5", SystemColorRole.Window),
         Token("StatusBarColor", "StatusBarBrush", "#FFFDFAF8", SystemColorRole.Window),
         Token("NoteColor", "NoteBrush", "#FFFEF5DC", SystemColorRole.Window),

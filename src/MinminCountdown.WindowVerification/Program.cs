@@ -27,6 +27,7 @@ internal static class Program
     internal const string FloatingQuickAddErrorLayoutFactName = "FloatingQuickAddActionPinnedInErrorState";
     internal const string SecondaryDwmSupportedFactName = "SecondaryWindowsUseDwmRoundedChromeAndBorderColor";
     internal const string SecondaryDwmFallbackFactName = "SecondaryWindowsFallbackSquareChromeWhenDwmUnsupported";
+    internal const string MainWindowDwmBorderFactName = "MainWindowDwmWarmBorderRequestAndFallback";
     internal const string ConfirmationDialogTitleFactName = "ConfirmationDialogTitleAppearsOnce";
     internal const string ConfirmationDialogResourcesFactName = "ConfirmationDialogReusesLocalWpfUiResources";
     internal const string MainTagRenameSyncFactName = "MainTagRenameSyncsAcrossAllSurfaces";
@@ -95,8 +96,8 @@ internal static class Program
         "提醒中心在默认 460 与最小 400 DIP 宽度下动作区恰为两行、互不重叠不裁切且第二行居中不拉伸；" +
         "条目不预创建自定义稍后控件，首次选「自定义」才创建并展开日期、时分与确认按钮，无效自定义时间错误紧邻其下（#320）";
     private const string ReminderCenterSnoozeMenuFactMeaning =
-        "提醒中心稍后提醒菜单应用共享暖粉样式、五项齐全且角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦菜单按钮，" +
-        "选预设一次完成稍后；送达前禁用、失败保留重试、打开来源可用、不抢焦点与有条目拒绝关闭不变（#320）";
+        "提醒中心稍后提醒菜单应用 #360 纯暖瓷 Surface/透明安全槽/暖棕阴影与菜单项透明零框，五项齐全且「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 暖粉分隔线；" +
+        "角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦，选预设一次完成稍后；送达、失败重试与关闭语义不变（#320/#360）";
     private const string ReminderRulesEditorSmokeFactMeaning =
         "规则编辑器在隔离桌面完成首帧，并能按自动化标识找到“提醒规则类型”下拉框（#297）";
     private const string ConfirmationDialogSmokeFactMeaning =
@@ -115,6 +116,8 @@ internal static class Program
         "提醒中心与规则编辑器改为不透明无边框窗口，支持系统窗铬时请求系统圆角、投影与 1 DIP 暖色边框并随系统对比度切换同步更新；提醒中心不抢焦点/不置顶/头部拖动/右上首次放置保留手动位置，规则编辑器居中/夹取/高度与缩放手柄可达均保持不变（#324）";
     private const string SecondaryDwmFallbackFactMeaning =
         "系统不支持 DWM 圆角、投影或边框色时（较旧 Windows、DWM 返回失败或抛出异常），提醒中心与规则编辑器均照常显示并可操作，保持非分层不透明与直角回退，由内容边界承担 1 DIP 暖边，并写出与管理窗口同类的回退诊断事件（#324）";
+    private const string MainWindowDwmBorderFactMeaning =
+        "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 暖粉边；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360）";
     private const string ConfirmationDialogTitleFactMeaning =
         "确认框标题在可见树只出现一次，窗口名称不变，取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314）";
     private const string ConfirmationDialogResourcesFactMeaning =
@@ -156,8 +159,9 @@ internal static class Program
     private const string RuleEditorFixedIntervalVisualFactMeaning =
         "规则编辑器固定间隔输入满足单层焦点描边、暖金焦点与危险错误边框（不挤布局）、对比度基线、系统对比度主题、可见标签 LabeledBy 关系，且 WPF-UI 资源不进入应用级资源、其他窗口外观不受影响（#330）";
     private const string OverlaySurfaceBordersFactMeaning =
-        "筛选、标签管理、显示设置与标签选择四个弹层（含主窗两处与浮窗一处标签选择器）表面边界均消费 ControlBorderBrush，" +
-        "对自身底色与各邻近页面/卡片表面对比度均不低于 3:1，保持原底色与 RadiusOverlay 圆角且无投影，并在系统对比度主题开启、换色与恢复时正确映射（#305）";
+        "筛选、标签管理、显示设置与标签选择四个业务弹层（含主窗两处与浮窗一处标签选择器）及共享下拉/日历均有左右 10、上 6、下 14 DIP 透明安全槽，" +
+        "真实可视 Surface 为 #FFFFFE 配 1 DIP #E6CBC0 和 #1E3B190D/20/6/270° 暖棕弥散阴影，外槽尺寸比 Surface 增加 20×20 DIP；" +
+        "系统高对比开启与换色时去阴影并映射 Window/WindowText 1 DIP 硬边，关闭后完整恢复（#360；沿用原事实 ID）";
     private const string FilterMatchModeAndFocusFactMeaning =
         "筛选弹层仅在已选不少于两个具体标签时显示并可聚焦匹配方式（默认任一匹配），0/1 个标签或「无标签」时完全折叠且不可聚焦；" +
         "「无标签」位于同标签芯片组并与具体标签互斥，筛选结果语义不变；四类弹层均保持打开聚焦首项、层内 Tab 循环与 Esc 关闭返焦生命周期（#305）";
@@ -180,11 +184,11 @@ internal static class Program
     private const string TagManagerErrorsEscDeleteFactMeaning =
         "标签管理重名或空名失败时错误贴在该行、保留用户输入并把焦点放回该输入框，修正即清；Esc 放弃未提交改名并关闭弹层返焦，删除标签保持取消默认确认与只解除关联、不删记录语义（#308）";
     private const string FloatingNoteOverflowNativeAndLazyFactMeaning =
-        "悬浮窗便签「…」不再为每张卡预创建弹层与按钮，打开时懒创建并跨卡复用共享暖粉原生 ContextMenu / MenuItem（#309），" +
-        "自动化角色为 Menu / MenuItem 且名称包含动作与便签对象，打开期间跟随系统对比度切换并产出实拍（#319）";
+        "悬浮窗便签「…」懒创建并跨卡复用原生 ContextMenu / MenuItem；#360 菜单 Surface 为纯暖瓷+透明安全槽+暖棕阴影，" +
+        "项常态透明零框、0,1/12,8 间距并带 14×14 铅笔/垃圾桶，危险聚焦为砖红+浅白且 ≥4.5:1；自动化角色、对象名、高对比去阴影与实拍保持完整";
     private const string FloatingNoteOverflowInteractionsAndMotionFactMeaning =
         "悬浮窗便签「…」支持方向键移动、Enter/空格激活编辑与删除（删除保持以取消为安全默认的确认框与 10 秒撤销，卡片 Delete 行为不变）、" +
-        "Esc 立即关闭并把焦点还给「…」触发器、点外部关闭；指针打开消费既有弹层进入与退出动效，键盘打开与系统关闭动画均即时到位（#319）";
+        "Esc 立即关闭并把焦点还给「…」触发器、点外部关闭；危险项键盘高亮用 DangerBrush 且浅白字 ≥4.5:1（#360）；指针/键盘/减弱动画时序不变（#319）";
     private const string CountdownDeadlineTimeTypingFactMeaning =
         "管理窗口倒计时截止时刻改为单一可键入 HH:mm:ss 文本框：新增默认当前北京时间、直接键入与编辑保存保持精确领域值，" +
         "光标按时/分/秒分段支持上下键步进与边界回绕，复用 TimeInputBehavior 兼顾 HH:mm 格式（#328）";
@@ -230,7 +234,7 @@ internal static class Program
     private const string ThemeLayeredControlSurfacesFactMeaning =
         "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
         "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
-        "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）";
+        "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）";
     private const string FormControlSurfaceAlignmentFactMeaning =
         "全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；" +
         "倒计时、便签、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP，题定行高为 41/40 DIP（#358）";
@@ -268,6 +272,7 @@ internal static class Program
             [FloatingQuickAddErrorLayoutFactName] = false,
             [SecondaryDwmSupportedFactName] = false,
             [SecondaryDwmFallbackFactName] = false,
+            [MainWindowDwmBorderFactName] = false,
             [ConfirmationDialogTitleFactName] = false,
             [ConfirmationDialogResourcesFactName] = false,
             [MainTagRenameSyncFactName] = false,
@@ -449,6 +454,11 @@ internal static class Program
                 SecondaryDwmFallbackFactMeaning,
                 () => SecondaryWindowDwmChromeScenario.RunUnsupportedDwmChromeFallback(
                     SecondaryDwmFallbackFactMeaning));
+            RunFact(
+                MainWindowDwmBorderFactName,
+                MainWindowDwmBorderFactMeaning,
+                () => SecondaryWindowDwmChromeScenario.RunMainWindowBorderColor(
+                    MainWindowDwmBorderFactMeaning));
             RunFact(ConfirmationDialogTitleFactName, ConfirmationDialogTitleFactMeaning, () =>
             {
                 WindowSmokeScenario.RunConfirmationDialogTitle();

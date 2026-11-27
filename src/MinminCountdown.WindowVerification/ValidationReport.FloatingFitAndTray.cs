@@ -938,13 +938,25 @@ internal static partial class ValidationReport
             WindowValidationInput.Pump(menu.Dispatcher);
             var items = new[] { openManager, restore, resetPosition, exit };
             foreach (var item in items) item.ApplyTemplate();
-            if (!ReferenceEquals(menu.Background, Application.Current.FindResource("CanvasBrush")) ||
-                !ReferenceEquals(menu.BorderBrush, Application.Current.FindResource("ControlBorderBrush")) ||
+            var menuSurface = Descendants<Border>(menu).FirstOrDefault();
+            var separator = menu.Items[3] as Separator;
+            if (!ReferenceEquals(menu.Background, Application.Current.FindResource("OverlaySurfaceBrush")) ||
+                !ReferenceEquals(menu.BorderBrush, Application.Current.FindResource("OverlayBorderBrush")) ||
+                menuSurface is null ||
+                menuSurface.Margin != new Thickness(10, 6, 10, 14) ||
+                menuSurface.CornerRadius != (CornerRadius)Application.Current.FindResource("RadiusOverlay") ||
+                menuSurface.Effect is not System.Windows.Media.Effects.DropShadowEffect ||
+                separator is null || separator.Focusable || KeyboardNavigation.GetIsTabStop(separator) ||
                 !items.All(item => item.FontSize == (double)Application.Current.FindResource("TypeBodyFontSize") &&
                     item.FontFamily.Source == ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source &&
-                    ReferenceEquals(item.Foreground, Application.Current.FindResource("InkBrush"))))
+                    item.Background is SolidColorBrush rest && rest.Color.A == 0 &&
+                    item.BorderThickness == new Thickness(0) &&
+                    item.Margin == new Thickness(0, 1, 0, 1) &&
+                    item.Padding == new Thickness(12, 8, 12, 8)) ||
+                !items.Take(3).All(item => ReferenceEquals(item.Foreground, Application.Current.FindResource("InkBrush"))) ||
+                !ReferenceEquals(exit.Foreground, Application.Current.FindResource("DangerBrush")))
             {
-                throw new InvalidOperationException("#232 托盘实际菜单未使用主题文字、背景、边界和字号 token。" +
+                throw new InvalidOperationException("#360 托盘实际菜单未使用暖瓷 Surface、圆角、分隔线、透明零框与危险退出 token。" +
                     $" background={menu.Background}; border={menu.BorderBrush}; items=" +
                     string.Join("|", items.Select(item => $"{item.Header}:highlight={item.IsHighlighted},font={item.FontFamily.Source},size={item.FontSize},foreground={item.Foreground}")));
             }
@@ -967,6 +979,16 @@ internal static partial class ValidationReport
                 !ReferenceEquals(openManager.Foreground, Application.Current.FindResource("MainActionTextBrush")))
                 throw new InvalidOperationException("#232 托盘真实键盘高亮未使用主行动配色。" +
                     $" open={menu.IsOpen}; focused={Keyboard.FocusedElement}; enabled={openManager.IsEnabled}; visible={openManager.IsVisible}; focusable={openManager.Focusable}; highlighted={openManager.IsHighlighted}; background={openManager.Background}; foreground={openManager.Foreground}");
+
+            Keyboard.Focus(exit);
+            WindowValidationInput.Pump(menu.Dispatcher);
+            if (!exit.IsKeyboardFocused || !exit.IsHighlighted ||
+                !ReferenceEquals(exit.Background, Application.Current.FindResource("DangerBrush")) ||
+                !ReferenceEquals(exit.Foreground, Application.Current.FindResource("MainActionTextBrush")) ||
+                !ApplicationTheme.MeetsContrast(exit.Background, exit.Foreground, 4.5))
+                throw new InvalidOperationException("#360 托盘退出危险高亮不是砖红+浅白，或文字对比度低于 4.5:1。");
+            Keyboard.Focus(openManager);
+            WindowValidationInput.Pump(menu.Dispatcher);
 
             static bool ColorIs(Brush brush, Color color) => brush is SolidColorBrush solid && solid.Color == color;
             var dayCanvas = ((SolidColorBrush)menu.Background).Color;

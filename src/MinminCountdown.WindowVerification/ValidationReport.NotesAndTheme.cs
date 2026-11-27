@@ -664,16 +664,18 @@ internal static partial class ValidationReport
             PumpDispatcher();
             main.UpdateLayout();
 
-            var countdownPanelsFollowTheme = new (Border? Panel, string BorderKey)[]
+            var countdownPanelsFollowTheme = new Border?[]
                 {
-                    (main.FindName("CountdownWorkspaceBackdrop") as Border, "PeachLineBrush"),
-                    (main.FindName("CountdownEditorSurface") as Border, "PeachLineBrush"),
-                    (main.FindName("CountdownPreferencesSurface") as Border, "ControlBorderBrush")
+                    main.FindName("CountdownWorkspaceBackdrop") as Border,
+                    main.FindName("CountdownEditorSurface") as Border
                 }
-                .All(entry =>
-                    entry.Panel is not null &&
-                    UsesResource(entry.Panel, Border.BackgroundProperty, "BackgroundBrush") &&
-                    UsesResource(entry.Panel, Border.BorderBrushProperty, entry.BorderKey));
+                .All(panel =>
+                    panel is not null &&
+                    UsesResource(panel, Border.BackgroundProperty, "BackgroundBrush") &&
+                    UsesResource(panel, Border.BorderBrushProperty, "PeachLineBrush")) &&
+                main.FindName("CountdownPreferencesSurface") is Border preferencesSurface &&
+                UsesResource(preferencesSurface, Border.BackgroundProperty, "OverlaySurfaceBrush") &&
+                UsesResource(preferencesSurface, Border.BorderBrushProperty, "OverlayBorderBrush");
             var notePanel = main.FindName("NoteEditorPanel") as Border;
             var panelsFollowTheme =
                 countdownPanelsFollowTheme &&

@@ -1294,7 +1294,14 @@ public static class MotionValidationContractHarness
 
     private static double[] ColorValues(Border surface)
     {
-        var color = ((SolidColorBrush)surface.Background).Color;
+        // #357 主行动使用纵向渐变；动画仍按对应 stop 插值，夹具读取末 stop 与 MainAction* 纯色语义对照。
+        var color = surface.Background switch
+        {
+            SolidColorBrush solid => solid.Color,
+            LinearGradientBrush gradient when gradient.GradientStops.Count > 0 =>
+                gradient.GradientStops.OrderBy(stop => stop.Offset).Last().Color,
+            _ => throw new InvalidOperationException("主行动 Surface 必须是纯色或带 stops 的线性渐变。")
+        };
         return new[] { (double)color.R, color.G, color.B };
     }
 

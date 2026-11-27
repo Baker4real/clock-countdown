@@ -301,8 +301,8 @@ internal static class FloatingNoteOverflowMenuScenario
                 Require(menu is { IsOpen: true }, "键盘 Enter 未打开原生菜单。");
                 Check(failures, "键盘 Enter 打开时立即到位（不播进入过渡）",
                     Math.Abs(menu!.Opacity - 1.0) < 0.001 &&
-                    Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                    !IsOpacityAnimated(menu));
+                    Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                    !IsOpacityAnimated(MotionSurface(menu)));
 
                 var items = menu.Items.OfType<MenuItem>().ToArray();
                 Require(items.Length == 2, "原生菜单项数量不是 2。");
@@ -362,9 +362,9 @@ internal static class FloatingNoteOverflowMenuScenario
                 WindowValidationInput.Pump(floating.Dispatcher);
                 Check(failures, "焦点在「…」按钮时按 Down 立即打开菜单",
                     menu.IsOpen &&
-                    Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                    Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                    !IsOpacityAnimated(menu));
+                    Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                    Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                    !IsOpacityAnimated(MotionSurface(menu)));
                 WindowValidationInput.RaiseKey(menu, Key.Escape);
                 Settle(floating);
                 Check(failures, "Down 打开后按 Esc 关闭并回到触发器",
@@ -380,13 +380,13 @@ internal static class FloatingNoteOverflowMenuScenario
                     {
                         if (menu.IsOpen)
                         {
-                            enterSamples.Add((menu.Opacity, ReadTranslateY(menu), IsOpacityAnimated(menu)));
+                            enterSamples.Add((MotionSurface(menu).Opacity, ReadTranslateY(MotionSurface(menu)), IsOpacityAnimated(MotionSurface(menu))));
                         }
 
                         return menu.IsOpen &&
-                               Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                               Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                               !IsOpacityAnimated(menu);
+                               Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                               Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                               !IsOpacityAnimated(MotionSurface(menu));
                     });
                 Check(failures, "指针打开消费弹层进入动效（观察到透明/位移中间态并落到 1/0）",
                     enterSettled.Completed &&
@@ -408,7 +408,7 @@ internal static class FloatingNoteOverflowMenuScenario
                     2000,
                     () =>
                     {
-                        exitSamples.Add((menu.IsOpen, menu.Opacity, ReadTranslateY(menu), IsOpacityAnimated(menu)));
+                        exitSamples.Add((menu.IsOpen, MotionSurface(menu).Opacity, ReadTranslateY(MotionSurface(menu)), IsOpacityAnimated(MotionSurface(menu))));
                         return !menu.IsOpen;
                     });
                 Check(failures, "点击外部触发退出动效并关闭菜单（退出期间保持可见并完成淡出收回）",
@@ -430,9 +430,9 @@ internal static class FloatingNoteOverflowMenuScenario
                     floating.Dispatcher,
                     2000,
                     () => menu.IsOpen &&
-                          Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                          Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                          !IsOpacityAnimated(menu));
+                          Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                          Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                          !IsOpacityAnimated(MotionSurface(menu)));
                 Require(reopenBaseSettled.Completed && menu.IsOpen, "同卡退出中途重开前置打开失败。");
 
                 using (WindowValidationInput.AcquireContextMenuInputForValidation(menu))
@@ -447,9 +447,9 @@ internal static class FloatingNoteOverflowMenuScenario
                     2000,
                     () => menu.IsOpen &&
                           !PopupMotionBehavior.IsContextMenuClosing(menu) &&
-                          Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                          Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                          !IsOpacityAnimated(menu));
+                          Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                          Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                          !IsOpacityAnimated(MotionSurface(menu)));
                 Check(failures, "同卡退出中途重开保持打开、未处于退出态且保留原触发器 PlacementTarget",
                     closingBeforeMidExitReopen &&
                     midExitReopenSettled.Completed &&
@@ -472,9 +472,9 @@ internal static class FloatingNoteOverflowMenuScenario
                     floating.Dispatcher,
                     2000,
                     () => menu.IsOpen &&
-                          Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                          Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                          !IsOpacityAnimated(menu));
+                          Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                          Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                          !IsOpacityAnimated(MotionSurface(menu)));
                 Require(reopenForEditBaseSettled.Completed && menu.IsOpen, "同卡退出中途重开（编辑校验）前置打开失败。");
 
                 using (WindowValidationInput.AcquireContextMenuInputForValidation(menu))
@@ -489,9 +489,9 @@ internal static class FloatingNoteOverflowMenuScenario
                     2000,
                     () => menu.IsOpen &&
                           !PopupMotionBehavior.IsContextMenuClosing(menu) &&
-                          Math.Abs(menu.Opacity - 1.0) < 0.001 &&
-                          Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                          !IsOpacityAnimated(menu));
+                          Math.Abs(MotionSurface(menu).Opacity - 1.0) < 0.001 &&
+                          Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                          !IsOpacityAnimated(MotionSurface(menu)));
                 Check(failures, "同卡退出中途重开（编辑校验）保持打开与 PlacementTarget",
                     closingBeforeEditReopen &&
                     reopenForEditSettled.Completed &&
@@ -551,8 +551,8 @@ internal static class FloatingNoteOverflowMenuScenario
                 Require(menu is { IsOpen: true }, "关闭动画时指针点击未打开原生菜单。");
                 Check(failures, "系统关闭动画时指针打开立即到位（Opacity=1、Y=0、无动画时钟）",
                     Math.Abs(menu!.Opacity - 1.0) < 0.001 &&
-                    Math.Abs(ReadTranslateY(menu)) < 0.001 &&
-                    !IsOpacityAnimated(menu));
+                    Math.Abs(ReadTranslateY(MotionSurface(menu))) < 0.001 &&
+                    !IsOpacityAnimated(MotionSurface(menu)));
 
                 using (WindowValidationInput.AcquireContextMenuInputForValidation(menu))
                 {
@@ -951,6 +951,12 @@ internal static class FloatingNoteOverflowMenuScenario
 
     private static IntPtr MakeLParam(int x, int y) =>
         new((unchecked((short)y) << 16) | (unchecked((ushort)(short)x)));
+
+    private static FrameworkElement MotionSurface(ContextMenu menu)
+    {
+        menu.ApplyTemplate();
+        return menu.Template?.FindName("Surface", menu) as FrameworkElement ?? menu;
+    }
 
     private static double ReadTranslateY(UIElement element) =>
         element.RenderTransform switch

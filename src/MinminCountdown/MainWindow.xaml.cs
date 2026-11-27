@@ -618,8 +618,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal void ShowWorkspace(WorkspaceKind workspace) => ShowWorkspace(workspace, immediateIndicator: false);
 
-    internal void ShowWorkspace(WorkspaceKind workspace, bool immediateIndicator)
+    internal void ShowWorkspace(WorkspaceKind workspace, bool immediateIndicator) =>
+        ShowWorkspaceCore(workspace, immediateIndicator, pointerInitiated: false);
+
+    internal void ShowWorkspaceFromPointer(WorkspaceKind workspace) =>
+        ShowWorkspaceCore(workspace, immediateIndicator: false, pointerInitiated: true);
+
+    private void ShowWorkspaceCore(WorkspaceKind workspace, bool immediateIndicator, bool pointerInitiated)
     {
+        var workspaceChanged = _workspace != workspace;
         _workspace = workspace;
         var showCountdowns = workspace == WorkspaceKind.Countdowns;
         CountdownWorkspace.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
@@ -642,6 +649,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             RenderVisibleWorkspace();
         }
+
+        WorkspaceEntryMotion.Enter(
+            showCountdowns ? CountdownWorkspace : NotesWorkspace,
+            showCountdowns ? WorkspaceEntryDirection.Backward : WorkspaceEntryDirection.Forward,
+            immediate: !pointerInitiated || !workspaceChanged);
     }
 
     void IManagerWorkspaceHost.Reveal(WorkspaceKind workspace) => Reveal(workspace);
@@ -1178,8 +1190,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         CloseButton.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         MinimizeButton.Click += (_, _) => MinimizeToTray();
-        CountdownTab.Click += (_, _) => ShowWorkspace(WorkspaceKind.Countdowns);
-        NotesTab.Click += (_, _) => ShowWorkspace(WorkspaceKind.Notes);
+        WorkspaceEntryMotion.BindPointer(CountdownTab, pointerInitiated =>
+        {
+            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Countdowns);
+            else ShowWorkspace(WorkspaceKind.Countdowns);
+        });
+        WorkspaceEntryMotion.BindPointer(NotesTab, pointerInitiated =>
+        {
+            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Notes);
+            else ShowWorkspace(WorkspaceKind.Notes);
+        });
         FilterButton.Click += (_, _) => PopupMotionBehavior.Toggle(FilterPopup);
         TagManagerButton.Click += (_, _) =>
         {

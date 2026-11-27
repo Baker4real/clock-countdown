@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -9,6 +10,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -544,6 +546,22 @@ public sealed class PopupInputObservation
     public bool? StaysOpen { get; set; }
 }
 
+public sealed class CheckBoxBindingSource : INotifyPropertyChanged
+{
+    private bool _isChecked;
+    public event PropertyChangedEventHandler PropertyChanged;
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (_isChecked == value) return;
+            _isChecked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked)));
+        }
+    }
+}
+
 public sealed class MotionObservation
 {
     public string Phase { get; set; }
@@ -623,9 +641,10 @@ public static class MotionValidationContractHarness
     private const int DeadlineMilliseconds = 300;
     private static readonly string[] DurationKeys = {
         "MotionHoverDuration", "MotionPressDuration", "MotionPopupEnterDuration",
-        "MotionPopupExitDuration", "MotionIndicatorDuration"
+        "MotionPopupExitDuration", "MotionIndicatorDuration", "MotionRevealExpandDuration",
+        "MotionRevealCollapseDuration", "MotionWorkspaceEnterDuration", "MotionCheckTickDuration"
     };
-    private static readonly double[] EnabledMilliseconds = { 120, 100, 140, 90, 160 };
+    private static readonly double[] EnabledMilliseconds = { 120, 100, 140, 90, 160, 180, 130, 110, 100 };
     // Quartic ease-out stays inside the 10%-90% sample band for
     // 0.9^(1/4) - 0.1^(1/4) of a transition: about 37 ms of the shortest 90 ms
     // token. One- or two-tick frame gaps cannot skip that band; a longer stall can.
@@ -1018,6 +1037,14 @@ public static class MotionValidationContractHarness
         return null;
     }
 
+    private static ScaleTransform Scale(FrameworkElement visual)
+    {
+        if (visual.RenderTransform is ScaleTransform direct) return direct;
+        if (visual.RenderTransform is TransformGroup group)
+            return group.Children.OfType<ScaleTransform>().LastOrDefault();
+        return null;
+    }
+
     private static MotionObservation Observe(MotionScenarioResult result, string phase,
         Func<double[]> values, Func<bool> animated, Func<bool> isOpen = null,
         RenderingEventArgs rendering = null, bool record = true)
@@ -1305,6 +1332,262 @@ public static class MotionValidationContractHarness
         return new[] { (double)color.R, color.G, color.B };
     }
 
+    // #361：高度揭示必须取真实 Rendering 帧；同步属性、仅有时钟或终态截图都不能替代这些断言。
+    private static void HeightReveal(MotionScenarioResult result)
+    {
+        var content = new Border { Width = 180, Height = 96, Background = Brushes.White };
+        var host = new Border { Visibility = Visibility.Collapsed, Child = content };
+        var panel = new StackPanel { Children = { host } };
+        Window window = null;
+        Func<double[]> values = () => new[] { host.Visibility == Visibility.Visible ? host.ActualHeight : 0, host.Opacity };
+        Func<bool> animated = () => Animated(host, FrameworkElement.HeightProperty) ||
+            Animated(host, UIElement.OpacityProperty);
+        Func<bool> visible = () => host.Visibility == Visibility.Visible;
+        Action<bool, bool> setExpanded = (expanded, immediate) =>
+            Call("HeightRevealMotion", "SetExpanded", host, expanded, immediate);
+        var expandedTarget = new[] { 96.0, 1.0 };
+        var collapsedTarget = new[] { 0.0, 0.0 };
+        try
+        {
+            // 未 Loaded 的程序初始化即使没显式传 immediate，也必须直接到终态。
+            setExpanded(true, false);
+            Require(visible() && double.IsNaN(host.Height) && host.Opacity == 1 && !animated(),
+                "height-reveal：初始化未直接写入 Auto 高度、完全不透明且无时钟的展开状态。");
+            window = ShowFixture(panel);
+            var initial = ObserveFrame(result, "height-reveal-initial-first-frame", host, values, animated, visible);
+            Require(Immediate(initial.Values, expandedTarget, initial.HasAnimation, 0.000001) && visible(),
+                "height-reveal：初始化首帧仍有活动时钟或未保持展开终态。");
+            setExpanded(false, true);
+            Require(!visible() && !animated(), "height-reveal：即时复位没有 Collapsed。");
+            if (!result.Enabled)
+            {
+                setExpanded(true, false);
+                var offOpen = ObserveFrame(result, "height-reveal-off-open-first-frame", host, values, animated, visible);
+                Require(visible() && Immediate(offOpen.Values, expandedTarget, offOpen.HasAnimation, 0.000001),
+                    "height-reveal：reduced 展开首帧不是无时钟终态。");
+                setExpanded(false, false);
+                var offClose = ObserveFrame(result, "height-reveal-off-close-first-frame", host, values, animated, visible);
+                Require(!visible() && Immediate(offClose.Values, collapsedTarget, offClose.HasAnimation, 0.000001),
+                    "height-reveal：reduced 收起首帧没有立即 Collapsed。");
+                return;
+            }
+
+            setExpanded(true, false);
+            var opening = Trajectory(result, "height-reveal-opening", host, values, animated,
+                value => visible() && Intermediate(collapsedTarget, value, expandedTarget), visible);
+            Require(opening.All(frame => frame.IsOpen == true && frame.Values[0] >= 0 && frame.Values[1] >= 0) &&
+                host.ClipToBounds && opening[opening.Count - 1].Values[1] > 0,
+                "height-reveal：展开过程未保持可见、非负实时高度/不透明度和裁剪。");
+            var before = Observe(result, "height-reveal-close-before", values, animated, visible);
+            setExpanded(false, false);
+            var committed = Observe(result, "height-reveal-close-committed", values, animated, visible);
+            Require(visible(), "height-reveal：收起动画开始时就提前 Collapsed。");
+            var after = ObserveFrame(result, "height-reveal-close-first-frame", host, values, animated, visible);
+            Require(ContinuesFromSnapshot(before, committed, after, collapsedTarget, 130, 0.002),
+                "height-reveal：展开中途收起的首帧没有从实时高度和不透明度续接。",
+                LateFirstFrame(before, after, 130));
+            WaitFor(result, "height-reveal-closing-middle", host, values, animated,
+                value => visible() && Intermediate(before.Values, value, collapsedTarget), visible, after);
+            before = Observe(result, "height-reveal-reopen-before", values, animated, visible);
+            setExpanded(true, false);
+            committed = Observe(result, "height-reveal-reopen-committed", values, animated, visible);
+            after = ObserveFrame(result, "height-reveal-reopen-first-frame", host, values, animated, visible);
+            Require(ContinuesFromSnapshot(before, committed, after, expandedTarget, 180, 0.002),
+                "height-reveal：收起中途展开的首帧没有从实时高度和不透明度续接。",
+                LateFirstFrame(before, after, 180));
+            WaitFor(result, "height-reveal-reopening-middle", host, values, animated,
+                value => visible() && Intermediate(before.Values, value, expandedTarget), visible, after);
+            WaitFor(result, "height-reveal-expanded-final", host, values, animated,
+                value => visible() && !animated() && Near(value, expandedTarget, 0.000001), visible);
+            Require(double.IsNaN(host.Height) && host.ClipToBounds,
+                "height-reveal：展开完成后残留固定 Height 或撤销裁剪，后续内容可能被截断。");
+
+            setExpanded(false, false);
+            WaitFor(result, "height-reveal-collapse-final", host, values, animated,
+                value => !visible() && !animated() && Near(value, collapsedTarget, 0.000001), visible);
+            setExpanded(true, false);
+            WaitFor(result, "height-reveal-keyboard-interrupt-before", host, values, animated,
+                value => visible() && Intermediate(collapsedTarget, value, expandedTarget), visible);
+            setExpanded(true, true);
+            var keyboardOpen = ObserveFrame(result, "height-reveal-keyboard-open-first-frame", host, values, animated, visible);
+            Require(visible() && double.IsNaN(host.Height) &&
+                Immediate(keyboardOpen.Values, expandedTarget, keyboardOpen.HasAnimation, 0.000001),
+                "height-reveal：键盘/即时展开首帧仍有活动时钟或固定裁剪高度。");
+            setExpanded(false, true);
+            var keyboardClose = ObserveFrame(result, "height-reveal-keyboard-close-first-frame", host, values, animated, visible);
+            Require(!visible() && Immediate(keyboardClose.Values, collapsedTarget, keyboardClose.HasAnimation, 0.000001),
+                "height-reveal：键盘/即时收起首帧仍有活动时钟或没有 Collapsed。");
+        }
+        finally
+        {
+            if (window != null)
+            {
+                try { setExpanded(false, true); } catch { }
+                window.Close();
+                Pump();
+            }
+        }
+    }
+
+    // #361：生产模板的真实指针/键盘/Binding 路径；对勾缩放只能由指针勾选启动。
+    private static void CheckboxTick(MotionScenarioResult result)
+    {
+        foreach (var resourceKey in new string[] { null, "CompletionCheckBox" })
+        {
+            var source = new CheckBoxBindingSource { IsChecked = true };
+            var check = new CheckBox {
+                Content = resourceKey ?? "Shared",
+                Style = resourceKey == null
+                    ? (Style)_application.FindResource(typeof(CheckBox))
+                    : (Style)_application.FindResource(resourceKey)
+            };
+            BindingOperations.SetBinding(check, ToggleButton.IsCheckedProperty,
+                new System.Windows.Data.Binding(nameof(CheckBoxBindingSource.IsChecked)) {
+                    Source = source, Mode = BindingMode.TwoWay
+                });
+            var panel = new StackPanel { Children = { check } };
+            Window window = null;
+            System.Windows.Shapes.Path tick = null;
+            var label = resourceKey ?? "shared-checkbox";
+            Func<double[]> values = () => new[] { Scale(tick)?.ScaleX ?? double.NaN,
+                Scale(tick)?.ScaleY ?? double.NaN };
+            Func<bool> animated = () => Scale(tick) is ScaleTransform scale &&
+                (Animated(scale, ScaleTransform.ScaleXProperty) || Animated(scale, ScaleTransform.ScaleYProperty));
+            var target = new[] { 1.0, 1.0 };
+            try
+            {
+                window = ShowFixture(panel);
+                check.ApplyTemplate();
+                tick = check.Template.FindName("Tick", check) as System.Windows.Shapes.Path;
+                Require(tick != null, label + "：生产模板缺少 Tick Path。");
+                var initial = ObserveFrame(result, label + "-binding-initial-first-frame", tick, values, animated);
+                Require(check.IsChecked == true && tick.Visibility == Visibility.Visible &&
+                    tick.RenderTransformOrigin == new Point(0.5, 0.5) &&
+                    Immediate(initial.Values, target, initial.HasAnimation, 0.000001),
+                    label + "：初始 Binding 勾选首帧不应有对勾动画。");
+                source.IsChecked = false;
+                source.IsChecked = true;
+                var binding = ObserveFrame(result, label + "-binding-refresh-first-frame", tick, values, animated);
+                Require(Immediate(binding.Values, target, binding.HasAnimation, 0.000001),
+                    label + "：Binding 刷新首帧仍有对勾时钟。");
+                source.IsChecked = false;
+                if (!result.Enabled)
+                {
+                    PointerClick(check);
+                    var off = ObserveFrame(result, label + "-off-pointer-first-frame", tick, values, animated);
+                    Require(check.IsChecked == true && Immediate(off.Values, target, off.HasAnimation, 0.000001),
+                        label + "：reduced 指针勾选首帧仍有对勾时钟。");
+                    PointerClick(check);
+                    var offUncheck = ObserveFrame(result, label + "-off-uncheck-first-frame", tick, values, animated);
+                    Require(check.IsChecked == false && Immediate(offUncheck.Values, target, offUncheck.HasAnimation, 0.000001),
+                        label + "：reduced 取消勾选仍有对勾时钟。");
+                    continue;
+                }
+
+                window.Activate();
+                Keyboard.Focus(check);
+                Call("WindowValidationInput", "RaisePreviewKey", check, Key.Space, ModifierKeys.None);
+                Call("WindowValidationInput", "RaiseKey", check, Key.Space, ModifierKeys.None);
+                var keyboard = ObserveFrame(result, label + "-keyboard-first-frame", tick, values, animated);
+                Require(check.IsChecked == true && Immediate(keyboard.Values, target, keyboard.HasAnimation, 0.000001),
+                    label + "：键盘 Space 勾选首帧仍有对勾时钟。");
+                Call("WindowValidationInput", "RaisePreviewKey", check, Key.Space, ModifierKeys.None);
+                Call("WindowValidationInput", "RaiseKey", check, Key.Space, ModifierKeys.None);
+                Require(check.IsChecked == false && !animated(), label + "：键盘取消勾选未即时复位。");
+
+                PointerClick(check);
+                var start = new[] { 0.65, 0.65 };
+                var opening = Trajectory(result, label + "-pointer-tick", tick, values, animated,
+                    value => check.IsChecked == true && tick.Visibility == Visibility.Visible &&
+                        Intermediate(start, value, target));
+                Require(opening.All(frame => frame.Values.All(value => value >= 0.649999 && value <= 1.000001)),
+                    label + "：指针对勾不是中心 0.65→1.0 缩放。");
+                PointerClick(check);
+                var uncheck = ObserveFrame(result, label + "-pointer-uncheck-first-frame", tick, values, animated);
+                Require(check.IsChecked == false && Immediate(uncheck.Values, target, uncheck.HasAnimation, 0.000001),
+                    label + "：指针取消勾选首帧未即时清钟并复位。");
+            }
+            finally
+            {
+                if (window != null) { window.Close(); Pump(); }
+            }
+        }
+
+        static void PointerClick(CheckBox check)
+        {
+            Call("WindowValidationInput", "RaisePickerPointer", check, UIElement.PreviewMouseLeftButtonDownEvent);
+            var released = (bool)Call("WindowValidationInput", "RaisePickerPointer", check,
+                UIElement.PreviewMouseLeftButtonUpEvent);
+            Require(released, "CheckBox 原生指针 release 未被处理。");
+        }
+    }
+
+    // #361：切页只给新进入工作区的 Opacity/Translate.X，方向由显式调用参数而不是输入设备嗅探决定。
+    private static void WorkspaceEntry(MotionScenarioResult result)
+    {
+        var entering = new Border { Width = 220, Height = 100, Background = Brushes.White };
+        var panel = new Grid { Children = { entering } };
+        var forward = Enum.Parse(AppType("WorkspaceEntryDirection"), "Forward");
+        var backward = Enum.Parse(AppType("WorkspaceEntryDirection"), "Backward");
+        Action<object, bool> enter = (direction, immediate) =>
+            Call("WorkspaceEntryMotion", "Enter", entering, direction, immediate);
+        Func<double[]> values = () => new[] { entering.Opacity, Translation(entering)?.X ?? double.NaN };
+        Func<bool> animated = () => Animated(entering, UIElement.OpacityProperty) ||
+            (Translation(entering) is TranslateTransform move && Animated(move, TranslateTransform.XProperty));
+        var target = new[] { 1.0, 0.0 };
+        Window window = null;
+        try
+        {
+            enter(forward, false);
+            Require(Immediate(values(), target, animated(), 0.000001),
+                "workspace-entry：初始化未直接到终态。");
+            window = ShowFixture(panel);
+            var initial = ObserveFrame(result, "workspace-entry-initial-first-frame", entering, values, animated);
+            Require(Immediate(initial.Values, target, initial.HasAnimation, 0.000001),
+                "workspace-entry：初始化首帧仍有活动时钟。");
+            if (!result.Enabled)
+            {
+                enter(forward, false);
+                var off = ObserveFrame(result, "workspace-entry-off-first-frame", entering, values, animated);
+                Require(Immediate(off.Values, target, off.HasAnimation, 0.000001),
+                    "workspace-entry：reduced 首帧仍有活动时钟。");
+                return;
+            }
+
+            enter(forward, false);
+            var fromRight = new[] { 0.35, 4.0 };
+            var opening = Trajectory(result, "workspace-entry-forward", entering, values, animated,
+                value => Intermediate(fromRight, value, target));
+            Require(opening.All(frame => frame.Values[1] <= 4.000001 && frame.Values[1] >= -0.000001),
+                "workspace-entry：正向进入不是从右侧 4 DIP 同向微滑。");
+            var before = Observe(result, "workspace-entry-reverse-before", values, animated);
+            enter(backward, false);
+            var committed = Observe(result, "workspace-entry-reverse-committed", values, animated);
+            var after = ObserveFrame(result, "workspace-entry-reverse-first-frame", entering, values, animated);
+            Require(ContinuesFromSnapshot(before, committed, after, target, 110, 0.002),
+                "workspace-entry：反向切换没有从实时 Opacity/X 续接。",
+                LateFirstFrame(before, after, 110));
+            WaitFor(result, "workspace-entry-reverse-final", entering, values, animated,
+                value => !animated() && Near(value, target, 0.000001), firstFrame: after);
+
+            enter(backward, false);
+            var fromLeft = new[] { 0.35, -4.0 };
+            var backwardOpening = Trajectory(result, "workspace-entry-backward", entering, values, animated,
+                value => Intermediate(fromLeft, value, target));
+            Require(backwardOpening.All(frame => frame.Values[1] >= -4.000001 && frame.Values[1] <= 0.000001),
+                "workspace-entry：反向进入不是从左侧 -4 DIP 同向微滑。");
+            enter(forward, true);
+            var keyboard = ObserveFrame(result, "workspace-entry-keyboard-first-frame", entering, values, animated);
+            Require(Immediate(keyboard.Values, target, keyboard.HasAnimation, 0.000001),
+                "workspace-entry：键盘即时路径首帧仍有活动时钟。");
+        }
+        finally
+        {
+            try { enter(forward, true); } catch { }
+            if (window != null) { window.Close(); Pump(); }
+        }
+    }
+
     private static void Buttons(MotionScenarioResult result)
     {
         var button = new Button { Content = "Motion fixture", Width = 140, Height = 40,
@@ -1404,6 +1687,134 @@ public static class MotionValidationContractHarness
         }
     }
 
+    // #361：缩放与既有 140ms 位移/淡入必须落在同一可视 Surface 上，不能以透明外槽代替。
+    private static void AnchoredPopupScale(MotionScenarioResult result, bool above, bool contextMenu)
+    {
+        var trigger = new Button { Content = "Anchored scale", Width = 160, Height = 38,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = above ? VerticalAlignment.Bottom : VerticalAlignment.Top };
+        var panel = new Grid { Children = { trigger } };
+        DependencyObject owner;
+        Action open;
+        Action close;
+        Func<bool> isOpen;
+        Func<FrameworkElement> resolveVisual;
+        var surface = new Border { Width = 180, Height = above ? 240 : 90, Background = Brushes.White };
+        if (contextMenu)
+        {
+            var menu = (ContextMenu)Activator.CreateInstance(AppType("MotionContextMenu"), true);
+            menu.PlacementTarget = trigger;
+            menu.Placement = PlacementMode.Bottom;
+            menu.Items.Add(new MenuItem { Header = "Motion" });
+            Call("SharedMenuStyles", "Apply", menu);
+            Call("PopupMotionBehavior", "AttachContextMenu", menu);
+            owner = menu;
+            open = () => Call("PopupMotionBehavior", "OpenContextMenu", menu, false);
+            close = () => Call("PopupMotionBehavior", "CloseContextMenu", menu, false);
+            isOpen = () => menu.IsOpen;
+            resolveVisual = () => {
+                menu.ApplyTemplate();
+                return menu.Template?.FindName("Surface", menu) as FrameworkElement ?? menu;
+            };
+        }
+        else
+        {
+            var popup = new Popup { PlacementTarget = trigger, Placement = PlacementMode.Bottom,
+                Child = surface, AllowsTransparency = true };
+            Call("OverlaySurfaceMaterial", "Apply", popup);
+            Call("PopupMotionBehavior", "Attach", popup);
+            owner = popup;
+            open = () => Call("PopupMotionBehavior", "Open", popup);
+            close = () => Call("PopupMotionBehavior", "Close", popup);
+            isOpen = () => popup.IsOpen;
+            resolveVisual = () => (FrameworkElement)Call("OverlaySurfaceMaterial", "ResolveVisibleSurface", popup);
+        }
+
+        Window window = null;
+        FrameworkElement visual = null;
+        var offset = above ? PopupOffset : -PopupOffset;
+        var closedTarget = new[] { 0.0, offset, 0.96, 0.96 };
+        var openTarget = new[] { 1.0, 0.0, 1.0, 1.0 };
+        var label = (contextMenu ? "context-menu" : "popup") + (above ? "-above" : "-below");
+        Func<double[]> values = () => new[] { visual.Opacity, Translation(visual)?.Y ?? double.NaN,
+            Scale(visual)?.ScaleX ?? double.NaN, Scale(visual)?.ScaleY ?? double.NaN };
+        Func<bool> animated = () => Animated(visual, UIElement.OpacityProperty) ||
+            (Translation(visual) is TranslateTransform move && Animated(move, TranslateTransform.YProperty)) ||
+            (Scale(visual) is ScaleTransform scale && (Animated(scale, ScaleTransform.ScaleXProperty) ||
+                Animated(scale, ScaleTransform.ScaleYProperty)));
+        try
+        {
+            window = ShowFixture(panel, above ? 260 : 260,
+                above ? NearWorkAreaBottom(260) : NearWorkAreaTop());
+            open();
+            visual = resolveVisual();
+            Require(visual != null, label + "：没有可视 Surface。");
+            if (!result.Enabled)
+            {
+                var offOpen = ObserveFrame(result, label + "-off-open-first-frame", visual, values, animated, isOpen);
+                Require(isOpen() && Immediate(offOpen.Values, openTarget, offOpen.HasAnimation, 0.000001),
+                    label + "：reduced 打开首帧仍有缩放/平移/透明度时钟或未到终态。");
+                close();
+                var offClose = ObserveFrame(result, label + "-off-close-first-frame", visual, values, animated, isOpen);
+                Require(!isOpen() && Immediate(offClose.Values, closedTarget, offClose.HasAnimation, 0.000001),
+                    label + "：reduced 关闭首帧仍有缩放时钟或静止值错误。");
+                return;
+            }
+
+            var opening = Trajectory(result, label + "-opening", visual, values, animated,
+                value => isOpen() && Intermediate(closedTarget, value, openTarget), isOpen);
+            var origin = visual.RenderTransformOrigin;
+            var expectedOrigin = above ? new Point(1, 0) : new Point(0.5, 0);
+            Require(Near(new[] { origin.X, origin.Y }, new[] { expectedOrigin.X, expectedOrigin.Y }, 0),
+                label + "：缩放锚点不是定位完成后的 " + expectedOrigin + "。");
+            Require(MeasurePlacement(result, label + "-opened", visual, trigger).Side == (above ? 1 : -1),
+                label + "：夹具实际方位与锚点断言不一致。");
+            if (above)
+            {
+                WaitFor(result, label + "-final", visual, values, animated,
+                    value => isOpen() && !animated() && Near(value, openTarget, 0.000001), isOpen);
+                close();
+                WaitFor(result, label + "-closed", visual, values, animated,
+                    value => !isOpen() && !animated() && Near(value, closedTarget, 0.000001), isOpen);
+                return;
+            }
+
+            var before = Observe(result, label + "-close-before", values, animated, isOpen);
+            close();
+            var committed = Observe(result, label + "-close-committed", values, animated, isOpen);
+            var after = ObserveFrame(result, label + "-close-first-frame", visual, values, animated, isOpen);
+            Require(ContinuesFromSnapshot(before, committed, after, closedTarget, 90, 0.002),
+                label + "：打开中途关闭时缩放没有从实时值续接。", LateFirstFrame(before, after, 90));
+            WaitFor(result, label + "-closing-middle", visual, values, animated,
+                value => isOpen() && Intermediate(before.Values, value, closedTarget), isOpen, after);
+            before = Observe(result, label + "-reopen-before", values, animated, isOpen);
+            open();
+            committed = Observe(result, label + "-reopen-committed", values, animated, isOpen);
+            after = ObserveFrame(result, label + "-reopen-first-frame", visual, values, animated, isOpen);
+            Require(ContinuesFromSnapshot(before, committed, after, openTarget, 140, 0.002),
+                label + "：退出中途重开时缩放没有从实时值续接。", LateFirstFrame(before, after, 140));
+            WaitFor(result, label + "-reopening-middle", visual, values, animated,
+                value => isOpen() && Intermediate(before.Values, value, openTarget), isOpen, after);
+            WaitFor(result, label + "-reopen-final", visual, values, animated,
+                value => isOpen() && !animated() && Near(value, openTarget, 0.000001), isOpen);
+        }
+        finally
+        {
+            try
+            {
+                if (owner is Popup popup) Call("WindowValidationInput", "ClosePopupForCleanup", popup);
+                if (owner is ContextMenu menu)
+                {
+                    Call("PopupMotionBehavior", "CloseContextMenu", menu, true);
+                    Call("PopupMotionBehavior", "SetIsContextMenuEnabled", menu, false);
+                    menu.IsOpen = false;
+                }
+            }
+            catch (Exception error) { result.Failures.Add("锚定缩放夹具清理失败：" + error.Message); }
+            finally { window?.Close(); Pump(); }
+        }
+    }
+
     private static void ExercisePopupMotion(MotionScenarioResult result, string category)
     {
         var panel = new StackPanel();
@@ -1432,7 +1843,7 @@ public static class MotionValidationContractHarness
                 panel.Children.Add(picker);
                 window = ShowFixture(panel, location: location); picker.ApplyTemplate();
                 var popup = (Popup)picker.Template.FindName("PART_Popup", picker);
-                owner = popup; visual = (FrameworkElement)popup.Child;
+                owner = popup; visual = (FrameworkElement)Call("OverlaySurfaceMaterial", "ResolveVisibleSurface", popup);
                 open = () => picker.IsDropDownOpen = true;
                 close = () => picker.IsDropDownOpen = false;
                 isOpen = () => popup.IsOpen;
@@ -1444,7 +1855,7 @@ public static class MotionValidationContractHarness
                 panel.Children.Add(combo);
                 window = ShowFixture(panel, location: location); combo.ApplyTemplate();
                 var popup = (Popup)combo.Template.FindName("PART_Popup", combo);
-                owner = popup; visual = (FrameworkElement)popup.Child;
+                owner = popup; visual = (FrameworkElement)Call("OverlaySurfaceMaterial", "ResolveVisibleSurface", popup);
                 open = () => combo.IsDropDownOpen = true;
                 close = () => combo.IsDropDownOpen = false;
                 isOpen = () => popup.IsOpen;
@@ -1456,7 +1867,7 @@ public static class MotionValidationContractHarness
                 panel.Children.Add(tags);
                 window = ShowFixture(panel, location: location);
                 var popup = (Popup)Property(tags.GetType(), tags, "Popup");
-                owner = popup; visual = (FrameworkElement)popup.Child;
+                owner = popup; visual = (FrameworkElement)Call("OverlaySurfaceMaterial", "ResolveVisibleSurface", popup);
                 var property = tags.GetType().GetProperty("IsPopupOpen");
                 open = () => property.SetValue(tags, true);
                 close = () => property.SetValue(tags, false);
@@ -2128,6 +2539,7 @@ public static class MotionValidationContractHarness
             picker.ApplyTemplate();
             popup = (Popup)picker.Template.FindName("PART_Popup", picker);
             var calendar = (Calendar)popup.Child;
+            var motionSurface = (FrameworkElement)Call("OverlaySurfaceMaterial", "ResolveVisibleSurface", popup);
             var trigger = (Control)picker.Template.FindName(textTrigger ? "PART_TextToggle" : "PART_Button", picker);
             int openedCount = 0, closedCount = 0;
             popup.Opened += (sender, args) => openedCount++;
@@ -2155,8 +2567,8 @@ public static class MotionValidationContractHarness
                 else
                     Require(released, "隔离 pointer release 未被触发器处理：" + target.Name);
             }
-            Func<double[]> values = () => new[] { calendar.Opacity, Translation(calendar)?.Y ?? double.NaN };
-            Func<bool> animated = () => Animated(calendar, UIElement.OpacityProperty);
+            Func<double[]> values = () => new[] { motionSurface.Opacity, Translation(motionSurface)?.Y ?? double.NaN };
+            Func<bool> animated = () => Animated(motionSurface, UIElement.OpacityProperty);
             Func<bool> isOpen = () => popup.IsOpen;
             Func<bool> popupCapture = () => Mouse.Captured is Visual captured &&
                 PresentationSource.FromVisual(calendar) is PresentationSource popupSource &&
@@ -2198,7 +2610,7 @@ public static class MotionValidationContractHarness
             click(outside);
             click(trigger);
             Require(picker.IsDropDownOpen && popup.IsOpen, "真实触发器 pointer 没有打开日历。");
-            WaitFor(result, "pointer-open-final", calendar, values, animated,
+            WaitFor(result, "pointer-open-final", motionSurface, values, animated,
                 value => isOpen() && Near(value, new[] { 1.0, 0.0 }, 0.000001), isOpen);
             Require(MeasurePlacement(result, "pointer-open-final", calendar, picker).Side < 0,
                 "夹具贴工作区顶部，日历应落在触发点下方。");
@@ -2214,7 +2626,7 @@ public static class MotionValidationContractHarness
             result.InputChecks["PopupCapturedDuringExit"] = popupCapture();
             Require(handled && !picker.IsDropDownOpen && popup.IsOpen, "Esc 未启动逻辑关闭与可见退出。");
             Require(!popupCapture(), "退出中的日历仍抓捕鼠标，下一次宿主点击不可达。");
-            WaitFor(result, "pointer-escape-middle", calendar, values, animated,
+            WaitFor(result, "pointer-escape-middle", motionSurface, values, animated,
                 value => Intermediate(closeStart.Values, value, closedRest), isOpen);
             Require(popup.IsOpen && (bool)Call("PopupMotionBehavior", "IsClosing", popup),
                 "重开注入前日历已完成退出，未覆盖中途重开。");
@@ -2229,7 +2641,7 @@ public static class MotionValidationContractHarness
                 "Esc 后的重开已重建弹层，未覆盖同一表面的中途反向。");
             result.InputChecks["DismissPolicyRestoredAfterReopen"] = !popup.StaysOpen;
             Require(!popup.StaysOpen, "重开日历后未恢复原生外点关闭策略。");
-            WaitFor(result, "pointer-reopen-final", calendar, values, animated,
+            WaitFor(result, "pointer-reopen-final", motionSurface, values, animated,
                 value => isOpen() && Near(value, new[] { 1.0, 0.0 }, 0.000001), isOpen);
             Require(openedCount == openedBeforeReopen && closedCount == closedBeforeReopen,
                 "重开的后续真实帧出现了延迟弹层重建。");
@@ -2237,7 +2649,7 @@ public static class MotionValidationContractHarness
             click(outside);
             var outsideFocused = outside.IsKeyboardFocusWithin;
             result.InputChecks["OutsideFocusedBeforeClose"] = outsideFocused;
-            WaitFor(result, "pointer-outside-close-final", calendar, values, animated,
+            WaitFor(result, "pointer-outside-close-final", motionSurface, values, animated,
                 value => !isOpen() && Near(value, closedRest, 0.000001), isOpen);
             Pump();
             result.InputChecks["OutsideFocusPreserved"] = outside.IsKeyboardFocusWithin;
@@ -2245,7 +2657,7 @@ public static class MotionValidationContractHarness
                 "Esc 被重开打断后，旧关闭标记夺走了外部输入框的焦点。");
 
             click(trigger);
-            WaitFor(result, "selection-open-final", calendar, values, animated,
+            WaitFor(result, "selection-open-final", motionSurface, values, animated,
                 value => isOpen() && Near(value, new[] { 1.0, 0.0 }, 0.000001), isOpen);
             calendar.SelectedDate = selected;
             popup.SetCurrentValue(Popup.IsOpenProperty, false);
@@ -2261,7 +2673,7 @@ public static class MotionValidationContractHarness
                 openedCount == openedBeforeReopen && closedCount == closedBeforeReopen;
             Require(openedCount == openedBeforeReopen && closedCount == closedBeforeReopen,
                 "选择日期后的重开已重建弹层，未覆盖同一表面的中途反向。");
-            WaitFor(result, "selection-reopen-final", calendar, values, animated,
+            WaitFor(result, "selection-reopen-final", motionSurface, values, animated,
                 value => isOpen() && Near(value, new[] { 1.0, 0.0 }, 0.000001), isOpen);
             Require(openedCount == openedBeforeReopen && closedCount == closedBeforeReopen,
                 "日期选择后重开的后续真实帧出现了延迟弹层重建。");
@@ -2297,7 +2709,7 @@ public static class MotionValidationContractHarness
             result.InputChecks["FinalEscapeTarget"] = Keyboard.FocusedElement.GetType().FullName;
             Require((bool)Call("WindowValidationInput", "RaisePreviewKey", escapeTarget, Key.Escape, ModifierKeys.None),
                 "重新打开后 Esc 没有被生产控件处理。");
-            WaitFor(result, "selection-escape-final", calendar, values, animated,
+            WaitFor(result, "selection-escape-final", motionSurface, values, animated,
                 value => !isOpen() && Near(value, closedRest, 0.000001), isOpen);
             result.InputChecks["SelectedDateAfterReopenEscape"] = picker.SelectedDate?.ToString("yyyy-MM-dd");
             Require(picker.SelectedDate == selected, "重新打开后的 Esc 回滚到了上一轮打开前的日期。");
@@ -2525,6 +2937,15 @@ public static class MotionValidationContractHarness
         var stallRetriesLeft = MaxStallRetriesPerRun;
         foreach (var enabled in new[] { false, true })
         {
+            results.Add(RunCaseWithStallRetry("height-reveal", enabled, HeightReveal, ref stallRetriesLeft));
+            results.Add(RunCaseWithStallRetry("workspace-entry", enabled, WorkspaceEntry, ref stallRetriesLeft));
+            results.Add(RunCaseWithStallRetry("checkbox-tick", enabled, CheckboxTick, ref stallRetriesLeft));
+            results.Add(RunCaseWithStallRetry("popup-anchored-scale-below", enabled,
+                result => AnchoredPopupScale(result, above: false, contextMenu: false), ref stallRetriesLeft));
+            results.Add(RunCaseWithStallRetry("popup-anchored-scale-above", enabled,
+                result => AnchoredPopupScale(result, above: true, contextMenu: false), ref stallRetriesLeft));
+            results.Add(RunCaseWithStallRetry("context-menu-anchored-scale", enabled,
+                result => AnchoredPopupScale(result, above: false, contextMenu: true), ref stallRetriesLeft));
             results.Add(RunCaseWithStallRetry("button-hover-press", enabled, Buttons, ref stallRetriesLeft));
             foreach (var category in new[] { "calendar", "combobox", "tags", "tooltip" })
                 results.Add(RunCaseWithStallRetry("popup-" + category, enabled,

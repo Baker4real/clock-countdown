@@ -26,6 +26,8 @@ internal sealed class SegmentIndicator
     private bool _animatedMovePending;
     private FrameworkElement? _animatedTarget;
     private Rect? _animatedTargetBounds;
+    private readonly DispatcherTimer _animationDeadline;
+    private long _animationDeadlineVersion;
 
     internal SegmentIndicator(
         FrameworkElement coordinateRoot,
@@ -38,6 +40,13 @@ internal sealed class SegmentIndicator
         _translate = new TranslateTransform();
         _indicator.RenderTransform = _translate;
         _indicator.RenderTransformOrigin = new Point(0, 0.5);
+        // 正常帧仍由 WPF Completed 收尾；高负载漏帧时在原时长 + 一帧处由 Render 优先级提交同一终值。
+        _animationDeadline = new DispatcherTimer(DispatcherPriority.Render, _coordinateRoot.Dispatcher)
+        {
+            Interval = MotionTokens.IndicatorDuration + TimeSpan.FromMilliseconds(16)
+        };
+        _animationDeadline.Tick += (_, _) => CommitAtAnimationDeadline();
+        _coordinateRoot.Unloaded += (_, _) => _animationDeadline.Stop();
         _indicator.Visibility = Visibility.Collapsed;
     }
 
@@ -215,6 +224,17 @@ internal sealed class SegmentIndicator
             targetBounds.Top,
             effectiveDuration,
             easing);
+        if (effectiveDuration > TimeSpan.Zero)
+        {
+            _animationDeadlineVersion = _requestVersion;
+            _animationDeadline.Interval = effectiveDuration + TimeSpan.FromMilliseconds(16);
+            _animationDeadline.Start();
+        }
+        else
+        {
+            _animationDeadline.Stop();
+            _animatedMovePending = false;
+        }
     }
 
     private static void ApplyAnimation(
@@ -247,6 +267,22 @@ internal sealed class SegmentIndicator
             EasingFunction = easing
         };
         animatable.BeginAnimation(property, animation, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private void CommitAtAnimationDeadline()
+    {
+        _animationDeadline.Stop();
+        if (_animatedMovePending ||
+            _animationDeadlineVersion != _requestVersion ||
+            _target is null)
+        {
+            return;
+        }
+
+        var target = _target;
+        if (!TryGetTargetBounds(target, out var bounds)) return;
+        _lastTargetBounds = bounds;
+        ApplyTarget(IndicatorBounds(target, bounds), immediate: true);
     }
 
     private bool TryGetTargetBounds(FrameworkElement target, out Rect bounds)

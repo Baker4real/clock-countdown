@@ -73,6 +73,10 @@
     <Duration x:Key="MotionPopupEnterDuration">0:0:0.140</Duration>
     <Duration x:Key="MotionPopupExitDuration">0:0:0.090</Duration>
     <Duration x:Key="MotionIndicatorDuration">0:0:0.160</Duration>
+    <Duration x:Key="MotionRevealExpandDuration">0:0:0.180</Duration>
+    <Duration x:Key="MotionRevealCollapseDuration">0:0:0.130</Duration>
+    <Duration x:Key="MotionWorkspaceEnterDuration">0:0:0.110</Duration>
+    <Duration x:Key="MotionCheckTickDuration">0:0:0.100</Duration>
     <PowerEase x:Key="MotionEaseOut" EasingMode="EaseOut" Power="4" />
     <CubicEase x:Key="MotionCubicEaseOut" EasingMode="EaseOut" />
 
@@ -647,6 +651,8 @@
                 <Path x:Name="Tick"
                       Width="10"
                       Height="7.5"
+                      RenderTransformOrigin="0.5,0.5"
+                      focus:CheckBoxTickMotion.IsEnabled="True"
                       Stretch="Uniform"
                       Stroke="{DynamicResource MainActionTextBrush}"
                       StrokeThickness="2"

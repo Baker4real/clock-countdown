@@ -2629,6 +2629,7 @@ exit 23
         ThemeLayeredControlSurfacesAndContrast = '真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）'
         FormControlSurfaceAlignmentAndFocusRingOutset = '全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；倒计时、便签、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP，题定行高为 41/40 DIP（#358）'
         TextBoxSinglePaddingAndPlaceholderAlignment = '共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）'
+        WorkspaceAndDedicatedCheckboxMotionWired = '管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

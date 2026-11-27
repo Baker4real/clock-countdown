@@ -413,6 +413,14 @@ internal sealed class ApplicationTheme : IDisposable
             enabled ? MotionTokens.PopupExitDuration : TimeSpan.Zero);
         _resources["MotionIndicatorDuration"] = new Duration(
             enabled ? MotionTokens.IndicatorDuration : TimeSpan.Zero);
+        _resources["MotionRevealExpandDuration"] = new Duration(
+            enabled ? MotionTokens.RevealExpandDuration : TimeSpan.Zero);
+        _resources["MotionRevealCollapseDuration"] = new Duration(
+            enabled ? MotionTokens.RevealCollapseDuration : TimeSpan.Zero);
+        _resources["MotionWorkspaceEnterDuration"] = new Duration(
+            enabled ? MotionTokens.WorkspaceEnterDuration : TimeSpan.Zero);
+        _resources["MotionCheckTickDuration"] = new Duration(
+            enabled ? MotionTokens.CheckTickDuration : TimeSpan.Zero);
         _resources["MotionNoteCompletionExitDuration"] = new Duration(
             enabled ? MotionTokens.NoteCompletionExitDuration : TimeSpan.Zero);
         _resources["MotionEaseOut"] = MotionTokens.CreateEaseOut();
@@ -547,6 +555,10 @@ internal static class MotionTokens
     internal static readonly TimeSpan PopupEnterDuration = TimeSpan.FromMilliseconds(140);
     internal static readonly TimeSpan PopupExitDuration = TimeSpan.FromMilliseconds(90);
     internal static readonly TimeSpan IndicatorDuration = TimeSpan.FromMilliseconds(160);
+    internal static readonly TimeSpan RevealExpandDuration = TimeSpan.FromMilliseconds(180);
+    internal static readonly TimeSpan RevealCollapseDuration = TimeSpan.FromMilliseconds(130);
+    internal static readonly TimeSpan WorkspaceEnterDuration = TimeSpan.FromMilliseconds(110);
+    internal static readonly TimeSpan CheckTickDuration = TimeSpan.FromMilliseconds(100);
     internal static readonly TimeSpan NoteCompletionExitDuration = TimeSpan.FromMilliseconds(160);
 
     internal static PowerEase CreateEaseOut() => new()

@@ -252,8 +252,13 @@ public sealed partial class FloatingWindow : Window
             ? null
             : "悬浮窗便签草稿未保存。";
 
-    internal void ShowWorkspace(WorkspaceKind workspace)
+    internal void ShowWorkspace(WorkspaceKind workspace) => ShowWorkspaceCore(workspace, pointerInitiated: false);
+
+    internal void ShowWorkspaceFromPointer(WorkspaceKind workspace) => ShowWorkspaceCore(workspace, pointerInitiated: true);
+
+    private void ShowWorkspaceCore(WorkspaceKind workspace, bool pointerInitiated)
     {
+        var workspaceChanged = _workspace != workspace;
         _workspace = workspace;
         FloatingCountdownsButton.IsChecked = workspace == WorkspaceKind.Countdowns;
         FloatingNotesButton.IsChecked = workspace == WorkspaceKind.Notes;
@@ -279,6 +284,10 @@ public sealed partial class FloatingWindow : Window
         }
 
         Refresh();
+        WorkspaceEntryMotion.Enter(
+            FloatingBodyScroller,
+            workspace == WorkspaceKind.Notes ? WorkspaceEntryDirection.Forward : WorkspaceEntryDirection.Backward,
+            immediate: !pointerInitiated || !workspaceChanged);
     }
 
     /// <summary>
@@ -685,8 +694,16 @@ public sealed partial class FloatingWindow : Window
     private void WireEvents()
     {
         FloatingIncome.Invoked += OnEarningsToggleInvoked;
-        FloatingCountdownsButton.Click += (_, _) => ShowWorkspace(WorkspaceKind.Countdowns);
-        FloatingNotesButton.Click += (_, _) => ShowWorkspace(WorkspaceKind.Notes);
+        WorkspaceEntryMotion.BindPointer(FloatingCountdownsButton, pointerInitiated =>
+        {
+            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Countdowns);
+            else ShowWorkspace(WorkspaceKind.Countdowns);
+        });
+        WorkspaceEntryMotion.BindPointer(FloatingNotesButton, pointerInitiated =>
+        {
+            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Notes);
+            else ShowWorkspace(WorkspaceKind.Notes);
+        });
         MinimizeToTrayButton.Click += (_, _) => MinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
         OpenManagerButton.Click += (_, _) => _manager.Reveal(_workspace);
         CloseFloatingButton.Click += (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty);

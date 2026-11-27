@@ -73,6 +73,7 @@ internal static class Program
     internal const string ThemeLayeredControlSurfacesFactName = "ThemeLayeredControlSurfacesAndContrast";
     internal const string FormControlSurfaceAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
     internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
+    internal const string MotionFoundationFactName = "WorkspaceAndDedicatedCheckboxMotionWired";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -241,6 +242,9 @@ internal static class Program
     private const string TextBoxSinglePaddingFactMeaning =
         "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
         "倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）";
+    private const string MotionFoundationFactMeaning =
+        "管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；" +
+        "真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -317,7 +321,8 @@ internal static class Program
             [FloatingVectorCardSurfacesFactName] = false,
             [ThemeLayeredControlSurfacesFactName] = false,
             [FormControlSurfaceAlignmentFactName] = false,
-            [TextBoxSinglePaddingFactName] = false
+            [TextBoxSinglePaddingFactName] = false,
+            [MotionFoundationFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -693,6 +698,11 @@ internal static class Program
                 TextBoxSinglePaddingFactName,
                 TextBoxSinglePaddingFactMeaning,
                 () => ControlBoxModelScenario.RunTextPadding(TextBoxSinglePaddingFactMeaning));
+            RunFact(MotionFoundationFactName, MotionFoundationFactMeaning, () =>
+            {
+                var passed = MotionFoundationScenario.Run(theme);
+                return (passed, MotionFoundationFactMeaning);
+            });
         }
         catch (Exception exception)
         {

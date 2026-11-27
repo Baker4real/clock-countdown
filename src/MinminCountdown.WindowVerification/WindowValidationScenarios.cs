@@ -4148,7 +4148,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         public void Dispose() => _window.LocationChanged -= OnLocationChanged;
     }
 
-    // #250：悬浮窗共享表面圆角取样——倒计时行底色与便签卡（Card）、「…」菜单弹层（Section）。
+    // #250/#359：主倒计时行底色仍为 Card；次倒计时与便签统一矢量卡独立取样，「…」菜单弹层为 Section。
     // 悬浮外壳、快速新增、滚动条、强调轨、徽章与数字色块按各自章节派生，不在取样范围。
     internal IReadOnlyList<SurfaceRadiusSample> SharedSurfaceRadiiForValidation()
     {
@@ -4162,7 +4162,13 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             {
                 if (root.Children.OfType<Border>().FirstOrDefault() is { } tint)
                 {
-                    samples.Add(new SurfaceRadiusSample("Card", "FloatingCountdownRowTint", tint.CornerRadius));
+                    var isVectorCard = BrushMatchesResource(
+                        tint.Background,
+                        window.TryFindResource("FloatingVectorCardBrush"));
+                    samples.Add(new SurfaceRadiusSample(
+                        isVectorCard ? "FloatingVectorCard" : "Card",
+                        isVectorCard ? "FloatingCountdownVectorCard" : "FloatingCountdownRowTint",
+                        tint.CornerRadius));
                 }
             }
 
@@ -4170,7 +4176,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             WindowValidationInput.Pump(window.Dispatcher);
             foreach (var card in window.FloatingRows.Children.OfType<Border>())
             {
-                samples.Add(new SurfaceRadiusSample("Card", "FloatingNoteCard", card.CornerRadius));
+                samples.Add(new SurfaceRadiusSample("FloatingVectorCard", "FloatingNoteCard", card.CornerRadius));
             }
 
             if (NoteOverflowTriggersForValidation().FirstOrDefault() is { } trigger)
@@ -5228,8 +5234,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             .ToArray();
 
     /// <summary>
-    ///     #117 悬浮窗便签底部命令区与卡片新视觉探针：默认收起的“＋ 添加便签”、“设置”打开主窗口、
-    ///     “…”菜单编辑/删除、日期印记 pastel 轮换、卡底交替与手写体装饰。
+    ///     #117/#359 悬浮窗便签底部命令区与卡片视觉探针：默认收起的“＋ 添加便签”、“设置”打开主窗口、
+    ///     “…”菜单编辑/删除、日期印记 pastel 轮换、统一暖白矢量卡底与手写体装饰。
     /// </summary>
     private FloatingBottomCommandScenarios ProbeBottomCommandScenarios()
     {
@@ -5296,12 +5302,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     BrushMatchesResource(
                         FindNoteCardDateStamp(pair.card)?.Background,
                         window.TryFindResource(stampPaletteKeys[pair.index % stampPaletteKeys.Length])));
-            var cardSurfacesAlternate =
+            var cardSurfacesUseUnifiedVector =
                 cards.Count >= 3 &&
-                cards.Select((card, index) => (card, index)).All(pair =>
-                    ReferenceEquals(
-                        pair.card.Background,
-                        window.TryFindResource(pair.index % 2 == 0 ? FloatingThemePalette.Daylight.NoteCardBrushKey : "NoteWhiteBrush")));
+                cards.All(card => BrushMatchesResource(
+                    card.Background,
+                    window.TryFindResource("FloatingVectorCardBrush")));
 
             var tagResult = Workspace.Apply(new CreateTagChange(
                 $"悬浮探针-{Guid.NewGuid():N}"[..17],
@@ -5543,7 +5548,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 noteMenuProvidesEdit,
                 noteMenuDeleteConfirms,
                 pastelStampsRotate,
-                cardSurfacesAlternate,
+                cardSurfacesUseUnifiedVector,
                 handwrittenDecorationLands,
                 quickAddPlaceholderMirrorsManager,
                 quickAddToggleSecondaryWhenExpanded,
@@ -7360,7 +7365,7 @@ internal sealed record FloatingBottomCommandScenarios(
     bool NoteMenuProvidesEdit,
     bool NoteMenuDeleteConfirms,
     bool PastelStampsRotate,
-    bool CardSurfacesAlternate,
+    bool CardSurfacesUseUnifiedVector,
     bool HandwrittenDecorationLands,
     bool QuickAddPlaceholderMirrorsManager,
     bool QuickAddToggleSecondaryWhenExpanded,
@@ -7384,7 +7389,7 @@ internal sealed record FloatingBottomCommandScenarios(
 
     public bool PastelIndexPass =>
         PastelStampsRotate &&
-        CardSurfacesAlternate;
+        CardSurfacesUseUnifiedVector;
 
     public bool AllPassed =>
         DefaultCollapsedInNotes &&

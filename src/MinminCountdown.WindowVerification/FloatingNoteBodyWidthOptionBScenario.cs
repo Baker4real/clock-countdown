@@ -39,13 +39,13 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "次日卡片正文：验证蓝色 pastel 轮换与白纸卡底交替。",
+                "次日卡片正文：验证蓝色 pastel 轮换与统一暖白矢量卡底。",
                 new DateTime(2030, 7, 14),
                 Array.Empty<string>(),
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "第三张卡片正文：验证绿色 pastel 轮换与暖黄卡底交替。",
+                "第三张卡片正文：验证绿色 pastel 轮换与统一暖白矢量卡底。",
                 new DateTime(2030, 7, 13),
                 Array.Empty<string>(),
                 floating.Dispatcher);
@@ -77,8 +77,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             // 1. 卡片总体几何、安全区与 3 列布局（36 / 245 / 36）。
             var expectedRadiusChip = (CornerRadius)Application.Current.FindResource("RadiusChip");
-            var expectedNoteBg = (SolidColorBrush)Application.Current.FindResource("NoteBrush");
-            var expectedWhiteBg = (SolidColorBrush)Application.Current.FindResource("NoteWhiteBrush");
+            var expectedCardBg = (SolidColorBrush)Application.Current.FindResource("FloatingVectorCardBrush");
             var stampBgKeys = new[] { "StampPinkBrush", "StampBlueBrush", "StampGreenBrush" };
             var stampFgKeys = new[] { "StampPinkTextBrush", "StampBlueTextBrush", "StampGreenTextBrush" };
 
@@ -91,8 +90,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                     card.ActualHeight >= 71.5 &&
                     cardBounds.Right <= 396.5);
 
-                var expectedCardBg = index % 2 == 0 ? expectedNoteBg : expectedWhiteBg;
-                Check(failures, $"卡#{index + 1} 底色按暖黄/白纸交替",
+                Check(failures, $"卡#{index + 1} 使用统一半透明暖白矢量衬底",
                     BrushColorEquals(card.Background, expectedCardBg.Color));
 
                 var layout = card.Child as Grid;

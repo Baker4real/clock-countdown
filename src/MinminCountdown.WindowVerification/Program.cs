@@ -68,6 +68,7 @@ internal static class Program
     internal const string ViewModelSourceGeneratorsFactName = "ReminderViewModelsUseSourceGeneratorsWithoutBehaviorDrift";
     internal const string FloatingNoteBodyWidthOptionBGeometryFactName = "FloatingNoteBodyWidthOptionBGeometryAndDateStrip";
     internal const string FloatingNoteBodyWidthOptionBScrollSearchFactName = "FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky";
+    internal const string FloatingVectorCardSurfacesFactName = "FloatingVectorCardSurfacesGeometryAndContrast";
     internal const string ThemeLayeredControlSurfacesFactName = "ThemeLayeredControlSurfacesAndContrast";
     internal const string FormControlSurfaceAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
     internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
@@ -222,6 +223,10 @@ internal static class Program
     private const string FloatingNoteBodyWidthOptionBScrollSearchFactMeaning =
         "悬浮窗便签方案 B 下验证长便签自然折行、5 个标签绑定与筛选、唯一外层滚动与滚动提示、" +
         "视口裁切与搜索展开时的上缘单行粘性置顶不覆盖搜索槽/底部命令栏/勾选/…菜单且回顶归零（#335）";
+    private const string FloatingVectorCardSurfacesFactMeaning =
+        "悬浮窗倒计时次项与便签卡使用 #EBFFFDFB 半透明暖白、12 DIP 圆角和 1 DIP #F2DCD0 柔边；" +
+        "次项右界≤396并保留54 DIP角色安全区，319 DIP便签卡与4 DIP滚动条保持净间距且正文不越界；" +
+        "Ink/Body/Muted在合成底对比度达标且白字负控制可辨，系统高对比Window/WindowText直角硬边换色与关闭恢复（#359）";
     private const string ThemeLayeredControlSurfacesFactMeaning =
         "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
         "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
@@ -304,6 +309,7 @@ internal static class Program
             [ViewModelSourceGeneratorsFactName] = false,
             [FloatingNoteBodyWidthOptionBGeometryFactName] = false,
             [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false,
+            [FloatingVectorCardSurfacesFactName] = false,
             [ThemeLayeredControlSurfacesFactName] = false,
             [FormControlSurfaceAlignmentFactName] = false,
             [TextBoxSinglePaddingFactName] = false
@@ -659,6 +665,10 @@ internal static class Program
                 FloatingNoteBodyWidthOptionBScrollSearchFactMeaning,
                 () => FloatingNoteBodyWidthOptionBScenario.RunScrollSearchTagsAndSticky(
                     FloatingNoteBodyWidthOptionBScrollSearchFactMeaning));
+            RunFact(
+                FloatingVectorCardSurfacesFactName,
+                FloatingVectorCardSurfacesFactMeaning,
+                () => FloatingVectorCardSurfaceScenario.Run(FloatingVectorCardSurfacesFactMeaning));
             RunFact(
                 ThemeLayeredControlSurfacesFactName,
                 ThemeLayeredControlSurfacesFactMeaning,

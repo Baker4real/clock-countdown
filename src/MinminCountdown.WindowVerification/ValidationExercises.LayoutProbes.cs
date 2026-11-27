@@ -1825,8 +1825,8 @@ internal static partial class ValidationExercises
             new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
-    // #250/#324：区块表面、条目卡、输入与按钮、芯片的圆角归并到 DESIGN.md §13.3 的既有 token。期望值抄自 §13.3 的表：
-    // 区块表面与弹层 RadiusOverlay 12，条目卡 RadiusCard 8，按钮、输入与分段 RadiusControl 9，
+    // #250/#324/#359：区块表面、条目卡、输入与按钮、芯片的圆角归并到 DESIGN.md §13.3 的既有 token。期望值抄自 §13.3 的表：
+    // 区块表面与弹层 RadiusOverlay 12，其他条目卡 RadiusCard 8，#359 两类悬浮矢量卡独立为 12 DIP，按钮、输入与分段 RadiusControl 9，
     // 芯片与复选框 RadiusChip 5；提醒中心与规则编辑器外壳（#324）改为不透明无边框窗口并交由 DWM 绘制系统圆角，
     // 内容根 Border 保持直角 0 以免回退直角窗时露出死角。在管理窗口、悬浮窗、提醒中心与规则编辑器的真实视觉树上逐个取样，
     // 每类都要取到样本；胶囊、数字色块、指示条、强调轨、徽章与装饰按各自章节派生，不在取样范围。违反项汇总后一次报出。
@@ -1836,6 +1836,7 @@ internal static partial class ValidationExercises
         {
             ["Section"] = 12,
             ["Card"] = 8,
+            ["FloatingVectorCard"] = 12,
             ["WindowShell"] = 0,
             ["Control"] = 9,
             ["Chip"] = 5
@@ -1926,8 +1927,8 @@ internal static partial class ValidationExercises
                 "CountdownRows.Card", "ActiveNoteRows.Card", "TagChip", "FilterPopup.Child", "TagManagerPopup.Child",
                 "CountdownPreferencesSurface", "CountdownTags.Popup.Child", "SaveCountdownButton.Surface",
                 "SavePreferencesButton.Surface", "NoteDateDisclosure.Surface", "NoteCompletionCheck.Box", "TopmostCheck.Box",
-                "MainWorkspaceTabHost.Parent", "NotesSegmentHost.Parent", "FloatingCountdownRowTint", "FloatingNoteCard",
-                "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry", "RulesEditor.Shell",
+                "MainWorkspaceTabHost.Parent", "NotesSegmentHost.Parent", "FloatingCountdownRowTint", "FloatingCountdownVectorCard",
+                "FloatingNoteCard", "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry", "RulesEditor.Shell",
                 "RulesEditor.RuleRow"
             };
             var missing = requiredElements
@@ -1935,7 +1936,7 @@ internal static partial class ValidationExercises
                 .ToArray();
             Must(
                 violations.Length == 0 && missing.Length == 0,
-                $"#250：共享表面圆角 {violations.Length} 类不在 token 上" +
+                $"#250/#359：共享表面圆角 {violations.Length} 类不在各自合同上" +
                 (violations.Length == 0 ? string.Empty : "：" + string.Join("；", violations)) +
                 (missing.Length == 0 ? string.Empty : $"；未取到样本：{string.Join("、", missing)}"));
             return true;

@@ -601,7 +601,8 @@ internal static partial class ValidationReport
             .Where(name => name.StartsWith("主要倒计时 ", StringComparison.Ordinal))
             .ToArray();
         var pinkTintSoft = ResourceBrush(window, "PinkTintSoftBrush");
-        var cardAlt = ResourceBrush(window, "CardAltBrush");
+        var vectorCard = ResourceBrush(window, "FloatingVectorCardBrush");
+        var whisperBorder = ResourceBrush(window, "WhisperBorderBrush");
         var accent = ResourceBrush(window, "FloatingDayPrimaryCountdownAccentBrush");
         var pinkBlock = ResourceBrush(window, "PinkBlockBrush");
         var secondaryBlock = ResourceBrush(window, "SecondaryBlockBrush");
@@ -635,7 +636,7 @@ internal static partial class ValidationReport
             Math.Abs(primaryRoot.MinHeight - 68) <= 0.01 &&
             Math.Abs(secondaryRoot.MinHeight - 39) <= 0.01 &&
             primaryDecorations.Length == 3 &&
-            secondaryDecorations.Length == 2 &&
+            secondaryDecorations.Length == 1 &&
             Math.Abs(primaryDecorations[0].Margin.Right - 54) <= 0.01 &&
             Math.Abs(primaryDecorations[0].Opacity - 0.8) <= 0.01 &&
             Math.Abs(primaryDecorations[0].CornerRadius.TopLeft - 8) <= 0.01 &&
@@ -646,9 +647,15 @@ internal static partial class ValidationReport
             !primaryDecorations[1].IsHitTestVisible &&
             ReferenceEquals(primaryDecorations[1].Background, accent) &&
             Math.Abs(primaryDecorations[2].Opacity - 0.78) <= 0.01 &&
-            Math.Abs(secondaryDecorations[0].Opacity - 0.72) <= 0.01 &&
-            ReferenceEquals(secondaryDecorations[0].Background, cardAlt) &&
-            Math.Abs(secondaryDecorations[1].Opacity - 0.48) <= 0.01 &&
+            vectorCard is not null &&
+            whisperBorder is not null &&
+            Math.Abs(secondaryDecorations[0].Margin.Right - 54) <= 0.01 &&
+            Math.Abs(secondaryDecorations[0].Opacity - 1.0) <= 0.01 &&
+            secondaryDecorations[0].CornerRadius == new CornerRadius(12) &&
+            secondaryDecorations[0].BorderThickness == new Thickness(1) &&
+            !secondaryDecorations[0].IsHitTestVisible &&
+            ReferenceEquals(secondaryDecorations[0].Background, vectorCard) &&
+            ReferenceEquals(secondaryDecorations[0].BorderBrush, whisperBorder) &&
             primaryTitle is not null &&
             Math.Abs(primaryTitle.FontSize - 16) <= 0.01 &&
             primaryTitle.FontWeight == FontWeights.SemiBold &&

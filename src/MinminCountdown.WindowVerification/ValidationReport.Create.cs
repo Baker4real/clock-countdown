@@ -1476,7 +1476,7 @@ internal static partial class ValidationReport
             ["FloatingNextReminderTextAlwaysCorrect"] = Must(
                 floatingNextReminderCache.DisplayedTextAlwaysCorrect,
                 "悬浮窗便签卡「下次提醒」文字在缓存命中与重算前后始终正确（#240）"),
-            ["FloatingDateStampPastelRotationMatches"] = Must(floatingWindowScenarios.BottomCommand, floatingWindowScenarios.BottomCommand.PastelIndexPass, "悬浮窗日期印记按列表顺序粉/蓝/绿轮换且卡底暖黄与白纸交替"),
+            ["FloatingDateStampPastelRotationMatches"] = Must(floatingWindowScenarios.BottomCommand, floatingWindowScenarios.BottomCommand.PastelIndexPass, "悬浮窗日期印记按列表顺序粉/蓝/绿轮换且卡底使用统一暖白矢量衬底（#359）"),
             ["FloatingNotesHandwrittenDecorationPass"] = Must(
                 floatingWindowScenarios.BottomCommand.HandwrittenDecorationLands,
                 "悬浮窗便签工作区右下手写体装饰落地且不可命中不可聚焦"),

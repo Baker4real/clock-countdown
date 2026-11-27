@@ -55,8 +55,25 @@ internal static class DwmWindowChrome
 
     internal static DwmWindowChromeResult ApplyMainWindow(
         Window window,
-        DiagnosticLogger logger) =>
-        ApplyFrame(window, MainWindowEvents, logger, NativeDwmWindowChromeHost.Instance);
+        DiagnosticLogger logger,
+        IDwmWindowChromeHost? host = null)
+    {
+        var resolvedHost = host ?? NativeDwmWindowChromeHost.Instance;
+        var result = ApplyFrame(window, MainWindowEvents, logger, resolvedHost);
+        if (result == DwmWindowChromeResult.Applied)
+        {
+            // #360：管理窗只补原生暖粉边框请求；失败保留既有 DWM 圆角/投影，不打开整窗透明。
+            TryApplyBorderColor(
+                window,
+                "PeachLineColor",
+                "PeachLineBrush",
+                MainWindowEvents,
+                logger,
+                resolvedHost);
+        }
+
+        return result;
+    }
 
     internal static void AttachSecondaryWindow(
         Window window,

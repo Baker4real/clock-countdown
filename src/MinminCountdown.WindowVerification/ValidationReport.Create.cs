@@ -370,8 +370,8 @@ internal static partial class ValidationReport
             ReferenceEquals(dateCalendar.Style, datePicker.CalendarStyle);
         var livePopupUnified =
             dateCalendar is not null &&
-            Equals(dateCalendar.Background, Application.Current.FindResource("CanvasBrush")) &&
-            Equals(dateCalendar.BorderBrush, Application.Current.FindResource("PeachLineBrush"));
+            Equals(dateCalendar.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
+            Equals(dateCalendar.BorderBrush, Application.Current.FindResource("OverlayBorderBrush"));
         var calendarMonthGridLaidOut = CalendarMonthGridLaidOut(dateCalendar);
         datePicker.IsDropDownOpen = false;
 

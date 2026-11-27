@@ -338,7 +338,7 @@ internal static class DisabledStateScenario
         menu.Items.Add(disabledItem);
 
         var dayInk = RequiredBrushColor("InkBrush");
-        var dayCanvas = RequiredBrushColor("CanvasBrush");
+        var dayTransparent = Colors.Transparent;
 
         try
         {
@@ -389,7 +389,7 @@ internal static class DisabledStateScenario
             SettleElement(menu);
             if (Math.Abs(disabledItem.Opacity - ExpectedDisabledOpacity) > OpacityTolerance ||
                 !BrushColorIs(disabledItem.Foreground, dayInk) ||
-                !BrushColorIs(disabledItem.Background, dayCanvas))
+                !BrushColorIs(disabledItem.Background, dayTransparent))
             {
                 failures.Add(
                     $"SharedMenuItem 退出系统对比度后未恢复日间禁用态：opacity={disabledItem.Opacity}, fg={disabledItem.Foreground}, bg={disabledItem.Background}");
@@ -399,7 +399,7 @@ internal static class DisabledStateScenario
             SettleElement(menu);
             if (Math.Abs(disabledItem.Opacity - 1.0) > OpacityTolerance ||
                 !BrushColorIs(disabledItem.Foreground, dayInk) ||
-                !BrushColorIs(disabledItem.Background, dayCanvas))
+                !BrushColorIs(disabledItem.Background, dayTransparent))
             {
                 failures.Add(
                     $"SharedMenuItem 重新启用后未恢复常态：opacity={disabledItem.Opacity}, fg={disabledItem.Foreground}, bg={disabledItem.Background}");

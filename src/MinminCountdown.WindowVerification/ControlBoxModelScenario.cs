@@ -442,34 +442,50 @@ internal static class ControlBoxModelScenario
             failures.Add($"{label}：焦点环未完整位于 Surface 四边外侧：ring={ringBounds}，surface={surfaceBounds}。");
         }
 
-        var dpi = VisualTreeHelper.GetDpi(captureRoot);
+        var directEffectSurface = captureRoot.Effect is not null;
+        // #360：Effect Surface 沿用 ValidationReport.CaptureVisual 的 96 DPI 直渲；其它离屏宿主保留真实 DPI。
+        var dpi = directEffectSurface ? new DpiScale(1, 1) : VisualTreeHelper.GetDpi(captureRoot);
         var bitmap = new RenderTargetBitmap(
             Math.Max(1, (int)Math.Ceiling(captureRoot.ActualWidth * dpi.DpiScaleX)),
             Math.Max(1, (int)Math.Ceiling(captureRoot.ActualHeight * dpi.DpiScaleY)),
             dpi.PixelsPerInchX,
             dpi.PixelsPerInchY,
             PixelFormats.Pbgra32);
-        var drawing = new DrawingVisual();
-        using (var context = drawing.RenderOpen())
+        if (directEffectSurface)
         {
-            context.DrawRectangle(
-                new VisualBrush(captureRoot),
-                null,
-                new Rect(0, 0, captureRoot.ActualWidth, captureRoot.ActualHeight));
+            bitmap.Render(captureRoot);
         }
-        bitmap.Render(drawing);
-        var strokeBands = new[]
+        else
         {
-            new Rect(ringBounds.Left, ringBounds.Top, ringBounds.Width, 2),
-            new Rect(ringBounds.Left, ringBounds.Bottom - 2, ringBounds.Width, 2),
-            new Rect(ringBounds.Left, ringBounds.Top, 2, ringBounds.Height),
-            new Rect(ringBounds.Right - 2, ringBounds.Top, 2, ringBounds.Height)
-        };
-        foreach (var band in strokeBands)
-        {
-            if (!ContainsColor(bitmap, band, dpi, expected.Color))
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
             {
-                failures.Add($"{label}：外扩环描带 {band} 没有实测 {focusBrushKey} {expected.Color} 像素，可能被父容器裁剪。");
+                context.DrawRectangle(
+                    new VisualBrush(captureRoot),
+                    null,
+                    new Rect(0, 0, captureRoot.ActualWidth, captureRoot.ActualHeight));
+            }
+            bitmap.Render(drawing);
+        }
+        if (directEffectSurface)
+        {
+            // Effect 的重投影不改变“环是否存在四条边”的判定；直接检查实际焦点色连通区域的四个外边。
+            if (!HasFourRenderedSides(bitmap, expected.Color))
+                failures.Add($"{label}：实际 {focusBrushKey} 焦点色未构成完整上/下/左/右四边，可能被 Effect 重投影或父容器裁切。");
+        }
+        else
+        {
+            var strokeBands = new[]
+            {
+                new Rect(ringBounds.Left, ringBounds.Top, ringBounds.Width, 2),
+                new Rect(ringBounds.Left, ringBounds.Bottom - 2, ringBounds.Width, 2),
+                new Rect(ringBounds.Left, ringBounds.Top, 2, ringBounds.Height),
+                new Rect(ringBounds.Right - 2, ringBounds.Top, 2, ringBounds.Height)
+            };
+            foreach (var band in strokeBands)
+            {
+                if (!ContainsColor(bitmap, band, dpi, expected.Color))
+                    failures.Add($"{label}：外扩环描带 {band} 没有实测 {focusBrushKey} {expected.Color} 像素，可能被父容器裁剪。");
             }
         }
         FocusVisualState.SetIsKeyboardFocusVisible(button, false);
@@ -667,6 +683,42 @@ internal static class ControlBoxModelScenario
             }
         }
         return false;
+    }
+
+    private static bool HasFourRenderedSides(RenderTargetBitmap bitmap, Color expected)
+    {
+        var bounds = FindColorBounds(bitmap, expected);
+        if (bounds is not { } rect || rect.Width < 4 || rect.Height < 4) return false;
+        var left = (int)rect.Left;
+        var top = (int)rect.Top;
+        var right = (int)rect.Right - 1;
+        var bottom = (int)rect.Bottom - 1;
+        bool Horizontal(int y) => Enumerable.Range(left, (int)rect.Width)
+            .Count(x => ColorNear(ReadPixel(bitmap, x, y), expected)) >= rect.Width * 0.5;
+        bool Vertical(int x) => Enumerable.Range(top, (int)rect.Height)
+            .Count(y => ColorNear(ReadPixel(bitmap, x, y), expected)) >= rect.Height * 0.5;
+        return new[] { top, top + 1 }.Any(Horizontal) &&
+               new[] { bottom - 1, bottom }.Any(Horizontal) &&
+               new[] { left, left + 1 }.Any(Vertical) &&
+               new[] { right - 1, right }.Any(Vertical);
+    }
+
+    private static Rect? FindColorBounds(RenderTargetBitmap bitmap, Color expected)
+    {
+        var left = int.MaxValue;
+        var top = int.MaxValue;
+        var right = -1;
+        var bottom = -1;
+        for (var y = 0; y < bitmap.PixelHeight; y++)
+        for (var x = 0; x < bitmap.PixelWidth; x++)
+        {
+            if (!ColorNear(ReadPixel(bitmap, x, y), expected)) continue;
+            left = Math.Min(left, x);
+            top = Math.Min(top, y);
+            right = Math.Max(right, x);
+            bottom = Math.Max(bottom, y);
+        }
+        return right < 0 ? null : new Rect(left, top, right - left + 1, bottom - top + 1);
     }
 
     private static Color ReadPixel(RenderTargetBitmap bitmap, int x, int y)

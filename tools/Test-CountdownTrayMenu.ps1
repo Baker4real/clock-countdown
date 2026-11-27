@@ -173,6 +173,11 @@ public sealed class TrayMenuVerificationEvidence
     public bool SharedContextMenuStyleApplied { get; set; }
     public bool SharedMenuItemStyleApplied { get; set; }
     public bool DisabledDayUsesSharedOpacity { get; set; }
+    public bool WarmOverlayMaterialApplied { get; set; }
+    public bool MenuItemsTransparentAndZeroBorder { get; set; }
+    public bool SharedSeparatorGeometryApplied { get; set; }
+    public bool ExitDangerContrast { get; set; }
+    public bool RoundedTrayMenuRestored { get; set; }
     public TrayMenuSourceActivationEvidence SourceActivation { get; set; }
     public List<TrayMenuFocusEvidence> KeyboardFocusSteps { get; } = new List<TrayMenuFocusEvidence>();
     public List<TrayMenuCaptureEvidence> Captures { get; } = new List<TrayMenuCaptureEvidence>();
@@ -184,12 +189,12 @@ public sealed class TrayMenuVerificationEvidence
 public static class CountdownTrayMenuHarness
 {
     private const BindingFlags StaticPrivate = BindingFlags.Static | BindingFlags.NonPublic;
-    // #232：托盘菜单消费应用主题 token；期望值是现役 InkBrush / CanvasBrush / MainActionBrush /
-    // MainActionTextBrush 的静态副本（#3B190D / #FDF3EB / #C23E68 / #FFFDFC），随活体 token 同步。
+    // #360：实拍期望值对应 OverlaySurface / MainAction / Danger / MainActionText 的题定色值。
     private static readonly Color Ink = Color.FromRgb(0x3B, 0x19, 0x0D);
-    private static readonly Color Surface = Color.FromRgb(0xFD, 0xF3, 0xEB);
-    private static readonly Color Highlight = Color.FromRgb(0xC2, 0x3E, 0x68);
-    private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFD, 0xFC);
+    private static readonly Color Surface = Color.FromRgb(0xFF, 0xFF, 0xFE);
+    private static readonly Color Highlight = Color.FromRgb(0xC3, 0x39, 0x57);
+    private static readonly Color Danger = Color.FromRgb(0xB7, 0x4C, 0x39);
+    private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFD, 0xFB);
 
     public static TrayMenuVerificationEvidence Run(string assemblyPath, string validationAssemblyPath, string evidenceDirectory)
     {
@@ -248,9 +253,11 @@ public static class CountdownTrayMenuHarness
             menu = built.Item1;
             var items = new[] { built.Item2, built.Item3, built.Item4, built.Item5 };
             var expectedHeaders = new[] { "打开管理窗口", "打开悬浮窗", "复位窗口位置", "退出" };
-            if (menu.Items.Count != 4 || !items.Select(item => item.Header as string).SequenceEqual(expectedHeaders) ||
-                !menu.Items.Cast<object>().SequenceEqual(items.Cast<object>()))
-                throw new InvalidOperationException("生产菜单必须按顺序包含打开管理窗口、打开悬浮窗、复位窗口位置、退出四个真实菜单项。");
+            if (menu.Items.Count != 5 || !items.Select(item => item.Header as string).SequenceEqual(expectedHeaders) ||
+                !ReferenceEquals(menu.Items[0], items[0]) || !ReferenceEquals(menu.Items[1], items[1]) ||
+                !ReferenceEquals(menu.Items[2], items[2]) || !(menu.Items[3] is Separator) ||
+                !ReferenceEquals(menu.Items[4], items[3]))
+                throw new InvalidOperationException("生产菜单必须依次包含三项常规动作、共享分隔线、危险退出，且四个动作顺序不变。");
             result.SharedContextMenuStyleApplied = menu.Style != null && menu.Style.TargetType == typeof(ContextMenu);
 
             owner = new Window
@@ -272,10 +279,36 @@ public static class CountdownTrayMenuHarness
             menu.VerticalOffset = 110;
 
             Open(menu, pump);
-            result.SharedMenuItemStyleApplied = menu.ItemContainerStyle != null && menu.ItemContainerStyle.TargetType == typeof(MenuItem) &&
-                items.All(item => ReferenceEquals(item.Style, menu.ItemContainerStyle));
+            result.SharedMenuItemStyleApplied = items[0].Style != null && items[0].Style.TargetType == typeof(MenuItem) &&
+                items.Take(3).All(item => ReferenceEquals(item.Style, items[0].Style)) &&
+                ReferenceEquals(items[3].Style.BasedOn, items[0].Style);
             if (!result.SharedContextMenuStyleApplied || !result.SharedMenuItemStyleApplied)
-                result.Failures.Add("#309 托盘必须显式复用共享 ContextMenu / MenuItem 样式，而不是工厂私有模板。");
+                result.Failures.Add("#360 托盘必须复用共享 ContextMenu / MenuItem 样式，退出只可派生危险样式。");
+
+            foreach (var item in items) item.ApplyTemplate();
+            var menuSurface = Descendants<Border>(menu).FirstOrDefault();
+            var shadow = menuSurface?.Effect as System.Windows.Media.Effects.DropShadowEffect;
+            result.WarmOverlayMaterialApplied = menuSurface != null &&
+                menuSurface.Margin == new Thickness(10, 6, 10, 14) &&
+                menuSurface.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
+                BrushColor(menu.Background) == Surface && BrushColor(menu.BorderBrush) == Color.FromRgb(0xE6, 0xCB, 0xC0) &&
+                !menu.HasDropShadow && shadow != null && shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270;
+            result.MenuItemsTransparentAndZeroBorder = items.All(item =>
+                BrushColor(item.Background).A == 0 && item.BorderThickness == new Thickness(0) &&
+                item.Margin == new Thickness(0, 1, 0, 1) && item.Padding == new Thickness(12, 8, 12, 8));
+            result.RoundedTrayMenuRestored = items.All(item =>
+                Descendants<Border>(item).FirstOrDefault()?.CornerRadius ==
+                (CornerRadius)Application.Current.FindResource("RadiusControl"));
+            var separator = (Separator)menu.Items[3];
+            separator.ApplyTemplate();
+            var separatorLine = Descendants<Border>(separator).FirstOrDefault();
+            result.SharedSeparatorGeometryApplied = !separator.Focusable && !KeyboardNavigation.GetIsTabStop(separator) &&
+                separatorLine != null && separatorLine.Height == 1 && separatorLine.Margin == new Thickness(0, 4, 0, 4) &&
+                ReferenceEquals(separatorLine.Background, Application.Current.FindResource("PeachLineBrush"));
+            if (!result.WarmOverlayMaterialApplied || !result.MenuItemsTransparentAndZeroBorder ||
+                !result.SharedSeparatorGeometryApplied || !result.RoundedTrayMenuRestored)
+                result.Failures.Add("#360 托盘暖瓷 Surface/安全槽/阴影、透明零框、共享分隔线或统一圆角不成立。");
             items[1].IsEnabled = false;
             Pump(pump, menu.Dispatcher);
             result.DisabledDayUsesSharedOpacity = items[1].Opacity == 0.45;
@@ -323,6 +356,15 @@ public static class CountdownTrayMenuHarness
                 result.KeyboardHighlightReached = items[0].IsKeyboardFocusWithin && items[0].IsHighlighted;
                 if (!result.KeyboardHighlightReached)
                     result.Failures.Add("通过隔离菜单的键盘焦点未进入首项高亮态。");
+                Keyboard.Focus(items[3]);
+                Pump(pump, menu.Dispatcher);
+                result.ExitDangerContrast = items[3].IsKeyboardFocused && items[3].IsHighlighted &&
+                    BrushColor(items[3].Background) == Danger && BrushColor(items[3].Foreground) == HighlightInk &&
+                    Contrast(BrushColor(items[3].Foreground), BrushColor(items[3].Background)) >= 4.5;
+                if (!result.ExitDangerContrast)
+                    result.Failures.Add("#360 托盘退出的真实危险聚焦态不是砖红+浅白，或对比度低于 4.5:1。");
+                Keyboard.Focus(items[0]);
+                Pump(pump, menu.Dispatcher);
                 // Save the observed frame before restoring capture or closing the fixture.
                 TryCapture("tray-menu-keyboard-highlight", menu, items, capture, writePng, evidenceDirectory, result);
                 if (MenuNativeInput.GetCapture() != captureBefore)
@@ -522,7 +564,8 @@ public static class CountdownTrayMenuHarness
                 }
                 var itemBounds = item.TransformToAncestor(menu).TransformBounds(new Rect(item.RenderSize));
                 var textBounds = text.TransformToAncestor(menu).TransformBounds(new Rect(text.RenderSize));
-                var background = item.IsHighlighted ? Highlight : Surface;
+                var dangerItem = string.Equals(header, "退出", StringComparison.Ordinal);
+                var background = item.IsHighlighted ? (dangerItem ? Danger : Highlight) : Surface;
                 var foreground = BrushColor(text.Foreground);
                 var formatted = new FormattedText(
                     text.Text, CultureInfo.InvariantCulture, text.FlowDirection,
@@ -541,11 +584,13 @@ public static class CountdownTrayMenuHarness
                         text.ActualWidth + 0.5 >= formatted.WidthIncludingTrailingWhitespace &&
                         text.ActualHeight + 0.5 >= formatted.Height &&
                         itemBounds.Contains(textBounds) && new Rect(menu.RenderSize).Contains(itemBounds),
-                    TextUsesInk = foreground == (item.IsHighlighted ? HighlightInk : Ink),
+                    TextUsesInk = foreground == (item.IsHighlighted ? HighlightInk : (dangerItem ? Danger : Ink)),
                     TextPixels = pixels.Count(textBounds, foreground),
                     WarmBackgroundPixels = pixels.Count(itemBounds, background)
                 };
-                row.WarmBackgroundRendered = BrushColor(item.Background) == background &&
+                row.WarmBackgroundRendered = (item.IsHighlighted
+                    ? BrushColor(item.Background) == background
+                    : BrushColor(item.Background).A == 0) &&
                     row.WarmBackgroundPixels >= Math.Max(10, itemBounds.Width * itemBounds.Height * 0.1);
                 row.Readable = row.TextFits && row.TextPixels > 0 && row.ContrastRatio >= 4.5;
                 measured.Rows.Add(row);
@@ -673,6 +718,11 @@ $report = [pscustomobject]@{
     SharedContextMenuStyleApplied = $measured.SharedContextMenuStyleApplied
     SharedMenuItemStyleApplied = $measured.SharedMenuItemStyleApplied
     DisabledDayUsesSharedOpacity = $measured.DisabledDayUsesSharedOpacity
+    WarmOverlayMaterialApplied = $measured.WarmOverlayMaterialApplied
+    MenuItemsTransparentAndZeroBorder = $measured.MenuItemsTransparentAndZeroBorder
+    SharedSeparatorGeometryApplied = $measured.SharedSeparatorGeometryApplied
+    ExitDangerContrast = $measured.ExitDangerContrast
+    RoundedTrayMenuRestored = $measured.RoundedTrayMenuRestored
     SourceActivation = $measured.SourceActivation
     KeyboardFocusSteps = @($measured.KeyboardFocusSteps)
     Captures = @($measured.Captures)

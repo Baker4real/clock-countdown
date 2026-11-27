@@ -126,16 +126,34 @@ internal static class FloatingNoteOverflowMenuScenario
                 var expectedOverlayRadius = (CornerRadius)Application.Current.FindResource("RadiusOverlay");
                 var expectedBodySize = (double)Application.Current.FindResource("TypeBodyFontSize");
                 var expectedFontSource = ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source;
-                Check(failures, "菜单使用 SharedMenuStyles 表面与边界画刷",
-                    BrushColorEquals(menu.Background, "CanvasBrush") &&
-                    BrushColorEquals(menu.BorderBrush, "ControlBorderBrush"));
-                Check(failures, "菜单表面圆角消费 RadiusOverlay",
-                    surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius);
+                Check(failures, "菜单使用 #360 纯暖瓷表面与 1 DIP 暖瓷边",
+                    BrushColorEquals(menu.Background, "OverlaySurfaceBrush") &&
+                    BrushColorEquals(menu.BorderBrush, "OverlayBorderBrush") &&
+                    menu.BorderThickness == new Thickness(1));
+                Check(failures, "菜单表面圆角消费 RadiusOverlay，透明安全槽为 10/6/10/14",
+                    surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
+                    surfaceBorder.Margin == new Thickness(10, 6, 10, 14));
+                Check(failures, "菜单可视 Surface 挂载 #1E3B190D/20/6/270° 暖棕阴影且关闭原生叠影",
+                    !menu.HasDropShadow && surfaceBorder?.Effect is System.Windows.Media.Effects.DropShadowEffect shadow &&
+                    shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                    shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270);
+                Check(failures, "菜单项常态透明零框，Margin=0,1、Padding=12,8",
+                    items.All(item =>
+                        item.Background is SolidColorBrush transparent && transparent.Color.A == 0 &&
+                        item.BorderThickness == new Thickness(0) &&
+                        item.Margin == new Thickness(0, 1, 0, 1) &&
+                        item.Padding == new Thickness(12, 8, 12, 8)));
                 Check(failures, "菜单项消费共享字体、字号且不挂系统虚线 FocusVisualStyle",
                     items.All(item =>
                         Math.Abs(item.FontSize - expectedBodySize) < 0.01 &&
                         string.Equals(item.FontFamily.Source, expectedFontSource, StringComparison.Ordinal) &&
                         item.FocusVisualStyle is null));
+                Check(failures, "编辑/删除均有 14×14 共享铅笔与垃圾桶前导矢量",
+                    editItem.Icon is System.Windows.Shapes.Path pencil &&
+                    deleteItem.Icon is System.Windows.Shapes.Path trash &&
+                    pencil.Width == 14 && pencil.Height == 14 && trash.Width == 14 && trash.Height == 14 &&
+                    ReferenceEquals(pencil.Data, Application.Current.FindResource("IconPencilGeometry")) &&
+                    ReferenceEquals(trash.Data, Application.Current.FindResource("IconTrashGeometry")));
 
                 menuInput = WindowValidationInput.AcquireContextMenuInputForValidation(menu);
                 if (!editItem.IsKeyboardFocused)
@@ -151,10 +169,20 @@ internal static class FloatingNoteOverflowMenuScenario
                     editItem.IsHighlighted &&
                     BrushColorEquals(editItem.Background, "MainActionBrush") &&
                     BrushColorEquals(editItem.Foreground, "MainActionTextBrush"));
-                Check(failures, "次项「删除」未高亮时使用 DangerBrush 语义色且底色为 CanvasBrush",
+                Check(failures, "次项「删除」未高亮时使用 DangerBrush 且背景全透明",
                     !deleteItem.IsHighlighted &&
-                    BrushColorEquals(deleteItem.Background, "CanvasBrush") &&
+                    deleteItem.Background is SolidColorBrush dangerRestBackground && dangerRestBackground.Color.A == 0 &&
                     BrushColorEquals(deleteItem.Foreground, "DangerBrush"));
+
+                WindowValidationInput.RaiseKey(editItem, Key.Down);
+                Settle(floating);
+                Check(failures, "危险项聚焦使用 DangerBrush / 浅白字且对比度至少 4.5:1",
+                    deleteItem.IsKeyboardFocused && deleteItem.IsHighlighted &&
+                    BrushColorEquals(deleteItem.Background, "DangerBrush") &&
+                    BrushColorEquals(deleteItem.Foreground, "MainActionTextBrush") &&
+                    ApplicationTheme.MeetsContrast(deleteItem.Background, deleteItem.Foreground, 4.5));
+                WindowValidationInput.RaiseKey(deleteItem, Key.Up);
+                Settle(floating);
 
                 CaptureMenuVisual(menu, captureDirectory, "floating-note-overflow-menu-day-open", isHighContrast: false);
 
@@ -167,7 +195,9 @@ internal static class FloatingNoteOverflowMenuScenario
                         menu.Background is SolidColorBrush hcBg && hcBg.Color == SystemColors.WindowColor &&
                         editItem.Background is SolidColorBrush hcHighlight && hcHighlight.Color == SystemColors.HighlightColor &&
                         editItem.Foreground is SolidColorBrush hcHighlightText && hcHighlightText.Color == SystemColors.HighlightTextColor &&
-                        deleteItem.Foreground is SolidColorBrush hcText && hcText.Color == SystemColors.WindowTextColor);
+                        deleteItem.Foreground is SolidColorBrush hcText && hcText.Color == SystemColors.WindowTextColor &&
+                        surfaceBorder is not null && surfaceBorder.Effect is null &&
+                        surfaceBorder.BorderBrush is SolidColorBrush hcBorder && hcBorder.Color == SystemColors.WindowTextColor);
                     CaptureMenuVisual(menu, captureDirectory, "floating-note-overflow-menu-high-contrast-open", isHighContrast: true);
                 }
 
@@ -293,8 +323,9 @@ internal static class FloatingNoteOverflowMenuScenario
                     Settle(floating);
                     Check(failures, "方向键 Down 移动到「删除」并高亮",
                         items[1].IsKeyboardFocused && items[1].IsHighlighted &&
-                        BrushColorEquals(items[1].Background, "MainActionBrush") &&
-                        BrushColorEquals(items[1].Foreground, "MainActionTextBrush"));
+                        BrushColorEquals(items[1].Background, "DangerBrush") &&
+                        BrushColorEquals(items[1].Foreground, "MainActionTextBrush") &&
+                        ApplicationTheme.MeetsContrast(items[1].Background, items[1].Foreground, 4.5));
 
                     WindowValidationInput.RaiseKey(items[1], Key.Up);
                     Settle(floating);

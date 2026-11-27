@@ -464,6 +464,8 @@ public sealed partial class FloatingWindow
         AutomationProperties.SetAutomationId(editItem, "FloatingNoteOverflowMenuEdit");
         var deleteItem = new MenuItem { Header = "删除" };
         AutomationProperties.SetAutomationId(deleteItem, "FloatingNoteOverflowMenuDelete");
+        SharedMenuStyles.ApplyVectorIcon(editItem, menu, IconGeometries.Pencil);
+        SharedMenuStyles.ApplyVectorIcon(deleteItem, menu, IconGeometries.Trash);
         SharedMenuStyles.ApplyDangerItemStyle(deleteItem, menu);
 
         WireOverflowMenuItemSpaceActivation(editItem);

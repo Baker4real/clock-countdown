@@ -409,14 +409,36 @@ internal static class ReminderCenterSnoozeMenuScenario
                         $"稍后菜单项「{item.Header}」自动化角色应为 MenuItem，实际为 {itemPeer?.GetAutomationControlType()}。");
                 }
 
-                // 共享暖粉样式 token。
-                Require(ReferenceEquals(snoozeMenu.Background, Application.Current.FindResource("CanvasBrush")) &&
-                        ReferenceEquals(snoozeMenu.BorderBrush, Application.Current.FindResource("ControlBorderBrush")),
-                    "稍后菜单未使用共享暖粉表面与边界画刷。");
+                // #360：共享纯暖瓷 Surface、透明安全槽、暖棕阴影和菜单项零框节奏。
+                Require(ReferenceEquals(snoozeMenu.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
+                        ReferenceEquals(snoozeMenu.BorderBrush, Application.Current.FindResource("OverlayBorderBrush")),
+                    "稍后菜单未使用 #360 共享纯暖瓷表面与暖瓷边。");
                 var surfaceBorder = VisualDescendants<Border>(snoozeMenu).FirstOrDefault();
                 var expectedOverlayRadius = (CornerRadius)Application.Current.FindResource("RadiusOverlay");
-                Require(surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius,
-                    $"稍后菜单表面圆角应消费 RadiusOverlay({expectedOverlayRadius})，实际为 {surfaceBorder?.CornerRadius}。");
+                Require(surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
+                        surfaceBorder.Margin == new Thickness(10, 6, 10, 14) &&
+                        surfaceBorder.Effect is System.Windows.Media.Effects.DropShadowEffect shadow &&
+                        shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                        shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270,
+                    "稍后菜单 Surface 缺少 #360 圆角、透明安全槽或暖棕弥散阴影。");
+                Require(snoozeMenu.Items.Count == 6 &&
+                        snoozeMenu.Items[4] is Separator separator &&
+                        !separator.Focusable && !KeyboardNavigation.GetIsTabStop(separator) &&
+                        ReferenceEquals(snoozeMenu.Items[3], items[3]) && ReferenceEquals(snoozeMenu.Items[5], items[4]),
+                    "稍后菜单必须在「明天 09:00」与「自定义」之间插入不可聚焦共享分隔线。");
+                Require(items.All(item =>
+                        item.Background is SolidColorBrush rest && rest.Color.A == 0 &&
+                        item.BorderThickness == new Thickness(0) &&
+                        item.Margin == new Thickness(0, 1, 0, 1) &&
+                        item.Padding == new Thickness(12, 8, 12, 8)),
+                    "稍后菜单项未采用全透明零框、0,1 外边距与 12,8 内边距。");
+                var separatorControl = (Separator)snoozeMenu.Items[4];
+                separatorControl.ApplyTemplate();
+                var separatorLine = VisualDescendants<Border>(separatorControl).SingleOrDefault();
+                Require(separatorLine is not null && separatorLine.Height == 1 &&
+                        separatorLine.Margin == new Thickness(0, 4, 0, 4) &&
+                        ReferenceEquals(separatorLine.Background, Application.Current.FindResource("PeachLineBrush")),
+                    "共享菜单分隔线不是 1 DIP 暖粉线或上下 4 DIP 间距。");
                 var expectedBodySize = (double)Application.Current.FindResource("TypeBodyFontSize");
                 var expectedFontSource = ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source;
                 Require(items.All(item =>
@@ -459,8 +481,10 @@ internal static class ReminderCenterSnoozeMenuScenario
                 {
                     Settle(center);
                     Require(snoozeMenu.Background is SolidColorBrush hcBg && hcBg.Color == SystemColors.WindowColor &&
-                            items[^2].Background is SolidColorBrush hcHighlight && hcHighlight.Color == SystemColors.HighlightColor,
-                        "稍后菜单打开期间未跟随系统对比度切换。");
+                            items[^2].Background is SolidColorBrush hcHighlight && hcHighlight.Color == SystemColors.HighlightColor &&
+                            surfaceBorder is not null && surfaceBorder.Effect is null &&
+                            surfaceBorder.BorderBrush is SolidColorBrush hcBorder && hcBorder.Color == SystemColors.WindowTextColor,
+                        "稍后菜单打开期间未跟随系统对比度切换、去除阴影并映射硬边。");
                 }
                 Settle(center);
                 Require(snoozeMenu.Background is SolidColorBrush restoredBg && restoredBg.Color == dayMenuBackground,

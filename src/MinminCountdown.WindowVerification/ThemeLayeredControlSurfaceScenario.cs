@@ -39,15 +39,17 @@ internal static class ThemeLayeredControlSurfaceScenario
             var date = Required<DatePicker>(main, "CountdownDate");
             var mainPrimary = Required<Button>(main, "SaveCountdownButton");
             var mainSecondary = Required<Button>(main, "FilterButton");
-            main.PreferencesPopup.IsOpen = true;
-            SettleLayout(main);
-            var mainSolidSecondary = Required<Button>(main, "SavePreferencesButton");
 
             VerifyInput(main, name, "Main.TextBox", failures);
             VerifyInput(main, date, "Main.DatePicker", failures);
+            // #360 安全槽扩大弹层布局范围；输入 hover 探针先在没有遮挡的主窗完成，再打开设置层。
+            main.PreferencesPopup.IsOpen = true;
+            SettleLayout(main);
+            var mainSolidSecondary = Required<Button>(main, "SavePreferencesButton");
             VerifySecondary(main, mainSecondary, "MainSecondaryButton", "BackgroundBrush", failures);
             VerifySecondary(main, mainSolidSecondary, "MainSecondarySolidButton", "BackgroundBrush", failures);
             VerifyPrimary(main, mainPrimary, "MainPrimaryButton", failures);
+            VerifySharedOverlayHover(main, date, failures);
 
             editor = new ReminderRulesEditorWindow(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc))
             {
@@ -230,6 +232,209 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
         Keyboard.ClearFocus();
         WindowValidationInput.Pump(host.Dispatcher);
+    }
+
+    private static void VerifySharedOverlayHover(
+        MainWindow main,
+        DatePicker date,
+        ICollection<string> failures)
+    {
+        var precision = Required<ComboBox>(main, "DisplayPrecision");
+        var originalDate = date.SelectedDate;
+        try
+        {
+            precision.IsDropDownOpen = true;
+            SettleLayout(main);
+            var comboPopup = precision.Template?.FindName("PART_Popup", precision) as Popup
+                ?? throw new InvalidOperationException("共享下拉缺少 PART_Popup。");
+            var comboItems = VisualDescendants<ComboBoxItem>(comboPopup.Child)
+                .Where(item => item.IsVisible).ToArray();
+            foreach (var item in comboItems) item.ApplyTemplate();
+            if (comboItems.Length < 2)
+            {
+                failures.Add("共享下拉没有至少两个真实 ComboBoxItem 供 hover 验证。");
+            }
+            else
+            {
+                var selected = comboItems.Single(item => item.IsSelected);
+                var unselected = comboItems.First(item => !item.IsSelected);
+                WithPointerHover(main, unselected, () => RequireSameBrush(
+                    RequiredSurface(unselected).Background,
+                    ExpectedBrush("OverlayHoverBrush", "#FCEAE3"),
+                    "共享下拉未选中 hover 为 #FCEAE3", failures), failures);
+                WithPointerHover(main, selected, () => RequireSameBrush(
+                    RequiredSurface(selected).Background,
+                    (Brush)main.FindResource("SegmentSelectedBrush"),
+                    "共享下拉选中态优先于 hover", failures), failures);
+            }
+            precision.IsDropDownOpen = false;
+            SettleLayout(main);
+
+            var today = DateTime.Today;
+            date.SelectedDate = today.AddDays(today.Day < DateTime.DaysInMonth(today.Year, today.Month) ? 1 : -1);
+            date.IsDropDownOpen = true;
+            SettleLayout(main);
+            var calendarPopup = date.Template?.FindName("PART_Popup", date) as Popup
+                ?? throw new InvalidOperationException("共享日历缺少 PART_Popup。");
+            var calendar = (Calendar)calendarPopup.Child;
+            calendar.DisplayDate = today;
+            calendar.SelectedDate = date.SelectedDate;
+            SettleLayout(main);
+            calendar.UpdateLayout();
+            WindowValidationInput.Pump(main.Dispatcher);
+            var days = VisualDescendants<CalendarDayButton>(calendarPopup.Child)
+                .Where(button => button.IsVisible && !button.IsBlackedOut).ToArray();
+            VerifyCalendarHover(
+                main,
+                days.FirstOrDefault(button => !button.IsToday && !button.IsSelected)
+                    ?? throw new InvalidOperationException($"普通日缺失：days={days.Length}, today={days.Count(button => button.IsToday)}, selected={days.Count(button => button.IsSelected)}"),
+                "普通日",
+                "OverlayHoverBrush",
+                expectTodayBorder: false,
+                expectSelected: false,
+                failures);
+            VerifyCalendarHover(
+                main,
+                days.SingleOrDefault(button => button.IsToday)
+                    ?? throw new InvalidOperationException($"今天按钮缺失：days={days.Length}, selected={days.Count(button => button.IsSelected)}, display={calendar.DisplayDate:yyyy-MM-dd}"),
+                "今天",
+                "OverlayHoverBrush",
+                expectTodayBorder: true,
+                expectSelected: false,
+                failures);
+            VerifyCalendarHover(
+                main,
+                days.SingleOrDefault(button => button.IsSelected)
+                    ?? throw new InvalidOperationException($"选中日按钮缺失：days={days.Length}, today={days.Count(button => button.IsToday)}, display={calendar.DisplayDate:yyyy-MM-dd}"),
+                "选中日",
+                "MainActionBrush",
+                expectTodayBorder: false,
+                expectSelected: true,
+                failures);
+
+            date.IsDropDownOpen = false;
+            SettleLayout(main);
+            VerifyCalendarMonthAndYearButtons(today.AddDays(1), failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"共享下拉/日历 hover 验证异常：{exception.Message}");
+        }
+        finally
+        {
+            precision.IsDropDownOpen = false;
+            date.IsDropDownOpen = false;
+            date.SelectedDate = originalDate;
+            SettleLayout(main);
+        }
+    }
+
+    private static void VerifyCalendarMonthAndYearButtons(
+        DateTime selectedDate,
+        ICollection<string> failures)
+    {
+        foreach (var mode in new[] { CalendarMode.Year, CalendarMode.Decade })
+        {
+            Window? host = null;
+            try
+            {
+                var calendar = new Calendar
+                {
+                    SelectedDate = selectedDate,
+                    DisplayDate = selectedDate,
+                    DisplayMode = CalendarMode.Month
+                };
+                host = new Window
+                {
+                    Content = calendar,
+                    Width = 360,
+                    Height = 330,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -20_000,
+                    Top = -20_000,
+                    Opacity = 0
+                };
+                host.Show();
+                WindowValidationInput.Pump(host.Dispatcher);
+                calendar.ApplyTemplate();
+                calendar.UpdateLayout();
+                WindowValidationInput.Pump(host.Dispatcher);
+                calendar.DisplayMode = mode;
+                var calendarItem = calendar.Template?.FindName("PART_CalendarItem", calendar) as CalendarItem
+                    ?? throw new InvalidOperationException("共享日历缺少 PART_CalendarItem。");
+                var yearView = calendarItem.Template?.FindName("PART_YearView", calendarItem) as FrameworkElement
+                    ?? throw new InvalidOperationException("共享日历缺少 PART_YearView。");
+                var monthView = calendarItem.Template?.FindName("PART_MonthView", calendarItem) as FrameworkElement
+                    ?? throw new InvalidOperationException("共享日历缺少 PART_MonthView。");
+                // 本夹具只验证 #360 的月/年按钮材质；显式展示目标网格，不扩写 Calendar 模式切换验收。
+                yearView.Visibility = Visibility.Visible;
+                monthView.Visibility = Visibility.Collapsed;
+                calendar.UpdateLayout();
+                yearView.UpdateLayout();
+                WindowValidationInput.Pump(host.Dispatcher);
+                var buttons = VisualDescendants<CalendarButton>(yearView)
+                    .Where(button => button.IsVisible).ToArray();
+                VerifyCalendarHover(
+                    host,
+                    buttons.FirstOrDefault(button => !button.HasSelectedDays)
+                        ?? throw new InvalidOperationException($"{mode} 未选中按钮缺失：buttons={buttons.Length}"),
+                    mode + " 未选中",
+                    "OverlayHoverBrush",
+                    expectTodayBorder: false,
+                    expectSelected: false,
+                    failures);
+                VerifyCalendarHover(
+                    host,
+                    buttons.FirstOrDefault(button => button.HasSelectedDays)
+                        ?? throw new InvalidOperationException($"{mode} 已选中按钮缺失：buttons={buttons.Length}"),
+                    mode + " 已选中",
+                    "MainActionBrush",
+                    expectTodayBorder: false,
+                    expectSelected: true,
+                    failures);
+            }
+            catch (Exception exception)
+            {
+                failures.Add($"{mode} 共享日历按钮验证异常：{exception.Message}");
+            }
+            finally
+            {
+                if (host is not null)
+                {
+                    host.Close();
+                    WindowValidationInput.Pump(host.Dispatcher);
+                }
+            }
+        }
+    }
+
+    private static void VerifyCalendarHover(
+        Window host,
+        Control button,
+        string label,
+        string expectedBackgroundKey,
+        bool expectTodayBorder,
+        bool expectSelected,
+        ICollection<string> failures)
+    {
+        WithPointerHover(host, button, () =>
+        {
+            var surface = RequiredSurface(button);
+            RequireSameBrush(surface.Background, (Brush)host.FindResource(expectedBackgroundKey),
+                $"日历{label} hover 背景", failures);
+            if (expectTodayBorder)
+            {
+                RequireSameBrush(surface.BorderBrush, (Brush)host.FindResource("ActiveBrush"),
+                    $"日历{label} hover 保留今天描边", failures);
+            }
+            if (expectSelected && button.Foreground is not null)
+            {
+                RequireSameBrush(button.Foreground, (Brush)host.FindResource("MainActionTextBrush"),
+                    $"日历{label} hover 保留选中前景", failures);
+            }
+        }, failures);
     }
 
     private static void VerifyInset(
@@ -545,7 +750,12 @@ internal static class ThemeLayeredControlSurfaceScenario
             new Point(Math.Min(target.RenderSize.Width * 0.35, 24), target.RenderSize.Height / 2));
         point = source.CompositionTarget.TransformToDevice.Transform(point);
         var coordinates = new IntPtr(((int)point.Y << 16) | ((int)point.X & 0xffff));
-        host.Activate();
+        var isPopupSource = PresentationSource.FromVisual(host) is HwndSource hostSource && hostSource.Handle != source.Handle;
+        if (!isPopupSource)
+        {
+            host.Activate();
+        }
+        // #360：独立 Popup 不激活主窗；Win32 capture 让隔离桌面的 WM_MOUSEMOVE 进入实际项。
         SetCapture(source.Handle);
         try
         {
@@ -555,13 +765,17 @@ internal static class ThemeLayeredControlSurfaceScenario
                 return;
             }
             SendMessage(source.Handle, 0x0200, IntPtr.Zero, coordinates);
+            if (isPopupSource && !Mouse.Capture(target, CaptureMode.SubTree))
+                failures.Add($"{target.Name}/{target.GetType().Name} 无法取得 WPF 子树指针捕获。");
             WindowValidationInput.Pump(host.Dispatcher);
             host.UpdateLayout();
-            if (requireTargetHover && !target.IsMouseOver) failures.Add($"{target.Name} 没有进入真实 IsMouseOver。");
+            if (requireTargetHover && !target.IsMouseOver)
+                failures.Add($"{target.Name}/{target.GetType().Name} 没有进入真实 IsMouseOver：size={target.RenderSize}, visible={target.IsVisible}, directlyOver={Mouse.DirectlyOver}。");
             verify();
         }
         finally
         {
+            if (ReferenceEquals(Mouse.Captured, target)) Mouse.Capture(null);
             if (GetCapture() == source.Handle) ReleaseCapture();
             SendMessage(source.Handle, 0x02A3, IntPtr.Zero, IntPtr.Zero);
             WindowValidationInput.Pump(host.Dispatcher);
@@ -648,6 +862,10 @@ internal static class ThemeLayeredControlSurfaceScenario
         LinearGradientBrush gradient => $"linear({string.Join(",", gradient.GradientStops.Select(stop => $"{stop.Offset}:{stop.Color}"))});frozen={gradient.IsFrozen}",
         _ => brush.ToString() ?? brush.GetType().Name
     };
+
+    private static Border RequiredSurface(Control control) =>
+        control.Template?.FindName("Surface", control) as Border
+        ?? throw new InvalidOperationException($"{control.Name} 缺少 Surface。");
 
     private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
         main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}。");

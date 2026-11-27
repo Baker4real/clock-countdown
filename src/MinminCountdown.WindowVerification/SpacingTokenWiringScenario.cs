@@ -447,7 +447,8 @@ internal static class SpacingTokenWiringScenario
         var trigger = selector.Children.OfType<Button>().Single();
         var triggerText = ((StackPanel)trigger.Content).Children.OfType<TextBlock>().Single();
 
-        CheckValue("TagSelector.Surface.Margin.Top", surface.Margin.Top, ProbeUnit, failures);
+        // #360：Surface 外围是独立透明阴影安全槽，不再复用 SpacingUnit。
+        CheckValue("TagSelector.Surface.Margin.Top(#360 safety slot)", surface.Margin.Top, 6, failures);
         CheckValue("TagSelector.Search.Margin.Bottom", search.Margin.Bottom, ProbeUnit, failures);
         CheckValue("TagSelector.Create.Margin.Top", create.Margin.Top, ProbeUnit, failures);
         // 碰巧同值但不同义

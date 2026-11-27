@@ -448,6 +448,67 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
     }
 }
 
+// #360：Popup.Child / ContextMenu 模板根仍是动效与命中宿主；Margin 是它外围的透明安全槽。
+// 后续定位与动效通过这里的公开内部 seam 区分可视 Surface 和包含安全槽的外槽，不把两者混为一边界。
+internal static class OverlaySurfaceMaterial
+{
+    internal const string SafetySlotResourceKey = "OverlaySafetySlotThickness";
+
+    internal static void Apply(Border surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        surface.Style = (Style)Application.Current.FindResource("OverlaySurfaceStyle");
+        surface.SetResourceReference(Border.BackgroundProperty, "OverlaySurfaceBrush");
+        surface.SetResourceReference(Border.BorderBrushProperty, "OverlayBorderBrush");
+        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
+        ApplySafetySlot(surface);
+        surface.BorderThickness = new Thickness(1);
+    }
+
+    internal static void Apply(Popup popup)
+    {
+        ArgumentNullException.ThrowIfNull(popup);
+        var surface = popup.Child as Border ?? throw new InvalidOperationException("弹层必须先设置可视 Border Surface。");
+        Apply(surface);
+        popup.HorizontalOffset = TransparentSlotPlacementOffset(surface);
+    }
+
+    internal static double TransparentSlotPlacementOffset(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        var safetySlot = (Thickness)Application.Current.FindResource(SafetySlotResourceKey);
+        return popupContent.Margin == safetySlot ? -safetySlot.Left : 0;
+    }
+
+    internal static FrameworkElement ResolveVisibleSurface(Popup popup)
+    {
+        ArgumentNullException.ThrowIfNull(popup);
+        if (popup.Child is Calendar calendar)
+        {
+            calendar.ApplyTemplate();
+            return calendar.Template?.FindName("Surface", calendar) as Border ?? (FrameworkElement)calendar;
+        }
+
+        return popup.Child as FrameworkElement
+            ?? throw new InvalidOperationException("弹层缺少可视 Surface。");
+    }
+
+    internal static void ApplySafetySlot(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        popupContent.SetResourceReference(FrameworkElement.MarginProperty, SafetySlotResourceKey);
+    }
+
+    internal static Size MeasureOuterSlot(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        var slot = popupContent.Margin;
+        return new Size(
+            popupContent.ActualWidth + slot.Left + slot.Right,
+            popupContent.ActualHeight + slot.Top + slot.Bottom);
+    }
+}
+
 internal static class PopupFocusLifecycle
 {
     // Dynamic note rows replace their menus on refresh. Keep lifecycle state on
@@ -628,7 +689,8 @@ internal static class PopupFocusLifecycle
                 dip = 1;
             }
 
-            popup.HorizontalOffset = 0;
+            var baseHorizontalOffset = OverlaySurfaceMaterial.TransparentSlotPlacementOffset(child);
+            popup.HorizontalOffset = baseHorizontalOffset;
             Point desired;
             Point targetLeft;
             try
@@ -641,9 +703,10 @@ internal static class PopupFocusLifecycle
                 return;
             }
 
-            var childRight = targetLeft.X + (child.ActualWidth * dip);
+            // 右轴属于可视 Surface；透明外槽可越出宿主 Canvas，不得把阴影槽宽误算成可视边框宽。
+            var childRight = targetLeft.X + ((baseHorizontalOffset + child.ActualWidth) * dip);
             var overflow = childRight - desired.X;
-            popup.HorizontalOffset = -overflow / dip;
+            popup.HorizontalOffset = baseHorizontalOffset - (overflow / dip);
         }
 
         Apply();
@@ -795,10 +858,7 @@ internal sealed class TagSelector : Grid
             Child = panel,
             MinWidth = 230
         };
-        // #250/#305：标签选择浮层与筛选、标签管理、显示设置浮层同用 RadiusOverlay 与 ControlBorderBrush（≥3:1）。
-        _surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
-        _surface.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-        _surface.SetResourceReference(Border.BorderBrushProperty, "ControlBorderBrush");
+        // #360：标签选择浮层与四个业务弹层共享纯暖瓷 Surface、透明安全槽和弥散阴影。
         _popup = new Popup
         {
             PlacementTarget = _trigger,
@@ -808,6 +868,9 @@ internal sealed class TagSelector : Grid
             PopupAnimation = PopupAnimation.None,
             Child = _surface
         };
+        OverlaySurfaceMaterial.Apply(_popup);
+        // 原 Surface.Margin.Top=SpacingUnit(8)；安全槽已占 6，补 2 DIP 保持可视顶缘不动。
+        _popup.VerticalOffset = 2;
         _popup.Closed += (_, _) => ClearCreateError();
         PopupMotionBehavior.Attach(_popup);
         PopupFocusLifecycle.Attach(_popup, _trigger, () => _search);
@@ -903,8 +966,8 @@ internal sealed class TagSelector : Grid
     internal TextBox PopupInitialFocus => _search;
 
     internal bool PopupSurfaceFollowsActiveTheme =>
-        ReferenceEquals(_surface.Background, Application.Current.FindResource("CanvasBrush")) &&
-        ReferenceEquals(_surface.BorderBrush, Application.Current.FindResource("ControlBorderBrush"));
+        ReferenceEquals(_surface.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
+        ReferenceEquals(_surface.BorderBrush, Application.Current.FindResource("OverlayBorderBrush"));
 
     public bool ProbeCreateAction(string query)
     {
@@ -1146,6 +1209,11 @@ internal sealed class WpfUiDatePicker : DatePicker
         base.OnCalendarOpened(eventArgs);
         DetachOpenCalendar();
         _openCalendar = PickerTemplateParts.GetCalendar(this);
+        if (_openCalendar is not null)
+        {
+            // 原生 DatePicker 打开路径会重写 Calendar.Margin；在 base.OnCalendarOpened 之后重接共享透明安全槽。
+            OverlaySurfaceMaterial.ApplySafetySlot(_openCalendar);
+        }
         _openCalendar?.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnCalendarKeyDown), true);
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
         {

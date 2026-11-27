@@ -84,23 +84,23 @@
             <Style x:Key="MainSecondaryButton"
                    TargetType="{x:Type Button}"
                    BasedOn="{StaticResource SecondaryButton}">
-              <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="FontSize" Value="{DynamicResource TypeCaptionFontSize}" />
               <Setter Property="Padding" Value="13,0" />
               <!-- 管理窗口等比收缩：共享 Button 的 38/40 最小命中随之降到 28/30（仍 ≥ 24 紧凑下限）。 -->
               <Setter Property="MinHeight" Value="28" />
               <Setter Property="MinWidth" Value="30" />
             </Style>
-            <!-- #248/#304：空态填写引导。基于次级按钮语言，使用柔和暖粉底（PinkTintSoftBrush）、
-                 ≥3:1 控件边（ControlBorderBrush）与不可命中上指箭头，常态即可辨认为可点，
+            <!-- #248/#304/#357：空态填写引导。基于次级按钮语言，使用柔和暖粉底（PinkTintSoftBrush）、
+                 SecondaryCapsuleBorderBrush 轻柔暖边与不可命中上指箭头，常态即可辨认为可点，
                  同时保持比表单唯一实心主行动（MainActionBrush）更轻的视觉权重；悬停切深暖粉底与暖边，
                  焦点沿用常驻 2px ActiveBrush 环，系统对比度下映射 Window / WindowText / Highlight。 -->
             <Style x:Key="MainEmptyStateGuideButton"
                    TargetType="{x:Type Button}"
                    BasedOn="{StaticResource MainSecondaryButton}">
               <Setter Property="Background" Value="{DynamicResource PinkTintSoftBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
               <Setter Property="Padding" Value="13,0" />
               <Setter Property="MinHeight" Value="32" />
@@ -300,7 +300,7 @@
             </DataTemplate>
             <Style x:Key="MainPrimaryButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
-              <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+              <Setter Property="Background" Value="{DynamicResource MainActionGradientBrush}" />
               <Setter Property="BorderBrush" Value="{DynamicResource MainActionBrush}" />
               <Setter Property="BorderThickness" Value="1" />
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
@@ -310,14 +310,14 @@
               <Setter Property="FocusVisualStyle" Value="{x:Null}" />
               <Setter Property="Template">
                 <Setter.Value>
-                  <!-- #217：主按钮使用调深暖金 MainActionFocusBrush；常驻 2px 透明环变色，
+                  <!-- #357：主按钮使用主行动色 MainActionFocusBrush；常驻 2px 透明环变色，
                        悬停/按压/焦点都不再改 BorderThickness，内容不因状态位移。 -->
                   <ControlTemplate TargetType="{x:Type Button}">
                     <Grid x:Name="InteractionSurface"
                           Background="Transparent"
                           focus:MotionBehavior.IsEnabled="True"
                           focus:DisabledStateBehavior.IsEnabled="True"
-                          focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverBrush"
+                          focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverGradientBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                           focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
                       <Border x:Name="FocusRing"
@@ -337,6 +337,14 @@
                                           VerticalAlignment="Center"
                                           RecognizesAccessKey="True" />
                       </Border>
+                      <Border x:Name="InnerHighlight"
+                              Margin="3,3,3,0"
+                              Height="1"
+                              VerticalAlignment="Top"
+                              BorderBrush="{DynamicResource MainActionInnerHighlightBrush}"
+                              BorderThickness="0,1,0,0"
+                              CornerRadius="{DynamicResource RadiusControl}"
+                              IsHitTestVisible="False" />
                     </Grid>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
@@ -353,6 +361,9 @@
                         </MultiTrigger.Conditions>
                         <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
                       </MultiTrigger>
+                      <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                        <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
+                      </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
                 </Setter.Value>
@@ -366,11 +377,11 @@
                 </Trigger>
               </Style.Triggers>
             </Style>
-            <!-- #217：「保存设置」使用 CardAlt + ControlBorder，保留既有尺寸和主次角色。 -->
+            <!-- #357：「保存设置」使用暖奶油软胶囊，保留既有尺寸和主次角色。 -->
             <Style x:Key="MainSecondarySolidButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-              <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="BorderThickness" Value="1" />
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
               <Setter Property="Padding" Value="13,0" />
@@ -384,8 +395,9 @@
                           Background="Transparent"
                           focus:MotionBehavior.IsEnabled="True"
                           focus:DisabledStateBehavior.IsEnabled="True"
-                          focus:MotionBehavior.HoverBackgroundResourceKey="CardAltBrush"
-                          focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
+                          focus:MotionBehavior.HoverBackgroundResourceKey="SecondaryCapsuleHoverBrush"
+                          focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
+                          focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush">
                       <Border x:Name="FocusRing"
                               Background="Transparent"
                               BorderBrush="Transparent"
@@ -710,22 +722,21 @@
                    BasedOn="{StaticResource {x:Type TextBox}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <!-- #151：输入面使用白纸面板色，与页面画布分开（§4 输入框底 PanelBrush）。 -->
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainCompactSelectionInput"
                    TargetType="{x:Type ComboBox}"
                    BasedOn="{StaticResource {x:Type ComboBox}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainCompactDateInput"
                    TargetType="{x:Type local:WpfUiDatePicker}"
                    BasedOn="{StaticResource {x:Type local:WpfUiDatePicker}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainReminderModeRadio" TargetType="{x:Type RadioButton}">
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />

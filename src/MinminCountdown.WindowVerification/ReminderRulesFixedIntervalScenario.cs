@@ -495,28 +495,26 @@ internal static class ReminderRulesFixedIntervalScenario
                 failures.Add($"AutomationPeer.GetLabeledBy 未解析到「固定间隔」（actual={peerLabel?.GetName() ?? "null"}）");
             }
 
-            // 3. 对比度基线（正文/错误字 >= 4.5:1，常态/焦点/错误边框 >= 3.0:1）
-            var canvasBrush = (Brush)Application.Current.FindResource("CanvasBrush");
+            // #357：文字/焦点/错误对比度不变；浅玫瑰常态边由独立真实模板场景钉住精确语义。
+            var inputSurfaceBrush = (Brush)Application.Current.FindResource("InputSlotBrush");
             var inkBrush = (Brush)Application.Current.FindResource("InkBrush");
-            var controlBorderBrush = (Brush)Application.Current.FindResource("ControlBorderBrush");
             var focusBrush = (Brush)Application.Current.FindResource("MainActionFocusBrush");
             var dangerBrush = (Brush)Application.Current.FindResource("DangerBrush");
-            if (!ApplicationTheme.MeetsContrast(canvasBrush, inkBrush, 4.5) ||
-                !ApplicationTheme.MeetsContrast(canvasBrush, dangerBrush, 4.5) ||
-                !ApplicationTheme.MeetsContrast(canvasBrush, controlBorderBrush, 3.0) ||
-                !ApplicationTheme.MeetsContrast(canvasBrush, focusBrush, 3.0) ||
-                !ApplicationTheme.MeetsContrast(canvasBrush, dangerBrush, 3.0))
+            if (!ApplicationTheme.MeetsContrast(inputSurfaceBrush, inkBrush, 4.5) ||
+                !ApplicationTheme.MeetsContrast(inputSurfaceBrush, dangerBrush, 4.5) ||
+                !ApplicationTheme.MeetsContrast(inputSurfaceBrush, focusBrush, 3.0) ||
+                !ApplicationTheme.MeetsContrast(inputSurfaceBrush, dangerBrush, 3.0))
             {
-                failures.Add("固定间隔输入在日间主题下未满足对比度基线（文字 >= 4.5:1，边框 >= 3.0:1）");
+                failures.Add("固定间隔输入在日间主题下未满足文字/焦点/错误对比度基线");
             }
 
-            // 4. 焦点、悬停与错误边框规则（1 / 2 DIP + 暖金 vs 砖红 + 零布局抖动）
+            // 4. 焦点、悬停与错误边框规则（1 / 2 DIP + 主行动色 vs 砖红 + 零布局抖动）
             var root = (Visual)editor.Content;
             var restingGeometry = ReadGeometry(root, customInterval, contentHost, intervalCombo, saveButton);
-            AssertBorderState(surface, "ControlBorderBrush", 1, "日间常态无焦点", failures);
+            AssertBorderState(surface, "InputSlotBorderBrush", 1, "日间常态无焦点", failures);
             captureEvidence?.Invoke(editor, "fixed-interval-day-normal");
 
-            // 悬停态：1 DIP ActiveHoverBrush
+            // #357 悬停态：1 DIP InputSlotHoverBorderBrush
             WithPointerHover(editor, customInterval, () =>
             {
                 if (!customInterval.IsMouseOver)
@@ -525,10 +523,10 @@ internal static class ReminderRulesFixedIntervalScenario
                     return;
                 }
 
-                AssertBorderState(surface, "ActiveHoverBrush", 1, "日间悬停无焦点", failures);
+                AssertBorderState(surface, "InputSlotHoverBorderBrush", 1, "日间悬停无焦点", failures);
             });
 
-            // 有效获焦态：2 DIP MainActionFocusBrush 暖金，不与 ActiveBrush/DangerBrush 混用，零布局抖动
+            // 有效获焦态：2 DIP MainActionFocusBrush 主行动色，不与 ActiveBrush/DangerBrush 混用，零布局抖动
             Keyboard.Focus(customInterval);
             SettleWindow(editor);
             if (!customInterval.IsKeyboardFocused)
@@ -621,10 +619,10 @@ internal static class ReminderRulesFixedIntervalScenario
             }
 
             SettleWindow(editor);
-            AssertBorderState(surface, "MainActionFocusBrush", 2, "退出系统对比度后恢复暖金焦点", failures);
+            AssertBorderState(surface, "MainActionFocusBrush", 2, "退出系统对比度后恢复主行动色焦点", failures);
             if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor("MainActionFocusBrush"))))
             {
-                failures.Add("退出系统对比度后固定间隔焦点色未恢复暖粉日间暖金");
+                failures.Add("退出系统对比度后固定间隔焦点色未恢复暖粉日间主行动色");
             }
         }
         finally
@@ -715,7 +713,7 @@ internal static class ReminderRulesFixedIntervalScenario
             if (!ReferenceEquals(peerTextBox.Style, appTextBoxStyle) ||
                 peerTextBox.FocusVisualStyle is not null ||
                 peerSurface is null ||
-                !BrushMatches(peerSurface.BorderBrush, (Brush)Application.Current.FindResource("ControlBorderBrush")))
+                !BrushMatches(peerSurface.BorderBrush, (Brush)Application.Current.FindResource("InputSlotBorderBrush")))
             {
                 failures.Add("其他窗口中的 TextBox 未保持原有暖粉样式（疑似受到 WPF-UI 资源污染）");
             }

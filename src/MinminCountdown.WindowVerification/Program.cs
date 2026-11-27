@@ -68,6 +68,7 @@ internal static class Program
     internal const string ViewModelSourceGeneratorsFactName = "ReminderViewModelsUseSourceGeneratorsWithoutBehaviorDrift";
     internal const string FloatingNoteBodyWidthOptionBGeometryFactName = "FloatingNoteBodyWidthOptionBGeometryAndDateStrip";
     internal const string FloatingNoteBodyWidthOptionBScrollSearchFactName = "FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky";
+    internal const string ThemeLayeredControlSurfacesFactName = "ThemeLayeredControlSurfacesAndContrast";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -118,8 +119,8 @@ internal static class Program
     private const string MainTagRenameSyncFactMeaning =
         "标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）";
     private const string InputFocusAndErrorFactMeaning =
-        "文本框、下拉框与日期框使用非红色焦点和更深暖色悬停边；倒计时编辑器的有效焦点、错误无焦点与错误有焦点" +
-        "分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303）";
+        "文本框、下拉框与日期框使用 #357 InputSlotHoverBorderBrush 悬停边和主行动色焦点；倒计时编辑器的有效焦点、错误无焦点与错误有焦点" +
+        "分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303/#357）";
     private const string SharedScrollBarGeometryFactMeaning =
         "共享滚动条在管理窗口列表与窗口级滚动、提醒中心、规则编辑器与弹层内静止可见宽 4 DIP、悬停命中轨或拖动展开到 10 DIP、命中轨保持 10 DIP 且颜色对邻近表面对比度不低于 3:1，悬浮窗 4 DIP 滚动条不变（#306）";
     private const string SharedScrollBarMotionFactMeaning =
@@ -142,8 +143,8 @@ internal static class Program
         "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
         "不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）";
     private const string MainEmptyAndHighContrastRibbonFactMeaning =
-        "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、≥3:1 边框、≥4.5:1 文字与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
-        "系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304）";
+        "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
+        "系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304/#357）";
     private const string FloatingWorkdayCompletionFactMeaning =
         "下班收尾期间悬浮窗底部改为鼓励语并退出自动化树、不含金额文字；收尾卡内金额支持指针、键盘回车/空格与自动化 Invoke 切换遮罩且遮罩态子树与 ToolTip 不泄密、焦点环规范且状态不持久化；" +
         "月薪为零显示鼓励文案不伪造金额或遮罩按钮，下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变（#317）";
@@ -219,6 +220,10 @@ internal static class Program
     private const string FloatingNoteBodyWidthOptionBScrollSearchFactMeaning =
         "悬浮窗便签方案 B 下验证长便签自然折行、5 个标签绑定与筛选、唯一外层滚动与滚动提示、" +
         "视口裁切与搜索展开时的上缘单行粘性置顶不覆盖搜索槽/底部命令栏/勾选/…菜单且回顶归零（#335）";
+    private const string ThemeLayeredControlSurfacesFactMeaning =
+        "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
+        "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
+        "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -290,7 +295,8 @@ internal static class Program
             [SecondaryWindowsFormErrorBordersFactName] = false,
             [ViewModelSourceGeneratorsFactName] = false,
             [FloatingNoteBodyWidthOptionBGeometryFactName] = false,
-            [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false
+            [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false,
+            [ThemeLayeredControlSurfacesFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -643,6 +649,12 @@ internal static class Program
                 FloatingNoteBodyWidthOptionBScrollSearchFactMeaning,
                 () => FloatingNoteBodyWidthOptionBScenario.RunScrollSearchTagsAndSticky(
                     FloatingNoteBodyWidthOptionBScrollSearchFactMeaning));
+            RunFact(
+                ThemeLayeredControlSurfacesFactName,
+                ThemeLayeredControlSurfacesFactMeaning,
+                () => ThemeLayeredControlSurfaceScenario.Run(
+                    theme,
+                    ThemeLayeredControlSurfacesFactMeaning));
         }
         catch (Exception exception)
         {

@@ -889,14 +889,20 @@ internal static partial class ValidationReport
                     Track track => Descendants<Border>(track.Thumb).FirstOrDefault()?.Background,
                     _ => null
                 };
+                var inputLayer = name is "Combo" or "Date";
+                var secondaryLayer = name.Contains("Secondary", StringComparison.Ordinal);
+                var expectedBoundary = inputLayer
+                    ? "InputSlotBorderBrush"
+                    : secondaryLayer ? "SecondaryCapsuleBorderBrush" : "ControlBorderBrush";
                 checks[name] = boundary is not null &&
-                    BrushMatchesExpected(boundary, Application.Current.FindResource("ControlBorderBrush")) &&
-                    new[] { "BackgroundBrush", "CanvasBrush", "CardBrush", "NoteBrush", "NoteWhiteBrush" }
-                        .All(key => ApplicationTheme.MeetsContrast((Brush)Application.Current.FindResource(key), boundary, 3));
-                if (name.Contains("Secondary", StringComparison.Ordinal))
+                    BrushMatchesExpected(boundary, Application.Current.FindResource(expectedBoundary)) &&
+                    (inputLayer || secondaryLayer ||
+                     new[] { "BackgroundBrush", "CanvasBrush", "CardBrush", "NoteBrush", "NoteWhiteBrush" }
+                         .All(key => ApplicationTheme.MeetsContrast((Brush)Application.Current.FindResource(key), boundary, 3)));
+                if (secondaryLayer)
                 {
                     checks[name] &= part is Border surface &&
-                        BrushMatchesExpected(surface.Background, Application.Current.FindResource("CardAltBrush"));
+                        BrushMatchesExpected(surface.Background, Application.Current.FindResource("SecondaryCapsuleBrush"));
                 }
             }
             var editor = new ReminderRulesEditorWindow(
@@ -916,8 +922,8 @@ internal static partial class ValidationReport
                     button.ApplyTemplate();
                     checks[id] = button.IsVisible && button.IsEnabled &&
                         button.Template.FindName("Surface", button) is Border surface &&
-                        BrushMatchesExpected(surface.Background, Application.Current.FindResource("CardAltBrush")) &&
-                        BrushMatchesExpected(surface.BorderBrush, Application.Current.FindResource("ControlBorderBrush"));
+                        BrushMatchesExpected(surface.Background, Application.Current.FindResource("SecondaryCapsuleBrush")) &&
+                        BrushMatchesExpected(surface.BorderBrush, Application.Current.FindResource("SecondaryCapsuleBorderBrush"));
                 }
             }
             finally { editor.Close(); }
@@ -1028,23 +1034,22 @@ internal static partial class ValidationReport
         var previousFocus = Keyboard.FocusedElement;
         try
         {
-            // Measure the materialized idle border, rather than a palette entry that
-            // the input might not actually consume (#217).
+            // #357：量真实未聚焦模板的纯白槽、玫瑰陶土边与信息文字，不再套旧 3:1 深泥棕边合同。
             Keyboard.Focus(Required<ToggleButton>(main, "CountdownTab"));
             PumpDispatcher();
             input.ApplyTemplate();
             if (input.IsKeyboardFocused ||
                 input.Template?.FindName("Surface", input) is not Border surface ||
-                surface.BorderBrush is not SolidColorBrush border ||
-                surface.BorderThickness.Left <= 0)
+                surface.BorderBrush is not SolidColorBrush)
             {
                 return false;
             }
 
-            return new[] { "BackgroundBrush", "CanvasBrush", "CardBrush", "NoteBrush", "NoteWhiteBrush" }
-                .All(key => Application.Current.FindResource(key) is Brush background &&
-                    ApplicationTheme.MeetsContrast(background, border, 3)) &&
-                ApplicationTheme.MeetsContrast(surface.Background, border, 3);
+            return ReferenceEquals(surface.Background, Application.Current.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(surface.BorderBrush, Application.Current.FindResource("InputSlotBorderBrush")) &&
+                Math.Abs(surface.BorderThickness.Left - 1) < 0.01 &&
+                Math.Abs(surface.BorderThickness.Top - 1) < 0.01 &&
+                ApplicationTheme.MeetsContrast(surface.Background, input.Foreground, 4.5);
         }
         finally
         {
@@ -1230,8 +1235,8 @@ internal static partial class ValidationReport
             return new SystemDialogPrimaryButtonContrastValidation(
                 measurements.All(measurement => measurement.ContrastRatio >= 4.5),
                 measurements.All(measurement =>
-                    string.Equals(measurement.Background, "#FFC23E68", StringComparison.Ordinal) &&
-                    string.Equals(measurement.Foreground, "#FFFFFDFC", StringComparison.Ordinal)),
+                    string.Equals(measurement.Background, "#FFC33957", StringComparison.Ordinal) &&
+                    string.Equals(measurement.Foreground, "#FFFFFDFB", StringComparison.Ordinal)),
                 usesActiveStaticPalette,
                 measurements);
         }

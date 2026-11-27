@@ -1,0 +1,672 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using MinminCountdown.Core;
+using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
+
+namespace MinminCountdown.WindowVerification;
+
+// #357：从真实控件模板测量三级边界、主行动渐变、状态反馈和系统高对比往返。
+internal static class ThemeLayeredControlSurfaceScenario
+{
+    private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
+    private static readonly SystemContrastPaletteFixture HighContrastPalette = new(
+        Colors.Black, Colors.White, Colors.Black, Colors.White, Colors.Yellow, Colors.Black, Colors.Gray);
+
+    internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
+    {
+        var failures = new List<string>();
+        MainWindow? main = null;
+        ReminderRulesEditorWindow? editor = null;
+        var settingsPath = Path.Combine(
+            Path.GetTempPath(),
+            $"MinminCountdown-theme-layers-{Guid.NewGuid():N}.settings.json");
+        var diagnosticPath = settingsPath + ".diagnostic.jsonl";
+        using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+        theme.Apply();
+        try
+        {
+            VerifyDayResources(theme, failures);
+            VerifyAmendedMeasurementsAndNegativeControls(failures);
+            main = CreateMainWindow(settingsPath, diagnosticPath);
+            var name = Required<TextBox>(main, "CountdownName");
+            var date = Required<DatePicker>(main, "CountdownDate");
+            var mainPrimary = Required<Button>(main, "SaveCountdownButton");
+            var mainSecondary = Required<Button>(main, "FilterButton");
+            main.PreferencesPopup.IsOpen = true;
+            SettleLayout(main);
+            var mainSolidSecondary = Required<Button>(main, "SavePreferencesButton");
+
+            VerifyInput(main, name, "Main.TextBox", failures);
+            VerifyInput(main, date, "Main.DatePicker", failures);
+            VerifySecondary(main, mainSecondary, "MainSecondaryButton", "BackgroundBrush", failures);
+            VerifySecondary(main, mainSolidSecondary, "MainSecondarySolidButton", "BackgroundBrush", failures);
+            VerifyPrimary(main, mainPrimary, "MainPrimaryButton", failures);
+
+            editor = new ReminderRulesEditorWindow(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc))
+            {
+                Owner = main,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20_000,
+                Top = -20_000,
+                Opacity = 0
+            };
+            editor.Show();
+            WindowValidationInput.Pump(editor.Dispatcher);
+            editor.UpdateLayout();
+            var combo = ByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            var globalSecondary = ByAutomationId<Button>(editor, "SaveReminderRuleButton");
+            var globalPrimary = ByAutomationId<Button>(editor, "AcceptReminderRulesButton");
+            VerifyInput(editor, combo, "Global.ComboBox", failures);
+            VerifySecondary(editor, globalSecondary, "SecondaryButton", "CanvasBrush", failures);
+            VerifyPrimary(editor, globalPrimary, "PrimaryButton", failures);
+
+            VerifyHighContrastAndRestore(theme, main, editor, name, date, combo,
+                mainPrimary, globalPrimary, mainSecondary, mainSolidSecondary, globalSecondary, failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"主题分层场景异常：{exception}");
+        }
+        finally
+        {
+            if (editor is not null)
+            {
+                editor.Close();
+                WindowValidationInput.Pump(editor.Dispatcher);
+            }
+            if (main is not null)
+            {
+                main.PreferencesPopup.IsOpen = false;
+                main.Close();
+                WindowValidationInput.Pump(main.Dispatcher);
+            }
+            theme.Apply();
+            DeleteSettingsFiles(settingsPath);
+            if (File.Exists(diagnosticPath)) File.Delete(diagnosticPath);
+        }
+
+        return failures.Count == 0
+            ? (true, meaning)
+            : (false, $"{meaning}；{string.Join(" | ", failures)}");
+    }
+
+    private static void VerifyDayResources(ApplicationTheme theme, ICollection<string> failures)
+    {
+        foreach (var (key, color) in new[]
+                 {
+                     ("WhisperBorderBrush", "#F2DCD0"),
+                     ("SecondaryCapsuleBrush", "#F9EAE1"),
+                     ("SecondaryCapsuleBorderBrush", "#EBCAC0"),
+                     ("SecondaryCapsuleHoverBrush", "#FCEEE7"),
+                     ("SecondaryCapsuleHoverBorderBrush", "#CFA090"),
+                     ("SecondaryCapsulePressedBrush", "#F6D6C8"),
+                     ("InputSlotBrush", "#FFFFFF"),
+                     ("InputSlotBorderBrush", "#C99686"),
+                     ("InputSlotInsetBrush", "#0A3B190D"),
+                     ("InputSlotHoverBorderBrush", "#B07868"),
+                     ("MainActionBrush", "#C33957"),
+                     ("MainActionHoverBrush", "#B82E4C"),
+                     ("MainActionPressedBrush", "#A62642"),
+                     ("MainActionFocusBrush", "#C33957"),
+                     ("MainActionTextBrush", "#FFFDFB")
+                 })
+        {
+            var actual = Application.Current.TryFindResource(key);
+            if (actual is not SolidColorBrush solid || !solid.IsFrozen || solid.Color != Color(color))
+            {
+                failures.Add($"{key} 不是冻结的题定纯色 {color}，actual={Describe(actual as Brush)}。");
+            }
+        }
+
+        VerifyGradient(Application.Current.TryFindResource("MainActionGradientBrush") as Brush,
+            "MainActionGradientBrush", "#BD405C", "#C33957", failures);
+        VerifyGradient(Application.Current.TryFindResource("MainActionHoverGradientBrush") as Brush,
+            "MainActionHoverGradientBrush", "#C23A58", "#B82E4C", failures);
+        if (Application.Current.TryFindResource("MainActionInnerHighlightBrush") is not SolidColorBrush highlight ||
+            !highlight.IsFrozen || highlight.Color != Color("#38FFFFFF"))
+        {
+            failures.Add("MainActionInnerHighlightBrush 不是冻结的 #38FFFFFF。");
+        }
+
+        var gradientIdentity = Application.Current.TryFindResource("MainActionGradientBrush");
+        var solidIdentity = Application.Current.TryFindResource("MainActionBrush");
+        theme.Apply();
+        if (!ReferenceEquals(gradientIdentity, Application.Current.TryFindResource("MainActionGradientBrush")) ||
+            !ReferenceEquals(solidIdentity, Application.Current.TryFindResource("MainActionBrush")))
+        {
+            failures.Add("同日重复 Apply 不应替换内容未变化的冻结渐变/纯色资源实例。");
+        }
+    }
+
+    private static void VerifyAmendedMeasurementsAndNegativeControls(ICollection<string> failures)
+    {
+        // 用户 2026-11-27 对 #357/#356 的验收改定及独立复算值；旧冲突值必须继续触发对应失败。
+        const double tolerance = 0.0000001;
+        void RequireMeasurement(string label, double actual, double expected)
+        {
+            if (Math.Abs(actual - expected) > tolerance)
+                failures.Add($"{label} 复算漂移：expected={expected:0.#######}，actual={actual:0.#######}。");
+        }
+
+        var text = Color("#FFFDFB");
+        RequireMeasurement("改定常态顶端 #BD405C 对比度 5.1078084",
+            ContrastRatio(Color("#BD405C"), text), 5.1078084);
+        RequireMeasurement("改定常态底端 #C33957 对比度 5.1183792",
+            ContrastRatio(Color("#C33957"), text), 5.1183792);
+        RequireMeasurement("改定 hover 顶端 #C23A58 对比度 5.1225474",
+            ContrastRatio(Color("#C23A58"), text), 5.1225474);
+        RequireMeasurement("改定 hover 底端 #B82E4C 对比度 5.8572837",
+            ContrastRatio(Color("#B82E4C"), text), 5.8572837);
+
+        var normalLuminance = RelativeLuminance(Color("#F9EAE1"));
+        var hoverLuminance = RelativeLuminance(Color("#FCEEE7"));
+        RequireMeasurement("改定次级 hover #FCEEE7 相对亮度 0.8761404", hoverLuminance, 0.8761404);
+        RequireMeasurement("改定次级 hover 升亮幅度 3.7815232%",
+            (hoverLuminance / normalLuminance - 1) * 100, 3.7815232);
+        RequireMeasurement("改定次级 hover 浓墨对比度 13.9182863",
+            ContrastRatio(Color("#3B190D"), Color("#FCEEE7")), 13.9182863);
+
+        var oldPrimaryContrast = ContrastRatio(Color("#DF4C6C"), text);
+        if (oldPrimaryContrast >= 5.1)
+            failures.Add("旧冲突主按钮顶端 #DF4C6C 负控制未识别 <5.1:1。");
+        RequireMeasurement("旧冲突主按钮顶端 #DF4C6C 对比度 3.8410265", oldPrimaryContrast, 3.8410265);
+        var oldHoverLuminance = RelativeLuminance(Color("#FDE6DC"));
+        if (oldHoverLuminance > normalLuminance)
+            failures.Add("旧冲突次级 hover #FDE6DC 负控制未识别相对亮度下降。");
+        RequireMeasurement("旧冲突次级 hover #FDE6DC 相对亮度 0.8264358", oldHoverLuminance, 0.8264358);
+    }
+
+    private static void VerifyInput(Window host, Control input, string label, ICollection<string> failures)
+    {
+        Keyboard.ClearFocus();
+        WindowValidationInput.Pump(host.Dispatcher);
+        input.ApplyTemplate();
+        host.UpdateLayout();
+        if (input.Template?.FindName("Surface", input) is not Border surface)
+        {
+            failures.Add($"{label} 缺少真实 Surface。");
+            return;
+        }
+        var fill = ExpectedBrush("InputSlotBrush", "#FFFFFF");
+        var border = ExpectedBrush("InputSlotBorderBrush", "#C99686");
+        RequireSameBrush(surface.Background, fill, $"{label} 常态白槽", failures);
+        RequireSameBrush(surface.BorderBrush, border, $"{label} 常态玫瑰陶土边", failures);
+        if (Math.Abs(surface.BorderThickness.Left - 1) > 0.01 ||
+            Math.Abs(surface.BorderThickness.Top - 1) > 0.01)
+        {
+            failures.Add($"{label} 常态边厚不是 1 DIP：{surface.BorderThickness}。");
+        }
+        VerifyInset(host, input, surface, label, failures);
+
+        WithPointerHover(host, input, () =>
+        {
+            RequireSameBrush(surface.BorderBrush, ExpectedBrush("InputSlotHoverBorderBrush", "#B07868"),
+                $"{label} 悬停边", failures);
+            RequireSameBrush(surface.Background, fill, $"{label} 悬停仍保持白槽", failures);
+        }, failures);
+
+        Keyboard.Focus(input);
+        WindowValidationInput.Pump(host.Dispatcher);
+        host.UpdateLayout();
+        if (!input.IsKeyboardFocusWithin)
+        {
+            failures.Add($"{label} 没有取得真实键盘焦点。");
+        }
+        RequireSameBrush(surface.BorderBrush, (Brush)host.FindResource("MainActionFocusBrush"),
+            $"{label} 聚焦主行动边", failures);
+        if (Math.Abs(surface.BorderThickness.Left - 2) > 0.01 ||
+            Math.Abs(surface.BorderThickness.Top - 2) > 0.01 || input.FocusVisualStyle is not null)
+        {
+            failures.Add($"{label} 聚焦不是模板单层 2 DIP 边：{surface.BorderThickness}。");
+        }
+        Keyboard.ClearFocus();
+        WindowValidationInput.Pump(host.Dispatcher);
+    }
+
+    private static void VerifyInset(
+        Window host,
+        Control input,
+        Border surface,
+        string label,
+        ICollection<string> failures)
+    {
+        if (input.Template?.FindName("InputSlotTopInset", input) is not Border inset)
+        {
+            failures.Add($"{label} 缺少 InputSlotTopInset 顶缘微内凹层。");
+            return;
+        }
+        RequireSameBrush(inset.Background, ExpectedBrush("InputSlotInsetBrush", "#0A3B190D"),
+            $"{label} 顶缘微内凹色", failures);
+        host.UpdateLayout();
+        if (Math.Abs(inset.ActualHeight - 1) > 0.01 || inset.ActualWidth <= 0 || inset.IsHitTestVisible)
+        {
+            failures.Add($"{label} 顶缘内凹层不是可测量的 1 DIP 非命中层：{inset.ActualWidth}x{inset.ActualHeight}。");
+            return;
+        }
+        var outer = Bounds(surface, host);
+        var inner = Bounds(inset, host);
+        if (inner.Top < outer.Top - 0.01 || inner.Top > outer.Top + 2.01 ||
+            inner.Left < outer.Left - 0.01 || inner.Right > outer.Right + 0.01)
+        {
+            failures.Add($"{label} 顶缘内凹层越出 Surface：outer={outer}，inner={inner}。");
+        }
+    }
+
+    private static void VerifySecondary(
+        Window host,
+        Button button,
+        string label,
+        string outerBrushKey,
+        ICollection<string> failures)
+    {
+        button.ApplyTemplate();
+        host.UpdateLayout();
+        if (button.Template?.FindName("Surface", button) is not Border surface ||
+            button.Template.FindName("InteractionSurface", button) is not FrameworkElement interaction)
+        {
+            failures.Add($"{label} 缺少真实 Surface/InteractionSurface。");
+            return;
+        }
+        var normal = ExpectedBrush("SecondaryCapsuleBrush", "#F9EAE1");
+        var normalBorder = ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0");
+        RequireSameBrush(surface.Background, normal, $"{label} 常态软胶囊填充", failures);
+        RequireSameBrush(surface.BorderBrush, normalBorder, $"{label} 常态轻柔暖边", failures);
+        RequireSameBrush(button.Foreground, (Brush)host.FindResource("InkBrush"),
+            $"{label} 浓墨图文标识", failures);
+        if (surface.Background is SolidColorBrush background &&
+            button.Foreground is SolidColorBrush foreground &&
+            host.TryFindResource(outerBrushKey) is SolidColorBrush outer)
+        {
+            var textContrast = ContrastRatio(background.Color, foreground.Color);
+            if (textContrast < 7) failures.Add($"{label} 浓墨图文对比度 {textContrast:0.####} < 7:1。");
+            if (background.Color == outer.Color) failures.Add($"{label} 填充面与外侧 {outerBrushKey} 没有面差。");
+        }
+        else
+        {
+            failures.Add($"{label} 无法测量真实填充、文字和外侧表面。");
+        }
+
+        SetButtonInput(host, interaction, isMouseOver: true, isPressed: false);
+        var hover = ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7");
+        RequireSameBrush(surface.Background, hover, $"{label} 悬停填充", failures);
+        RequireSameBrush(surface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"),
+            $"{label} 悬停边", failures);
+        if (hover is SolidColorBrush hoverSurface && button.Foreground is SolidColorBrush hoverForeground)
+        {
+            var hoverTextContrast = ContrastRatio(hoverSurface.Color, hoverForeground.Color);
+            if (hoverTextContrast < 7)
+                failures.Add($"{label} 悬停浓墨图文对比度 {hoverTextContrast:0.####} < 7:1。");
+        }
+        if (normal is SolidColorBrush rest && hover is SolidColorBrush hovered &&
+            RelativeLuminance(hovered.Color) <= RelativeLuminance(rest.Color))
+        {
+            failures.Add($"{label} 悬停未升亮：normal={RelativeLuminance(rest.Color):0.######}，" +
+                $"hover={RelativeLuminance(hovered.Color):0.######}。");
+        }
+
+        SetButtonInput(host, interaction, isMouseOver: true, isPressed: true);
+        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8"),
+            $"{label} 按压填充", failures);
+        MotionBehavior.ClearInputForValidation(interaction);
+        WindowValidationInput.Pump(host.Dispatcher);
+    }
+
+    private static void VerifyPrimary(Window host, Button button, string label, ICollection<string> failures)
+    {
+        button.ApplyTemplate();
+        host.UpdateLayout();
+        if (button.Template?.FindName("Surface", button) is not Border surface ||
+            button.Template.FindName("InteractionSurface", button) is not FrameworkElement interaction)
+        {
+            failures.Add($"{label} 缺少真实 Surface/InteractionSurface。");
+            return;
+        }
+        var normal = ExpectedGradient("MainActionGradientBrush", "#BD405C", "#C33957");
+        VerifyGradient(surface.Background, $"{label} 常态", "#BD405C", "#C33957", failures);
+        RequireSameBrush(button.Foreground, ExpectedBrush("MainActionTextBrush", "#FFFDFB"),
+            $"{label} 浅白文字", failures);
+        if (normal is LinearGradientBrush gradient && button.Foreground is SolidColorBrush foreground)
+        {
+            var brightest = gradient.GradientStops
+                .OrderByDescending(stop => RelativeLuminance(stop.Color)).First().Color;
+            var ratio = ContrastRatio(brightest, foreground.Color);
+            if (ratio < 5.1)
+            {
+                failures.Add($"{label} 文字在最亮渐变端 {brightest} 的对比度 {ratio:0.####} < 5.1:1。");
+            }
+        }
+        VerifyInnerHighlight(host, surface, button, label, failures);
+
+        SetButtonInput(host, interaction, isMouseOver: true, isPressed: false);
+        VerifyGradient(surface.Background, $"{label} 悬停", "#C23A58", "#B82E4C", failures);
+        SetButtonInput(host, interaction, isMouseOver: true, isPressed: true);
+        RequireSameBrush(surface.Background, ExpectedBrush("MainActionPressedBrush", "#A62642"),
+            $"{label} 按压", failures);
+        MotionBehavior.ClearInputForValidation(interaction);
+        WindowValidationInput.Pump(host.Dispatcher);
+    }
+
+    private static void VerifyInnerHighlight(
+        Window host,
+        Border surface,
+        Button button,
+        string label,
+        ICollection<string> failures)
+    {
+        if (button.Template?.FindName("InnerHighlight", button) is not Border highlight)
+        {
+            failures.Add($"{label} 缺少 InnerHighlight 顶缘内高光。");
+            return;
+        }
+        RequireSameBrush(highlight.BorderBrush, ExpectedBrush("MainActionInnerHighlightBrush", "#38FFFFFF"),
+            $"{label} 内高光色", failures);
+        host.UpdateLayout();
+        if (Math.Abs(highlight.ActualHeight - 1) > 0.01 ||
+            Math.Abs(highlight.BorderThickness.Top - 1) > 0.01 || highlight.IsHitTestVisible)
+        {
+            failures.Add($"{label} 内高光不是 1 DIP 非命中顶缘：{highlight.ActualHeight}，{highlight.BorderThickness}。");
+            return;
+        }
+        var outer = Bounds(surface, host);
+        var inner = Bounds(highlight, host);
+        if (inner.Top < outer.Top - 0.01 || inner.Left < outer.Left - 0.01 ||
+            inner.Right > outer.Right + 0.01 || inner.Bottom > outer.Bottom + 0.01)
+        {
+            failures.Add($"{label} 内高光越出圆角 Surface：outer={outer}，inner={inner}。");
+        }
+    }
+
+    private static void VerifyHighContrastAndRestore(
+        ApplicationTheme theme,
+        MainWindow main,
+        Window editor,
+        Control name,
+        Control date,
+        Control combo,
+        Button mainPrimary,
+        Button globalPrimary,
+        Button mainSecondary,
+        Button mainSolidSecondary,
+        Button globalSecondary,
+        ICollection<string> failures)
+    {
+        void ResetPointerAndFocus()
+        {
+            WithPointerHover(main, mainPrimary, static () => { }, failures, requireTargetHover: false);
+            WithPointerHover(editor, globalPrimary, static () => { }, failures, requireTargetHover: false);
+            Keyboard.ClearFocus();
+            WindowValidationInput.Pump(main.Dispatcher);
+            WindowValidationInput.Pump(editor.Dispatcher);
+            main.UpdateLayout();
+            editor.UpdateLayout();
+        }
+
+        ResetPointerAndFocus();
+        using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+        {
+            contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(
+                HighContrastPalette.Window, HighContrastPalette.WindowText, HighContrastPalette.Control,
+                HighContrastPalette.ControlText, HighContrastPalette.Highlight,
+                HighContrastPalette.HighlightText, HighContrastPalette.GrayText));
+            theme.Apply();
+            SettleLayout(main);
+            WindowValidationInput.Pump(editor.Dispatcher);
+            editor.UpdateLayout();
+            foreach (var (button, label) in new[] { (mainPrimary, "MainPrimaryButton"), (globalPrimary, "PrimaryButton") })
+            {
+                button.ApplyTemplate();
+                var surface = (Border?)button.Template?.FindName("Surface", button);
+                RequireSolidColor(surface?.Background, HighContrastPalette.Highlight,
+                    $"系统高对比 {label} Highlight 实心底", failures);
+                RequireSolidColor(button.Foreground, HighContrastPalette.HighlightText,
+                    $"系统高对比 {label} HighlightText", failures);
+                var highlight = (Border?)button.Template?.FindName("InnerHighlight", button);
+                if (highlight is null || highlight.Visibility != Visibility.Collapsed)
+                    failures.Add($"系统高对比 {label} 内高光未按父票隐藏。");
+            }
+            foreach (var (input, label) in new[] { (name, "TextBox"), (date, "DatePicker"), (combo, "ComboBox") })
+            {
+                input.ApplyTemplate();
+                var surface = (Border?)input.Template?.FindName("Surface", input);
+                RequireSolidColor(surface?.Background, HighContrastPalette.Window,
+                    $"系统高对比 {label} Window 输入槽", failures);
+                var expectedBorder = input.IsMouseOver || input.IsKeyboardFocusWithin
+                    ? HighContrastPalette.Highlight
+                    : HighContrastPalette.WindowText;
+                RequireSolidColor(surface?.BorderBrush, expectedBorder,
+                    $"系统高对比 {label} 状态硬边（hover={input.IsMouseOver}，focus={input.IsKeyboardFocusWithin}）", failures);
+            }
+            foreach (var (button, label) in new[]
+                     {
+                         (mainSecondary, "MainSecondaryButton"),
+                         (mainSolidSecondary, "MainSecondarySolidButton"),
+                         (globalSecondary, "SecondaryButton")
+                     })
+            {
+                button.ApplyTemplate();
+                var surface = (Border?)button.Template?.FindName("Surface", button);
+                RequireSolidColor(surface?.BorderBrush, HighContrastPalette.WindowText,
+                    $"系统高对比 {label} WindowText 硬边", failures);
+            }
+            RequireSolidColor(Application.Current.TryFindResource("WhisperBorderBrush") as Brush,
+                HighContrastPalette.WindowText, "系统高对比容器柔边 WindowText", failures);
+        }
+        theme.Apply();
+        ResetPointerAndFocus();
+        SettleLayout(main);
+        WindowValidationInput.Pump(editor.Dispatcher);
+        editor.UpdateLayout();
+        VerifyGradient(Application.Current.TryFindResource("MainActionGradientBrush") as Brush,
+            "关闭系统高对比后 MainActionGradientBrush", "#BD405C", "#C33957", failures);
+        VerifyGradient(Application.Current.TryFindResource("MainActionHoverGradientBrush") as Brush,
+            "关闭系统高对比后 MainActionHoverGradientBrush", "#C23A58", "#B82E4C", failures);
+        foreach (var button in new[] { mainPrimary, globalPrimary })
+        {
+            button.ApplyTemplate();
+            if ((Border?)button.Template?.FindName("InnerHighlight", button) is not { Visibility: Visibility.Visible })
+                failures.Add($"关闭系统高对比后 {button.Name} 内高光未恢复。");
+        }
+        foreach (var input in new[] { name, date, combo })
+        {
+            input.ApplyTemplate();
+            var surface = (Border?)input.Template?.FindName("Surface", input);
+            RequireSameBrush(surface?.Background, ExpectedBrush("InputSlotBrush", "#FFFFFF"),
+                $"关闭系统高对比后 {input.Name} 白槽", failures);
+            var expectedBorderKey = input.IsKeyboardFocusWithin
+                ? "MainActionFocusBrush"
+                : input.IsMouseOver ? "InputSlotHoverBorderBrush" : "InputSlotBorderBrush";
+            var expectedBorderColor = input.IsKeyboardFocusWithin
+                ? "#C33957"
+                : input.IsMouseOver ? "#B07868" : "#C99686";
+            RequireSameBrush(surface?.BorderBrush, ExpectedBrush(expectedBorderKey, expectedBorderColor),
+                $"关闭系统高对比后 {input.Name} 状态边（hover={input.IsMouseOver}，focus={input.IsKeyboardFocusWithin}）", failures);
+        }
+    }
+
+    private static MainWindow CreateMainWindow(string settingsPath, string diagnosticPath)
+    {
+        var workspace = DesktopWorkspace.Load(
+            settingsPath,
+            new SettingsStore(clock: new FixedClock(FixtureUtc)));
+        var calendar = new HolidayCalendar(AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+        {
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20_000,
+            Top = -20_000,
+            Opacity = 0
+        };
+        main.Closed += (_, _) => calendar.Dispose();
+        main.Show();
+        main.Activate();
+        SettleLayout(main);
+        return main;
+    }
+
+    private static void SetButtonInput(
+        Window host,
+        FrameworkElement interaction,
+        bool isMouseOver,
+        bool isPressed)
+    {
+        MotionBehavior.SetInputForValidation(interaction, isMouseOver, isPressed);
+        WindowValidationInput.Pump(host.Dispatcher);
+        host.UpdateLayout();
+    }
+
+    private static void WithPointerHover(
+        Window host,
+        Control target,
+        Action verify,
+        ICollection<string> failures,
+        bool requireTargetHover = true)
+    {
+        target.BringIntoView();
+        WindowValidationInput.Pump(host.Dispatcher);
+        host.UpdateLayout();
+        if (PresentationSource.FromVisual(target) is not HwndSource source ||
+            source.RootVisual is not Visual root)
+        {
+            failures.Add($"{target.Name} 没有可用于悬停探针的 HWND。");
+            return;
+        }
+        var point = target.TransformToAncestor(root).Transform(
+            new Point(Math.Min(target.RenderSize.Width * 0.35, 24), target.RenderSize.Height / 2));
+        point = source.CompositionTarget.TransformToDevice.Transform(point);
+        var coordinates = new IntPtr(((int)point.Y << 16) | ((int)point.X & 0xffff));
+        host.Activate();
+        SetCapture(source.Handle);
+        try
+        {
+            if (GetCapture() != source.Handle)
+            {
+                failures.Add($"{target.Name} 隔离窗口无法捕获悬停消息。");
+                return;
+            }
+            SendMessage(source.Handle, 0x0200, IntPtr.Zero, coordinates);
+            WindowValidationInput.Pump(host.Dispatcher);
+            host.UpdateLayout();
+            if (requireTargetHover && !target.IsMouseOver) failures.Add($"{target.Name} 没有进入真实 IsMouseOver。");
+            verify();
+        }
+        finally
+        {
+            if (GetCapture() == source.Handle) ReleaseCapture();
+            SendMessage(source.Handle, 0x02A3, IntPtr.Zero, IntPtr.Zero);
+            WindowValidationInput.Pump(host.Dispatcher);
+            host.UpdateLayout();
+        }
+    }
+
+    private static Brush ExpectedBrush(string key, string color) =>
+        Application.Current.TryFindResource(key) as Brush ?? new SolidColorBrush(Color(color));
+
+    private static Brush ExpectedGradient(string key, string top, string bottom) =>
+        Application.Current.TryFindResource(key) as Brush ?? new LinearGradientBrush(
+            Color(top), Color(bottom), 90);
+
+    private static void VerifyGradient(
+        Brush? actual,
+        string label,
+        string top,
+        string bottom,
+        ICollection<string> failures)
+    {
+        if (actual is not LinearGradientBrush gradient || !gradient.IsFrozen ||
+            gradient.StartPoint != new Point(0, 0) || gradient.EndPoint != new Point(0, 1) ||
+            gradient.GradientStops.Count != 2 ||
+            gradient.GradientStops[0].Offset != 0 || gradient.GradientStops[0].Color != Color(top) ||
+            gradient.GradientStops[1].Offset != 1 || gradient.GradientStops[1].Color != Color(bottom))
+        {
+            failures.Add($"{label} 不是冻结纵向渐变 {top} -> {bottom}，actual={Describe(actual)}。");
+        }
+    }
+
+    private static void RequireSameBrush(
+        Brush? actual,
+        Brush expected,
+        string label,
+        ICollection<string> failures)
+    {
+        var matches = ReferenceEquals(actual, expected) ||
+            (actual is SolidColorBrush a && expected is SolidColorBrush b && a.Color == b.Color) ||
+            (actual is LinearGradientBrush gradient && expected is LinearGradientBrush expectedGradient &&
+             gradient.GradientStops.Select(stop => (stop.Offset, stop.Color)).SequenceEqual(
+                 expectedGradient.GradientStops.Select(stop => (stop.Offset, stop.Color))));
+        if (!matches) failures.Add($"{label} 不符：expected={Describe(expected)}，actual={Describe(actual)}。");
+    }
+
+    private static void RequireSolidColor(
+        Brush? actual,
+        Color expected,
+        string label,
+        ICollection<string> failures)
+    {
+        if (actual is not SolidColorBrush solid || solid.Color != expected)
+            failures.Add($"{label} 不符：expected={expected}，actual={Describe(actual)}。");
+    }
+
+    private static double ContrastRatio(Color first, Color second)
+    {
+        var a = RelativeLuminance(first);
+        var b = RelativeLuminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    private static double RelativeLuminance(Color color)
+    {
+        static double Channel(byte value)
+        {
+            var normalized = value / 255d;
+            return normalized <= 0.04045
+                ? normalized / 12.92
+                : Math.Pow((normalized + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * Channel(color.R) + 0.7152 * Channel(color.G) + 0.0722 * Channel(color.B);
+    }
+
+    private static Color Color(string value) =>
+        ColorConverter.ConvertFromString(value) is Color color
+            ? color
+            : throw new InvalidOperationException($"无效验收颜色 {value}。");
+
+    private static string Describe(Brush? brush) => brush switch
+    {
+        null => "<null>",
+        SolidColorBrush solid => $"{solid.Color};frozen={solid.IsFrozen}",
+        LinearGradientBrush gradient => $"linear({string.Join(",", gradient.GradientStops.Select(stop => $"{stop.Offset}:{stop.Color}"))});frozen={gradient.IsFrozen}",
+        _ => brush.ToString() ?? brush.GetType().Name
+    };
+
+    private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
+        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}。");
+
+    private static T ByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
+        VisualDescendants<DependencyObject>(root)
+            .OfType<T>()
+            .Single(candidate => AutomationProperties.GetAutomationId(candidate) == id);
+
+    private sealed record SystemContrastPaletteFixture(
+        Color Window, Color WindowText, Color Control, Color ControlText,
+        Color Highlight, Color HighlightText, Color GrayText);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetCapture(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetCapture();
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+}

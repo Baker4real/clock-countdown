@@ -791,9 +791,9 @@ internal static partial class ValidationReport
                 ("NoteLineColor", "#FFF6D9B2"),
                 ("ActiveHoverColor", "#FFB84A36"),
                 ("MutedColor", "#FF82665F"),
-                ("MainActionColor", "#FFC23E68"),
-                ("MainActionHoverColor", "#FFB0355D"),
-                ("MainActionPressedColor", "#FF9B2D50"),
+                ("MainActionColor", "#FFC33957"),
+                ("MainActionHoverColor", "#FFB82E4C"),
+                ("MainActionPressedColor", "#FFA62642"),
                 ("DangerColor", "#FFB74C39"),
                 ("PrimaryCountdownNumberColor", "#FFC0102F"),
                 ("PeachLineColor", "#FFF6DFD3"),
@@ -802,7 +802,7 @@ internal static partial class ValidationReport
                 ("SegmentSelectedColor", "#FFFEEFE1"),
                 ("SegmentSelectedForegroundColor", "#FF3B190D"),
                 ("PinkTintColor", "#FFFEDDDE"),
-                ("PinkAccentStrongColor", "#FFC23E68"),
+                ("PinkAccentStrongColor", "#FFC33957"),
                 ("WorkspacePanelColor", "#00FFFDFC"),
                 ("WorkspacePanelLineColor", "#00F6DFD3"),
                 ("FloatingDayPanelBrush", "#FFFEFCFB"),
@@ -867,13 +867,13 @@ internal static partial class ValidationReport
         var hasDedicatedHoverState = interaction is not null &&
             MotionBehavior.GetIsEnabled(interaction) &&
             string.Equals(MotionBehavior.GetHoverBackgroundResourceKey(interaction),
-                "MainActionHoverBrush", StringComparison.Ordinal) &&
+                "MainActionHoverGradientBrush", StringComparison.Ordinal) &&
             string.Equals(MotionBehavior.GetHoverBorderBrushResourceKey(interaction),
                 "MainActionHoverBrush", StringComparison.Ordinal);
         try
         {
             theme.Apply();
-            if (Application.Current.FindResource("MainActionHoverBrush") is not Brush hover ||
+            if (Application.Current.FindResource("MainActionHoverGradientBrush") is not Brush hover ||
                 Application.Current.FindResource("MainActionTextBrush") is not Brush hoverForeground ||
                 !ApplicationTheme.MeetsContrast(hover, hoverForeground, 4.5))
             {
@@ -924,14 +924,14 @@ internal static partial class ValidationReport
             return false;
         }
 
-        // #217：保存设置作为次级按钮使用 CardAlt + ControlBorder，保留主次角色差异。
+        // #357：保存设置使用暖奶油软胶囊，保留主次角色差异。
         // 样式定义在 MainWindow.xaml MainContentProjection 的 Grid.Resources 内，
         // 必须经按钮自身沿逻辑树解析，Window.TryFindResource 看不到嵌套资源字典。
         var savePreferencesButton = Required<Button>(main, "SavePreferencesButton");
         if (savePreferencesButton.TryFindResource("MainSecondarySolidButton") is not Style secondarySolidStyle ||
             !ReferenceEquals(savePreferencesButton.Style, secondarySolidStyle) ||
             !ApplicationTheme.MeetsContrast(
-                (Brush)Application.Current.FindResource("CardAltBrush"),
+                (Brush)Application.Current.FindResource("SecondaryCapsuleBrush"),
                 (Brush)Application.Current.FindResource("InkBrush"), 4.5))
         {
             return false;
@@ -943,8 +943,8 @@ internal static partial class ValidationReport
             if (Application.Current.FindResource("MainActionTextBrush") is not Brush foreground ||
                 new[]
                 {
-                    "MainActionBrush",
-                    "MainActionHoverBrush",
+                    "MainActionGradientBrush",
+                    "MainActionHoverGradientBrush",
                     "MainActionPressedBrush",
                     "PinkAccentStrongBrush"
                 }.Any(key =>
@@ -979,6 +979,16 @@ internal static partial class ValidationReport
             var dayBindings = floating.ProbeQuickAddPaletteBindings();
             var dayCanvas = ResourceColor(floating, "CanvasBrush");
             var dayActive = ResourceColor(floating, "ActiveBrush");
+            if (!day.Passed)
+            {
+                Console.Error.WriteLine("FLOATING_QUICK_ADD_DAY_FAILURES " +
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        Failed = day.FailedChecks,
+                        Diagnostics = day.Diagnostics,
+                        PaletteBindings = dayBindings
+                    }));
+            }
 
             return new FloatingQuickAddThemeValidation(
                 day,

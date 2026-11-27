@@ -169,8 +169,8 @@
                      MaxLength="140"
                      MinHeight="36"
                      VerticalContentAlignment="Center"
-                     Background="{DynamicResource CanvasBrush}"
-                     BorderBrush="{DynamicResource ControlBorderBrush}"
+                     Background="{DynamicResource InputSlotBrush}"
+                     BorderBrush="{DynamicResource InputSlotBorderBrush}"
                      Foreground="{DynamicResource FloatingNoteInputTextBrush}" />
             <TextBlock x:Name="FloatingNoteSearchPlaceholder"
                        Margin="8,6,8,0"

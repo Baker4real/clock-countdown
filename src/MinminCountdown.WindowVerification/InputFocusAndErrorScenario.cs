@@ -112,7 +112,7 @@ internal static class InputFocusAndErrorScenario
             RequireHover(main, date, save);
             RequireHover(main, time, save);
 
-            // 验证生产 ComboBox（规则编辑器 ReminderRuleMode）仍保持暖金焦点与真实悬停边界
+            // 验证生产 ComboBox（规则编辑器 ReminderRuleMode）仍保持主行动焦点与真实悬停边界
             var rulesEditor = new ReminderRulesEditorWindow(
                 Array.Empty<ReminderRule>(),
                 new FixedClock(FixtureUtc))
@@ -189,7 +189,7 @@ internal static class InputFocusAndErrorScenario
             name.Text = "修正后的名称";
             SettleLayout(main);
             RequireCleared(name, nameError);
-            RequireState(main, name, "ControlBorderBrush", 1, "名称修正后常态");
+            RequireState(main, name, "InputSlotBorderBrush", 1, "名称修正后常态");
             Require(dateError.IsVisible, "修正名称不应连带清除仍存在的日期错误。");
             RequireState(main, date, "DangerBrush", 2, "名称修正后日期仍保持出错有焦点");
 
@@ -276,7 +276,7 @@ internal static class InputFocusAndErrorScenario
         {
             Require(!input.IsKeyboardFocusWithin, $"{input.Name} 悬停检查前不应持有键盘焦点。");
             Require(input.IsMouseOver, $"{input.Name} 没有保持真实悬停状态。");
-            RequireState(resourcesOwner, input, "ActiveHoverBrush", 1, "悬停");
+            RequireState(resourcesOwner, input, "InputSlotHoverBorderBrush", 1, "悬停");
         });
     }
 

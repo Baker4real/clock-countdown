@@ -19,7 +19,7 @@ namespace MinminCountdown.WindowVerification;
 // 1) 命令栏三枚命令按钮等高且垂直居中，数量文字共用同一中线，命令栏右缘对齐内容区右缘；页签容器、指示条与命中区不退化。
 // 2) 切换倒计时/便签页签前后主标题水平位置不变，两页装饰图形（心形/小屋）均保留在标题之后。
 // 3) 便签新增态与编辑态行尾留白等于行首留白，正文列吸收剩余宽度，「取消」内边距与其他次级按钮一致。
-// 4) 首次空态填写引导常态可辨认为可点（暖粉底色、≥3:1 边框、≥4.5:1 文字与方向图标、悬停/焦点/系统对比度），点击只聚焦表单不新增不清草稿。
+// 4) 首次空态填写引导常态可辨认为可点（暖粉底色、#357 轻柔暖边、≥7:1 浓墨图文与方向图标、悬停/焦点/系统对比度），点击只聚焦表单不新增不清草稿。
 // 5) 系统对比度开启时装饰带布局空间收起不留空白（含运行中切换与对比度下新开窗口），关闭后恢复原样。
 internal static class MainWindowAlignmentAndPolishScenario
 {
@@ -1315,6 +1315,7 @@ internal static class MainWindowAlignmentAndPolishScenario
     {
         var probe = new MainWindowEmptyStateProbe(main);
         var primaryBrush = RequiredBrush(main, "MainActionBrush");
+        var secondaryBorderBrush = RequiredBrush(main, "SecondaryCapsuleBorderBrush");
         var activeBrush = RequiredBrush(main, "ActiveBrush");
         var hoverBorderBrush = RequiredBrush(main, "ActiveHoverBrush");
         var hoverBgBrush = RequiredBrush(main, "PinkTintBrush");
@@ -1367,15 +1368,14 @@ internal static class MainWindowAlignmentAndPolishScenario
                     failures.Add($"{label}：空态引导不应冒充页面唯一实心主行动底色。");
                 }
 
-                if (!ApplicationTheme.MeetsContrast(outerBg.Color, restBorder.Color, 3.0) ||
-                    !ApplicationTheme.MeetsContrast(restBg.Color, restBorder.Color, 3.0))
+                if (restBorder.Color != secondaryBorderBrush.Color)
                 {
-                    failures.Add($"{label}：常态边框对比度不足 3:1（outer={outerBg.Color}, bg={restBg.Color}, border={restBorder.Color}）。");
+                    failures.Add($"{label}：常态边框不是 #357 轻柔暖边（actual={restBorder.Color}，expected={secondaryBorderBrush.Color}）。");
                 }
 
-                if (!ApplicationTheme.MeetsContrast(restBg.Color, restFg.Color, 4.5))
+                if (!ApplicationTheme.MeetsContrast(restBg.Color, restFg.Color, 7.0))
                 {
-                    failures.Add($"{label}：常态文字对比度不足 4.5:1（bg={restBg.Color}, fg={restFg.Color}）。");
+                    failures.Add($"{label}：常态浓墨图文对比度不足 7:1（bg={restBg.Color}, fg={restFg.Color}）。");
                 }
             }
 

@@ -14,11 +14,14 @@ namespace MinminCountdown;
 // 两个现有展开入口共用短按压时长、缓出和可中断 RenderTransform，不给面板高度或业务布局挂动画。
 internal static class DisclosureMotion
 {
+    private static readonly DependencyProperty OnlyArrowMotionProperty = DependencyProperty.RegisterAttached(
+        "OnlyArrowMotion", typeof(bool), typeof(DisclosureMotion), new PropertyMetadata(false));
     private static readonly DependencyProperty ActiveRotationProperty = DependencyProperty.RegisterAttached(
         "ActiveRotation", typeof(ActiveRotation), typeof(DisclosureMotion), new PropertyMetadata(null));
 
     internal static void Bind(Button button, Action<bool> activate)
     {
+        button.SetValue(OnlyArrowMotionProperty, true);
         var pointerInitiated = false;
         button.PreviewMouseLeftButtonDown += (_, _) => pointerInitiated = true;
         button.PreviewKeyDown += (_, _) => pointerInitiated = false;
@@ -31,6 +34,9 @@ internal static class DisclosureMotion
             activate(animate);
         };
     }
+
+    internal static bool GetOnlyArrowMotion(DependencyObject element) =>
+        (bool)element.GetValue(OnlyArrowMotionProperty);
 
     internal static void MoveTo(FrameworkElement owner, RotateTransform rotation, double target, bool animate)
     {
@@ -338,8 +344,8 @@ internal static class MotionBehavior
             _attached = true;
             ApplicationTheme.PaletteChanged += OnPaletteChanged;
             ApplyState(
-                CurrentBrushColor(surface.Background),
-                CurrentBrushColor(surface.BorderBrush),
+                CurrentBrush(surface.Background),
+                CurrentBrush(surface.BorderBrush),
                 CurrentScale(surface),
                 animateColors: false);
         }
@@ -382,8 +388,8 @@ internal static class MotionBehavior
             // on a fading pale fill, or dark unselected text on the old pink.
             _stateVersion++;
             ApplyState(
-                CurrentBrushColor(_surface.Background),
-                CurrentBrushColor(_surface.BorderBrush),
+                CurrentBrush(_surface.Background),
+                CurrentBrush(_surface.BorderBrush),
                 CurrentScale(_surface),
                 animateColors: false);
         }
@@ -392,7 +398,7 @@ internal static class MotionBehavior
         {
             _stateVersion++;
             if (_surface is not null)
-                ApplyState(CurrentBrushColor(_surface.Background), CurrentBrushColor(_surface.BorderBrush),
+                ApplyState(CurrentBrush(_surface.Background), CurrentBrush(_surface.BorderBrush),
                     CurrentScale(_surface), animateColors: false);
         }
 
@@ -417,8 +423,8 @@ internal static class MotionBehavior
             }
 
             var version = ++_stateVersion;
-            var currentBackground = CurrentBrushColor(_surface.Background);
-            var currentBorder = CurrentBrushColor(_surface.BorderBrush);
+            var currentBackground = CurrentBrush(_surface.Background);
+            var currentBorder = CurrentBrush(_surface.BorderBrush);
             var currentScale = CurrentScale(_surface);
             _host.Dispatcher.BeginInvoke(
                 DispatcherPriority.Render,
@@ -431,7 +437,7 @@ internal static class MotionBehavior
                 }));
         }
 
-        private void ApplyState(Color? currentBackground, Color? currentBorder, double currentScale, bool animateColors = true)
+        private void ApplyState(Brush? currentBackground, Brush? currentBorder, double currentScale, bool animateColors = true)
         {
             if (_control is null || _surface is null)
             {
@@ -448,8 +454,14 @@ internal static class MotionBehavior
                 null,
                 GetCheckedBorderBrushResourceKey(_host),
                 _control.BorderBrush);
+            var onlyArrowMotion = DisclosureMotion.GetOnlyArrowMotion(_control);
+            if (onlyArrowMotion)
+            {
+                targetBackground = _control.Background ?? Brushes.Transparent;
+                targetBorder = _control.BorderBrush ?? Brushes.Transparent;
+            }
             var isPressed = IsPressed;
-            var colorDuration = animateColors
+            var colorDuration = animateColors && !onlyArrowMotion
                 ? ResolveMotionDuration(
                     isPressed ? "MotionPressDuration" : "MotionHoverDuration",
                     isPressed ? MotionTokens.PressDuration : MotionTokens.HoverDuration)
@@ -474,7 +486,7 @@ internal static class MotionBehavior
             }
 
             var scale = EnsureScaleTransform(_surface);
-            var targetScale = isPressed ? 0.97 : 1;
+            var targetScale = isPressed && !onlyArrowMotion ? 0.97 : 1;
             AnimateScale(
                 scale,
                 currentScale,
@@ -523,15 +535,14 @@ internal static class MotionBehavior
         private static void AnimateBrush(
             Border surface,
             DependencyProperty property,
-            Color? current,
+            Brush? current,
             Brush target,
             TimeSpan duration,
             IEasingFunction easing)
         {
-            var targetColor = CurrentBrushColor(target) ?? Colors.Transparent;
             surface.BeginAnimation(property, null);
             surface.SetValue(property, target);
-            if (duration <= TimeSpan.Zero || current is not { } from || from == targetColor)
+            if (duration <= TimeSpan.Zero || current is not { } from || BrushesEqual(from, target))
             {
                 return;
             }
@@ -541,12 +552,20 @@ internal static class MotionBehavior
                 new BrushColorAnimation
                 {
                     From = from,
-                    To = targetColor,
+                    To = target,
                     Duration = new Duration(duration),
                     EasingFunction = easing
                 },
                 HandoffBehavior.SnapshotAndReplace);
         }
+
+        private static bool BrushesEqual(Brush first, Brush second) =>
+            ReferenceEquals(first, second) ||
+            (first is SolidColorBrush a && second is SolidColorBrush b && a.Color == b.Color) ||
+            (first is LinearGradientBrush gradient && second is LinearGradientBrush target &&
+             gradient.StartPoint == target.StartPoint && gradient.EndPoint == target.EndPoint &&
+             gradient.GradientStops.Select(stop => (stop.Offset, stop.Color)).SequenceEqual(
+                 target.GradientStops.Select(stop => (stop.Offset, stop.Color))));
 
         private static void AnimateScale(
             ScaleTransform scale,
@@ -600,8 +619,7 @@ internal static class MotionBehavior
             return clone;
         }
 
-        private static Color? CurrentBrushColor(Brush? brush) =>
-            brush is SolidColorBrush solid ? solid.Color : null;
+        private static Brush? CurrentBrush(Brush? brush) => brush;
 
         private static double CurrentScale(Border surface) =>
             surface.RenderTransform is ScaleTransform scale ? scale.ScaleX : 1;
@@ -612,16 +630,16 @@ internal static class MotionBehavior
         public static readonly DependencyProperty FromProperty =
             DependencyProperty.Register(
                 nameof(From),
-                typeof(Color),
+                typeof(Brush),
                 typeof(BrushColorAnimation),
-                new PropertyMetadata(Colors.Transparent));
+                new PropertyMetadata(Brushes.Transparent));
 
         public static readonly DependencyProperty ToProperty =
             DependencyProperty.Register(
                 nameof(To),
-                typeof(Color),
+                typeof(Brush),
                 typeof(BrushColorAnimation),
-                new PropertyMetadata(Colors.Transparent));
+                new PropertyMetadata(Brushes.Transparent));
 
         public static readonly DependencyProperty EasingFunctionProperty =
             DependencyProperty.Register(
@@ -630,15 +648,15 @@ internal static class MotionBehavior
                 typeof(BrushColorAnimation),
                 new PropertyMetadata(null));
 
-        public Color From
+        public Brush From
         {
-            get => (Color)GetValue(FromProperty);
+            get => (Brush)GetValue(FromProperty);
             set => SetValue(FromProperty, value);
         }
 
-        public Color To
+        public Brush To
         {
-            get => (Color)GetValue(ToProperty);
+            get => (Brush)GetValue(ToProperty);
             set => SetValue(ToProperty, value);
         }
 
@@ -658,15 +676,72 @@ internal static class MotionBehavior
             AnimationClock animationClock)
         {
             var progress = animationClock.CurrentProgress ?? 1;
+            if (progress <= 0) return From;
+            if (progress >= 1) return To;
             var easedProgress = EasingFunction?.Ease(progress) ?? progress;
+            if (From is SolidColorBrush fromSolid && To is SolidColorBrush toSolid)
+            {
+                return new SolidColorBrush(LerpColor(fromSolid.Color, toSolid.Color, easedProgress));
+            }
+
+            if (From is not LinearGradientBrush && To is not LinearGradientBrush)
+            {
+                return To;
+            }
+
+            var geometry = To as LinearGradientBrush ?? (LinearGradientBrush)From;
+            var result = new LinearGradientBrush
+            {
+                StartPoint = geometry.StartPoint,
+                EndPoint = geometry.EndPoint,
+                MappingMode = geometry.MappingMode,
+                SpreadMethod = geometry.SpreadMethod,
+                ColorInterpolationMode = geometry.ColorInterpolationMode,
+                Opacity = From.Opacity + ((To.Opacity - From.Opacity) * easedProgress)
+            };
+            for (var index = 0; index < geometry.GradientStops.Count; index++)
+            {
+                var offset = geometry.GradientStops[index].Offset;
+                result.GradientStops.Add(new GradientStop(
+                    LerpColor(ColorAt(From, index, offset, geometry.GradientStops.Count),
+                        ColorAt(To, index, offset, geometry.GradientStops.Count), easedProgress),
+                    offset));
+            }
+            return result;
+        }
+
+        private static Color ColorAt(Brush brush, int index, double offset, int targetStopCount)
+        {
+            if (brush is SolidColorBrush solid) return solid.Color;
+            var gradient = (LinearGradientBrush)brush;
+            if (gradient.GradientStops.Count == targetStopCount)
+            {
+                return gradient.GradientStops[index].Color;
+            }
+
+            var ordered = gradient.GradientStops.OrderBy(stop => stop.Offset).ToArray();
+            if (ordered.Length == 0) return Colors.Transparent;
+            if (offset <= ordered[0].Offset) return ordered[0].Color;
+            if (offset >= ordered[^1].Offset) return ordered[^1].Color;
+            for (var stop = 1; stop < ordered.Length; stop++)
+            {
+                if (offset > ordered[stop].Offset) continue;
+                var span = ordered[stop].Offset - ordered[stop - 1].Offset;
+                var progress = span <= 0 ? 1 : (offset - ordered[stop - 1].Offset) / span;
+                return LerpColor(ordered[stop - 1].Color, ordered[stop].Color, progress);
+            }
+            return ordered[^1].Color;
+        }
+
+        private static Color LerpColor(Color from, Color to, double progress)
+        {
             static byte Lerp(byte from, byte to, double progress) =>
                 (byte)Math.Round(from + ((to - from) * progress));
-
-            return new SolidColorBrush(Color.FromArgb(
-                Lerp(From.A, To.A, easedProgress),
-                Lerp(From.R, To.R, easedProgress),
-                Lerp(From.G, To.G, easedProgress),
-                Lerp(From.B, To.B, easedProgress)));
+            return Color.FromArgb(
+                Lerp(from.A, to.A, progress),
+                Lerp(from.R, to.R, progress),
+                Lerp(from.G, to.G, progress),
+                Lerp(from.B, to.B, progress));
         }
     }
 }

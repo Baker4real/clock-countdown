@@ -715,7 +715,7 @@ internal static class ExtendedNumericInputsScenario
                 expectedAutomationName: "每隔几个周期",
                 validText: "2",
                 invalidText: "0",
-                surfaceBrushKey: "CanvasBrush",
+                surfaceBrushKey: "InputSlotBrush",
                 fieldLabel: "规则编辑器每隔几个周期",
                 failures);
 
@@ -734,7 +734,7 @@ internal static class ExtendedNumericInputsScenario
                 expectedAutomationName: "倒计时提前分钟",
                 validText: "15",
                 invalidText: "5256001",
-                surfaceBrushKey: "CanvasBrush",
+                surfaceBrushKey: "InputSlotBrush",
                 fieldLabel: "规则编辑器提前分钟",
                 failures);
 
@@ -1144,7 +1144,7 @@ internal static class ExtendedNumericInputsScenario
                 expectedAutomationName: null,
                 validText: expectedInitialText,
                 invalidText: "-500",
-                surfaceBrushKey: "PanelBrush",
+                surfaceBrushKey: "InputSlotBrush",
                 fieldLabel: "主窗口显示设置月薪",
                 failures,
                 hoverViaPopup: true);
@@ -1304,26 +1304,24 @@ internal static class ExtendedNumericInputsScenario
             failures.Add($"{fieldLabel} 的 AutomationPeer.GetLabeledBy 未解析到「{expectedLabelText}」（actual={peerLabel?.GetName() ?? "null"}）");
         }
 
-        // 对比度基线（文字 >= 4.5:1，边框 >= 3.0:1）
+        // #357：信息文字、焦点与错误仍守对比度；浅玫瑰常态边由独立真实模板场景钉住精确语义。
         var surfaceBrush = (Brush)Application.Current.FindResource(surfaceBrushKey);
         var inkBrush = (Brush)Application.Current.FindResource("InkBrush");
-        var controlBorderBrush = (Brush)Application.Current.FindResource("ControlBorderBrush");
         var focusBrush = (Brush)Application.Current.FindResource("MainActionFocusBrush");
         var dangerBrush = (Brush)Application.Current.FindResource("DangerBrush");
         if (!ApplicationTheme.MeetsContrast(surfaceBrush, inkBrush, 4.5) ||
             !ApplicationTheme.MeetsContrast(surfaceBrush, dangerBrush, 4.5) ||
-            !ApplicationTheme.MeetsContrast(surfaceBrush, controlBorderBrush, 3.0) ||
             !ApplicationTheme.MeetsContrast(surfaceBrush, focusBrush, 3.0) ||
             !ApplicationTheme.MeetsContrast(surfaceBrush, dangerBrush, 3.0))
         {
-            failures.Add($"{fieldLabel}在日间主题下未满足对比度基线（surface={surfaceBrushKey}）");
+            failures.Add($"{fieldLabel}在日间主题下未满足文字/焦点/错误对比度（surface={surfaceBrushKey}）");
         }
 
         // 常态、悬停、有效焦点、出错有焦点、出错无焦点与零布局抖动
         var restingInputBounds = Bounds(input, geometryRoot);
         var restingHostBounds = Bounds(contentHost, geometryRoot);
         var restingButtonBounds = Bounds(fallbackFocusTarget, geometryRoot);
-        AssertBorderState(surface, "ControlBorderBrush", 1, $"{fieldLabel}日间常态无焦点", failures);
+        AssertBorderState(surface, "InputSlotBorderBrush", 1, $"{fieldLabel}日间常态无焦点", failures);
 
         WithPointerHover(hostWindow, input, hoverViaPopup, () =>
         {
@@ -1333,7 +1331,7 @@ internal static class ExtendedNumericInputsScenario
                 return;
             }
 
-            AssertBorderState(surface, "ActiveHoverBrush", 1, $"{fieldLabel}日间悬停无焦点", failures);
+            AssertBorderState(surface, "InputSlotHoverBorderBrush", 1, $"{fieldLabel}日间悬停无焦点", failures);
         });
 
         Keyboard.Focus(input);

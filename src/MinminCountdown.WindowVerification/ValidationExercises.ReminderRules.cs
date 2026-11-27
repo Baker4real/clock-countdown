@@ -930,7 +930,7 @@ internal static partial class ValidationExercises
                     .IsChecked = true;
                 noteThemeWorked = ReferenceEquals(
                     frequency.Background,
-                    Application.Current.FindResource("CanvasBrush"));
+                    Application.Current.FindResource("InputSlotBrush"));
                 frequency.Focus();
                 frequency.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
                 noteKeyboardWorked = interval.IsKeyboardFocusWithin;

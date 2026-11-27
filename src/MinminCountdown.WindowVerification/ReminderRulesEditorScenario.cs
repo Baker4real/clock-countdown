@@ -101,9 +101,9 @@ internal static class ReminderRulesEditorScenario
     {
         var primaryStyle = (Style)Application.Current.FindResource("PrimaryButton");
         var secondaryStyle = (Style)Application.Current.FindResource("SecondaryButton");
-        var mainActionBrush = (Brush)Application.Current.FindResource("MainActionBrush");
-        var cardAltBrush = (Brush)Application.Current.FindResource("CardAltBrush");
-        var controlBorderBrush = (Brush)Application.Current.FindResource("ControlBorderBrush");
+        var mainActionBrush = (Brush)Application.Current.FindResource("MainActionGradientBrush");
+        var secondaryBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBrush");
+        var secondaryBorderBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBorderBrush");
 
         var visibleButtons = VisualDescendants<Button>(editor)
             .Where(button => button.IsVisible)
@@ -118,7 +118,7 @@ internal static class ReminderRulesEditorScenario
                 ReferenceEquals(button.Style, primaryStyle) ||
                 (checkDayBrushes &&
                  button.Template?.FindName("Surface", button) is Border surface &&
-                 BrushColorEquals(surface.Background, mainActionBrush)))
+                 ReferenceEquals(surface.Background, mainActionBrush)))
             .ToArray();
         if (solidPrimaryButtons.Length != 1)
         {
@@ -162,8 +162,8 @@ internal static class ReminderRulesEditorScenario
         if (checkDayBrushes)
         {
             if (saveButton.Template?.FindName("Surface", saveButton) is not Border saveSurface ||
-                !BrushColorEquals(saveSurface.Background, cardAltBrush) ||
-                !BrushColorEquals(saveSurface.BorderBrush, controlBorderBrush))
+                !BrushColorEquals(saveSurface.Background, secondaryBrush) ||
+                !BrushColorEquals(saveSurface.BorderBrush, secondaryBorderBrush))
             {
                 failures.Add($"{stateLabel}：表单提交按钮渲染底色/边框未符合次级按钮样式");
             }

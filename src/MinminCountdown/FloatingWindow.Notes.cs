@@ -198,7 +198,7 @@ public sealed partial class FloatingWindow
         layout.Children.Add(overflowMenu);
         layout.Children.Add(dateStamp);
 
-        // DESIGN §10：便签卡底按条目在暖黄与白纸之间交替，形成条带节奏；卡间距消费 SpacingUnit。
+        // #359：统一半透明暖白矢量衬底；卡间距继续消费 SpacingUnit。
         var card = new Border
         {
             Child = layout,
@@ -206,15 +206,12 @@ public sealed partial class FloatingWindow
             MinHeight = 72,
             Margin = new Thickness(0, 0, 0, SpacingTokens.Resolve(this, SpacingTokens.Unit)),
             HorizontalAlignment = HorizontalAlignment.Left,
-            BorderThickness = new Thickness(1),
             ClipToBounds = true,
             SnapsToDevicePixels = true,
             UseLayoutRounding = true
         };
-        // #250：悬浮便签卡与主窗条目卡同用 §13.3 RadiusCard。
-        card.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+        ApplicationTheme.ApplyFloatingVectorCardSurface(card);
         NoteCompletionExit.SetCompletionIdentity(card, NoteCompletionExit.NoteIdentity(note.Id));
-        card.SetResourceReference(Border.BorderBrushProperty, theme.BorderBrushKey);
         card.PreviewKeyDown += (_, args) =>
         {
             if (args.Handled || args.Key != Key.Delete ||
@@ -224,9 +221,6 @@ public sealed partial class FloatingWindow
             args.Handled = true;
             RequestNoteDelete(note);
         };
-        card.SetResourceReference(
-            Border.BackgroundProperty,
-            rowIndex % 2 == 0 ? theme.NoteCardBrushKey : "NoteWhiteBrush");
 
         _noteDateStampStickyEntries.Add(
             new FloatingDateStampStickyEntry(

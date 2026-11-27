@@ -56,9 +56,14 @@ internal static partial class ValidationExercises
 
             return defaultDecisionIsExit &&
                    closeKeepsExit &&
+                   !window.AllowsTransparency &&
+                   window.Content is Border { CornerRadius: { } radius } shell &&
+                   radius == new CornerRadius(8) &&
                    buttons.Length == 2 &&
                    recover is { IsDefault: true, IsEnabled: true } &&
+                   ReferenceEquals(recover.Style, window.FindResource("PrimaryButton")) &&
                    exit is { IsCancel: true, IsEnabled: true, IsDefault: false } &&
+                   ReferenceEquals(exit.Style, window.FindResource("SecondaryButton")) &&
                    failureExitIsDefault &&
                    !declinedPresented &&
                    failurePresented &&
@@ -398,8 +403,8 @@ internal static partial class ValidationExercises
 
     public static bool ProbeSettingsRecoverySecondaryUsesCanvas()
     {
-        // #150：期望值是现役 CanvasBrush 的静态副本（#FDF3EB），随活体 token 同步。
-        var expected = Color.FromRgb(0xFD, 0xF3, 0xEB);
+        // 兼容既有报告字段名；#368 起实际断言 SecondaryCapsuleBrush 与共享 SecondaryButton。
+        var expected = ApplicationTheme.DayColorFor("SecondaryCapsuleBrush");
         var failure = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: false);
         var recoverable = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: true);
         try
@@ -440,14 +445,16 @@ internal static partial class ValidationExercises
             {
                 return recover is null &&
                        exit is { IsDefault: true, IsCancel: true } &&
-                       exitUsesCanvas;
+                       exitUsesCanvas &&
+                       ReferenceEquals(exit.Style, window.FindResource("SecondaryButton"));
             }
 
             return recover is { IsDefault: true } &&
                    exit is { IsDefault: false, IsCancel: true } &&
                    exitUsesCanvas &&
-                   recover.Background is SolidColorBrush recoverBrush &&
-                   recoverBrush.Color != expected;
+                   ReferenceEquals(exit.Style, window.FindResource("SecondaryButton")) &&
+                   ReferenceEquals(recover.Style, window.FindResource("PrimaryButton")) &&
+                   Equals(recover.Background, window.FindResource("MainActionGradientBrush"));
         }
     }
 

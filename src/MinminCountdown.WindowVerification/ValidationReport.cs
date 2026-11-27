@@ -134,6 +134,19 @@ internal static partial class ValidationReport
                     throw new InvalidOperationException(
                         $"{window.GetType().Name}.FontFamily 未绑定 UiFontFamily（actual=\"{actual}\"）。");
                 }
+
+                if (window is SettingsRecoveryWindow or InstanceActivationFailureWindow)
+                {
+                    var buttons = LogicalDescendants<Button>(window).ToArray();
+                    var sharedStylesAligned = buttons.Length > 0 && buttons.All(button =>
+                        ReferenceEquals(button.Style, window.FindResource("PrimaryButton")) ||
+                        ReferenceEquals(button.Style, window.FindResource("SecondaryButton")));
+                    if (window.AllowsTransparency || window.Content is not Border || !sharedStylesAligned)
+                    {
+                        throw new InvalidOperationException(
+                            $"{window.GetType().Name} 未使用 #368 非透明窗铬与共享主次按钮样式。");
+                    }
+                }
             }
 
             foreach (Window surface in new Window[] { main, floating })

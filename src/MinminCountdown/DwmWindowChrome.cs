@@ -37,6 +37,24 @@ internal static class DwmWindowChrome
         RoundedCornersFallback: "ReminderRulesEditorWindowDwmRoundedCornersFallback",
         BorderColorFallback: "ReminderRulesEditorWindowDwmBorderColorFallback");
 
+    internal static readonly DwmWindowChromeEvents ConfirmationDialogEvents = new(
+        Applied: "ConfirmationDialogDwmRoundedCornersApplied",
+        ShadowFallback: "ConfirmationDialogDwmShadowFallback",
+        RoundedCornersFallback: "ConfirmationDialogDwmRoundedCornersFallback",
+        BorderColorFallback: "ConfirmationDialogDwmBorderColorFallback");
+
+    internal static readonly DwmWindowChromeEvents SettingsRecoveryEvents = new(
+        Applied: "SettingsRecoveryWindowDwmRoundedCornersApplied",
+        ShadowFallback: "SettingsRecoveryWindowDwmShadowFallback",
+        RoundedCornersFallback: "SettingsRecoveryWindowDwmRoundedCornersFallback",
+        BorderColorFallback: "SettingsRecoveryWindowDwmBorderColorFallback");
+
+    internal static readonly DwmWindowChromeEvents InstanceActivationFailureEvents = new(
+        Applied: "InstanceActivationFailureWindowDwmRoundedCornersApplied",
+        ShadowFallback: "InstanceActivationFailureWindowDwmShadowFallback",
+        RoundedCornersFallback: "InstanceActivationFailureWindowDwmRoundedCornersFallback",
+        BorderColorFallback: "InstanceActivationFailureWindowDwmBorderColorFallback");
+
     internal static void ConfigureOpaqueBorderlessChrome(Window window)
     {
         window.AllowsTransparency = false;
@@ -82,11 +100,11 @@ internal static class DwmWindowChrome
         string borderBrushResourceKey,
         DwmWindowChromeEvents events,
         DiagnosticLogger? logger = null,
-        IDwmWindowChromeHost? host = null)
+        IDwmWindowChromeHost? host = null,
+        double fallbackCornerRadius = 0)
     {
-        shellSurface.CornerRadius = new CornerRadius(0);
         shellSurface.SetResourceReference(Border.BorderBrushProperty, borderBrushResourceKey);
-        ApplyContentBorderFallback(shellSurface);
+        ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
 
         var resolvedHost = host ?? NativeDwmWindowChromeHost.Instance;
         var chromeResult = DwmWindowChromeResult.NotAttempted;
@@ -110,12 +128,13 @@ internal static class DwmWindowChrome
                     ResolveLogger(),
                     resolvedHost))
             {
+                shellSurface.CornerRadius = new CornerRadius(0);
                 shellSurface.BorderThickness = new Thickness(0);
                 shellSurface.Padding = new Thickness(1);
             }
             else
             {
-                ApplyContentBorderFallback(shellSurface);
+                ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
             }
         }
 
@@ -130,7 +149,7 @@ internal static class DwmWindowChrome
             }
             else
             {
-                ApplyContentBorderFallback(shellSurface);
+                ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
             }
         };
 
@@ -275,8 +294,9 @@ internal static class DwmWindowChrome
         return null;
     }
 
-    private static void ApplyContentBorderFallback(Border shellSurface)
+    private static void ApplyContentBorderFallback(Border shellSurface, double cornerRadius)
     {
+        shellSurface.CornerRadius = new CornerRadius(cornerRadius);
         shellSurface.BorderThickness = new Thickness(1);
         shellSurface.Padding = new Thickness(0);
     }

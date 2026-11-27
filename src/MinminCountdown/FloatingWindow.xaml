@@ -481,7 +481,7 @@
                          VerticalScrollBarVisibility="Auto" />
                 <!-- #149：快速新增正文占位文与管理窗口便签内容占位一致（DESIGN §4 占位文表）。 -->
                 <TextBlock x:Name="FloatingNoteTextPlaceholder"
-                           Margin="8,6,8,0"
+                           Margin="12,6,12,0"
                            VerticalAlignment="Top"
                            FontSize="{DynamicResource TypeCaptionFontSize}"
                            Foreground="{DynamicResource FloatingMutedBrush}"

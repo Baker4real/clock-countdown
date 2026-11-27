@@ -725,28 +725,14 @@ foreach ($case in @(
     $caseLeaks = @((Get-ContentHostDoublePaddingLeaks -XamlByName @{ 'case.xaml' = ($focusXamlRoot -f $case.Body) }).Leaks).Count
     if ($caseLeaks -ne $case.Leaks) { $contentHostSelfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks") }
 }
-$contentHostKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
-    [string[]] @(
-        'App.xaml:TargetType={x:Type TextBox}'
-        'App.xaml:DatePickerTextBoxStyle'
-    ),
-    [System.StringComparer]::Ordinal)
 $contentHostScan = Get-ContentHostDoublePaddingLeaks -XamlByName $focusXaml
-$contentHostActualSet = [System.Collections.Generic.HashSet[string]]::new([string[]] @($contentHostScan.Leaks), [System.StringComparer]::Ordinal)
 $contentHostFailures = [System.Collections.Generic.List[string]]::new()
 foreach ($leak in $contentHostScan.Leaks) {
-    if (-not $contentHostKnownExemptions.Contains($leak)) {
-        $contentHostFailures.Add("$leak 的 ScrollViewer PART_ContentHost 绑定了 Margin={TemplateBinding Padding} 却未显式设 Padding=""0""，会叠加双重内边距")
-    }
-}
-foreach ($exempt in $contentHostKnownExemptions) {
-    if (-not $contentHostActualSet.Contains($exempt)) {
-        $contentHostFailures.Add("豁免项 $exempt 已消除双重内边距：请从 contentHostKnownExemptions 移除以收紧棘轮")
-    }
+    $contentHostFailures.Add("$leak 的 ScrollViewer PART_ContentHost 绑定了 Margin={TemplateBinding Padding} 却未显式设 Padding=""0""，会叠加双重内边距")
 }
 $contentHostProblems = @($contentHostSelfTestFailures) + @($contentHostFailures)
 $contentHostDetail = if ($contentHostProblems.Count -eq 0) {
-    "检查 $($contentHostScan.CheckedHosts) 个 ScrollViewer PART_ContentHost 模板（存量豁免 $($contentHostKnownExemptions.Count) 项）；自检 5 例通过"
+    "检查 $($contentHostScan.CheckedHosts) 个 ScrollViewer PART_ContentHost 模板；自检 5 例通过"
 } else { $contentHostProblems -join ' | ' }
 Add-ToolingCheck -Name 'xaml:content-host-single-padding' -Passed ($contentHostProblems.Count -eq 0) -Detail $contentHostDetail
 
@@ -799,34 +785,14 @@ foreach ($case in @(
     $caseLeaks = @((Get-ButtonSurfaceInsetMarginLeaks -XamlByName @{ 'case.xaml' = ($focusXamlRoot -f $case.Body) }).Leaks).Count
     if ($caseLeaks -ne $case.Leaks) { $buttonSurfaceSelfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks") }
 }
-$buttonSurfaceKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
-    [string[]] @(
-        'App.xaml:TargetType={x:Type Button}'
-        'App.xaml:PrimaryButton'
-        'App.xaml:FloatingAccentButton'
-        'App.xaml:FloatingHeaderIconButton'
-        'MainWindow.xaml:MainEmptyStateGuideButton'
-        'MainWindow.xaml:MainNoteDateDisclosureButton'
-        'MainWindow.xaml:MainPrimaryButton'
-        'MainWindow.xaml:MainSecondarySolidButton'
-    ),
-    [System.StringComparer]::Ordinal)
 $buttonSurfaceScan = Get-ButtonSurfaceInsetMarginLeaks -XamlByName $focusXaml
-$buttonSurfaceActualSet = [System.Collections.Generic.HashSet[string]]::new([string[]] @($buttonSurfaceScan.Leaks), [System.StringComparer]::Ordinal)
 $buttonSurfaceFailures = [System.Collections.Generic.List[string]]::new()
 foreach ($leak in $buttonSurfaceScan.Leaks) {
-    if (-not $buttonSurfaceKnownExemptions.Contains($leak)) {
-        $buttonSurfaceFailures.Add("$leak 的 Button 模板同时含 FocusRing 与非零内缩 Surface Margin，会导致同行按钮可见高度矮于输入框")
-    }
-}
-foreach ($exempt in $buttonSurfaceKnownExemptions) {
-    if (-not $buttonSurfaceActualSet.Contains($exempt)) {
-        $buttonSurfaceFailures.Add("豁免项 $exempt 已清零 Surface 内缩 Margin：请从 buttonSurfaceKnownExemptions 移除以收紧棘轮")
-    }
+    $buttonSurfaceFailures.Add("$leak 的 Button 模板同时含 FocusRing 与非零内缩 Surface Margin，会导致同行按钮可见高度矮于输入框")
 }
 $buttonSurfaceProblems = @($buttonSurfaceSelfTestFailures) + @($buttonSurfaceFailures)
 $buttonSurfaceDetail = if ($buttonSurfaceProblems.Count -eq 0) {
-    "检查 $($buttonSurfaceScan.CheckedButtons) 个带 FocusRing 的 Button 模板（存量豁免 $($buttonSurfaceKnownExemptions.Count) 项）；自检 5 例通过"
+    "检查 $($buttonSurfaceScan.CheckedButtons) 个带 FocusRing 的 Button 模板；自检 5 例通过"
 } else { $buttonSurfaceProblems -join ' | ' }
 Add-ToolingCheck -Name 'xaml:button-surface-zero-margin' -Passed ($buttonSurfaceProblems.Count -eq 0) -Detail $buttonSurfaceDetail
 

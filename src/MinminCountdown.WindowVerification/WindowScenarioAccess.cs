@@ -129,7 +129,9 @@ internal static class WindowScenarioAccess
         AutomationProperties.SetName(
             window.FilterButton,
             count == 0 ? "打开筛选" : $"打开筛选，已应用 {count} 项");
-        UiAccessibility.Announce(window.StatusText, $"筛选结果：{window.RecordCountText.Text}");
+        UiAccessibility.Announce(
+            window.StatusText,
+            count == 0 ? string.Empty : $"已筛选：{window.RecordCountText.Text}");
     }
 
     internal static void LoadPreferences(this MainWindow window, DesktopWorkspace workspace)

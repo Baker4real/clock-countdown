@@ -365,6 +365,9 @@ internal static partial class ValidationExercises
             foreach (var item in cases)
             {
                 var button = panel.Children.OfType<Button>().Single(candidate => Equals(candidate.Tag, item.Id));
+                var expectedDangerBrush = item.Surface == InlineActionSurface.MainRow
+                    ? (Brush)host.FindResource("InlineActionDangerBrush")
+                    : dangerBrush;
                 var expectedStyle = item.Surface switch
                 {
                     InlineActionSurface.MainRow => secondaryStyle,
@@ -372,7 +375,7 @@ internal static partial class ValidationExercises
                     _ => item.Danger ? dangerStyle : defaultStyle
                 };
                 var dangerPresentation = !item.Danger ||
-                    ReferenceEquals(button.Foreground, dangerBrush) &&
+                    ReferenceEquals(button.Foreground, expectedDangerBrush) &&
                     (item.Surface != InlineActionSurface.MainRow || ReferenceEquals(button.BorderBrush, Brushes.Transparent));
                 var glyphPresentation = (button.ContentTemplate is not null) == item.Glyph &&
                     (!item.Glyph || VisualDescendants<System.Windows.Shapes.Path>(button).Any(path => path.IsVisible));
@@ -1868,7 +1871,7 @@ internal static partial class ValidationExercises
 
     // #250/#324/#359：区块表面、条目卡、输入与按钮、芯片的圆角归并到 DESIGN.md §13.3 的既有 token。期望值抄自 §13.3 的表：
     // 区块表面与弹层 RadiusOverlay 12，其他条目卡 RadiusCard 8，#359 两类悬浮矢量卡独立为 12 DIP，按钮、输入与分段 RadiusControl 9，
-    // 芯片与复选框 RadiusChip 5；提醒中心与规则编辑器外壳（#324）改为不透明无边框窗口并交由 DWM 绘制系统圆角，
+    // #364 标签芯片消费 RadiusPill 19 形成全圆角，复选框继续 RadiusChip 5；提醒中心与规则编辑器外壳（#324）改为不透明无边框窗口并交由 DWM 绘制系统圆角，
     // 内容根 Border 保持直角 0 以免回退直角窗时露出死角。在管理窗口、悬浮窗、提醒中心与规则编辑器的真实视觉树上逐个取样，
     // 每类都要取到样本；胶囊、数字色块、指示条、强调轨、徽章与装饰按各自章节派生，不在取样范围。违反项汇总后一次报出。
     public static bool RunSharedSurfaceRadiusBehavior()
@@ -1958,9 +1961,9 @@ internal static partial class ValidationExercises
             var violations = samples
                 .Where(sample => sample.Radius is not { } radius ||
                     new[] { radius.TopLeft, radius.TopRight, radius.BottomRight, radius.BottomLeft }
-                        .Any(corner => Math.Abs(corner - expected[sample.Role]) > 0.01))
+                        .Any(corner => Math.Abs(corner - (sample.Element == "TagChip" ? 19 : expected[sample.Role])) > 0.01))
                 .GroupBy(sample => $"{sample.Element}={(sample.Radius is { } radius ? radius.ToString() : "缺失")}")
-                .Select(group => $"{group.Key}（{group.First().Role} 应为 {expected[group.First().Role]}，{group.Count()} 处）")
+                .Select(group => $"{group.Key}（{group.First().Role} 应为 {(group.First().Element == "TagChip" ? 19 : expected[group.First().Role])}，{group.Count()} 处）")
                 .ToArray();
             // 覆盖下限：每个取样点都要真的取到，避免夹具变化后空集合放过。
             var requiredElements = new[]

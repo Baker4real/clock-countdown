@@ -173,6 +173,19 @@ public sealed partial class FloatingWindow
             body.Children.Add(reminderText);
         }
 
+        var tagChips = new WrapPanel();
+        SharedTagChip.Populate(
+            this,
+            tagChips,
+            _desktopWorkspace.Snapshot.Settings.Tags,
+            note.TagIds,
+            rowGap: 4);
+        if (tagChips.Children.Count > 0)
+        {
+            // #364：标签在正文/提醒摘要下方自然折行；无标签时不把空面板加入布局。
+            body.Children.Add(tagChips);
+        }
+
         body.Children.Add(noteError);
 
         var layout = new Grid

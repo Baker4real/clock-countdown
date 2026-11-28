@@ -619,6 +619,13 @@ internal static partial class ValidationReport
                 return false;
             }
 
+            // #364：主角轨道承载层只转发到原业务 Grid，其余主题检查不变。
+            if (grid.Children.OfType<System.Windows.Shapes.Rectangle>().Any(track =>
+                    AutomationProperties.GetAutomationId(track) == "MainPrimaryCountdownAccentTrack"))
+            {
+                grid = grid.Children.OfType<Grid>().Single();
+            }
+
             // #247：倒计时行的截止与标签收在辅助带网格里，检查随之下钻一层。
             var children = grid.Children
                 .OfType<UIElement>()
@@ -697,7 +704,7 @@ internal static partial class ValidationReport
                 .OfType<Border>()
                 .ToArray();
             var countdownCardsFollowTheme = countdownCards.All(card =>
-                    UsesAnyResource(card, Border.BackgroundProperty, "CardBrush", "ExpiredBrush") &&
+                    UsesAnyResource(card, Border.BackgroundProperty, "CardBrush", "ExpiredBrush", "MainPrimaryCountdownGradientBrush") &&
                     UsesResource(card, Border.BorderBrushProperty, "PeachLineBrush") &&
                     CardBodiesUseTheme(card, requirePrimaryColumn: true));
 
@@ -783,7 +790,7 @@ internal static partial class ValidationReport
         }
 
         var defaultTagColorsMatch = MainWindow.DefaultTagColors.SequenceEqual(
-            new[] { "#F4B6A6", "#F4D58D", "#F1D5C5", "#F9DFDB", "#FFF0E4" },
+            new[] { "#FFF7E8", "#FBAE90", "#FEF5DC", "#F9DFDB" },
             StringComparer.OrdinalIgnoreCase);
         try
         {

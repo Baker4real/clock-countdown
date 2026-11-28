@@ -273,7 +273,7 @@ internal static class TagManagerAutoSaveScenario
                 Check(
                     failures,
                     "自动保存改名后四处标签界面全部同步显示新名称",
-                    string.Equals(countdownChipText, "终版工作", StringComparison.Ordinal) &&
+                    string.Equals(countdownChipText, "# 终版工作", StringComparison.Ordinal) &&
                     string.Equals(noteChipText, "# 终版工作", StringComparison.Ordinal) &&
                     Equals(filterChip.Content, "终版工作") &&
                     string.Equals(countdownTags.SummaryText, "终版工作", StringComparison.Ordinal) &&

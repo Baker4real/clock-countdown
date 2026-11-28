@@ -261,22 +261,17 @@ internal static class InlineActionButton
                 button.MinHeight = MainRowMinHeight;
                 button.Margin = new Thickness(4, 0, 0, 0);
                 button.FontSize = (double)scope.FindResource("TypeCaptionFontSize");
-                if (intent == InlineActionIntent.Edit)
-                {
-                    button.ContentTemplate = CreateGlyphButtonTemplate(
-                        scope,
-                        IconGeometries.Pencil,
-                        "InkBrush");
-                }
-                else
-                {
-                    button.SetResourceReference(Control.ForegroundProperty, "DangerBrush");
-                    button.BorderBrush = Brushes.Transparent;
-                    button.ContentTemplate = CreateGlyphButtonTemplate(
-                        scope,
-                        IconGeometries.Trash,
-                        "DangerBrush");
-                }
+                // #364：主行双幽灵常态透明零框；其余表面仍使用原共享按钮样式。
+                button.Background = Brushes.Transparent;
+                button.BorderBrush = Brushes.Transparent;
+                button.BorderThickness = new Thickness(0);
+                button.Template = CreateMainRowGhostTemplate(danger);
+                var foregroundKey = danger ? "InlineActionDangerBrush" : "InlineActionEditBrush";
+                button.SetResourceReference(Control.ForegroundProperty, foregroundKey);
+                button.ContentTemplate = CreateGlyphButtonTemplate(
+                    scope,
+                    danger ? IconGeometries.Trash : IconGeometries.Pencil,
+                    foregroundKey);
                 break;
             case InlineActionSurface.TagManager:
                 button.MinWidth = 65;
@@ -298,6 +293,91 @@ internal static class InlineActionButton
             : foldedName;
         KeyboardFocusPolicy.Apply(button);
         return button;
+    }
+
+    private static ControlTemplate CreateMainRowGhostTemplate(bool danger)
+    {
+        var root = new FrameworkElementFactory(typeof(Grid));
+        root.Name = "InteractionSurface";
+        root.SetValue(Grid.BackgroundProperty, Brushes.Transparent);
+        root.SetValue(MotionBehavior.IsEnabledProperty, true);
+        root.SetValue(
+            MotionBehavior.HoverBackgroundResourceKeyProperty,
+            danger ? "PinkTintSoftBrush" : "PeachBadgeBrush");
+        root.SetValue(
+            MotionBehavior.HoverBorderBrushResourceKeyProperty,
+            danger ? "InlineActionDangerBrush" : "ActiveHoverBrush");
+        root.SetValue(DisabledStateBehavior.IsEnabledProperty, true);
+
+        var focusRing = new FrameworkElementFactory(typeof(Border));
+        focusRing.Name = "FocusRing";
+        focusRing.SetValue(Border.MarginProperty, new Thickness(-3));
+        focusRing.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusRing.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusRing.SetResourceReference(Border.BorderThicknessProperty, "FocusBorderThickness");
+        focusRing.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        root.AppendChild(focusRing);
+
+        var surface = new FrameworkElementFactory(typeof(Border));
+        surface.Name = "Surface";
+        surface.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        surface.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        if (danger)
+        {
+            // 按钮常态 BorderThickness=0；内部保留全透明 1 DIP 槽，hover 填色时不挤布局。
+            surface.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        }
+        else
+        {
+            surface.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        }
+        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        // hover 控制器写 Surface 本地画刷；键盘胶囊在相同边界内承接焦点，避免本地值盖住触发器。
+        var focusCapsule = new FrameworkElementFactory(typeof(Border));
+        focusCapsule.Name = "FocusCapsule";
+        focusCapsule.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderThicknessProperty, new Thickness(0));
+        focusCapsule.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        focusCapsule.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+        focusCapsule.AppendChild(content);
+        surface.AppendChild(focusCapsule);
+        root.AppendChild(surface);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
+        if (danger)
+        {
+            var hover = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Surface"));
+            template.Triggers.Add(hover);
+        }
+
+        var keyboard = new MultiTrigger();
+        keyboard.Conditions.Add(new System.Windows.Condition(Button.IsKeyboardFocusedProperty, true));
+        keyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
+        keyboard.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            new DynamicResourceExtension("ActiveBrush"),
+            "FocusRing"));
+        keyboard.Setters.Add(new Setter(
+            Border.BackgroundProperty,
+            new DynamicResourceExtension(danger ? "PinkTintSoftBrush" : "PeachBadgeBrush"),
+            "FocusCapsule"));
+        if (danger)
+        {
+            keyboard.Setters.Add(new Setter(
+                Border.BorderBrushProperty,
+                new DynamicResourceExtension("InlineActionDangerBrush"),
+                "FocusCapsule"));
+            keyboard.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "FocusCapsule"));
+        }
+        template.Triggers.Add(keyboard);
+        template.Seal();
+        return template;
     }
 
     // 主行 Content 仍是可见字符串；铅笔/垃圾桶只经 ContentTemplate 注入，共享冻结几何（#307）与 #247 笔画保持一致。
@@ -763,6 +843,104 @@ internal static class PopupFocusLifecycle
     }
 }
 
+internal static class TagColorSwatch
+{
+    internal static Border Create(FrameworkElement scope, TagRecord tag, string automationId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(tag);
+        var swatch = new Border
+        {
+            Uid = tag.Id,
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        AutomationProperties.SetAutomationId(swatch, automationId);
+        swatch.SetResourceReference(Border.BorderBrushProperty, "ControlBorderBrush");
+        if (TryParseBrush(tag.Color) is { } saved)
+        {
+            ApplicationTheme.ApplyContrastAwareBrush(swatch, Border.BackgroundProperty, saved, "TagBrush");
+        }
+        else
+        {
+            swatch.SetResourceReference(Border.BackgroundProperty, "TagBrush");
+        }
+
+        return swatch;
+    }
+
+    internal static Brush? TryParseBrush(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return null;
+        try
+        {
+            return new BrushConverter().ConvertFromString(color) as Brush;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+}
+
+internal static class SharedTagChip
+{
+    internal static void Populate(
+        FrameworkElement scope,
+        WrapPanel panel,
+        IReadOnlyList<TagRecord> availableTags,
+        IReadOnlyList<string> tagIds,
+        double rowGap = 0)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(panel);
+        panel.Children.Clear();
+        foreach (var tag in availableTags.Where(tag => tagIds.Contains(tag.Id, StringComparer.OrdinalIgnoreCase)))
+        {
+            // #364：三个表面共享同一 '# '、8/2、全圆角、深暖墨与 1 DIP 暖细边。
+            // 单枚仍不折字，长标签省略并保留全文 ToolTip；集合由 WrapPanel 折行。
+            var text = new TextBlock
+            {
+                Text = $"# {tag.Name}",
+                FontSize = (double)scope.FindResource("TypeCaptionFontSize"),
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TagChipTextBrush");
+            var chip = new Border
+            {
+                Uid = tag.Id,
+                MaxWidth = MainWindow.TagChipMaxWidth,
+                Margin = new Thickness(0, rowGap, 4, 0),
+                Padding = new Thickness(8, 2, 8, 2),
+                BorderThickness = new Thickness(1),
+                Child = text,
+                ToolTip = tag.Name,
+                SnapsToDevicePixels = true,
+                UseLayoutRounding = true
+            };
+            AutomationProperties.SetAutomationId(chip, "SharedTagChip");
+            chip.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+            chip.SetResourceReference(Border.BorderBrushProperty, "TagChipBorderBrush");
+            if (TagColorSwatch.TryParseBrush(tag.Color) is { } saved)
+            {
+                ApplicationTheme.ApplyContrastAwareBrush(chip, Border.BackgroundProperty, saved, "TagBrush");
+            }
+            else
+            {
+                chip.SetResourceReference(Border.BackgroundProperty, "TagBrush");
+            }
+
+            panel.Children.Add(chip);
+        }
+    }
+}
+
 internal sealed class TagSelector : Grid
 {
     private readonly Button _trigger;
@@ -1036,10 +1214,19 @@ internal sealed class TagSelector : Grid
                 tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase));
             foreach (var tag in visibleTags)
             {
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                var swatch = TagColorSwatch.Create(this, tag, "TagSelectorColorSwatch");
+                swatch.Margin = new Thickness(0, 0, 6, 0);
+                content.Children.Add(swatch);
+                content.Children.Add(new TextBlock
+                {
+                    Text = tag.Name,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
                 var checkBox = UiAccessibility.Name(
                     new CheckBox
                     {
-                        Content = tag.Name,
+                        Content = content,
                         IsChecked = SelectedTagIds.Contains(tag.Id),
                         Tag = tag.Id,
                         Uid = tag.Id,

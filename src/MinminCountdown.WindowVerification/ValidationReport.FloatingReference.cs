@@ -1222,7 +1222,11 @@ internal static partial class ValidationReport
                 var primaryAnchorReachable =
                     primaryBinding is not null &&
                     viewport is not null &&
-                    FloatingLongNoteAnchorReachable(primaryBinding.BodyText, viewport, state);
+                    FloatingLongNoteAnchorReachable(primaryBinding.Body, viewport, state);
+                if (!primaryAnchorReachable && primaryBinding is not null && viewport is not null)
+                    Console.Error.WriteLine($"FLOATING_LONG_NOTE_ANCHOR_DIAGNOSTIC: state={state}; body={BoundsIn(primaryBinding.Body, viewport)}; " +
+                        $"card={BoundsIn(primaryBinding.Card, viewport)}; viewport={new Rect(new Point(0, 0), viewport.RenderSize)}; " +
+                        $"onlyOuter={usesOnlyOuterScroller}; rows={cardBindings.Count}");
                 var firstVisibleAnchor = visibleBindings.Length == 0
                     ? string.Empty
                     : FloatingLongNoteAnchor(visibleBindings[0], takeSuffix: false);
@@ -1288,6 +1292,12 @@ internal static partial class ValidationReport
             (measurement.State == "Top"
                 ? Math.Abs(measurement.VerticalOffset) <= 1
                 : Math.Abs(measurement.VerticalOffset - measurement.ScrollableHeight) <= 1));
+        if (!topBottomReachable || !safeAreaMatches || !typographyMatches || !naturalWraps)
+            Console.Error.WriteLine("FLOATING_LONG_NOTES_DIAGNOSTIC: " + string.Join(" | ", measurements.Select(measurement =>
+                $"{measurement.CaptureId}: offset={measurement.VerticalOffset}/{measurement.ScrollableHeight}; " +
+                $"anchor={measurement.PrimaryAnchorReachable}; safe={measurement.SafeAreaMatches}; natural={measurement.NaturalWraps}; " +
+                $"typography={measurement.TypographyMatches}; first={measurement.FirstVisibleAnchor}; last={measurement.LastVisibleAnchor}")));
+
         return new FloatingLongNotesValidation(
             bodyHasNoManualLineBreaks,
             naturalWraps,
@@ -1522,11 +1532,12 @@ internal static partial class ValidationReport
     }
 
     private static bool FloatingLongNoteAnchorReachable(
-        TextBlock text,
+        FrameworkElement body,
         FrameworkElement viewport,
         string state)
     {
-        var bounds = BoundsIn(text, viewport);
+        // #364：正文列还承载提醒与标签芯片；顶部/底部锚点测量完整内容列，而非只测首个 TextBlock。
+        var bounds = BoundsIn(body, viewport);
         var viewportBounds = new Rect(new Point(0, 0), viewport.RenderSize);
         var intersection = Rect.Intersect(bounds, viewportBounds);
         if (intersection.IsEmpty || intersection.Height < 12)

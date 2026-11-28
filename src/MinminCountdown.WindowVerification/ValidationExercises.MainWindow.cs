@@ -1146,7 +1146,7 @@ internal static partial class ValidationExercises
                          summaries.Length == 1 && summaries.All(text => text.IsVisible && text.FontSize <= body.FontSize),
                         "#227/#237：便签正文使用管理窗降一档后的 caption 阶梯，提醒摘要不得大于正文。");
                     var delete = buttons.Single(button => Equals(button.Content, "删除"));
-                    Must(delete.Foreground is SolidColorBrush foreground && foreground.Color == (Color)main.FindResource("DangerColor") &&
+                    Must(delete.Foreground is SolidColorBrush foreground && foreground.Color == (Color)main.FindResource("InlineActionDangerColor") &&
                          delete.BorderBrush is SolidColorBrush borderBrush && borderBrush.Color.A == 0 &&
                          VisualDescendants<System.Windows.Shapes.Path>(delete).Any(icon => icon.IsVisible),
                         "#227：便签删除应为无红边框的危险色文字图标。");
@@ -1634,6 +1634,13 @@ internal static partial class ValidationExercises
             yield break;
         }
 
+        // #364 主角卡在业务 Grid 外只加轨道承载层；继续测量原业务 Grid，不跳过既有几何规则。
+        if (VisualDescendants<System.Windows.Shapes.Rectangle>(layout)
+            .Any(track => AutomationProperties.GetAutomationId(track) == "MainPrimaryCountdownAccentTrack"))
+        {
+            layout = layout.Children.OfType<Grid>().Single();
+        }
+
         var texts = VisualDescendants<TextBlock>(card).ToArray();
         var title = texts.SingleOrDefault(text => text.Uid == "CountdownRowTitleText");
         var deadline = texts.SingleOrDefault(text => text.Uid == "CountdownRowDeadlineText");
@@ -1754,9 +1761,12 @@ internal static partial class ValidationExercises
             yield return $"{label}：标签芯片超出 148 DIP 上限或被挤压";
         }
 
-        if (!ReferenceEquals(card.Background, main.FindResource(isExpired ? "ExpiredBrush" : "CardBrush")))
+        var expectedCardResource = isExpired
+            ? "ExpiredBrush"
+            : isPrimary ? "MainPrimaryCountdownGradientBrush" : "CardBrush";
+        if (!ReferenceEquals(card.Background, main.FindResource(expectedCardResource)))
         {
-            yield return $"{label}：{(isExpired ? "到期行须用 ExpiredBrush" : "未到期行须用 CardBrush")}";
+            yield return $"{label}：须使用 {expectedCardResource}（首条未到期樱花渐变，到期项不套用）";
         }
 
         if (isExpired
@@ -1768,19 +1778,19 @@ internal static partial class ValidationExercises
             yield return $"{label}：{(isPrimary ? "主项" : "次项")}{(isExpired ? "到期" : "分格")}表达不符";
         }
 
-        var dangerColor = (Color)main.FindResource("DangerColor");
+        var dangerColor = (Color)main.FindResource("InlineActionDangerColor");
         if (delete.Foreground is not SolidColorBrush { Color: var deleteColor } || deleteColor != dangerColor ||
             delete.BorderBrush is not SolidColorBrush { Color.A: 0 } ||
             !VisualDescendants<System.Windows.Shapes.Path>(delete).Any(icon =>
-                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("DangerBrush"))))
+                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InlineActionDangerBrush"))))
         {
-            yield return $"{label}：删除须为危险色文字加垃圾桶图标且无红框";
+            yield return $"{label}：删除须为危险砖红文字加垃圾桶图标且常态透明零框";
         }
 
         if (!VisualDescendants<System.Windows.Shapes.Path>(edit).Any(icon =>
-                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InkBrush"))))
+                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InlineActionEditBrush"))))
         {
-            yield return $"{label}：编辑须为 InkBrush 铅笔图标加文字";
+            yield return $"{label}：编辑须为暖灰棕铅笔图标加文字";
         }
 
         var baselines = new List<double>();
@@ -1832,7 +1842,7 @@ internal static partial class ValidationExercises
     private static string RowActionSignature(FrameworkElement scope, Button button)
     {
         string Role(object? brush) =>
-            new[] { "InkBrush", "BodyBrush", "MutedBrush", "DangerBrush" }
+            new[] { "InkBrush", "BodyBrush", "MutedBrush", "DangerBrush", "InlineActionEditBrush", "InlineActionDangerBrush" }
                 .FirstOrDefault(key => ReferenceEquals(brush, scope.TryFindResource(key))) ??
             (brush is SolidColorBrush solid ? solid.Color.ToString(CultureInfo.InvariantCulture) : "无");
         var icon = VisualDescendants<System.Windows.Shapes.Path>(button).SingleOrDefault(path => path.IsVisible);

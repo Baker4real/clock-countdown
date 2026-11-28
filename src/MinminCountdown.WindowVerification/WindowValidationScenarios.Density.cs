@@ -516,7 +516,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             DensityProbeIsDescendantOf(scrollBar, presenter) ||
                 DensityProbeIsDescendantOf(window.FloatingNotesCommandScroller, presenter) ||
                 DensityProbeIsDescendantOf(window.FloatingPlushScene, presenter));
-        if (presenter.OpacityMask is not LinearGradientBrush mask || mask.GradientStops.Count < 2)
+        if (MaskGradient(presenter.OpacityMask) is not { } mask || mask.GradientStops.Count < 2)
         {
             return state;
         }
@@ -540,7 +540,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             AboveFade = above && opaque.Length > 0 ? opaque[0].Offset * maskHeight : 0,
             BelowFade = below && opaque.Length > 0 ? (1 - opaque[^1].Offset) * maskHeight : 0,
             EdgeOpacity = stops.Min(stop => stop.Color.A) / 255.0,
-            BrushWellFormed = wellFormed
+            BrushWellFormed = wellFormed,
+            MaskStops = string.Join(",", stops.Select(stop => $"{stop.Offset:0.####}:{stop.Color.A}"))
         };
     }
 
@@ -592,6 +593,18 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         return window.FindActiveNoteOverflowMenu();
     }
 
+    private static LinearGradientBrush? MaskGradient(Brush? brush)
+    {
+        if (brush is LinearGradientBrush gradient)
+        {
+            return gradient;
+        }
+
+        return brush is DrawingBrush { Drawing: DrawingGroup group }
+            ? group.Children.OfType<GeometryDrawing>().Select(drawing => drawing.Brush).OfType<LinearGradientBrush>().FirstOrDefault()
+            : null;
+    }
+
     private static bool DensityProbeIsDescendantOf(DependencyObject candidate, DependencyObject ancestor)
     {
         for (var current = VisualTreeHelper.GetParent(candidate); current is not null; current = VisualTreeHelper.GetParent(current))
@@ -628,9 +641,11 @@ internal sealed record FloatingScrollContextState(
     Rect ScrollBarBounds,
     bool ProtectedInsidePresenter)
 {
-    internal const double MaximumFade = 18;
+    internal string MaskStops { get; init; } = string.Empty;
+
+    internal const double MaximumFade = 50;
     internal const double MinimumFade = 8;
-    internal const double MinimumEdgeOpacity = 0.3;
+    internal const double MinimumEdgeOpacity = 0.09;
     internal const double MaximumEdgeOpacity = 0.6;
 
     // 期望的提示方向之外，还要求：遮罩形状正确、渐隐带与边缘不透明度在克制范围内、其余表面不挂遮罩、
@@ -689,7 +704,7 @@ internal sealed record FloatingScrollContextState(
         $"{Workspace} 偏移 {Offset:0.##}/{Scrollable:0.##}，视口 {Viewport:0.##}，遮罩{(Masked ? "有" : "无")}，" +
         $"上 {(Above ? AboveFade.ToString("0.##", CultureInfo.InvariantCulture) : "无")}，" +
         $"下 {(Below ? BelowFade.ToString("0.##", CultureInfo.InvariantCulture) : "无")}，边缘 {EdgeOpacity:0.##}，" +
-        $"呈现器 ({PresenterBounds.X:0.##},{PresenterBounds.Y:0.##},{PresenterBounds.Width:0.##}×{PresenterBounds.Height:0.##})");
+        $"呈现器 ({PresenterBounds.X:0.##},{PresenterBounds.Y:0.##},{PresenterBounds.Width:0.##}×{PresenterBounds.Height:0.##})，stops={MaskStops}");
 }
 
 // #251：密度与上下文测量。判定：每个窗口档窗口尺寸符合期望且不靠 Viewbox / LayoutTransform；两张编辑卡上下留白

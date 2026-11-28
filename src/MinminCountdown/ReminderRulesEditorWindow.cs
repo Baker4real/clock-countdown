@@ -421,6 +421,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         };
         AutomationProperties.SetName(scroller, "已配置提醒规则");
         scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
+        _ = new ScrollContextHint(scroller);
 
         var form = new Grid { Margin = new Thickness(0, blockGap, 0, 0) };
         form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });

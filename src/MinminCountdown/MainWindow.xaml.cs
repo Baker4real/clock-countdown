@@ -385,6 +385,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
         LoadCharacterAssets(assetRoot);
         ConfigureControls();
+        _ = new ScrollContextHint(CountdownListRegion);
+        _ = new ScrollContextHint(NotesListRegion);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();

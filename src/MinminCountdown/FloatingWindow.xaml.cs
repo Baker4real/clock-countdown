@@ -736,6 +736,8 @@ public sealed partial class FloatingWindow : Window
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) =>
         {
+            _scrollContextHintController?.Dispose();
+            _scrollContextHintController = null;
             CloseNoteOverflowMenu(immediate: true);
             CancelPendingSearchFocus();
             ApplicationTheme.PaletteChanged -= OnPaletteChanged;

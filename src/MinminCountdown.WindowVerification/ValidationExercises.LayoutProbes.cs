@@ -1441,21 +1441,27 @@ internal static partial class ValidationExercises
         }
     }
 
-    public static bool ProbePopupRightInsetIsEightFromCanvas(MainWindow main)
+    public static bool ProbePopupRightAxes(MainWindow main, ApplicationTheme theme)
     {
         var canvas = (Canvas)main.FindName("MainLayoutSurface");
+        var commandBar = (FrameworkElement)main.FindName("MainCommandBarZone");
         var filter = (Popup)main.FindName("FilterPopup");
         var tagManager = (Popup)main.FindName("TagManagerPopup");
         var selector = (TagSelector)main.FindName("NoteTags");
         var originalWorkspace = main.CurrentWorkspace;
         try
         {
-            main.ShowWorkspace(WorkspaceKind.Notes);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            main.UpdateLayout();
-            return PopupRightInsetIsEight(filter, canvas, requireExact: true) &&
-                   PopupRightInsetIsEight(tagManager, canvas, requireExact: true) &&
-                   PopupRightInsetIsEight(selector.Popup, canvas, requireExact: true);
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                theme.Apply();
+                main.ShowWorkspace(WorkspaceKind.Notes);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                main.UpdateLayout();
+                // #362：筛选/标签管理跟当前工作区 829 DIP 可视右轴；共享标签选择仍保持整画布 8 DIP 内缩。
+                return PopupRightEdgeMatches(filter, (Button)main.FindName("FilterButton"), canvas, commandBar, requireExact: true) &&
+                       PopupRightEdgeMatches(tagManager, (Button)main.FindName("TagManagerButton"), canvas, commandBar, requireExact: true) &&
+                       PopupRightEdgeMatches(selector.Popup, selector.PopupTrigger, canvas, rightAxisTarget: null, requireExact: true);
+            }
         }
         finally
         {
@@ -1464,6 +1470,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.ClosePopupForCleanup(selector.Popup);
             main.ShowWorkspace(originalWorkspace);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            theme.Apply();
         }
     }
 
@@ -1769,40 +1776,66 @@ internal static partial class ValidationExercises
         }
     }
 
-    private static bool PopupRightInsetIsEight(Popup popup, Canvas canvas, bool requireExact)
+    private static bool PopupRightEdgeMatches(
+        Popup popup,
+        ButtonBase trigger,
+        Canvas canvas,
+        FrameworkElement? rightAxisTarget,
+        bool requireExact)
     {
         var wasOpen = popup.IsOpen;
         try
         {
-            popup.IsOpen = true;
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            if (popup.Child is not FrameworkElement child)
+            if (!wasOpen)
             {
-                return false;
+                Window.GetWindow(trigger)?.Activate();
+                trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             }
-
-            child.UpdateLayout();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
+            var settled = WindowValidationInput.WaitUntil(
+                Dispatcher.CurrentDispatcher,
+                () => PopupMotionBehavior.DescribeTransitionForValidation(popup)
+                    .Contains("kind=None", StringComparison.Ordinal),
+                1000);
+            surface.UpdateLayout();
             canvas.UpdateLayout();
-            if (popup.PlacementTarget is not FrameworkElement target)
+            rightAxisTarget?.UpdateLayout();
+            if (!settled)
             {
                 return false;
             }
+            // 完成回调可能早于原生 Popup 最后一帧同步；测量的是一个实际渲染后的静止表面。
+            _ = WindowValidationInput.PumpRenderedFrames(Dispatcher.CurrentDispatcher, 300, () => true);
 
-            target.UpdateLayout();
-            var dip = VisualTreeHelper.GetDpi(child).PixelsPerDip;
-            if (dip <= 0)
-            {
-                dip = 1;
-            }
-
-            var desiredRight = canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0)).X;
+            // 直接读可视 Surface 的真实屏幕右缘；透明外槽不参与，1.5 像素仅容纳原生 HWND 取整。
+            var desiredRight = rightAxisTarget is null
+                ? canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0)).X
+                : rightAxisTarget.PointToScreen(new Point(rightAxisTarget.ActualWidth, 0)).X;
             var canvasRight = canvas.PointToScreen(new Point(canvas.ActualWidth, 0)).X;
-            var targetLeft = target.PointToScreen(new Point(0, 0)).X;
-            var childRight = targetLeft + (popup.HorizontalOffset * dip) + (child.ActualWidth * dip);
-            var delta = childRight - desiredRight;
-            return childRight <= canvasRight + 0.5 &&
-                   (requireExact ? Math.Abs(delta) <= 1.5 : delta <= 1.5);
+            var surfaceRight = surface.PointToScreen(new Point(surface.ActualWidth, 0)).X;
+            var delta = surfaceRight - desiredRight;
+            var passed = surfaceRight <= canvasRight + 1.5 &&
+                         (requireExact ? Math.Abs(delta) <= 1.5 : delta <= 1.5);
+            if (!passed)
+            {
+                var target = (FrameworkElement)popup.PlacementTarget;
+                var targetLeft = target.PointToScreen(new Point()).X;
+                var dip = VisualTreeHelper.GetDpi(surface).PixelsPerDip;
+                var expectedOffset = ((desiredRight - targetLeft) / dip) - surface.ActualWidth;
+                var computedRight = targetLeft + ((popup.HorizontalOffset + surface.ActualWidth) * dip);
+                Console.Error.WriteLine(
+                    $"POPUP_RIGHT_AXIS_PROBE: popup={popup.Name}; actual={surfaceRight:0.###}; expected={desiredRight:0.###}; " +
+                    $"canvasRight={canvasRight:0.###}; delta={delta:0.###}; offset={popup.HorizontalOffset:0.###}; " +
+                    $"expectedOffset={expectedOffset:0.###}; computedRight={computedRight:0.###}; targetLeft={targetLeft:0.###}; " +
+                    $"surfaceWidth={surface.ActualWidth:0.###}; dip={dip:0.###}; transition={PopupMotionBehavior.DescribeTransitionForValidation(popup)}");
+            }
+            return passed;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
         }
         finally
         {

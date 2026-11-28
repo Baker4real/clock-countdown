@@ -994,12 +994,18 @@
                       </Path.Style>
                     </Path>
                     <Path x:Name="NotesTitleMotif"
-                          Width="33"
-                          Height="30"
+                          Width="24"
+                          Height="22"
                           Margin="10,0,0,4"
                           VerticalAlignment="Center"
+                          Stretch="Uniform"
                           Data="{StaticResource IconTitleHouseGeometry}"
-                          Fill="{DynamicResource InkBrush}"
+                          Fill="{DynamicResource PeachTintBrush}"
+                          Stroke="{DynamicResource IconAccentBrush}"
+                          StrokeThickness="2"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
                           IsHitTestVisible="False">
                       <Path.Style>
                         <Style TargetType="{x:Type Path}">
@@ -1097,10 +1103,10 @@
                   <ColumnDefinition Width="12" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <!-- #337：50 高暖边槽保持 51 DIP 命令栏外部高度；1+2+44+2+1 对称留白，
-                     宿主仍为 183×44（99 + 2 + 82）。底层滑动胶囊不改同级页签布局。 -->
+                <!-- #362：216 DIP 槽容纳共享 14x14 前导图标，50 高暖边槽保持命令栏 51 DIP 总高；
+                     宿主 209x44（112 + 2 + 95），底层滑动胶囊仍不改同级页签布局。 -->
                 <Border Grid.Column="0"
-                        Width="190"
+                        Width="216"
                         Height="50"
                         Padding="3,2,2,2"
                         VerticalAlignment="Center"
@@ -1136,14 +1142,46 @@
                     </Canvas>
                     <StackPanel Panel.ZIndex="1" Orientation="Horizontal">
                       <ToggleButton x:Name="CountdownTab"
-                                    Width="99"
-                                    Content="倒计时"
-                                    Style="{StaticResource MainSegmentButton}" />
+                                    Width="112"
+                                    Style="{StaticResource MainSegmentButton}">
+                        <StackPanel Orientation="Horizontal">
+                          <Path Width="14"
+                                Height="14"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Data="{StaticResource IconClockGeometry}"
+                                Fill="Transparent"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}"
+                                StrokeThickness="1.6"
+                                StrokeLineJoin="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                IsHitTestVisible="False" />
+                          <TextBlock Text="倒计时" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </ToggleButton>
                       <ToggleButton x:Name="NotesTab"
-                                    Width="82"
+                                    Width="95"
                                     Margin="2,0,0,0"
-                                    Content="便签"
-                                    Style="{StaticResource MainNotesSegmentButton}" />
+                                    Style="{StaticResource MainNotesSegmentButton}">
+                        <StackPanel Orientation="Horizontal">
+                          <Path Width="14"
+                                Height="14"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Data="{StaticResource IconStickyNoteGeometry}"
+                                Fill="Transparent"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}"
+                                StrokeThickness="1.6"
+                                StrokeLineJoin="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                IsHitTestVisible="False" />
+                          <TextBlock Text="便签" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </ToggleButton>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -2361,9 +2399,14 @@
                             <TextBlock x:Name="WorkEndError" Margin="{local:SpacingThickness Top=SpacingUnit}" FontSize="{StaticResource TypeCaptionFontSize}"
                                        Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                           </StackPanel>
-                          <Button x:Name="SavePreferencesButton" Grid.Row="3" Grid.ColumnSpan="2" Width="104" Height="41"
-                                  MinHeight="41" Margin="0,18,0,0" HorizontalAlignment="Right" Content="保存设置"
-                                  Style="{StaticResource MainSecondarySolidButton}" />
+                          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,18,0,0"
+                                      Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelPreferencesButton" Width="76" Height="41" MinHeight="41"
+                                    Margin="{local:SpacingThickness Right=SpacingUnit}" Content="取消"
+                                    Style="{StaticResource MainSecondarySolidButton}" />
+                            <Button x:Name="SavePreferencesButton" Width="104" Height="41" MinHeight="41"
+                                    Content="保存设置" Style="{StaticResource MainPrimaryButton}" />
+                          </StackPanel>
                         </Grid>
                       </Border>
                     </Popup>
@@ -2426,11 +2469,17 @@
                       <local:WpfUiDatePicker x:Name="NoteDateFilter" Width="216" />
                       <Button x:Name="ClearNoteDateFilter"
                               Width="56"
+                              Height="40"
                               Margin="{local:SpacingThickness Left=SpacingUnit}"
                               Content="清除"
                               Style="{DynamicResource SecondaryButton}" />
                     </StackPanel>
                   </StackPanel>
+                  <Border x:Name="FilterResetSeparator"
+                          Height="1"
+                          Margin="0,9,0,0"
+                          Background="{DynamicResource PeachLineBrush}"
+                          IsHitTestVisible="False" />
                   <Button x:Name="ClearFilterButton"
                           Margin="0,9,0,0"
                           HorizontalAlignment="Right"

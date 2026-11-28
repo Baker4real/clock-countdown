@@ -164,8 +164,8 @@ internal static class ControlBoxModelScenario
                 main,
                 savePreferences,
                 preferencesRoot,
-                "ActiveBrush",
-                "显示设置保存按钮焦点环不被弹层裁剪",
+                "MainActionFocusBrush",
+                "显示设置主行动保存按钮焦点环不被弹层裁剪",
                 failures);
         }
         catch (Exception exception)

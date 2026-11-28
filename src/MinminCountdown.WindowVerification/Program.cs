@@ -76,6 +76,7 @@ internal static class Program
     internal const string FormControlSurfaceAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
     internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
     internal const string MotionFoundationFactName = "WorkspaceAndDedicatedCheckboxMotionWired";
+    internal const string MainWindowIssue362PolishFactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -151,7 +152,7 @@ internal static class Program
         "管理窗口命令栏三枚命令按钮等高居中并与数量文字共用垂直中线、右缘对齐内容区右缘，页签对称槽保持 51 DIP 外部高度；" +
         "切页前后主标题水平位置不变并保留两页标题装饰；便签新增与编辑态正文列吸收剩余宽度、行尾留白等于行首留白且取消内边距与次级按钮一致（#304）";
     private const string MainWorkspaceSlidingPillFactMeaning =
-        "管理窗口工作区页签使用 190×50 对称暖边槽与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
+        "管理窗口工作区页签使用 #362 的 216×50 对称暖边槽、共享 14x14 图标与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
         "选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
     private const string MainNotesSlidingPillGeometryFactMeaning =
         "便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；" +
@@ -255,6 +256,11 @@ internal static class Program
     private const string MotionFoundationFactMeaning =
         "管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；" +
         "真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）";
+    private const string MainWindowIssue362PolishFactMeaning =
+        "管理窗口筛选/标签弹层在两工作区分别测量可视 Surface 与 10 DIP 透明外槽并严格对齐 835/829 右轴；" +
+        "筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，" +
+        "Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；" +
+        "指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -334,7 +340,8 @@ internal static class Program
             [ThemeLayeredControlSurfacesFactName] = false,
             [FormControlSurfaceAlignmentFactName] = false,
             [TextBoxSinglePaddingFactName] = false,
-            [MotionFoundationFactName] = false
+            [MotionFoundationFactName] = false,
+            [MainWindowIssue362PolishFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -725,6 +732,10 @@ internal static class Program
                 var passed = MotionFoundationScenario.Run(theme);
                 return (passed, MotionFoundationFactMeaning);
             });
+            RunFact(
+                MainWindowIssue362PolishFactName,
+                MainWindowIssue362PolishFactMeaning,
+                () => MainWindowIssue362PolishScenario.Run(theme, MainWindowIssue362PolishFactMeaning));
         }
         catch (Exception exception)
         {

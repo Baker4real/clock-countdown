@@ -769,7 +769,7 @@ internal static partial class ValidationReport
                 emptyCountdowns,
                 "没有符合当前筛选条件的倒计时。");
             var countdownFilterResultAnnounced =
-                VisiblePoliteTextEquals(status, "筛选结果：0 个倒计时");
+                VisiblePoliteTextEquals(status, "已筛选：0 个倒计时");
 
             window.ShowWorkspace(WorkspaceKind.Notes);
             var noteSearch = Required<TextBox>(window, "NoteSearch");
@@ -780,7 +780,7 @@ internal static partial class ValidationReport
                 emptyNotes,
                 "没有符合当前筛选条件的便签。");
             var notesFilterResultAnnounced =
-                VisiblePoliteTextEquals(status, "筛选结果：0 个待办");
+                VisiblePoliteTextEquals(status, "已筛选：0 个待办");
 
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
             PumpDispatcher();

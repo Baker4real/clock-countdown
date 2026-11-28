@@ -78,6 +78,7 @@ internal static class Program
     internal const string MotionFoundationFactName = "WorkspaceAndDedicatedCheckboxMotionWired";
     internal const string MainWindowIssue362PolishFactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
     internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
+    internal const string MainWindowIssue364PolishFactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -266,6 +267,10 @@ internal static class Program
         "管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；" +
         "搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；" +
         "横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）";
+    private const string MainWindowIssue364PolishFactMeaning =
+        "管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；" +
+        "三处共享 # 标签芯片、双幽灵动作、首条未到期主角/空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/" +
+        "悬停焦点暂停/错误常驻和 732+52 几何均符合 #364";
 
     [STAThread]
     private static int Main(string[] args)
@@ -347,7 +352,8 @@ internal static class Program
             [TextBoxSinglePaddingFactName] = false,
             [MotionFoundationFactName] = false,
             [MainWindowIssue362PolishFactName] = false,
-            [MainWindowIssue363PolishFactName] = false
+            [MainWindowIssue363PolishFactName] = false,
+            [MainWindowIssue364PolishFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -746,6 +752,10 @@ internal static class Program
                 MainWindowIssue363PolishFactName,
                 MainWindowIssue363PolishFactMeaning,
                 () => MainWindowIssue363PolishScenario.Run(theme, MainWindowIssue363PolishFactMeaning));
+            RunFact(
+                MainWindowIssue364PolishFactName,
+                MainWindowIssue364PolishFactMeaning,
+                () => MainWindowIssue364PolishScenario.Run(theme, MainWindowIssue364PolishFactMeaning));
         }
         catch (Exception exception)
         {

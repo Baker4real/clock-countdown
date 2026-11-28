@@ -2634,6 +2634,7 @@ exit 23
         WorkspaceAndDedicatedCheckboxMotionWired = '管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）'
         MainWindowPopupAxesFilterPreferencesHeaderAndMotion = '管理窗口筛选/标签弹层在两工作区分别测量可视 Surface 与 10 DIP 透明外槽并严格对齐 835/829 右轴；筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）'
         MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
+        MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角/空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))
@@ -4129,13 +4130,15 @@ function Get-RejectionMessage([string[]] $Arguments) {
     # 已完成便签的删除线 + 弱化语义不得被视觉重构丢弃（AC1 删除线语义）。
     $mainWindowNotesSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\MainWindow.xaml.cs') -Raw -Encoding UTF8
+    $uiControlsSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\UiControls.cs') -Raw -Encoding UTF8
     $createNoteRowBody = [regex]::Match(
         $mainWindowNotesSource,
         'private FrameworkElement CreateNoteRow\(NoteRecord note, DateTimeOffset nowUtc, int visibleIndex\).*?\r?\n    private ',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true ($createNoteRowBody.Length -gt 0) '便签行 CreateNoteRow 方法体可定位（#137 删除线语义源码契约）'
     Assert-Equal $true (
-        $createNoteRowBody -match 'note\.IsCompleted\s*\?\s*TextDecorations\.Strikethrough\s*:\s*null') '已完成便签正文保留删除线且未完成正文不加删除线（#137 删除线语义源码契约）'
+        $createNoteRowBody -match 'if \(note\.IsCompleted\)[\s\S]*?noteText\.SetResourceReference\(TextBlock\.TextDecorationsProperty, "CompletedNoteStrikeDecoration"\)') '已完成便签正文绑定共享 1 DIP 删除线且未完成正文不进入绑定分支（#137/#364 删除线语义源码契约）'
     Assert-Equal $true (
         $createNoteRowBody -match 'note\.IsCompleted\s*\?\s*"MutedBrush"\s*:\s*"InkBrush"') '已完成便签正文弱化为 MutedBrush、未完成正文保持 InkBrush（#137 删除线语义源码契约）'
     # #153 便签列表源码契约：键盘生命周期、间距 token 与中文日期格式钉在实现面，运行态由探针共同钉住。
@@ -4147,12 +4150,10 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true (
         $mainWindowNotesSource -match 'FindResource\("SpacingBlockGap"\)') '日期章节间距消费 SpacingBlockGap token（#153 源码契约）'
     Assert-Equal $true (
-        $mainWindowNotesSource -match 'TextWrapping = TextWrapping\.NoWrap' -and
-        $mainWindowNotesSource -match 'TextTrimming = TextTrimming\.CharacterEllipsis' -and
-        $mainWindowNotesSource -match 'MaxWidth = TagChipMaxWidth' -and
-        $mainWindowNotesSource -match 'ToolTip = tag\.Name') '标签芯片单行省略并携带全文提示（#153 源码契约）'
-    $uiControlsSource = Get-Content -LiteralPath (
-        Join-Path $PSScriptRoot 'src\MinminCountdown\UiControls.cs') -Raw -Encoding UTF8
+        $uiControlsSource -match 'TextWrapping = TextWrapping\.NoWrap' -and
+        $uiControlsSource -match 'TextTrimming = TextTrimming\.CharacterEllipsis' -and
+        $uiControlsSource -match 'MaxWidth = (?:MainWindow\.)?TagChipMaxWidth' -and
+        $uiControlsSource -match 'ToolTip = tag\.Name') '共享标签芯片单行省略并携带全文提示（#153/#364 源码契约）'
     Assert-Equal $true (
         $uiControlsSource -match 'KeyboardNavigation\.SetTabNavigation\(surface, KeyboardNavigationMode\.Cycle\)') '弹层焦点生命周期在层内启用 Tab 循环（#153 源码契约）'
     $appXamlSource = Get-Content -LiteralPath (

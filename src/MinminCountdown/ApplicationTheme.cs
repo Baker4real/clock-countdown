@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -66,9 +67,13 @@ internal sealed class ApplicationTheme : IDisposable
         Token("InputSlotInsetColor", "InputSlotInsetBrush", "#0A3B190D", SystemColorRole.WindowText),
         Token("InputSlotHoverBorderColor", "InputSlotHoverBorderBrush", "#FFB07868", SystemColorRole.Highlight),
         Token("DangerColor", "DangerBrush", "#FFB74C39", SystemColorRole.WindowText),
+        Token("InlineActionEditColor", "InlineActionEditBrush", "#FF7A4B3A", SystemColorRole.WindowText),
+        Token("InlineActionDangerColor", "InlineActionDangerBrush", "#FFA6243C", SystemColorRole.WindowText),
         Token("SuccessColor", "SuccessBrush", "#FF266B5E", SystemColorRole.Highlight),
+        Token("StatusSuccessColor", "StatusSuccessBrush", "#FF2F6B4F", SystemColorRole.WindowText),
         Token("TagColor", "TagBrush", "#FFF7E8", SystemColorRole.Control),
-        Token("TagChipTextColor", "TagChipTextBrush", "#FF3B190D", SystemColorRole.ControlText),
+        Token("TagChipTextColor", "TagChipTextBrush", "#FF3B190D", SystemColorRole.WindowText),
+        Token("TagChipBorderColor", "TagChipBorderBrush", "#FFD89B7C", SystemColorRole.WindowText),
         Token("ExpiredColor", "ExpiredBrush", "#FFF9DFDB", SystemColorRole.Window),
         Token("SegmentSelectedColor", "SegmentSelectedBrush", "#FFFEEFE1", SystemColorRole.Highlight),
         Token("SegmentSelectedForegroundColor", "SegmentSelectedForegroundBrush", "#FF3B190D", SystemColorRole.HighlightText),
@@ -83,6 +88,11 @@ internal sealed class ApplicationTheme : IDisposable
         Token("PinkBadgeColor", "PinkBadgeBrush", "#FFFD97A1", SystemColorRole.Window),
         Token("PinkBlockColor", "PinkBlockBrush", "#FEE0E4", SystemColorRole.Window),
         Token("PinkTintSoftColor", "PinkTintSoftBrush", "#FEF0F1", SystemColorRole.Window),
+        Token("MainPrimaryCountdownTopColor", "MainPrimaryCountdownTopBrush", "#FFFFF9FA", SystemColorRole.Window),
+        Token("MainPrimaryCountdownBottomColor", "MainPrimaryCountdownBottomBrush", "#FFFDF1F4", SystemColorRole.Window),
+        Token("MainPrimaryCountdownAccentColor", "MainPrimaryCountdownAccentBrush", "#FFD65F74", SystemColorRole.Highlight),
+        Token("EmptyStateHaloColor", "EmptyStateHaloBrush", "#FFFDF8F0", SystemColorRole.Window),
+        Token("CompletedNoteStrikeColor", "CompletedNoteStrikeBrush", "#807A4B3A", SystemColorRole.WindowText),
         Token("SecondaryBlockColor", "SecondaryBlockBrush", "#FAF0EA", SystemColorRole.Window),
         Token("PeachTintColor", "PeachTintBrush", "#FEEFE1", SystemColorRole.Window),
         Token("PeachRailColor", "PeachRailBrush", "#CD623E", SystemColorRole.Highlight),
@@ -180,6 +190,12 @@ internal sealed class ApplicationTheme : IDisposable
 
     internal static Color DayColorFor(string brushKey) => Tokens.First(token => token.BrushKey == brushKey).Color;
 
+    internal static string DayHexFor(string brushKey)
+    {
+        var color = DayColorFor(brushKey);
+        return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+    }
+
     internal static HighContrastPreferenceScope OverrideHighContrastForValidation(bool enabled)
     {
         EnsureMotionValidationContext();
@@ -231,6 +247,7 @@ internal sealed class ApplicationTheme : IDisposable
         {
             WritePalette(resources, static token => token.Color);
             WriteMainActionGradients(resources, highContrast: false);
+            WriteIssue364Resources(resources, highContrast: false);
         }
         finally
         {
@@ -253,6 +270,7 @@ internal sealed class ApplicationTheme : IDisposable
             SetBrush(_resources, "SystemContrastControlBrush", systemColors.Control);
             WritePalette(_resources, token => highContrast ? SystemColorFor(token.SystemRole, systemColors) : token.Color);
             WriteMainActionGradients(_resources, highContrast);
+            WriteIssue364Resources(_resources, highContrast);
             ApplyMotionTokens();
         }
         finally
@@ -291,6 +309,41 @@ internal sealed class ApplicationTheme : IDisposable
 
         SetVerticalGradient(resources, "MainActionGradientBrush", "MainActionTopColor", "MainActionColor");
         SetVerticalGradient(resources, "MainActionHoverGradientBrush", "MainActionHoverTopColor", "MainActionHoverColor");
+    }
+
+    private static void WriteIssue364Resources(ResourceDictionary resources, bool highContrast)
+    {
+        if (highContrast)
+        {
+            resources["MainPrimaryCountdownGradientBrush"] = resources["CardBrush"];
+        }
+        else
+        {
+            SetVerticalGradient(
+                resources,
+                "MainPrimaryCountdownGradientBrush",
+                "MainPrimaryCountdownTopColor",
+                "MainPrimaryCountdownBottomColor");
+        }
+
+        // #364：所有已完成便签共享同一枚冻结 1 DIP 删除线；主题切换整枚替换，不在渲染线程改色。
+        var pen = new Pen((Brush)resources["CompletedNoteStrikeBrush"], 1)
+        {
+            StartLineCap = PenLineCap.Flat,
+            EndLineCap = PenLineCap.Flat
+        };
+        pen.Freeze();
+        var decoration = new TextDecoration
+        {
+            Location = TextDecorationLocation.Strikethrough,
+            Pen = pen,
+            PenThicknessUnit = TextDecorationUnit.Pixel,
+            PenOffset = 0,
+            PenOffsetUnit = TextDecorationUnit.Pixel
+        };
+        var decorations = new TextDecorationCollection { decoration };
+        decorations.Freeze();
+        resources["CompletedNoteStrikeDecoration"] = decorations;
     }
 
     private static void SetVerticalGradient(
@@ -423,6 +476,8 @@ internal sealed class ApplicationTheme : IDisposable
             enabled ? MotionTokens.CheckTickDuration : TimeSpan.Zero);
         _resources["MotionNoteCompletionExitDuration"] = new Duration(
             enabled ? MotionTokens.NoteCompletionExitDuration : TimeSpan.Zero);
+        _resources["MotionStatusSuccessFadeDuration"] = new Duration(
+            enabled ? MotionTokens.StatusSuccessFadeDuration : TimeSpan.Zero);
         _resources["MotionEaseOut"] = MotionTokens.CreateEaseOut();
         _resources["MotionCubicEaseOut"] = new CubicEase
         {
@@ -560,6 +615,7 @@ internal static class MotionTokens
     internal static readonly TimeSpan WorkspaceEnterDuration = TimeSpan.FromMilliseconds(110);
     internal static readonly TimeSpan CheckTickDuration = TimeSpan.FromMilliseconds(100);
     internal static readonly TimeSpan NoteCompletionExitDuration = TimeSpan.FromMilliseconds(160);
+    internal static readonly TimeSpan StatusSuccessFadeDuration = TimeSpan.FromMilliseconds(200);
 
     internal static PowerEase CreateEaseOut() => new()
     {

@@ -340,8 +340,8 @@ internal static class MainWindowRefreshScenario
                 Check(
                     failures,
                     "标签改名后四处标签控件均同步显示新名称",
-                    afterRename.CountdownPickerItems.Any(box => Equals(box.Content, "已改名临时标签")) &&
-                    afterRename.NotePickerItems.Any(box => Equals(box.Content, "已改名临时标签")) &&
+                    afterRename.CountdownPickerItems.Any(box => TagPickerItemText(box) == "已改名临时标签") &&
+                    afterRename.NotePickerItems.Any(box => TagPickerItemText(box) == "已改名临时标签") &&
                     afterRename.FilterChips.OfType<ToggleButton>().Any(toggle => Equals(toggle.Content, "已改名临时标签")) &&
                     ReadTagManagerNames(tagManagerRows).Contains("已改名临时标签", StringComparer.Ordinal),
                     $"tagManagerNames=[{string.Join(',', ReadTagManagerNames(tagManagerRows))}]");
@@ -912,6 +912,11 @@ internal static class MainWindowRefreshScenario
             .Where(name => name.StartsWith("完成便签 ", StringComparison.Ordinal))
             .Select(name => name["完成便签 ".Length..])
             .ToArray();
+
+    private static string TagPickerItemText(CheckBox box) =>
+        box.Content is StackPanel content
+            ? content.Children.OfType<TextBlock>().Single().Text
+            : box.Content as string ?? string.Empty;
 
     private static string[] ReadTagManagerNames(Panel tagManagerRows) =>
         tagManagerRows.Children

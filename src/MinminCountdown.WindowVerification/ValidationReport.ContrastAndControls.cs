@@ -815,7 +815,7 @@ internal static partial class ValidationReport
                     Colors.Navy, Colors.White, Colors.Gray);
                 preference.ChangeColors(lightPalette); PumpDispatcher();
                 checks["LightTagTextPair"] = ColorIs(chip.Background, lightPalette.Control) &&
-                    chip.Child is TextBlock chipText && ColorIs(chipText.Foreground, lightPalette.ControlText);
+                    chip.Child is TextBlock chipText && ColorIs(chipText.Foreground, lightPalette.WindowText);
                 checks["LightFloatingTextPair"] = ColorIs(Required<Border>(floating, "TaskCard").Background, lightPalette.Window) &&
                     ColorIs(Required<TextBlock>(floating, "FloatingIncome").Foreground, lightPalette.WindowText);
                 var secondary = Required<Button>(main, "CancelPreferencesButton");

@@ -1701,10 +1701,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 AutomationProperties.GetName(window.FilterButton),
                 "打开筛选",
                 StringComparison.Ordinal) &&
-            string.Equals(
-                window.StatusText.Text,
-                $"筛选结果：{window.RecordCountText.Text}",
-                StringComparison.Ordinal);
+            // #364：重置后无筛选、无搜索且无瞬时业务消息，底栏必须静默。
+            string.Equals(window.StatusText.Text, string.Empty, StringComparison.Ordinal);
     }
 
     private CountdownIncrementalRefreshProbe ProbeCountdownIncrementalRefresh()
@@ -2019,6 +2017,9 @@ internal sealed partial class MainWindowValidationScenariosRunner
             if (!workStartErrorBelowField)
                 Console.Error.WriteLine($"PREFERENCE_FIELD_DIAGNOSTIC workStart: popup={window.PreferencesPopup.IsOpen}; salaryError={window.MonthlySalaryError.Visibility}; visible={window.WorkStartError.IsVisible}; text={window.WorkStartError.Text}; focused={window.WorkStart.IsKeyboardFocusWithin}; current={Keyboard.FocusedElement}; errorY={window.WorkStartError.TranslatePoint(new Point(), window.CountdownPreferencesSurface).Y}; fieldBottom={window.WorkStart.TranslatePoint(new Point(0, window.WorkStart.ActualHeight), window.CountdownPreferencesSurface).Y}");
 
+            // 修正前先取样真实错误画刷；修正后的状态栏允许恢复静默/筛选摘要（#364）。
+            var statusErrorForeground = window.StatusText.Foreground;
+
             // —— 偏好字段修正后错误清除（不保存，避免写入偏好）。
             window.WorkStart.Text = "09:00";
             WindowValidationInput.Pump(window.Dispatcher);
@@ -2098,11 +2099,14 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 statusBarSurface is not null &&
                 ReferenceEquals(statusBarSurface.Background, window.FindResource("StatusBarBrush")) &&
                 ReferenceEquals(statusBarSurface.BorderBrush, window.FindResource("PeachLineBrush")) &&
-                ReferenceEquals(window.StatusText.Foreground, window.FindResource("DangerBrush")) &&
+                ReferenceEquals(statusErrorForeground, window.FindResource("DangerBrush")) &&
                 ApplicationTheme.MeetsContrast(
                     (Color)window.FindResource("StatusBarColor"),
                     (Color)window.FindResource("DangerColor"),
                     4.5);
+
+            if (!statusBarSurfaceErrorContrast)
+                Console.Error.WriteLine($"STATUS_BAR_ERROR_CONTRAST_DIAGNOSTIC: text='{window.StatusText.Text}'; foreground={window.StatusText.Foreground}; danger={window.FindResource("DangerBrush")}; surface={statusBarSurface?.Background}; border={statusBarSurface?.BorderBrush}");
 
             // —— 提醒规则选中圆点/描边：焦点·强调轨语义色 ActiveBrush，对编辑卡画布 ≥ 3:1。
             window.CountdownReminderNoRadio.ApplyTemplate();

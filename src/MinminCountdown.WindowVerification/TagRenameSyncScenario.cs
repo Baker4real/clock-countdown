@@ -116,9 +116,9 @@ internal static class TagRenameSyncScenario
                 $"noteCard={noteBefore}; filter={filterBefore}; " +
                 $"countdownPicker={countdownPickerBefore}; notePicker={notePickerBefore}");
 
-            CheckChip(countdownFirstBefore, InitialTagName, InitialTagName, InitialTagColor, "改名前倒计时首行标签", failures);
-            CheckChip(countdownFirstOtherBefore, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "改名前倒计时首行辅助标签", failures);
-            CheckChip(countdownTargetBefore, InitialTagName, InitialTagName, InitialTagColor, "改名前倒计时末行标签", failures);
+            CheckCountdownChip(countdownFirstBefore, InitialTagName, InitialTagName, InitialTagColor, "改名前倒计时首行标签", failures);
+            CheckCountdownChip(countdownFirstOtherBefore, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "改名前倒计时首行辅助标签", failures);
+            CheckCountdownChip(countdownTargetBefore, InitialTagName, InitialTagName, InitialTagColor, "改名前倒计时末行标签", failures);
             CheckChip(noteBefore, $"# {InitialTagName}", InitialTagName, InitialTagColor, "改名前便签卡标签", failures);
             CheckFilterChip(filterBefore, InitialTagName, "改名前筛选标签", failures);
             CheckPicker(countdownPickerBefore, InitialTagName, "改名前倒计时标签选择器", failures);
@@ -157,9 +157,9 @@ internal static class TagRenameSyncScenario
                 $"countdownPicker={countdownPickerAfterManager}; notePicker={notePickerAfterManager}; " +
                 $"scroll={scrollBeforeManagerRename:0.##}->{scrollAfterManagerRename:0.##}");
 
-            CheckChip(countdownFirstAfterManager, ManagerRenamedTagName, ManagerRenamedTagName, InitialTagColor, "标签管理改名后倒计时首行标签", failures);
-            CheckChip(countdownTargetAfterManager, ManagerRenamedTagName, ManagerRenamedTagName, InitialTagColor, "标签管理改名后倒计时末行标签", failures);
-            CheckChip(countdownFirstOtherAfterManager, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "标签管理改名后未修改的辅助标签", failures);
+            CheckCountdownChip(countdownFirstAfterManager, ManagerRenamedTagName, ManagerRenamedTagName, InitialTagColor, "标签管理改名后倒计时首行标签", failures);
+            CheckCountdownChip(countdownTargetAfterManager, ManagerRenamedTagName, ManagerRenamedTagName, InitialTagColor, "标签管理改名后倒计时末行标签", failures);
+            CheckCountdownChip(countdownFirstOtherAfterManager, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "标签管理改名后未修改的辅助标签", failures);
             CheckRowContentUnchanged(targetRowSnapshotBeforeManager, targetRowSnapshotAfterManager, "标签管理改名后倒计时行其他内容", failures);
             if (Math.Abs(scrollAfterManagerRename - scrollBeforeManagerRename) > 0.5)
             {
@@ -188,7 +188,7 @@ internal static class TagRenameSyncScenario
                 $"countdownPicker={countdownPickerAfterNotesRename}; notePicker={notePickerAfterNotesRename}");
 
             CheckChip(noteImmediateAfterNotesRename, $"# {NotesTabRenamedTagName}", NotesTabRenamedTagName, InitialTagColor, "便签页改名后便签卡当场标签", failures);
-            CheckChip(countdownAfterNotesTabRename, NotesTabRenamedTagName, NotesTabRenamedTagName, InitialTagColor, "便签页改名后切回倒计时页标签", failures);
+            CheckCountdownChip(countdownAfterNotesTabRename, NotesTabRenamedTagName, NotesTabRenamedTagName, InitialTagColor, "便签页改名后切回倒计时页标签", failures);
             CheckFilterChip(filterAfterNotesRename, NotesTabRenamedTagName, "便签页改名后筛选标签", failures);
             CheckPicker(countdownPickerAfterNotesRename, NotesTabRenamedTagName, "便签页改名后倒计时标签选择器", failures);
             CheckPicker(notePickerAfterNotesRename, NotesTabRenamedTagName, "便签页改名后便签标签选择器", failures);
@@ -236,9 +236,9 @@ internal static class TagRenameSyncScenario
                 $"focusPreserved={ReferenceEquals(focusAfterColorRename, targetEditButtonBefore)}; " +
                 $"scroll={scrollBeforeColorRename:0.##}->{scrollAfterColorRename:0.##}");
 
-            CheckChip(countdownTargetAfterColorRename, ColorAndNameUpdatedTagName, ColorAndNameUpdatedTagName, UpdatedTagColor, "同时改名与改色后倒计时末行标签", failures);
-            CheckChip(countdownFirstAfterColorRename, ColorAndNameUpdatedTagName, ColorAndNameUpdatedTagName, UpdatedTagColor, "同时改名与改色后倒计时首行标签", failures);
-            CheckChip(countdownFirstOtherAfterColorRename, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "同时改名与改色后辅助标签", failures);
+            CheckCountdownChip(countdownTargetAfterColorRename, ColorAndNameUpdatedTagName, ColorAndNameUpdatedTagName, UpdatedTagColor, "同时改名与改色后倒计时末行标签", failures);
+            CheckCountdownChip(countdownFirstAfterColorRename, ColorAndNameUpdatedTagName, ColorAndNameUpdatedTagName, UpdatedTagColor, "同时改名与改色后倒计时首行标签", failures);
+            CheckCountdownChip(countdownFirstOtherAfterColorRename, SecondaryTagName, SecondaryTagName, SecondaryTagColor, "同时改名与改色后辅助标签", failures);
             CheckRowContentUnchanged(contentBeforeColorRename, contentAfterColorRename, "同时改名与改色后倒计时行其他内容", failures);
             if (!ReferenceEquals(targetRowElementBefore, targetRowElementAfterColorRename))
             {
@@ -274,7 +274,7 @@ internal static class TagRenameSyncScenario
                 $"focusPreserved={ReferenceEquals(focusAfterDefaultColor, targetEditButtonBefore)}; " +
                 $"scroll={scrollBeforeColorRename:0.##}->{scrollAfterDefaultColor:0.##}");
 
-            CheckChip(countdownTargetAfterDefaultColor, DefaultColorTagName, DefaultColorTagName, expectedDefaultColor, "改回默认色后倒计时末行标签", failures);
+            CheckCountdownChip(countdownTargetAfterDefaultColor, DefaultColorTagName, DefaultColorTagName, expectedDefaultColor, "改回默认色后倒计时末行标签", failures);
             CheckChip(noteAfterDefaultColor, $"# {DefaultColorTagName}", DefaultColorTagName, expectedDefaultColor, "改回默认色后便签卡标签", failures);
             if (!ReferenceEquals(focusAfterDefaultColor, targetEditButtonBefore))
             {
@@ -417,9 +417,20 @@ internal static class TagRenameSyncScenario
         return new TagPickerSnapshot(
             selector.SummaryText,
             AutomationProperties.GetName(selector.PopupTrigger),
-            checkBox.Content as string ?? string.Empty,
+            checkBox.Content is StackPanel content
+                ? content.Children.OfType<TextBlock>().Single().Text
+                : checkBox.Content as string ?? string.Empty,
             AutomationProperties.GetName(checkBox));
     }
+
+    private static void CheckCountdownChip(
+        TagChipSnapshot actual,
+        string expectedText,
+        string expectedToolTip,
+        string expectedColor,
+        string label,
+        List<string> failures) =>
+        CheckChip(actual, $"# {expectedText}", expectedToolTip, expectedColor, label, failures);
 
     private static void CheckChip(
         TagChipSnapshot actual,

@@ -814,6 +814,43 @@
                 </Setter.Value>
               </Setter>
             </Style>
+            <Style x:Key="MainNewTagColorRadio" TargetType="{x:Type RadioButton}">
+              <Setter Property="Width" Value="28" />
+              <Setter Property="Height" Value="28" />
+              <Setter Property="Cursor" Value="Hand" />
+              <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Grid Background="Transparent" focus:DisabledStateBehavior.IsEnabled="True">
+                      <Border x:Name="FocusRing" Margin="-3" BorderBrush="Transparent"
+                              BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusPill}" />
+                      <Border x:Name="SelectionRing" Margin="2" BorderBrush="Transparent" BorderThickness="2"
+                              CornerRadius="{DynamicResource RadiusPill}">
+                        <Border Width="18" Height="18" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" />
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
+                      </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True" />
+                          <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
             <Style x:Key="MainReminderHelpButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
               <Setter Property="Background" Value="Transparent" />
@@ -952,8 +989,8 @@
                 <RowDefinition Height="130" />
                 <RowDefinition Height="51" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="738" />
-                <RowDefinition Height="46" />
+                <RowDefinition Height="732" />
+                <RowDefinition Height="52" />
               </Grid.RowDefinitions>
 
               <!-- 顶部身份区：标题 + 副标题 + 窗口控制 -->
@@ -1261,7 +1298,7 @@
               <Grid x:Name="MainWorkspaceZone" Grid.Row="3">
                 <Canvas x:Name="CountdownWorkspace"
                         Width="864"
-                        Height="738">
+                        Height="732">
                   <!-- 编辑卡顶边在日间态落在装饰带下沿（画布 DIP 292.6）之下，与便签页同样留约 7 DIP：
                        不透明编辑卡与列表底层不得盖住三只玩偶。高度由 UpdateCountdownListHeight 按装饰带占位重算。
                        #251：编辑卡到列表消费 §13.3 SpacingBlockGap（12），与便签页区块节奏一致；
@@ -1269,7 +1306,7 @@
                   <Grid x:Name="CountdownWorkspaceBody"
                         Margin="{local:SpacingThickness Left=28, Top=SpacingBlockGap, Right=29}"
                         Width="807"
-                        Height="726">
+                        Height="720">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
@@ -1569,20 +1606,23 @@
                                   IsTabStop="True"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
-                      <Grid x:Name="CountdownListContent" MinHeight="187">
+                      <Grid x:Name="CountdownListContent" MinHeight="230">
                         <StackPanel x:Name="CountdownRows" />
                         <StackPanel x:Name="CountdownEmptyStateContent"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     MaxWidth="386"
                                     Visibility="Collapsed">
-                          <Image x:Name="CountdownEmptyMascot"
-                                 Width="68"
-                                 Height="47"
-                                 HorizontalAlignment="Center"
-                                 Stretch="Uniform"
-                                 IsHitTestVisible="False"
-                                 Focusable="False" />
+                          <Grid Width="136" Height="136" HorizontalAlignment="Center"
+                                IsHitTestVisible="False" Focusable="False"
+                                Visibility="{Binding Visibility, ElementName=CountdownEmptyMascot}">
+                            <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
+                                     IsHitTestVisible="False" />
+                            <Image x:Name="CountdownEmptyMascot"
+                                   Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
+                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                   Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />
+                          </Grid>
                           <TextBlock x:Name="EmptyCountdownMessage"
                                      Margin="0,7,0,0"
                                      HorizontalAlignment="Center"
@@ -2275,13 +2315,16 @@
                           <StackPanel VerticalAlignment="Center"
                                       HorizontalAlignment="Center"
                                       MaxWidth="386">
-                            <Image x:Name="NotesEmptyMascot"
-                                   Width="68"
-                                   Height="47"
-                                   HorizontalAlignment="Center"
-                                   Stretch="Uniform"
-                                   IsHitTestVisible="False"
-                                   Focusable="False" />
+                            <Grid Width="136" Height="136" HorizontalAlignment="Center"
+                                  IsHitTestVisible="False" Focusable="False"
+                                  Visibility="{Binding Visibility, ElementName=NotesEmptyMascot}">
+                              <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
+                                       IsHitTestVisible="False" />
+                              <Image x:Name="NotesEmptyMascot"
+                                     Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                     Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />
+                            </Grid>
                             <TextBlock x:Name="EmptyNotesMessage"
                                        Margin="0,7,0,0"
                                        HorizontalAlignment="Center"
@@ -2588,6 +2631,23 @@
                               Content="新建"
                               Style="{DynamicResource PrimaryButton}" />
                     </Grid>
+                    <TextBlock Text="标签颜色" Margin="0,8,0,0"
+                               FontSize="{DynamicResource TypeCaptionFontSize}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource InkBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                      <RadioButton x:Name="NewTagColorWarmWhite" GroupName="NewTagPalette" Tag="TagBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagBrush}"
+                                   AutomationProperties.Name="暖白色" />
+                      <RadioButton x:Name="NewTagColorPeach" GroupName="NewTagPalette" Tag="PeachBadgeBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource PeachBadgeBrush}"
+                                   AutomationProperties.Name="蜜桃色" />
+                      <RadioButton x:Name="NewTagColorNoteYellow" GroupName="NewTagPalette" Tag="NoteBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource NoteBrush}"
+                                   AutomationProperties.Name="便签黄色" />
+                      <RadioButton x:Name="NewTagColorCoral" GroupName="NewTagPalette" Tag="ExpiredBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource ExpiredBrush}"
+                                   AutomationProperties.Name="珊瑚色" />
+                    </StackPanel>
                   </StackPanel>
                   <ScrollViewer Grid.Row="1" Margin="0,7,0,0" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="TagManagerRows" />

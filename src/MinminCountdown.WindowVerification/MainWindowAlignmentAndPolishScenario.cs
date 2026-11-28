@@ -677,7 +677,8 @@ internal static class MainWindowAlignmentAndPolishScenario
             if (selectedRail.Visibility != Visibility.Visible ||
                 unselectedRail.Visibility != Visibility.Collapsed ||
                 Math.Abs(selectedRail.ActualWidth - 3) > GeometryTolerance ||
-                Math.Abs(selectedRail.ActualHeight - 19) > GeometryTolerance ||
+                Math.Abs(selectedRail.ActualHeight - 12) > GeometryTolerance ||
+                Math.Abs(selectedRail.Margin.Left - 11) > GeometryTolerance ||
                 selectedRail.CornerRadius != new CornerRadius(1.5) ||
                 !BrushMatches(selectedRail.Background, RequiredBrush(selectedRail, "PeachRailBrush")) ||
                 !ApplicationTheme.MeetsContrast(
@@ -685,7 +686,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                     RequiredBrush(indicator, "PeachTintBrush"),
                     3.0))
             {
-                failures.Add($"{selected.Name}：3×19/1.5 暖橙竖轨的显隐、尺寸或对蜜桃底对比度不符。");
+                failures.Add($"{selected.Name}：#363 的 3×12/左距 11/1.5 暖橙短轨的显隐、尺寸或对蜜桃底对比度不符。");
             }
 
             if (badgeBounds.Left < pillBounds.Left - GeometryTolerance ||

@@ -627,12 +627,15 @@ internal static partial class ValidationReport
         var notesStatusHeader = Required<Grid>(main, "NotesStatusHeader");
         var notesListRegion = Required<ScrollViewer>(main, "NotesListRegion");
         var activeNotesGrouped =
-            activeNoteRows.Parent is Panel noteSections &&
+            activeNoteRows.Parent is Border activeRowsHost &&
+            completedNoteRows.Parent is Border completedRowsHost &&
+            activeRowsHost.Parent is Panel noteSections &&
+            ReferenceEquals(completedRowsHost.Parent, noteSections) &&
             Required<Grid>(main, "NotesListToolbar").Children.Contains(notesStatusHeader) &&
             !notesListRegion.IsAncestorOf(notesStatusHeader) &&
-            noteSections.Children.IndexOf(activeNoteRows) == 0 &&
-            noteSections.Children.IndexOf(completedNoteRows) ==
-            noteSections.Children.IndexOf(activeNoteRows) + 1;
+            noteSections.Children.IndexOf(activeRowsHost) == 0 &&
+            noteSections.Children.IndexOf(completedRowsHost) ==
+            noteSections.Children.IndexOf(activeRowsHost) + 1;
         var expectedActiveDateOrder = workspaceSnapshot.VisibleNotes
             .Where(note => !note.IsCompleted)
             .Select(note => note.Date ?? "未设置日期")

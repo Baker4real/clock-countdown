@@ -156,6 +156,7 @@ internal sealed class ReminderCenterWindow : Window
         };
         AutomationProperties.SetName(scroller, "提醒条目列表");
         scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
+        _ = new ScrollContextHint(scroller);
 
         var layout = new Grid { Margin = new Thickness(14) };
         layout.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");

@@ -79,6 +79,7 @@ internal static class Program
     internal const string MainWindowIssue362PolishFactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
     internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
     internal const string MainWindowIssue364PolishFactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
+    internal const string Issue365ScrollContextFactName = "FloatingStickyDateStripAndSharedScrollContextHint";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -271,6 +272,10 @@ internal static class Program
         "管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；" +
         "三处共享 # 标签芯片、双幽灵动作、首条未到期主角/空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/" +
         "悬停焦点暂停/错误常驻和 732+52 几何均符合 #364";
+    private const string Issue365ScrollContextFactMeaning =
+        "16 张长便签在中段与底端真实滚动时，同步位移的同卡底护板覆盖日期条下沿外 2 DIP 且不漏正文残字，" +
+        "sticky 日期条保持 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、" +
+        "22+28 DIP 渐隐，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -353,7 +358,8 @@ internal static class Program
             [MotionFoundationFactName] = false,
             [MainWindowIssue362PolishFactName] = false,
             [MainWindowIssue363PolishFactName] = false,
-            [MainWindowIssue364PolishFactName] = false
+            [MainWindowIssue364PolishFactName] = false,
+            [Issue365ScrollContextFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -756,6 +762,10 @@ internal static class Program
                 MainWindowIssue364PolishFactName,
                 MainWindowIssue364PolishFactMeaning,
                 () => MainWindowIssue364PolishScenario.Run(theme, MainWindowIssue364PolishFactMeaning));
+            RunFact(
+                Issue365ScrollContextFactName,
+                Issue365ScrollContextFactMeaning,
+                () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
         }
         catch (Exception exception)
         {

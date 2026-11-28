@@ -158,8 +158,18 @@ internal static partial class ValidationExercises
 
             void Expect(string state, bool above, bool below, System.Windows.Controls.ContextMenu? menu = null)
             {
+                var reached = WindowValidationInput.WaitUntil(window.Dispatcher, () =>
+                {
+                    var current = window.ScrollContextStateForValidation();
+                    return current.Above == above && current.Below == below &&
+                           current.Masked == (above || below);
+                }, 2200);
                 var reading = window.ScrollContextStateForValidation();
                 checkedStates++;
+                if (!reached)
+                {
+                    failures.Add($"{state}：滚动后 1.2 秒内未收敛到期望提示（{reading.Describe()}）");
+                }
                 details.Add($"{state}：{reading.Describe()}");
                 var problems = reading.Problems(above, below);
                 if (problems.Count > 0)

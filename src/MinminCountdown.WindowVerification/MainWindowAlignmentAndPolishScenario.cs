@@ -205,7 +205,7 @@ internal static class MainWindowAlignmentAndPolishScenario
             var containerBounds = Bounds(container, layout);
 
             if (Math.Abs(commandBounds.Height - 51) > GeometryTolerance ||
-                Math.Abs(containerBounds.Width - 190) > GeometryTolerance ||
+                Math.Abs(containerBounds.Width - 216) > GeometryTolerance ||
                 Math.Abs(containerBounds.Height - 50) > GeometryTolerance ||
                 Math.Abs(CenterY(containerBounds) - CenterY(commandBounds)) > GeometryTolerance ||
                 container.Padding != new Thickness(3, 2, 2, 2) ||
@@ -1031,12 +1031,12 @@ internal static class MainWindowAlignmentAndPolishScenario
             }
 
             if (Math.Abs(tabContainerBounds.Left - 30) > GeometryTolerance ||
-                Math.Abs(tabContainerBounds.Width - 190) > GeometryTolerance ||
+                Math.Abs(tabContainerBounds.Width - 216) > GeometryTolerance ||
                 Math.Abs(tabContainerBounds.Height - 50) > GeometryTolerance ||
                 tabContainer.Padding != new Thickness(3, 2, 2, 2) ||
-                Math.Abs(countdownTab.ActualWidth - 99) > GeometryTolerance ||
+                Math.Abs(countdownTab.ActualWidth - 112) > GeometryTolerance ||
                 Math.Abs(countdownTab.ActualHeight - 44) > GeometryTolerance ||
-                Math.Abs(notesTab.ActualWidth - 82) > GeometryTolerance ||
+                Math.Abs(notesTab.ActualWidth - 95) > GeometryTolerance ||
                 Math.Abs(notesTab.ActualHeight - 44) > GeometryTolerance)
             {
                 failures.Add($"{label}：页签容器或页签尺寸偏离现役几何（container={FormatRect(tabContainerBounds)}, padding={tabContainer.Padding}）");

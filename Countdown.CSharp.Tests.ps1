@@ -2595,7 +2595,7 @@ exit 23
         FloatingBottomStatusPublicAutomationTree = '悬浮窗底部状态以互斥的鼓励语无 peer 元素与可朗读/可调用状态元素进出自动化树；鼓励语不在树中，金额与日历状态名称同步，遮罩态子树不泄密且指针与键盘均可切换，三模式往返同步，直播区播报正常工作（#316）'
         DisabledStateUnifiedAndPreserved = '全部受影响控件的禁用透明度与系统对比度分支收为单一可复用定义；日间与系统对比度（含换色与恢复）下禁用外观、分段样式继承保留与退出确认死代码删除均通过（#310）'
         MainWindowCommandBarHeaderAndNoteRowsAligned = '管理窗口命令栏三枚命令按钮等高居中并与数量文字共用垂直中线、右缘对齐内容区右缘，页签对称槽保持 51 DIP 外部高度；切页前后主标题水平位置不变并保留两页标题装饰；便签新增与编辑态正文列吸收剩余宽度、行尾留白等于行首留白且取消内边距与次级按钮一致（#304）'
-        MainWorkspaceSlidingPillGeometryFocusAndContrast = '管理窗口工作区页签使用 190×50 对称暖边槽与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移'
+        MainWorkspaceSlidingPillGeometryFocusAndContrast = '管理窗口工作区页签使用 #362 的 216×50 对称暖边槽、共享 14x14 图标与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移'
         MainNotesSlidingPillGeometryBordersAndContrast = '便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；两段无 #707070 冷灰边，保留 3×19/1.5 暖橙竖轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338'
         MainNotesSlidingPillDynamicCountGeometry = '新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）'
         MainWindowEmptyStateAffordanceAndHighContrastRibbonCollapse = '管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304/#357）'
@@ -2632,6 +2632,7 @@ exit 23
         FormControlSurfaceAlignmentAndFocusRingOutset = '全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；倒计时、便签、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP，题定行高为 41/40 DIP（#358）'
         TextBoxSinglePaddingAndPlaceholderAlignment = '共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）'
         WorkspaceAndDedicatedCheckboxMotionWired = '管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）'
+        MainWindowPopupAxesFilterPreferencesHeaderAndMotion = '管理窗口筛选/标签弹层在两工作区分别测量可视 Surface 与 10 DIP 透明外槽并严格对齐 835/829 右轴；筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

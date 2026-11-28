@@ -930,8 +930,8 @@ internal static partial class ValidationReport
             ValidationExercises.ProbeFloatingNotesListBottomPadding(floating, desktopWorkspace);
         var noteCancelFitsEditorPanel =
             ValidationExercises.ProbeNoteCancelFitsEditorPanel(main);
-        var popupRightInsetIsEightFromCanvas =
-            ValidationExercises.ProbePopupRightInsetIsEightFromCanvas(main);
+        var popupRightAxesAligned =
+            ValidationExercises.ProbePopupRightAxes(main, theme);
         var filterPopupScrollsLongTagList =
             ValidationExercises.ProbeFilterPopupScrollsLongTagList(main, desktopWorkspace);
         var mainCheckboxHitCoversSlot =
@@ -1568,7 +1568,8 @@ internal static partial class ValidationReport
             ["FloatingDateStampStickyAtScrollBottom"] = floatingDateStampStickyAtScrollBottom,
             ["FloatingNotesListBottomPaddingMatches"] = floatingNotesListBottomPaddingMatches,
             ["NoteCancelFitsEditorPanel"] = Must(noteCancelFitsEditorPanel, "便签编辑取消按钮完全位于面板右缘内并与保存同高同行"),
-            ["PopupRightInsetIsEightFromCanvas"] = Must(popupRightInsetIsEightFromCanvas, "筛选、标签管理与标签选择弹层右缘距内容画布内缘 8px"),
+            // 保留既有报告字段名；#362 起筛选/标签管理对齐当前工作区可视右轴，标签选择仍内缩 8 DIP。
+            ["PopupRightInsetIsEightFromCanvas"] = Must(popupRightAxesAligned, "筛选/标签管理可视 Surface 对齐当前工作区命令栏右轴，共享标签选择弹层距内容画布内缘 8 DIP"),
             ["FilterPopupScrollsLongTagList"] = Must(filterPopupScrollsLongTagList, "筛选弹层长标签列表有最大高度并内部滚动"),
             ["MainCheckboxHitCoversSlot"] = Must(mainCheckboxHitCoversSlot, "主窗口便签复选框命中覆盖 38px 槽位（默认缩放后 ≥24 DIP）且保留 Tag=note.Id"),
             ["FloatingSearchSlotRightIs396"] = Must(floatingSearchSlotRightIs396, "悬浮搜索槽右缘对齐 x=396"),
@@ -2513,7 +2514,7 @@ internal static partial class ValidationReport
         var crossInterfaceHitTesting =
             mainCheckboxHitCoversSlot &&
             floatingCheckboxHitCoversSlot &&
-            popupRightInsetIsEightFromCanvas &&
+            popupRightAxesAligned &&
             floatingReferenceExercise.ScrollBar.Gates.HitTargetUsable &&
             floatingDragInteraction.ExcludesInteractiveControls &&
             main.MainReferenceDecorationsAreNonInteractive &&

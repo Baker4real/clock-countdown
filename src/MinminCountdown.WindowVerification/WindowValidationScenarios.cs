@@ -2027,16 +2027,19 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
             // —— 主次按钮角色：倒计时页唯一实心主行动是「＋ 添加倒计时」；
             WindowValidationInput.ClosePopupForCleanup(window.PreferencesPopup);
-            // #357「保存设置」为暖奶油软胶囊 + 主文字色 + 轻柔暖边。
+            // #362「保存设置」升级为暖珊瑚玫瑰主行动；「取消」保留暖奶油软胶囊次级角色。
             var primaryButtons = ProbeVisualDescendants<Button>(window.CountdownWorkspaceBody)
                 .Where(button => ReferenceEquals(button.Background, window.FindResource("MainActionGradientBrush")))
                 .ToArray();
             var primarySecondaryRolesDistinct =
                 primaryButtons.Length == 1 &&
                 ReferenceEquals(primaryButtons[0], window.SaveCountdownButton) &&
-                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("SecondaryCapsuleBrush")) &&
-                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("SecondaryCapsuleBorderBrush")) &&
-                ReferenceEquals(window.SavePreferencesButton.Foreground, window.FindResource("InkBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("MainActionGradientBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("MainActionBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.Foreground, window.FindResource("MainActionTextBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.Background, window.FindResource("SecondaryCapsuleBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.BorderBrush, window.FindResource("SecondaryCapsuleBorderBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.Foreground, window.FindResource("InkBrush")) &&
                 ApplicationTheme.MeetsContrast(
                     (Color)window.FindResource("SecondaryCapsuleColor"),
                     (Color)window.FindResource("InkColor"),

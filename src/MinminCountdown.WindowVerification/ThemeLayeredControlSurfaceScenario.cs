@@ -45,7 +45,8 @@ internal static class ThemeLayeredControlSurfaceScenario
             // #360 安全槽扩大弹层布局范围；输入 hover 探针先在没有遮挡的主窗完成，再打开设置层。
             main.PreferencesPopup.IsOpen = true;
             SettleLayout(main);
-            var mainSolidSecondary = Required<Button>(main, "SavePreferencesButton");
+            // #362：保存设置升级为 MainPrimaryButton；显式取消承接原暖奶油次级模板覆盖。
+            var mainSolidSecondary = Required<Button>(main, "CancelPreferencesButton");
             VerifySecondary(main, mainSecondary, "MainSecondaryButton", "BackgroundBrush", failures);
             VerifySecondary(main, mainSolidSecondary, "MainSecondarySolidButton", "BackgroundBrush", failures);
             VerifyPrimary(main, mainPrimary, "MainPrimaryButton", failures);
@@ -616,6 +617,10 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
 
         ResetPointerAndFocus();
+        // #362：编辑器激活会按既有窗外轻触契约关闭设置层；重新经真实主窗打开后再测其次级按钮高对比资源。
+        main.Activate();
+        main.PreferencesPopup.IsOpen = true;
+        SettleLayout(main);
         using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
         {
             contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(

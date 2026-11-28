@@ -926,12 +926,15 @@ internal static partial class ValidationReport
             return false;
         }
 
-        // #357：保存设置使用暖奶油软胶囊，保留主次角色差异。
+        // #362：保存设置升级为暖珊瑚玫瑰主行动；显式取消保留暖奶油次级模板。
         // 样式定义在 MainWindow.xaml MainContentProjection 的 Grid.Resources 内，
         // 必须经按钮自身沿逻辑树解析，Window.TryFindResource 看不到嵌套资源字典。
         var savePreferencesButton = Required<Button>(main, "SavePreferencesButton");
-        if (savePreferencesButton.TryFindResource("MainSecondarySolidButton") is not Style secondarySolidStyle ||
-            !ReferenceEquals(savePreferencesButton.Style, secondarySolidStyle) ||
+        var cancelPreferencesButton = Required<Button>(main, "CancelPreferencesButton");
+        if (savePreferencesButton.TryFindResource("MainPrimaryButton") is not Style primaryStyle ||
+            !ReferenceEquals(savePreferencesButton.Style, primaryStyle) ||
+            cancelPreferencesButton.TryFindResource("MainSecondarySolidButton") is not Style secondarySolidStyle ||
+            !ReferenceEquals(cancelPreferencesButton.Style, secondarySolidStyle) ||
             !ApplicationTheme.MeetsContrast(
                 (Brush)Application.Current.FindResource("SecondaryCapsuleBrush"),
                 (Brush)Application.Current.FindResource("InkBrush"), 4.5))

@@ -221,6 +221,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _syncingNoteDateFilter;
     private bool _needsRefresh;
     private bool _loadingCountdownEditor;
+    private bool _countdownEditorExpanded;
     // #211：用户经真实拖动/缩放（WM_EXITSIZEMOVE）调整过的几何在本次运行内保留，不持久化。
     private bool _hasUserWindowPlacement;
     private DwmWindowChromeResult _dwmWindowChromeResult = DwmWindowChromeResult.NotAttempted;
@@ -351,8 +352,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.Attach(FilterPopup, FilterButton, FilterInitialFocusTarget);
         PopupFocusLifecycle.Attach(TagManagerPopup, TagManagerButton, () => NewTagInput, DiscardPendingTagManagerEdits);
         PopupFocusLifecycle.Attach(PreferencesPopup, PreferencesButton, () => DisplayPrecision);
-        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainLayoutSurface);
-        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainLayoutSurface);
+        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainLayoutSurface, MainCommandBarZone);
+        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainLayoutSurface, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost);
         PopupFocusLifecycle.ClipToCanvas(NoteTags.Popup, MainLayoutSurface);
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
@@ -710,9 +711,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void SetCountdownEditorExpanded(bool expanded, bool animateChevron = false)
     {
+        _countdownEditorExpanded = expanded;
         CountdownEditorHeading.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        MainCountdownTimeTagRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        MainCountdownActionRow.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        // #362：只消费 #361 的高度揭示原语；键盘/程序路径仍即时，收起途中 Visibility 不能充当目标状态。
+        HeightRevealMotion.SetExpanded(MainCountdownTimeTagRow, expanded, immediate: !animateChevron);
+        HeightRevealMotion.SetExpanded(MainCountdownActionRow, expanded, immediate: !animateChevron);
         DisclosureMotion.MoveTo(CountdownEditorExpandButton, CountdownEditorExpandChevronRotation,
             expanded ? 180 : 0, animateChevron);
         var action = expanded ? "收起" : "展开";
@@ -985,7 +988,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownTags.PopupTrigger, CountdownReminderHelp,
         CountdownReminderNoRadio, CountdownReminderTimeRadio, CountdownReminderCustomRadio,
         CancelCountdownEdit, CountdownEditorExpandButton, DisplayPrecision, MonthlySalary, AddEmptyCountdownButton,
-        WorkStart, WorkEnd, SavePreferencesButton, CountdownListRegion,
+        WorkStart, WorkEnd, CancelPreferencesButton, SavePreferencesButton, CountdownListRegion,
         NoteText, NoteDate, CancelNoteEdit, AddEmptyNoteButton,
         ManageNoteReminderRulesButton,
         NoteTags.PopupTrigger, NoteSearch, NotesListRegion, StatusText
@@ -1013,6 +1016,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         SaveCountdownButton.ToolTip = "保存倒计时（Ctrl+S；名称框 Enter）";
         SaveNoteButton.ToolTip = "添加或保存便签（Ctrl+S；正文 Ctrl+Enter）";
         SavePreferencesButton.ToolTip = "保存设置（字段 Enter；关闭弹层后 Ctrl+Shift+S）";
+        CancelPreferencesButton.ToolTip = "还原已保存的显示设置并关闭";
         CreateTagButton.ToolTip = "新建标签（名称框 Enter）";
         NameControl(CountdownReminderHelp, "提醒规则说明");
         NameControl(CountdownReminderNoRadio, "提醒规则：不提醒");
@@ -1020,6 +1024,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         NameControl(CountdownReminderCustomRadio, "提醒规则：自定义提醒");
         NameControl(SaveCountdownButton, "保存倒计时");
         NameControl(SavePreferencesButton, "保存偏好");
+        NameControl(CancelPreferencesButton, "取消显示设置更改");
         NameControl(MinimizeButton, "最小化窗口");
         NameControl(CloseButton, "关闭窗口");
         NameControl(ManageNoteReminderRulesButton, "管理便签提醒规则");
@@ -1065,6 +1070,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             (MonthlySalary, "MonthlySalary"),
             (WorkStart, "WorkStart"),
             (WorkEnd, "WorkEnd"),
+            (CancelPreferencesButton, "CancelPreferencesButton"),
             (SavePreferencesButton, "SavePreferencesButton"),
             (CountdownListRegion, "CountdownListRegion"),
             (AddEmptyCountdownButton, "AddEmptyCountdownButton"),
@@ -1228,11 +1234,20 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         AttachSingleLineSubmit(CountdownName, SaveCountdown, () => MainShortcutScopeIsSafe);
         AttachSingleLineSubmit(CountdownTime, SaveCountdown, () => MainShortcutScopeIsSafe);
         PreferencesButton.Click += (_, _) => PreferencesPopup.IsOpen = !PreferencesPopup.IsOpen;
+        Deactivated += (_, _) =>
+        {
+            // #362：窗口外轻触只关闭，不回滚草稿；显式取消才调用 CancelPreferences。
+            if (PreferencesPopup.IsOpen)
+            {
+                PopupMotionBehavior.Close(PreferencesPopup);
+            }
+        };
         DisclosureMotion.Bind(CountdownEditorExpandButton, animate =>
-            SetCountdownEditorExpanded(MainCountdownTimeTagRow.Visibility != Visibility.Visible, animate));
+            SetCountdownEditorExpanded(!_countdownEditorExpanded, animate));
         CancelCountdownEdit.Click += (_, _) => ResetCountdownEditor();
         AddEmptyCountdownButton.Click += (_, _) => FocusCountdownNameFromEmptyState();
         SavePreferencesButton.Click += (_, _) => SavePreferences();
+        CancelPreferencesButton.Click += (_, _) => CancelPreferences();
         foreach (var field in new[] { MonthlySalary, WorkStart, WorkEnd })
             AttachSingleLineSubmit(field, SavePreferences, () => IsEnabled && PreferencesPopup.IsOpen);
         // #151：字段值修正后立即清除对应字段错误（镜像悬浮窗快速新增）。
@@ -2797,6 +2812,24 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         SetMessage(StatusText, "设置已保存", false);
     }
 
+    private void CancelPreferences()
+    {
+        // #362：只有显式取消回滚；Esc 与 StaysOpen=False 的层外轻触仍由原生命周期保留草稿。
+        _settingsDraftDirty = false;
+        LoadPreferences();
+        ClearPreferenceFieldErrors();
+        if (StatusText.Text.StartsWith("设置保存失败：", StringComparison.Ordinal))
+        {
+            UiAccessibility.Announce(StatusText, string.Empty);
+        }
+
+        PopupMotionBehavior.Close(PreferencesPopup, immediate: true);
+        Activate();
+        FocusManager.SetFocusedElement(this, PreferencesButton);
+        PreferencesButton.Focus();
+        Keyboard.Focus(PreferencesButton);
+    }
+
     private void OnEditCountdown(object sender, RoutedEventArgs eventArgs)
     {
         if (sender is not Button { Tag: string id })
@@ -4019,6 +4052,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         // #154：只更新筛选文字，不再整体替换 Button.Content——原实现把 XAML 里的漏斗图标+
         // 文字 StackPanel 换成纯字符串，运行时第一次摘要刷新后漏斗即消失（v22 帧实证只剩「筛选」）。
         FilterButtonText.Text = count == 0 ? "筛选" : $"筛选 · {count}";
+        FilterButton.SetResourceReference(Control.BackgroundProperty, count > 0 ? "PeachTintBrush" : "SecondaryCapsuleBrush");
+        FilterButton.SetResourceReference(Control.BorderBrushProperty, count > 0 ? "PeachRailBrush" : "SecondaryCapsuleBorderBrush");
+        FilterButtonText.FontWeight = count > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         AutomationProperties.SetName(FilterButton, count == 0 ? "打开筛选" : $"打开筛选，已应用 {count} 项");
         SetMessage(StatusText, $"筛选结果：{RecordCountText.Text}", false);
     }

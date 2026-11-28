@@ -818,7 +818,7 @@ internal static partial class ValidationReport
                     chip.Child is TextBlock chipText && ColorIs(chipText.Foreground, lightPalette.ControlText);
                 checks["LightFloatingTextPair"] = ColorIs(Required<Border>(floating, "TaskCard").Background, lightPalette.Window) &&
                     ColorIs(Required<TextBlock>(floating, "FloatingIncome").Foreground, lightPalette.WindowText);
-                var secondary = Required<Button>(main, "SavePreferencesButton");
+                var secondary = Required<Button>(main, "CancelPreferencesButton");
                 checks["LightSecondaryTextPair"] = ColorIs(secondary.Background, lightPalette.Window) &&
                     ColorIs(secondary.Foreground, lightPalette.WindowText);
                 var preferencesPopup = Required<Popup>(main, "PreferencesPopup");
@@ -864,7 +864,7 @@ internal static partial class ValidationReport
             ("Date", new WpfUiDatePicker(), "Surface"),
             ("Secondary", new Button { Style = (Style)Application.Current.FindResource("SecondaryButton") }, "Surface"),
             ("MainSecondary", new Button { Style = (Style)projection.FindResource("MainSecondaryButton") }, "Surface"),
-            ("SavePreferencesSecondary", new Button { Style = Required<Button>(main, "SavePreferencesButton").Style }, "Surface"),
+            ("CancelPreferencesSecondary", new Button { Style = Required<Button>(main, "CancelPreferencesButton").Style }, "Surface"),
             ("ScrollBar", new ScrollBar { Maximum = 100, ViewportSize = 20, Height = 100 }, "PART_Track")
         };
         var panel = new StackPanel();

@@ -517,6 +517,8 @@ internal static class PopupFocusLifecycle
         "IsAttached", typeof(bool), typeof(PopupFocusLifecycle), new PropertyMetadata(false));
     private static readonly DependencyProperty ClipTargetProperty = DependencyProperty.RegisterAttached(
         "ClipTarget", typeof(FrameworkElement), typeof(PopupFocusLifecycle), new PropertyMetadata(null));
+    private static readonly DependencyProperty RightAxisTargetProperty = DependencyProperty.RegisterAttached(
+        "RightAxisTarget", typeof(FrameworkElement), typeof(PopupFocusLifecycle), new PropertyMetadata(null));
 
     public static void Attach(
         Popup popup,
@@ -653,11 +655,23 @@ internal static class PopupFocusLifecycle
         Keyboard.Focus(trigger);
     }
 
-    public static void ClipToCanvas(Popup popup, FrameworkElement canvas)
+    public static void ClipToCanvas(Popup popup, FrameworkElement canvas, FrameworkElement? rightAxisTarget = null)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(canvas);
         popup.SetValue(ClipTargetProperty, canvas);
+        popup.SetValue(RightAxisTargetProperty, rightAxisTarget);
+        if (popup.Child is FrameworkElement content)
+        {
+            // #362：标签等内容可在 Opened 后继续完成测量；可视尺寸变化时重算同一右轴。
+            content.SizeChanged += (_, _) =>
+            {
+                if (popup.IsOpen)
+                {
+                    ClampPopupToCanvas(popup);
+                }
+            };
+        }
     }
 
     private static void ClampPopupToCanvas(Popup popup)
@@ -668,6 +682,7 @@ internal static class PopupFocusLifecycle
             return;
         }
 
+        var rightAxisTarget = popup.GetValue(RightAxisTargetProperty) as FrameworkElement;
         void Apply()
         {
             if (!popup.IsOpen || popup.PlacementTarget is not FrameworkElement target)
@@ -675,15 +690,19 @@ internal static class PopupFocusLifecycle
                 return;
             }
 
+            var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
             canvas.UpdateLayout();
             child.UpdateLayout();
+            surface.UpdateLayout();
             target.UpdateLayout();
-            if (canvas.ActualWidth <= 0 || child.ActualWidth <= 0)
+            rightAxisTarget?.UpdateLayout();
+            if (canvas.ActualWidth <= 0 || surface.ActualWidth <= 0 ||
+                rightAxisTarget is { ActualWidth: <= 0 })
             {
                 return;
             }
 
-            var dip = VisualTreeHelper.GetDpi(child).PixelsPerDip;
+            var dip = VisualTreeHelper.GetDpi(surface).PixelsPerDip;
             if (dip <= 0)
             {
                 dip = 1;
@@ -695,7 +714,11 @@ internal static class PopupFocusLifecycle
             Point targetLeft;
             try
             {
-                desired = canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0));
+                // #362：主窗筛选/标签弹层显式跟随当前工作区命令栏右轴；其他共享 Popup 保留原 Canvas 夹取。
+                var rightAxisOnCanvas = rightAxisTarget is null
+                    ? canvas.ActualWidth - 8
+                    : rightAxisTarget.TranslatePoint(new Point(rightAxisTarget.ActualWidth, 0), canvas).X;
+                desired = canvas.PointToScreen(new Point(rightAxisOnCanvas, 0));
                 targetLeft = target.PointToScreen(new Point(0, 0));
             }
             catch (InvalidOperationException)
@@ -703,9 +726,9 @@ internal static class PopupFocusLifecycle
                 return;
             }
 
-            // 右轴属于可视 Surface；透明外槽可越出宿主 Canvas，不得把阴影槽宽误算成可视边框宽。
-            var childRight = targetLeft.X + ((baseHorizontalOffset + child.ActualWidth) * dip);
-            var overflow = childRight - desired.X;
+            // 目标边和宽度都属于可视 Surface；透明外槽可越出右轴，不参与可视边框对齐。
+            var surfaceRight = targetLeft.X + ((baseHorizontalOffset + surface.ActualWidth) * dip);
+            var overflow = surfaceRight - desired.X;
             popup.HorizontalOffset = baseHorizontalOffset - (overflow / dip);
         }
 

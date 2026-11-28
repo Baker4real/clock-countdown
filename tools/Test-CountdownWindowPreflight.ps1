@@ -88,16 +88,30 @@ public static class CountdownWindowPreflightNative
     # that EXE here: bind the candidate product into the default context first,
     # then load the runner DLL into the same context and prove the type identity.
     $defaultContext = [Runtime.Loader.AssemblyLoadContext]::Default
-    $resolver = [Func[Runtime.Loader.AssemblyLoadContext, Reflection.AssemblyName, Reflection.Assembly]] {
-        param($context, $assemblyName)
-        foreach ($root in @($report.AppPath, $runnerRoot)) {
-            $candidate = Join-Path $root ($assemblyName.Name + '.dll')
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-                return $context.LoadFromAssemblyPath([IO.Path]::GetFullPath($candidate))
+    # Keep ALC callbacks in compiled code: a PowerShell ScriptBlock can re-enter satellite-resource resolution.
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
+public static class CountdownWindowPreflightAssemblyResolver
+{
+    public static Func<AssemblyLoadContext, AssemblyName, Assembly> Create(string appPath, string runnerRoot)
+    {
+        var roots = new[] { appPath, runnerRoot };
+        return (context, assemblyName) =>
+        {
+            foreach (var root in roots)
+            {
+                var candidate = Path.Combine(root, assemblyName.Name + ".dll");
+                if (File.Exists(candidate)) return context.LoadFromAssemblyPath(Path.GetFullPath(candidate));
             }
-        }
-        return $null
+            return null;
+        };
     }
+}
+'@
+    $resolver = [CountdownWindowPreflightAssemblyResolver]::Create($report.AppPath, $runnerRoot)
     $defaultContext.add_Resolving($resolver)
     $assembly = $defaultContext.LoadFromAssemblyPath($dll)
     if (-not [string]::Equals($assembly.Location, $dll, [StringComparison]::OrdinalIgnoreCase)) {

@@ -11,7 +11,7 @@ using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
 
-// #368：独立场景保持未注册；由集成 owner 在 Program/CSharp/CONTEXT 同步 fact、含义与顺序后运行。
+// #368：独立场景由集成 owner 在 Program/CSharp/CONTEXT 注册，与既有报告预检共同覆盖确认框和启动窗合同。
 internal static class ConfirmationStartupChromeScenario
 {
     internal const string ConfirmationFactName = "ConfirmationDialogUsesNativeWarmChromeAndSingleSurface";

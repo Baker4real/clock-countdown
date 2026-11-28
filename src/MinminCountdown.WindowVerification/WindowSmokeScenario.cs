@@ -399,6 +399,7 @@ internal static class WindowSmokeScenario
                 restored = new ConfirmationDialog(owner, "完成便签", "恢复暖粉日间后新开的确认框。", "确认完成", "SecondaryButton");
                 var restoredCancel = ShowAndFind<Button>(restored, "ConfirmationCancelButton");
                 if (!ReferenceEquals(firstResources, restored.Resources) ||
+                    !Matches<Border>(restored, "ConfirmationSemanticIcon").Single().IsVisible ||
                     !ColorIs(restored.Background, ApplicationTheme.DayColorFor("BackgroundBrush")) ||
                     !ColorIs(restored.Foreground, ApplicationTheme.DayColorFor("InkBrush")) ||
                     !ColorIs(restored.Resources["MessageBoxBackground"] as Brush, ApplicationTheme.DayColorFor("BackgroundBrush")) ||

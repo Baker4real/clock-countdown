@@ -1554,7 +1554,7 @@ internal static partial class ValidationReport
             ["RuleEditorInlineDeleteUsesDangerButton"] = Must(ruleEditorInlineDeleteUsesDangerButton, "规则编辑器行内删除使用 DangerButton"),
             ["InlineActionContract"] = Must(inlineActionContract, "倒计时、便签、标签与规则行内动作共享 Content、可访问性、样式、危险语义、焦点与 ToolTip 契约（#257）"),
             ["TagManagerInlineActionBehavior"] = Must(tagManagerInlineActionBehavior, "标签管理真实保存落盘、删除取消/确认、记录保留与解除关联（#257）"),
-            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用现役暖白画布副本 #FFFDF3EB"),
+            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用 SecondaryCapsuleBrush 暖奶油软胶囊与共享 SecondaryButton，主按钮、默认/取消角色保持 #368 契约"),
             ["ReminderCenterTwoRowActionsLayout"] = Must(reminderCenterTwoRowActionsLayout, "提醒中心动作按 DESIGN 两行布局且按钮为图标加文字"),
             ["ReminderCenterEntryVisualIdentity"] = Must(reminderCenterEntryVisualIdentity, "提醒中心页面、卡片、相对时间徽章与来源图标符合 DESIGN，计划时间在卡片内且完整北京时间标记下一行不拆字（#250/#253）"),
             ["PopupAnimationIsInstant"] = Must(popupAnimationIsInstant, "五处生产弹层使用即时出现而不是系统淡入"),

@@ -30,6 +30,8 @@ internal static class Program
     internal const string MainWindowDwmBorderFactName = "MainWindowDwmWarmBorderRequestAndFallback";
     internal const string ConfirmationDialogTitleFactName = "ConfirmationDialogTitleAppearsOnce";
     internal const string ConfirmationDialogResourcesFactName = "ConfirmationDialogReusesLocalWpfUiResources";
+    internal const string ConfirmationDialogNativeChromeFactName = "ConfirmationDialogUsesNativeWarmChromeAndSingleSurface";
+    internal const string StartupDialogsNativeChromeFactName = "StartupDialogsUseNativeWarmChromeStylesAndDrag";
     internal const string MainTagRenameSyncFactName = "MainTagRenameSyncsAcrossAllSurfaces";
     internal const string InputFocusAndErrorFactName = "MainCountdownInputFocusAndErrorStates";
     internal const string SharedScrollBarGeometryFactName = "SharedScrollBarRestingThinAndExpandBehavior";
@@ -120,9 +122,17 @@ internal static class Program
     private const string MainWindowDwmBorderFactMeaning =
         "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 暖粉边；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360）";
     private const string ConfirmationDialogTitleFactMeaning =
-        "确认框标题在可见树只出现一次，窗口名称不变，取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314）";
+        "确认框标题在可见树只出现一次，窗口名称不变；危险删除/退出使用砖红警示圆标、普通完成使用暖珊瑚对勾圆标，均不进入自动化朗读树，正文行高 24 DIP；" +
+        "取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314/#368）";
     private const string ConfirmationDialogResourcesFactMeaning =
-        "连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源，运行中切换系统对比度配色后已开与新开确认框配色正确（#314）";
+        "连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源；运行中切换系统对比度配色后已开与新开确认框配色正确、纯装饰语义圆标隐藏，" +
+        "关闭系统对比度后圆标与暖粉日间配色恢复（#314/#368）";
+    private const string ConfirmationDialogNativeChromeFactMeaning =
+        "危险删除/退出与普通完成确认在支持 DWM 时请求系统圆角、柔和阴影与 PeachLine COLORREF 原生 1 DIP 暖边；不支持或仅原生暖边失败时由唯一内容根承担 8 DIP 圆角与 1 DIP 暖边，无框套框；" +
+        "危险/完成语义圆标不进入自动化树、正文 24 DIP、取消保持 Enter/Esc 安全默认（#368）";
+    private const string StartupDialogsNativeChromeFactMeaning =
+        "设置恢复与单实例激活失败窗在支持 DWM 时请求系统圆角、阴影与 PeachLine COLORREF 原生暖边，不支持或仅暖边失败时由唯一内容根保留 8 DIP 圆角与 1 DIP 暖边；" +
+        "两窗共享 MainActionGradientBrush 主色、SecondaryCapsuleBrush 暖奶油软胶囊与 9 DIP 模板圆角，标题空白拖动且按钮不触发，恢复/知道了默认与 Esc 契约不变（#368）";
     private const string MainTagRenameSyncFactMeaning =
         "标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）";
     private const string InputFocusAndErrorFactMeaning =
@@ -142,12 +152,12 @@ internal static class Program
         "切页前后主标题水平位置不变并保留两页标题装饰；便签新增与编辑态正文列吸收剩余宽度、行尾留白等于行首留白且取消内边距与次级按钮一致（#304）";
     private const string MainWorkspaceSlidingPillFactMeaning =
         "管理窗口工作区页签使用 190×50 对称暖边槽与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
-        "选中/未选中 hover、单层焦点环、Ctrl+1/2 与隐藏揭示首帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
+        "选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
     private const string MainNotesSlidingPillGeometryFactMeaning =
         "便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；" +
-        "两段无 #707070 冷灰边，保留 3×19/1.5 暖橙竖轨、完整数量徽章、hover、Tab 与可访问名，系统对比度 2 DIP Highlight 往返符合 #338";
+        "两段无 #707070 冷灰边，保留 3×19/1.5 暖橙竖轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338";
     private const string MainNotesSlidingPillDynamicFactMeaning =
-        "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
+        "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
         "不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）";
     private const string MainEmptyAndHighContrastRibbonFactMeaning =
         "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
@@ -279,6 +289,8 @@ internal static class Program
             [MainWindowDwmBorderFactName] = false,
             [ConfirmationDialogTitleFactName] = false,
             [ConfirmationDialogResourcesFactName] = false,
+            [ConfirmationDialogNativeChromeFactName] = false,
+            [StartupDialogsNativeChromeFactName] = false,
             [MainTagRenameSyncFactName] = false,
             [InputFocusAndErrorFactName] = false,
             [SharedScrollBarGeometryFactName] = false,
@@ -474,6 +486,16 @@ internal static class Program
                 WindowSmokeScenario.RunConfirmationDialogResources();
                 return (true, ConfirmationDialogResourcesFactMeaning);
             });
+            RunFact(
+                ConfirmationDialogNativeChromeFactName,
+                ConfirmationDialogNativeChromeFactMeaning,
+                () => ConfirmationStartupChromeScenario.RunConfirmationNativeChrome(
+                    ConfirmationDialogNativeChromeFactMeaning));
+            RunFact(
+                StartupDialogsNativeChromeFactName,
+                StartupDialogsNativeChromeFactMeaning,
+                () => ConfirmationStartupChromeScenario.RunStartupNativeChromeAndStyles(
+                    StartupDialogsNativeChromeFactMeaning));
             RunFact(
                 MainTagRenameSyncFactName,
                 MainTagRenameSyncFactMeaning,

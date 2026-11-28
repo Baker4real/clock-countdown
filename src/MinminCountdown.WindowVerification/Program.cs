@@ -77,6 +77,7 @@ internal static class Program
     internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
     internal const string MotionFoundationFactName = "WorkspaceAndDedicatedCheckboxMotionWired";
     internal const string MainWindowIssue362PolishFactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
+    internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -156,7 +157,7 @@ internal static class Program
         "选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
     private const string MainNotesSlidingPillGeometryFactMeaning =
         "便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；" +
-        "两段无 #707070 冷灰边，保留 3×19/1.5 暖橙竖轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338";
+        "两段无 #707070 冷灰边，保留 #363 的 3×12/左距 11/圆角 1.5 暖橙短轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338";
     private const string MainNotesSlidingPillDynamicFactMeaning =
         "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
         "不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）";
@@ -249,7 +250,7 @@ internal static class Program
         "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）";
     private const string FormControlSurfaceAlignmentFactMeaning =
         "全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；" +
-        "倒计时、便签、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP，题定行高为 41/40 DIP（#358）";
+        "倒计时、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP；#363 便签正文 46 DIP，日期/保存/取消与提醒/标签 41 DIP 且顶对齐，其余题定行高为 41/40 DIP（#358/#363）";
     private const string TextBoxSinglePaddingFactMeaning =
         "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
         "倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）";
@@ -261,6 +262,10 @@ internal static class Program
         "筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，" +
         "Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；" +
         "指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）";
+    private const string MainWindowIssue363PolishFactMeaning =
+        "管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；" +
+        "搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；" +
+        "横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -341,7 +346,8 @@ internal static class Program
             [FormControlSurfaceAlignmentFactName] = false,
             [TextBoxSinglePaddingFactName] = false,
             [MotionFoundationFactName] = false,
-            [MainWindowIssue362PolishFactName] = false
+            [MainWindowIssue362PolishFactName] = false,
+            [MainWindowIssue363PolishFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -736,6 +742,10 @@ internal static class Program
                 MainWindowIssue362PolishFactName,
                 MainWindowIssue362PolishFactMeaning,
                 () => MainWindowIssue362PolishScenario.Run(theme, MainWindowIssue362PolishFactMeaning));
+            RunFact(
+                MainWindowIssue363PolishFactName,
+                MainWindowIssue363PolishFactMeaning,
+                () => MainWindowIssue363PolishScenario.Run(theme, MainWindowIssue363PolishFactMeaning));
         }
         catch (Exception exception)
         {

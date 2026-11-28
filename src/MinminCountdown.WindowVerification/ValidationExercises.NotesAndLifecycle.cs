@@ -62,7 +62,7 @@ internal static partial class ValidationExercises
     }
 
     // #253：走实际按钮的输入与 Click 路径，CompositionTarget.Rendering 必须捕获 10%–90% 的真实中间帧。
-    // 程序移交、键盘和关闭客户区动画均即时；#362 仅允许倒计时新增卡两行消费 HeightReveal，窗口尺寸不动。
+    // 程序移交、键盘和关闭客户区动画均即时；#362/#363 仅允许倒计时新增卡两行与便签日期行消费 HeightReveal，窗口尺寸不动。
     public static bool RunDisclosureArrowMotionBehavior()
     {
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-disclosure-{Guid.NewGuid():N}.json");
@@ -104,17 +104,22 @@ internal static partial class ValidationExercises
             var windowSize = new Size(main.ActualWidth, main.ActualHeight);
             double Progress() => (rotation.Angle - origin) / (target - origin);
             bool AtRest(double expected) => Math.Abs(rotation.Angle - expected) < 0.01 && !rotation.HasAnimatedProperties;
-            void AssertNoLayoutAnimation(bool allowCountdownHeightReveal = false)
+            void AssertNoLayoutAnimation()
             {
                 var animatedElements = VisualDescendants<FrameworkElement>(main)
                     .Where(element => element.HasAnimatedProperties)
-                    .Where(element => !allowCountdownHeightReveal ||
-                        (element.Name != "MainCountdownTimeTagRow" && element.Name != "MainCountdownActionRow"))
-                    .Select(element => $"{element.GetType().Name}:{element.Name}")
+                    .Where(element =>
+                    {
+                        if (label == "倒计时新增选项")
+                            return element.Name != "MainCountdownTimeTagRow" && element.Name != "MainCountdownActionRow";
+                        // #363：日期行本身是指定 HeightReveal 消费者；其他布局与窗口尺寸仍一律不得挂动画。
+                        return element.Uid != "NoteDateRowsReveal";
+                    })
+                    .Select(element => $"{element.GetType().Name}:{element.Name}:{element.Uid}")
                     .ToArray();
                 Must(new Size(main.ActualWidth, main.ActualHeight) == windowSize && !main.HasAnimatedProperties &&
                     animatedElements.Length == 0,
-                    $"#253/#362：{label}除倒计时新增卡两行 HeightReveal 外不得给其他面板布局或窗口尺寸挂动画；" +
+                    $"#253/#362/#363：{label}除指定 HeightReveal 消费者外不得给其他面板布局或窗口尺寸挂动画；" +
                     $"windowAnimated={main.HasAnimatedProperties}，elements={string.Join(",", animatedElements)}。");
             }
             void AssertImmediate(double expected, string phase)
@@ -157,7 +162,7 @@ internal static partial class ValidationExercises
                     () => Progress() is > 0.1 and < 0.9);
                 Must(sampled.Completed, $"#253：{label}{phase}未捕获 10%–90% 真实中间帧；角度 {rotation.Angle:0.###}。");
                 Console.Error.WriteLine($"DISCLOSURE_ARROW_FRAME: {label}; {phase}; angle={rotation.Angle:0.###}; elapsed={sampled.ElapsedMilliseconds:0.###}");
-                AssertNoLayoutAnimation(allowCountdownHeightReveal: label == "倒计时新增选项");
+                AssertNoLayoutAnimation();
             }
 
             using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))

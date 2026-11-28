@@ -1040,7 +1040,7 @@ internal static class DatePickerSingleBoxScenario
                     main,
                     noteDate,
                     ReferenceCombo: null,
-                    ExpectedHeight: 50.0,
+                    ExpectedHeight: 41.0,
                     LayoutShiftSibling: saveNote,
                     PreviousTabElement: noteText,
                     PrepareVisible: () =>

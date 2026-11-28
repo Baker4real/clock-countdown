@@ -1154,14 +1154,14 @@ internal static partial class ValidationExercises
 
     private static bool NoteStatusSectionIsShown(MainWindow main, bool isCompleted)
     {
-        var rows = (StackPanel)main.FindName(isCompleted ? "CompletedNoteRows" : "ActiveNoteRows");
+        var rows = (Border)main.FindName(isCompleted ? "CompletedNoteRowsReveal" : "ActiveNoteRowsReveal");
         var segment = (ToggleButton)main.FindName(isCompleted ? "CompletedNotesSegment" : "ActiveNotesSegment");
         return rows.Visibility == Visibility.Visible && segment.IsChecked == true;
     }
 
     private static bool NoteStatusSectionIsHidden(MainWindow main, bool isCompleted)
     {
-        var rows = (StackPanel)main.FindName(isCompleted ? "CompletedNoteRows" : "ActiveNoteRows");
+        var rows = (Border)main.FindName(isCompleted ? "CompletedNoteRowsReveal" : "ActiveNoteRowsReveal");
         var segment = (ToggleButton)main.FindName(isCompleted ? "CompletedNotesSegment" : "ActiveNotesSegment");
         return rows.Visibility == Visibility.Collapsed && segment.IsChecked != true;
     }

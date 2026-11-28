@@ -44,6 +44,9 @@ internal static partial class ValidationReport
             .ToArray();
     }
 
+    private static Visibility NoteRowsVisibility(Panel rows) =>
+        (rows.Parent as Border ?? throw new InvalidOperationException("状态便签内容缺少 HeightReveal Border 宿主。")).Visibility;
+
     private static bool HasNoteStatusSegmentSwitch(
         ToggleButton activeSegment,
         ToggleButton completedSegment,
@@ -78,8 +81,8 @@ internal static partial class ValidationReport
         var activeSelected =
             activeSegment.IsChecked == true &&
             completedSegment.IsChecked == false &&
-            activeRows.Visibility == Visibility.Visible &&
-            completedRows.Visibility == Visibility.Collapsed;
+            NoteRowsVisibility(activeRows) == Visibility.Visible &&
+            NoteRowsVisibility(completedRows) == Visibility.Collapsed;
         return countsMatch &&
             labelsFixed &&
             segmentsVisibleAndEnabled &&
@@ -163,7 +166,7 @@ internal static partial class ValidationReport
                 StringComparison.Ordinal) &&
             DisclosureChevronMatches(
                 section.Toggle,
-                section.Rows.Visibility == Visibility.Visible);
+                section.Host.Visibility == Visibility.Visible);
     }
 
     private static TextBlock? GetNoteDateLabel(Button toggle)
@@ -260,18 +263,18 @@ internal static partial class ValidationReport
                 var activeSection = FindNoteDateSection(activeRows, activeKey)!;
                 activeSection.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 dateSectionsCanCollapse &=
-                    activeSection.Rows.Visibility == Visibility.Collapsed &&
+                    activeSection.Host.Visibility == Visibility.Collapsed &&
                     DisclosureChevronMatches(activeSection.Toggle, isExpanded: false);
                 dateSectionsAreIndependent &=
                     OtherNoteDateSectionsAreVisible(activeRows, activeKey) &&
-                    GetNoteDateSections(completedRows).All(section => section.Rows.Visibility == Visibility.Visible);
+                    GetNoteDateSections(completedRows).All(section => section.Host.Visibility == Visibility.Visible);
 
                 main.ShowWorkspace(WorkspaceKind.Notes);
                 activeSection = FindNoteDateSection(activeRows, activeKey)!;
-                dateSectionStateSurvivesRefresh &= activeSection.Rows.Visibility == Visibility.Collapsed;
+                dateSectionStateSurvivesRefresh &= activeSection.Host.Visibility == Visibility.Collapsed;
                 dateSectionsAreIndependent &=
                     OtherNoteDateSectionsAreVisible(activeRows, activeKey) &&
-                    GetNoteDateSections(completedRows).All(section => section.Rows.Visibility == Visibility.Visible);
+                    GetNoteDateSections(completedRows).All(section => section.Host.Visibility == Visibility.Visible);
             }
 
             if (completedKey is not null)
@@ -279,20 +282,20 @@ internal static partial class ValidationReport
                 var completedSection = FindNoteDateSection(completedRows, completedKey)!;
                 completedSection.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 dateSectionsCanCollapse &=
-                    completedSection.Rows.Visibility == Visibility.Collapsed &&
+                    completedSection.Host.Visibility == Visibility.Collapsed &&
                     DisclosureChevronMatches(completedSection.Toggle, isExpanded: false);
                 dateSectionsAreIndependent &=
                     OtherNoteDateSectionsAreVisible(completedRows, completedKey) &&
                     (activeKey is null ||
-                     FindNoteDateSection(activeRows, activeKey)!.Rows.Visibility == Visibility.Collapsed);
+                     FindNoteDateSection(activeRows, activeKey)!.Host.Visibility == Visibility.Collapsed);
 
                 main.ShowWorkspace(WorkspaceKind.Notes);
                 completedSection = FindNoteDateSection(completedRows, completedKey)!;
-                dateSectionStateSurvivesRefresh &= completedSection.Rows.Visibility == Visibility.Collapsed;
+                dateSectionStateSurvivesRefresh &= completedSection.Host.Visibility == Visibility.Collapsed;
                 dateSectionsAreIndependent &=
                     OtherNoteDateSectionsAreVisible(completedRows, completedKey) &&
                     (activeKey is null ||
-                     FindNoteDateSection(activeRows, activeKey)!.Rows.Visibility == Visibility.Collapsed);
+                     FindNoteDateSection(activeRows, activeKey)!.Host.Visibility == Visibility.Collapsed);
             }
 
             if (activeKey is not null && completedKey is not null)
@@ -300,8 +303,8 @@ internal static partial class ValidationReport
                 FindNoteDateSection(activeRows, activeKey)!.Toggle.RaiseEvent(
                     new RoutedEventArgs(Button.ClickEvent));
                 dateSectionsAreIndependent &=
-                    FindNoteDateSection(activeRows, activeKey)!.Rows.Visibility == Visibility.Visible &&
-                    FindNoteDateSection(completedRows, completedKey)!.Rows.Visibility == Visibility.Collapsed;
+                    FindNoteDateSection(activeRows, activeKey)!.Host.Visibility == Visibility.Visible &&
+                    FindNoteDateSection(completedRows, completedKey)!.Host.Visibility == Visibility.Collapsed;
             }
 
             return new NoteSectionExerciseResult(
@@ -340,25 +343,25 @@ internal static partial class ValidationReport
         var switchedExclusively =
             completedSegment.IsChecked == true &&
             activeSegment.IsChecked == false &&
-            completedRows.Visibility == completedRowsExpected &&
-            activeRows.Visibility == Visibility.Collapsed;
+            NoteRowsVisibility(completedRows) == completedRowsExpected &&
+            NoteRowsVisibility(activeRows) == Visibility.Collapsed;
         main.ShowWorkspace(WorkspaceKind.Notes);
         switchedExclusively &=
             completedSegment.IsChecked == true &&
-            completedRows.Visibility == completedRowsExpected &&
-            activeRows.Visibility == Visibility.Collapsed;
+            NoteRowsVisibility(completedRows) == completedRowsExpected &&
+            NoteRowsVisibility(activeRows) == Visibility.Collapsed;
 
         activeSegment.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         switchedExclusively &=
             activeSegment.IsChecked == true &&
             completedSegment.IsChecked == false &&
-            activeRows.Visibility == activeRowsExpected &&
-            completedRows.Visibility == Visibility.Collapsed;
+            NoteRowsVisibility(activeRows) == activeRowsExpected &&
+            NoteRowsVisibility(completedRows) == Visibility.Collapsed;
         main.ShowWorkspace(WorkspaceKind.Notes);
         switchedExclusively &=
             activeSegment.IsChecked == true &&
-            activeRows.Visibility == activeRowsExpected &&
-            completedRows.Visibility == Visibility.Collapsed;
+            NoteRowsVisibility(activeRows) == activeRowsExpected &&
+            NoteRowsVisibility(completedRows) == Visibility.Collapsed;
         return switchedExclusively;
     }
 
@@ -370,15 +373,19 @@ internal static partial class ValidationReport
             var toggle = Descendants<Button>(section)
                 .FirstOrDefault(button =>
                     string.Equals(button.Uid, "NoteDateDisclosure", StringComparison.Ordinal));
+            var sectionHost = Descendants<Border>(section)
+                .FirstOrDefault(host =>
+                    string.Equals(host.Uid, "NoteDateRowsReveal", StringComparison.Ordinal));
             var sectionRows = Descendants<StackPanel>(section)
                 .FirstOrDefault(panel =>
                     string.Equals(panel.Uid, "NoteDateRows", StringComparison.Ordinal));
-            if (toggle is not null && sectionRows is not null)
+            if (toggle is not null && sectionHost is not null && sectionRows is not null)
             {
                 result.Add(new NoteDateSection(
                     toggle.Tag as string ?? string.Empty,
                     section,
                     toggle,
+                    sectionHost,
                     sectionRows));
             }
         }
@@ -393,12 +400,12 @@ internal static partial class ValidationReport
     private static bool OtherNoteDateSectionsAreVisible(StackPanel rows, string exceptKey) =>
         GetNoteDateSections(rows)
             .Where(section => !string.Equals(section.Key, exceptKey, StringComparison.Ordinal))
-            .All(section => section.Rows.Visibility == Visibility.Visible);
+            .All(section => section.Host.Visibility == Visibility.Visible);
 
     private static void ExpandAllNoteDateSections(StackPanel rows)
     {
         foreach (var section in GetNoteDateSections(rows).Where(section =>
-                     section.Rows.Visibility == Visibility.Collapsed))
+                     section.Host.Visibility == Visibility.Collapsed))
         {
             section.Toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }

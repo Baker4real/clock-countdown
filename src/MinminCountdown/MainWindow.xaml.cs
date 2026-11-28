@@ -21,11 +21,21 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 {
     private readonly HashSet<string> _selectedNoteIds = new(StringComparer.OrdinalIgnoreCase);
     private string? _noteSelectionAnchor;
+    private bool _clearNoteSelectionPointerInitiated;
+    private bool _displayedCompletedNotes;
 
     private Border[] VisibleNoteSelectionRows() =>
-        _noteSourceRows.Values.OfType<Border>().Where(row => row.IsVisible).ToArray();
+        _noteSourceRows.Values.OfType<Border>().Where(row =>
+        {
+            if (!row.IsVisible || row.Tag is not string id) return false;
+            var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item => item.Id == id);
+            if (note is null) return false;
+            if (id == _reminderSourceNoteId) return true;
+            return note.IsCompleted == _displayedCompletedNotes &&
+                !_collapsedNoteDateSections.Contains((note.IsCompleted, note.Date));
+        }).ToArray();
 
-    private void UpdateNoteSelection()
+    private void UpdateNoteSelection(bool animateBanner = false)
     {
         var visible = VisibleNoteSelectionRows().Select(row => (string)row.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _selectedNoteIds.IntersectWith(visible);
@@ -43,12 +53,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             UiAccessibility.Name(row, note.Id == _reminderSourceNoteId ? $"当前提醒来源便签：{note.Text}；{(selected ? "已选择" : "未选择")}" :
                 $"{(selected ? "已选择" : "未选择")}便签：{note.Text}");
         }
-        NoteBatchActions.Visibility = _selectedNoteIds.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HeightRevealMotion.SetExpanded(
+            NoteBatchActionsBanner,
+            _selectedNoteIds.Count > 0,
+            immediate: !animateBanner);
         CompleteSelectedNotesButton.IsEnabled = _selectedNoteIds.Count > 0 && CompletedNotesSegment.IsChecked != true;
         UiAccessibility.Announce(SelectedNotesCount, $"已选择 {_selectedNoteIds.Count} 条");
     }
 
-    private void SelectNoteRow(Border row, ModifierKeys modifiers)
+    private void SelectNoteRow(Border row, ModifierKeys modifiers, bool animateBanner = false)
     {
         var id = (string)row.Tag;
         var rows = VisibleNoteSelectionRows();
@@ -67,7 +80,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (!_selectedNoteIds.Add(id) && modifiers.HasFlag(ModifierKeys.Control)) _selectedNoteIds.Remove(id);
             _noteSelectionAnchor = id;
         }
-        UpdateNoteSelection();
+        UpdateNoteSelection(animateBanner);
     }
 
     private void AttachNoteSelection(Border row, NoteRecord note)
@@ -84,7 +97,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 if (source is ButtonBase or TextBoxBase) return;
                 source = VisualTreeHelper.GetParent(source);
             }
-            row.Focus(); SelectNoteRow(row, Keyboard.Modifiers); args.Handled = true;
+            row.Focus(); SelectNoteRow(row, Keyboard.Modifiers, animateBanner: true); args.Handled = true;
         };
         row.GotKeyboardFocus += (_, _) => UpdateNoteSelection();
         row.LostKeyboardFocus += (_, _) => UpdateNoteSelection();
@@ -109,7 +122,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnClearSelectedNotes(object sender, RoutedEventArgs args)
     {
-        _selectedNoteIds.Clear(); _noteSelectionAnchor = null; UpdateNoteSelection();
+        var animateBanner = ReferenceEquals(sender, ClearSelectedNotesButton) && _clearNoteSelectionPointerInitiated;
+        _clearNoteSelectionPointerInitiated = false;
+        _selectedNoteIds.Clear();
+        _noteSelectionAnchor = null;
+        UpdateNoteSelection(animateBanner);
     }
 
     private void OnCompleteSelectedNotes(object sender, RoutedEventArgs args)
@@ -1286,6 +1303,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
         };
         NoteSearch.TextChanged += (_, _) => OnNoteSearchTextChanged();
+        ClearNoteSearchButton.Click += (_, _) => ClearNoteSearchFromToolbar();
         AttachSingleLineSubmit(NoteSearch, ApplyNoteSearchInput, () => IsEnabled);
         NoteDate.SelectedDateChanged += (_, _) =>
         {
@@ -1296,8 +1314,26 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
             ClearNoteFieldError(NoteDateError);
         };
-        ActiveNotesSegment.Click += (_, _) => SelectNotesSegment(showCompleted: false);
-        CompletedNotesSegment.Click += (_, _) => SelectNotesSegment(showCompleted: true);
+        ClearSelectedNotesButton.PreviewMouseLeftButtonDown += (_, _) => _clearNoteSelectionPointerInitiated = true;
+        ClearSelectedNotesButton.PreviewKeyDown += (_, _) => _clearNoteSelectionPointerInitiated = false;
+        ClearSelectedNotesButton.LostKeyboardFocus += (_, _) => _clearNoteSelectionPointerInitiated = false;
+        ClearSelectedNotesButton.Unloaded += (_, _) => _clearNoteSelectionPointerInitiated = false;
+        void BindNotesSegment(ToggleButton segment, bool showCompleted)
+        {
+            var pointerInitiated = false;
+            segment.PreviewMouseLeftButtonDown += (_, _) => pointerInitiated = true;
+            segment.PreviewKeyDown += (_, _) => pointerInitiated = false;
+            segment.LostKeyboardFocus += (_, _) => pointerInitiated = false;
+            segment.Unloaded += (_, _) => pointerInitiated = false;
+            segment.Click += (_, _) =>
+            {
+                var animate = pointerInitiated;
+                pointerInitiated = false;
+                SelectNotesSegment(showCompleted, animate);
+            };
+        }
+        BindNotesSegment(ActiveNotesSegment, showCompleted: false);
+        BindNotesSegment(CompletedNotesSegment, showCompleted: true);
         CountdownTags.CreateRequested += CreateTagFromSelector;
         NoteTags.CreateRequested += CreateTagFromSelector;
         NewTagInput.TextChanged += (_, _) => ClearNewTagError();
@@ -1382,6 +1418,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnNoteSearchTextChanged()
     {
+        UpdateNoteSearchClearState();
         if (_syncingNoteSearch)
         {
             return;
@@ -1410,6 +1447,20 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         UpdateFilter(filter => filter with { NoteSearch = term });
     }
+
+    private void ClearNoteSearchFromToolbar()
+    {
+        _noteSearchDebounceTimer.Stop();
+        SetNoteSearchTextSilently(string.Empty);
+        ApplyNoteSearchInput();
+        NoteSearch.Focus();
+        Keyboard.Focus(NoteSearch);
+    }
+
+    private void UpdateNoteSearchClearState() =>
+        ClearNoteSearchButton.Visibility = NoteSearch.Text.Length > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     private void SetNoteSearchTextSilently(string text)
     {
@@ -1860,7 +1911,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         MainCountdownBlockRenderer.Render(this, host, remaining);
     }
 
-    private void RenderNotes(DateTimeOffset? nowUtc = null, bool skipUnchanged = false)
+    private void RenderNotes(
+        DateTimeOffset? nowUtc = null,
+        bool skipUnchanged = false,
+        bool animateStatusReveal = false)
     {
         var snapshot = _desktopWorkspace.Snapshot;
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
@@ -1935,7 +1989,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ActiveNotesCount.Text = activeCountText;
         CompletedNotesCount.Text = completedCountText;
         var showCompleted = revealNoteId is not null ? revealCompleted : _completedSegmentSelected;
-        ApplyNotesSegmentState(showCompleted, active.Length, completed.Length, countsChanged);
+        ApplyNotesSegmentState(showCompleted, active.Length, completed.Length, countsChanged, animateStatusReveal);
 
         var showEmpty = (showCompleted ? completed.Length : active.Length) == 0;
         var isFirstUse = snapshot.Settings.Notes.Count == 0;
@@ -1970,27 +2024,31 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             : Visibility.Collapsed;
     }
 
-    private void SelectNotesSegment(bool showCompleted)
+    private void SelectNotesSegment(bool showCompleted, bool animate = false)
     {
         _completedSegmentSelected = showCompleted;
-        RenderNotes();
+        RenderNotes(animateStatusReveal: animate);
     }
 
     private void ApplyNotesSegmentState(
         bool showCompleted,
         int activeCount,
         int completedCount,
-        bool countsChanged)
+        bool countsChanged,
+        bool animateReveal)
     {
+        _displayedCompletedNotes = showCompleted;
         ActiveNotesSegment.IsChecked = !showCompleted;
         CompletedNotesSegment.IsChecked = showCompleted;
         UpdateNotesSegmentIndicator(showCompleted, immediate: countsChanged);
-        ActiveNoteRows.Visibility = !showCompleted && activeCount > 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        CompletedNoteRows.Visibility = showCompleted && completedCount > 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        HeightRevealMotion.SetExpanded(
+            ActiveNoteRowsReveal,
+            !showCompleted && activeCount > 0,
+            immediate: !animateReveal);
+        HeightRevealMotion.SetExpanded(
+            CompletedNoteRowsReveal,
+            showCompleted && completedCount > 0,
+            immediate: !animateReveal);
         SetNoteStatusSegmentState(ActiveNotesSegment, "未完成", activeCount);
         SetNoteStatusSegmentState(CompletedNotesSegment, "已完成", completedCount);
         UpdateNoteSelection();
@@ -2032,10 +2090,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var groupedNotes = group.ToArray();
             var dateLabel = FormatNoteDateLabel(group.Key, nowUtc);
             var sectionKey = (IsCompleted: isCompleted, Date: group.Key);
-            var sectionRows = new StackPanel { Uid = "NoteDateRows" };
+            var sectionContent = new StackPanel { Uid = "NoteDateRows" };
+            var sectionRows = new Border { Uid = "NoteDateRowsReveal", Child = sectionContent };
             foreach (var note in groupedNotes)
             {
-                sectionRows.Children.Add(CreateNoteRow(note, nowUtc, visibleIndex++));
+                sectionContent.Children.Add(CreateNoteRow(note, nowUtc, visibleIndex++));
             }
 
             var isExpanded = !_collapsedNoteDateSections.Contains(sectionKey) ||
@@ -2228,7 +2287,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private static void SetNoteDateSectionState(
         Button toggle,
-        Panel rows,
+        FrameworkElement rows,
         RotateTransform chevronRotation,
         string dateLabel,
         int noteCount,
@@ -2245,7 +2304,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             toggle,
             $"{action}{expansion}的{dateLabel}的{status}便签，共 {noteCount} 条");
         AutomationProperties.SetHelpText(toggle, expansion);
-        rows.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
+        HeightRevealMotion.SetExpanded(rows, isExpanded, immediate: !animateChevron);
     }
 
     private FrameworkElement CreateNoteRow(NoteRecord note, DateTimeOffset nowUtc, int visibleIndex)

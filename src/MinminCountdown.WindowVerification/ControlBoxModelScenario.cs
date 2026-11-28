@@ -71,7 +71,8 @@ internal static class ControlBoxModelScenario
                     Required<DatePicker>(main, "NoteDate"),
                     Required<Button>(main, "SaveNoteButton")
                 },
-                failures);
+                failures,
+                alignBottom: false);
             RequireAlignedRow(
                 "便签提醒/标签行",
                 layout,
@@ -615,12 +616,13 @@ internal static class ControlBoxModelScenario
         Visual root,
         double? expectedHeight,
         IReadOnlyList<Control> controls,
-        ICollection<string> failures)
+        ICollection<string> failures,
+        bool alignBottom = true)
     {
         var rects = controls.Select(control => Bounds(RequiredSurface(control), root)).ToArray();
         var topDelta = rects.Max(rect => rect.Top) - rects.Min(rect => rect.Top);
         var bottomDelta = rects.Max(rect => rect.Bottom) - rects.Min(rect => rect.Bottom);
-        if (topDelta > GeometryTolerance || bottomDelta > GeometryTolerance)
+        if (topDelta > GeometryTolerance || alignBottom && bottomDelta > GeometryTolerance)
         {
             failures.Add($"{label} 可见 Surface 上下缘有台阶：topDelta={topDelta:0.###}，bottomDelta={bottomDelta:0.###}，{DescribeRects(controls, rects)}。");
         }

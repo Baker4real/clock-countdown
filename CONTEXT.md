@@ -55,7 +55,7 @@ intent: 定义时钟倒计时项目的统一领域词汇和时间语义。
 
 ## 验证事实
 
-**验证事实**: 验证入口对外输出的一条必须为真的行为结论。默认 `MinminCountdown.WindowVerification` 产出精确 68 条独立窗口事实（#361 注册 `WorkspaceAndDedicatedCheckboxMotionWired`，验证双窗切页与专用复选模板真实动效接线；#368 注册 `ConfirmationDialogUsesNativeWarmChromeAndSingleSurface` 与 `StartupDialogsUseNativeWarmChromeStylesAndDrag`，验证确认框和两启动窗的原生/回退暖窗铬、单层内容根、共享样式、安全默认与标题拖动；#362 注册 `MainWindowPopupAxesFilterPreferencesHeaderAndMotion`，验证可视 Surface 与透明外槽分别测量的 835/829 右轴、筛选激活与几何、显示设置显式取消和脏退出差异、页头页签几何及真实切页/高度揭示帧）；同一 runner 的 `--validate-only` 产出完整 `ValidationReport`，每条事实仍附中文含义并输出同名 bool。完整报告的全部事实为真时 `Seal` 才追加 `Valid`，任一失败连同含义列出并拒绝输出；默认报告的精确字段、事实值和进程退出码由 CSharp 共同验收。正常产品 EXE 不再是验证入口。唯一例外是窗口套件显式开启的参考基线延后，见 [docs/架构与语言迁移.md](docs/架构与语言迁移.md)。随输入变化的度量、清单和参考基线逐项状态不是验证事实，由各自测试按输入断言。
+**验证事实**: 验证入口对外输出的一条必须为真的行为结论。默认 `MinminCountdown.WindowVerification` 产出精确 69 条独立窗口事实（#361 注册 `WorkspaceAndDedicatedCheckboxMotionWired`，验证双窗切页与专用复选模板真实动效接线；#368 注册 `ConfirmationDialogUsesNativeWarmChromeAndSingleSurface` 与 `StartupDialogsUseNativeWarmChromeStylesAndDrag`，验证确认框和两启动窗的原生/回退暖窗铬、单层内容根、共享样式、安全默认与标题拖动；#362 注册 `MainWindowPopupAxesFilterPreferencesHeaderAndMotion`，验证可视 Surface 与透明外槽分别测量的 835/829 右轴、筛选激活与几何、显示设置显式取消和脏退出差异、页头页签几何及真实切页/高度揭示帧；#363 注册 `MainWindowNoteEditorSearchBatchAndGroupMotion`，验证便签编辑卡 46/41 DIP 与铃铛/同行摘要、搜索清除保焦、短轨几何与对比度、批量横幅直播计数/图标/危险常态，以及横幅和状态/日期分组的真实高度揭示帧）；同一 runner 的 `--validate-only` 产出完整 `ValidationReport`，每条事实仍附中文含义并输出同名 bool。完整报告的全部事实为真时 `Seal` 才追加 `Valid`，任一失败连同含义列出并拒绝输出；默认报告的精确字段、事实值和进程退出码由 CSharp 共同验收。正常产品 EXE 不再是验证入口。唯一例外是窗口套件显式开启的参考基线延后，见 [docs/架构与语言迁移.md](docs/架构与语言迁移.md)。随输入变化的度量、清单和参考基线逐项状态不是验证事实，由各自测试按输入断言。
 
 ## 启动就绪
 

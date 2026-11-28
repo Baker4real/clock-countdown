@@ -1086,9 +1086,11 @@ internal static partial class ValidationExercises
                 "#227：取消编辑后不能继续显示编辑便签标题。");
             var summary = (FrameworkElement)main.FindName("NoteReminderRulesSummary");
             var field = (FrameworkElement)main.FindName("ManageNoteReminderRulesButton");
-            Must(Math.Abs(summary.TransformToAncestor(main).Transform(new Point()).X -
-                 field.TransformToAncestor(main).Transform(new Point()).X) <= 1,
-                "#227：规则摘要应与字段列左对齐。");
+            Must(ReferenceEquals(summary.Parent, main.FindName("MainNoteSecondaryInputs")) &&
+                 Grid.GetColumn(summary) == 3 &&
+                 summary.TransformToAncestor(main).Transform(new Point()).X >
+                 field.TransformToAncestor(main).Transform(new Point(field.ActualWidth, 0)).X,
+                "#363：规则摘要应与管理提醒按钮同行，位于其右侧第四列而非独占下一行。");
             Keyboard.Focus((UIElement)main.FindName("NotesTab"));
             Must(WindowValidationInput.RaisePreviewKey((UIElement)main.FindName("NotesTab"), Key.F, ModifierKeys.Control) &&
                  search.IsKeyboardFocusWithin, "#227：Ctrl+F仍聚焦移动后的搜索便签。");

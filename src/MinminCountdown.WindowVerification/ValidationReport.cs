@@ -61,6 +61,12 @@ internal static partial class ValidationReport
         Check("FloatingScrollContextHint", ValidationExercises.RunFloatingScrollContextHintPreflight);
         Check("DisclosureArrowMotion", ValidationExercises.RunDisclosureArrowMotionBehavior);
         Check("SegmentIndicatorRapidSwitch", ValidationExercises.RunSegmentIndicatorRapidSwitchBehavior);
+        Check("MainWindowIssue363Polish", () =>
+        {
+            var result = MainWindowIssue363PolishScenario.Run(theme, "#363 管理窗口便签编辑卡、搜索、短轨、批量横幅与分组动效");
+            if (!result.Passed) throw new InvalidOperationException(result.Explanation);
+            return true;
+        });
         Check("ReminderCenterEntryVisualIdentity", ValidationExercises.ProbeReminderCenterEntryVisualIdentity);
         Check("WindowUiFontFamily", () => RunWindowUiFontFamilyPreflight(assetRoot));
         if (Check("MainWindowWorkAreaFit", () => ValidationExercises.RunMainWindowWorkAreaFitBehavior(assetRoot)))

@@ -228,7 +228,7 @@ internal sealed class ReminderCenterWindow : Window
             {
                 if (entry.SnoozeMenu.IsOpen)
                 {
-                    entry.SnoozeMenu.IsOpen = false;
+                    PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
                 }
             }
         };
@@ -356,7 +356,9 @@ internal sealed class ReminderCenterWindow : Window
         }
         else
         {
+            sourceIcon.BorderThickness = new Thickness(1);
             sourceIcon.SetResourceReference(Border.BackgroundProperty, "SourceNoteIconBrush");
+            sourceIcon.SetResourceReference(Border.BorderBrushProperty, "NoteLineBrush");
         }
         AutomationProperties.SetAutomationId(sourceIcon, "ReminderEntrySourceIcon");
         // #150：来源图标是纯装饰，不携带可访问名（不作为独立控件朗读）；
@@ -493,15 +495,30 @@ internal sealed class ReminderCenterWindow : Window
                 RefreshTitleOverflow(force: false);
             }
         };
-        // #253：完整时区标记整体换到下一行，保留原文案，避免在卡片右缘把「（北京时间）」逐字拆开。
-        // 仍受卡片内容宽度约束；时钟对齐首行：16px 正文行高约 21，13px 图标顶部留 4。
-        var scheduled = new TextBlock
+        // #367：完整时刻与北京时间是两个原子文本段，由父级 WrapPanel 按实际宽度自然同行或整段次行。
+        // 不在父级禁用折行，也不再用固定 \n 或把「（北京时间）」逐字拆开。
+        var scheduledMoment = new TextBlock
         {
-            Text = $"计划：{DateDisplay.FullMoment(item.Key.ScheduledUtc)}\n（北京时间）",
+            Text = $"计划：{DateDisplay.FullMoment(item.Key.ScheduledUtc)}",
             VerticalAlignment = VerticalAlignment.Center,
-            TextWrapping = TextWrapping.Wrap
+            TextWrapping = TextWrapping.NoWrap
         };
-        scheduled.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        scheduledMoment.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        scheduledMoment.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(scheduledMoment, "ReminderEntryScheduledMoment");
+        var scheduledTimeZone = new TextBlock
+        {
+            Text = "（北京时间）",
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap
+        };
+        scheduledTimeZone.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        scheduledTimeZone.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(scheduledTimeZone, "ReminderEntryScheduledTimeZone");
+        var scheduleFlow = new WrapPanel();
+        AutomationProperties.SetAutomationId(scheduleFlow, "ReminderEntryScheduleFlow");
+        scheduleFlow.Children.Add(scheduledMoment);
+        scheduleFlow.Children.Add(scheduledTimeZone);
         var scheduledClock = CreateClockIcon("MutedBrush", 13);
         scheduledClock.Margin = new Thickness(0, 4, 5, 0);
         scheduledClock.VerticalAlignment = VerticalAlignment.Top;
@@ -511,9 +528,9 @@ internal sealed class ReminderCenterWindow : Window
         };
         scheduledRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         scheduledRow.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(scheduled, 1);
+        Grid.SetColumn(scheduleFlow, 1);
         scheduledRow.Children.Add(scheduledClock);
-        scheduledRow.Children.Add(scheduled);
+        scheduledRow.Children.Add(scheduleFlow);
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         var blockGap = SpacingTokens.Resolve(this, SpacingTokens.BlockGap);
         var cardPadding = SpacingTokens.Resolve(this, SpacingTokens.CardPadding);
@@ -617,7 +634,7 @@ internal sealed class ReminderCenterWindow : Window
         var secondaryActions = new WrapPanel
         {
             Margin = new Thickness(0, unitSpacing, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = HorizontalAlignment.Left
         };
         AutomationProperties.SetAutomationId(secondaryActions, "ReminderEntryActionsSecondaryRow");
         if (item.CanComplete)
@@ -678,7 +695,7 @@ internal sealed class ReminderCenterWindow : Window
                      !viewModel.IsSnoozeEnabled &&
                      entry.SnoozeMenu.IsOpen)
             {
-                entry.SnoozeMenu.IsOpen = false;
+                PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
             }
         };
         EventHandler customSnoozeErrorFocusRequested = (_, _) =>
@@ -751,7 +768,7 @@ internal sealed class ReminderCenterWindow : Window
 
         if (entry.SnoozeMenu.IsOpen)
         {
-            entry.SnoozeMenu.IsOpen = false;
+            PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
         }
         entry.ViewModel.AcknowledgeRequested -= OnViewModelAcknowledgeRequested;
         entry.ViewModel.SnoozeRequested -= OnViewModelSnoozeRequested;
@@ -1081,13 +1098,16 @@ internal sealed class ReminderCenterWindow : Window
         Button snooze,
         Func<ReminderCenterEntry?> getEntry)
     {
-        var menu = new ContextMenu
+        var menu = new MotionContextMenu
         {
             PlacementTarget = snooze,
             Placement = PlacementMode.Bottom,
             VerticalOffset = 4
         };
         SharedMenuStyles.Apply(menu);
+        // #367：复用 #360 菜单材质与 #361 附着宿主，由共享控制器执行 140/90ms 锚定微缩放。
+        menu.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
+        PopupMotionBehavior.AttachContextMenu(menu);
         AutomationProperties.SetAutomationId(menu, "ReminderEntrySnoozeMenu");
         AutomationProperties.SetName(menu, $"稍后提醒选项：{item.Source.DisplayText}");
 
@@ -1106,7 +1126,7 @@ internal sealed class ReminderCenterWindow : Window
             menu.PlacementTarget = snooze;
             menu.Placement = PlacementMode.Bottom;
             menu.VerticalOffset = 4;
-            menu.IsOpen = true;
+            PopupMotionBehavior.OpenContextMenu(menu, immediate: !pointerOpeningMenu);
         }
 
         void RestoreFocusToSnoozeAfterEscape()
@@ -1158,7 +1178,7 @@ internal sealed class ReminderCenterWindow : Window
                 {
                     if (menu.IsOpen)
                     {
-                        menu.IsOpen = false;
+                        PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
                     }
 
                     viewModel.BeginCustomSnooze();
@@ -1181,7 +1201,7 @@ internal sealed class ReminderCenterWindow : Window
                 {
                     if (menu.IsOpen)
                     {
-                        menu.IsOpen = false;
+                        PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
                     }
 
                     viewModel.SelectSnoozePreset(presetOption);
@@ -1193,8 +1213,16 @@ internal sealed class ReminderCenterWindow : Window
 
         snooze.PreviewMouseLeftButtonDown += (_, _) =>
         {
-            pointerOpeningMenu = true;
-            suppressNextClickReopen = menu.IsOpen;
+            if (menu.IsOpen && !PopupMotionBehavior.IsContextMenuClosing(menu))
+            {
+                pointerOpeningMenu = false;
+                suppressNextClickReopen = true;
+            }
+            else
+            {
+                pointerOpeningMenu = true;
+                suppressNextClickReopen = false;
+            }
         };
         snooze.PreviewKeyDown += (_, _) =>
         {
@@ -1217,6 +1245,7 @@ internal sealed class ReminderCenterWindow : Window
             if (suppressNextClickReopen)
             {
                 suppressNextClickReopen = false;
+                PopupMotionBehavior.CloseContextMenu(menu);
                 return;
             }
 
@@ -1225,9 +1254,9 @@ internal sealed class ReminderCenterWindow : Window
                 return;
             }
 
-            if (menu.IsOpen)
+            if (menu.IsOpen && !PopupMotionBehavior.IsContextMenuClosing(menu))
             {
-                menu.IsOpen = false;
+                PopupMotionBehavior.CloseContextMenu(menu, immediate: !pointerOpeningMenu);
                 return;
             }
 
@@ -1235,6 +1264,11 @@ internal sealed class ReminderCenterWindow : Window
         };
         menu.Opened += (_, _) =>
         {
+            if (menu.Parent is Popup parentPopup)
+            {
+                parentPopup.PopupAnimation = PopupAnimation.None;
+            }
+
             escapeClosePending = false;
             focusRestoredForCurrentOpen = false;
             var openedByPointer = pointerOpeningMenu;
@@ -1267,7 +1301,7 @@ internal sealed class ReminderCenterWindow : Window
                 if (menu.IsOpen)
                 {
                     escapeClosePending = true;
-                    menu.IsOpen = false;
+                    PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
                     args.Handled = true;
                 }
                 else
@@ -1611,6 +1645,9 @@ internal sealed class ReminderCenterWindow : Window
     {
         var path = new Path
         {
+            Width = 14,
+            Height = 14,
+            Stretch = Stretch.Uniform,
             Data = IconGeometries.Resolve(IconGeometries.ExternalLink),
             StrokeThickness = 1.6,
             StrokeStartLineCap = PenLineCap.Round,
@@ -1625,6 +1662,11 @@ internal sealed class ReminderCenterWindow : Window
     {
         var path = new Path
         {
+            Width = 18,
+            Height = 18,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             Data = IconGeometries.Resolve(IconGeometries.ReminderNoteDocument),
             StrokeThickness = 1.5,
             StrokeStartLineCap = PenLineCap.Round,

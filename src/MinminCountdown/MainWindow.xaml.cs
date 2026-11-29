@@ -1767,41 +1767,22 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 Uid = "CountdownRowTitleText",
                 Text = record.Name,
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.None,
+                VerticalAlignment = VerticalAlignment.Center,
                 // #153/#197：列表条目标题比区块标题低一档（管理窗整体降档后为 Body），去掉混用的旧字号台阶。
                 FontSize = (double)FindResource("TypeBodyFontSize"),
                 FontWeight = FontWeights.SemiBold
             };
             name.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-            // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目，
-            // 普通倒计时即便承担视觉主项也不得携带该徽章，此处不再构造。
+            // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目。
+            // #369：主角徽章移至辅助带，长标题与徽章都不再被首行剩余时间列挤压。
             var title = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
             title.Children.Add(name);
-            if (isHero)
-            {
-                var badgeText = new TextBlock
-                {
-                    Text = "最近期待",
-                    FontSize = (double)FindResource("TypeCaptionFontSize"),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                badgeText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-                var badge = new Border
-                {
-                    Child = badgeText,
-                    Margin = new Thickness(8, 0, 0, 0),
-                    Padding = new Thickness(8, 2, 8, 2),
-                    IsHitTestVisible = false,
-                    Focusable = false,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                badge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
-                badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
-                title.Children.Add(badge);
-            }
             var remaining = new TextBlock
             {
                 Margin = new Thickness(CountdownRemainingLeftMargin, 0, 0, 0),
@@ -1862,7 +1843,39 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             band.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(tagChips, 1);
-            band.Children.Add(deadline);
+            if (isHero)
+            {
+                var badgeText = new TextBlock
+                {
+                    Text = "最近期待",
+                    FontSize = (double)FindResource("TypeCaptionFontSize"),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                badgeText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+                var badge = new Border
+                {
+                    Child = badgeText,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    Padding = new Thickness(8, 2, 8, 2),
+                    IsHitTestVisible = false,
+                    Focusable = false,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                badge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+                badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+                var deadlineWithBadge = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                deadlineWithBadge.Children.Add(deadline);
+                deadlineWithBadge.Children.Add(badge);
+                band.Children.Add(deadlineWithBadge);
+            }
+            else
+            {
+                band.Children.Add(deadline);
+            }
             band.Children.Add(tagChips);
             Grid.SetColumn(remaining, 1);
             Grid.SetColumn(blocksHost.Surface, 1);

@@ -170,7 +170,7 @@ internal static class MainWindowIssue364PolishScenario
         var tags = workspace.Snapshot.Settings.Tags.ToArray();
         var tagIds = tags.Select(tag => tag.Id).ToArray();
         Apply(workspace, new SaveCountdownChange(
-            null, "五标签共享芯片倒计时", workspace.Snapshot.UtcNow.AddDays(3), tagIds,
+            null, "极长倒计时标题用于验证主窗口列表不会挤压操作区或破坏暖纸层级", workspace.Snapshot.UtcNow.AddDays(3), tagIds,
             Array.Empty<ReminderRule>()), main.Dispatcher);
         Apply(workspace, new SaveNoteChange(
             null, "五标签共享芯片便签", workspace.Snapshot.BeijingNow.Date, false, tagIds,
@@ -507,14 +507,17 @@ internal static class MainWindowIssue364PolishScenario
             gradient.GradientStops[0].Color == ParseColor("#FFFFF9FA") &&
             gradient.GradientStops[1].Color == ParseColor("#FFFDF1F4");
         var badgeMatches = badge?.Parent is Border capsule && !capsule.IsHitTestVisible && !capsule.Focusable &&
-                           capsule.CornerRadius.TopLeft >= capsule.ActualHeight / 2 - 0.5;
+                           capsule.CornerRadius.TopLeft >= capsule.ActualHeight / 2 - 0.5 &&
+                           badge.DesiredSize.Width <= badge.ActualWidth + 0.5 &&
+                           Bounds(capsule, card).Right <= Bounds((FrameworkElement)capsule.Parent, card).Right + 0.5;
         var trackMatches = track is not null && Math.Abs(track.Width - 3.5) <= 0.01 &&
                            Math.Abs(track.RadiusX - 1.75) <= 0.01 && Math.Abs(track.RadiusY - 1.75) <= 0.01 &&
                            !track.IsHitTestVisible && Bounds(track, card).Left <= 1.5;
         Check(expected ? gradientMatches && badgeMatches && trackMatches : !gradientMatches && badge is null && track is null,
             $"{label} 樱花渐变/3.5 DIP 圆头轨/最近期待微章应{(expected ? "完整存在" : "完全不用")}" +
             $"（gradient={gradientMatches}, badge={badgeMatches}, track={trackMatches}, " +
-            $"trackWidth={track?.Width}, trackLeft={(track is null ? -1 : Bounds(track, card).Left):0.##}）", failures);
+            $"trackWidth={track?.Width}, trackLeft={(track is null ? -1 : Bounds(track, card).Left):0.##}, " +
+            $"badgeWidth={badge?.ActualWidth}/{badge?.DesiredSize.Width}）", failures);
     }
 
     private static void VerifyEmptyHalo(MainWindow main, bool countdowns, ICollection<string> failures)

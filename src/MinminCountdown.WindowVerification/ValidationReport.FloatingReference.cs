@@ -1595,6 +1595,9 @@ internal static partial class ValidationReport
             PumpDispatcher();
         }
 
+        // #369：点击保留生产入口；基线本身捕获展开完成态，不把 200ms 高度/透明度的中间帧写入版本目录。
+        HeightRevealMotion.SetExpanded(
+            (FrameworkElement)inputRow.Parent, expanded: true, immediate: true);
         var originalCaret = searchBox.CaretBrush;
         var captures = new List<FloatingReferenceActualCapture>();
         try

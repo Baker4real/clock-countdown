@@ -1122,7 +1122,7 @@ internal static partial class ValidationReport
         main.ShowWorkspace(WorkspaceKind.Countdowns);
         if (!compactWasExpanded)
             Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Required<Popup>(main, "PreferencesPopup").IsOpen = true;
+        preferencesPopup.IsOpen = true;
         PumpDispatcher();
         // 管理窗等比收缩（1165→864，×0.74）：宽度区间与 56→41 的高度窗随之换算；
         // 偏好字段的宽度下限是内容兜底，不随缩放。日期框例外（#237）：共享模板的 38 DIP 下拉列不缩，
@@ -1150,7 +1150,7 @@ internal static partial class ValidationReport
                 workStart,
                 workEnd
             }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
-        WindowValidationInput.ClosePopupForCleanup(Required<Popup>(main, "PreferencesPopup"));
+        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
         if (!compactWasExpanded)
             Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         main.ShowWorkspace(compactOriginalWorkspace);

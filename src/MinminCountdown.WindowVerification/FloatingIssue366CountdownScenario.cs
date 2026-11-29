@@ -124,16 +124,22 @@ internal static class FloatingIssue366CountdownScenario
         var time = VisualDescendants<TextBlock>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionTime");
         var spark = VisualDescendants<WpfPath>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionSpark");
         var glow = VisualDescendants<Border>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionGlow");
-        Check(failures, "下班卡内容左右各 30 DIP，标题 24、徽章 15、固定下班时刻 12",
+        Check(failures, "下班卡内容左右各 30 DIP，标题 24、徽章 15、固定下班时刻 13",
             content is not null && content.Margin.Left == 30 && content.Margin.Right == 30 &&
             title is not null && title.FontSize == 24 && title.FontWeight == FontWeights.SemiBold &&
-            badgeText?.FontSize == 15 && time?.FontSize == 12 &&
+            badgeText?.FontSize == 15 && time?.FontSize == 13 &&
             time.Text == "今天 18:00 已下班");
-        Check(failures, "蜜桃徽章在标题下占满所在行高且不可命中/聚焦",
-            badge is not null && badgeText is not null && badge.Parent is Grid badgeRow &&
+        Check(failures, "蜜桃徽章在标题右侧同占首行高且不可命中/聚焦",
+            badge is not null && badgeText is not null && title is not null &&
+            badge.Parent is Grid titleRow && ReferenceEquals(title.Parent, titleRow) &&
+            Grid.GetRow(titleRow) == 0 && Grid.GetColumn(title) == 0 && Grid.GetColumn(badge) == 1 &&
             badge.VerticalAlignment == VerticalAlignment.Stretch &&
-            Math.Abs(badge.ActualHeight - badgeRow.ActualHeight) <= 0.5 &&
+            Math.Abs(badge.ActualHeight - titleRow.ActualHeight) <= 0.5 &&
+            Bounds(badge, card).Left >= Bounds(title, card).Right + 7.5 &&
             !badge.IsHitTestVisible && !badge.Focusable && !badgeText.IsHitTestVisible);
+        Check(failures, "固定下班时刻保留第二行右对齐且三行内容结构不变",
+            time?.Parent is Grid timeRow && Grid.GetRow(timeRow) == 1 &&
+            time.HorizontalAlignment == HorizontalAlignment.Right && content?.RowDefinitions.Count == 3);
         Check(failures, "徽章包含真实 10x10 矢量火花而非字体图标",
             spark is not null && spark.ActualWidth == 10 && spark.ActualHeight == 10 &&
             spark.Data is not null && spark.Stroke is not null && !spark.IsHitTestVisible);

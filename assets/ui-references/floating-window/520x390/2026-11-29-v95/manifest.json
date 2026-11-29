@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-11-29-v94",
+  "baselineVersion": "2026-11-29-v95",
   "captureKind": "actual-wpf-floating-window",
   "canvas": {
     "width": 520,
@@ -9,7 +9,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "FCF8EA82D8828A9F3982F5AA39F96BDCDEE5CA008CFBA4122F03878FD9C7266B",
+    "aggregateSha256": "82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454",
     "files": [
       {
         "path": "assets/floating-plush/component-day-card-blank.png",
@@ -69,7 +69,7 @@
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
-        "sha256": "624672819E63D2AF603AEEC5C480E619789AD5D96DD659BC76C62A69510B70C9"
+        "sha256": "176489E9A4888C5396F65DEE24FA0BEBA6AFF7FF1DBF89217873225946EB199A"
       },
       {
         "path": "src/MinminCountdown/DeleteUndoOffer.cs",
@@ -81,7 +81,7 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Countdowns.cs",
-        "sha256": "4CE1E7ED7274DA67AE33B589EDA28E1050B8BFA54471A2C42C4AE202364F40E5"
+        "sha256": "20ED5B98E0560C1E6F530BB2CEDC97007215F3B0C6071F0CD1EDC8D0CB17B34B"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Notes.cs",
@@ -93,7 +93,7 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml",
-        "sha256": "7E2712074D821A11AAE1C6BC3E8945B369095BDCDC1AE6FA02D59F4B0F1F14FD"
+        "sha256": "BD980DBCA8EF3504AC68DCA00E1AC47C41C5F416EE446D358FB642E559F1C4CB"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml.cs",
@@ -125,13 +125,13 @@
       },
       {
         "path": "src/MinminCountdown/UiControls.cs",
-        "sha256": "34D622D2ABFBD8F7E9800AC13A9A890AA734B52030EC6FBC13D3E8B0C858047C"
+        "sha256": "624875810EF4BF2CB12DA6B54F9BC7BD883DB1C3AB173CC16738596434C7BA60"
       }
     ]
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "CA9E0A1BF81F625ED97551DFBE925C353ACEA831EFE0A6CE595A9A204F8759E2",
+    "sha256": "04EC457500C9718A253F5A4920367233BD821284C507E4A62CA20FA2B3B91DD6",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -164,7 +164,7 @@
       "scenario": "floating-countdowns-baseline",
       "theme": "Day",
       "state": "Baseline",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v94/floating-countdowns-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/floating-countdowns-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "B8891A1481CD90C4DA14726D5EF63FBF50CBB29A753E38582C70EE7DC6F52B57",
@@ -210,10 +210,10 @@
       "scenario": "floating-workday-complete",
       "theme": "Day",
       "state": "Complete",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v94/floating-workday-complete-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/floating-workday-complete-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "BE15A2F77994916B9531BCF64248C9F29F76CE8809DF486C7F9698947763485F",
+      "pngSha256": "5729B17659C24C22E1B5051F7CE0CCBCE2257422615E1F5E1B0C08572FAA4EE9",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "393AB52B4F7AA096BC450F9566BE48B012856EA7C8F9A5F1923D07B74E93D773",
@@ -256,7 +256,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Top",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v94/long-notes-day-top.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/long-notes-day-top.png",
       "width": 520,
       "height": 390,
       "pngSha256": "4CA867FB61B5BDB9E7BF63DADF0F3192D4A204A6ECB34046729116DD87F5901C",
@@ -302,7 +302,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Bottom",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v94/long-notes-day-bottom.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/long-notes-day-bottom.png",
       "width": 520,
       "height": 390,
       "pngSha256": "8AD7A7401127475D4155AF6245260CAD2761962694058A5D01868367B9C0246C",
@@ -348,10 +348,10 @@
       "scenario": "notes-search-expanded",
       "theme": "Day",
       "state": "Expanded",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v94/notes-search-expanded-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/notes-search-expanded-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "3CB538ECAE56C3B67F324D49AA3A1BD1578CC401A19B92223A09A7E5CAEDF792",
+      "pngSha256": "049CDBE48A15993F4A70BB8C444CDF022C327C351A4925BD04AA31B496C1476B",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "047B98E934A58F87DBBE2DF0E9DB59BD8381E6025E4872AB835253E22BC583B0",

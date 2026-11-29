@@ -18,10 +18,12 @@ internal static class Program
     internal const string ReminderCenterLongTitleFactName = "ReminderCenterLongTitleDisclosure";
     internal const string ReminderCenterTwoRowLayoutFactName = "ReminderCenterTwoRowLayoutAndLazyCustomSnooze";
     internal const string ReminderCenterSnoozeMenuFactName = "ReminderCenterSnoozeMenuBehaviorAndDomainSemantics";
+    internal const string ReminderCenterLeftAxisFlowAndMotionMenuFactName = "ReminderCenterLeftAxisFlowAndMotionMenu";
     internal const string ReminderRulesEditorSmokeFactName = "ReminderRulesEditorRendersAndFindsMode";
     internal const string ConfirmationDialogSmokeFactName = "ConfirmationDialogRendersAndFindsCancel";
     internal const string RuleEditorPrimaryAndDirtyFactName = "ReminderRulesEditorSinglePrimaryActionAndDirtyAccept";
     internal const string RuleEditorLayoutAndReachabilityFactName = "ReminderRulesEditorContentSizedListAndReachableActions";
+    internal const string ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName = "ReminderRulesEditorHeaderCardsPlaceholdersAndUnits";
     internal const string RuleEditorPlainLabelsFactName = "ReminderRulesEditorPlainLanguageLabelsAndAccessibility";
     internal const string RuleEditorLivePreviewFactName = "ReminderRulesEditorLivePreviewMatchesSavedSummary";
     internal const string FloatingQuickAddErrorLayoutFactName = "FloatingQuickAddActionPinnedInErrorState";
@@ -107,6 +109,10 @@ internal static class Program
     private const string ReminderCenterSnoozeMenuFactMeaning =
         "提醒中心稍后提醒菜单应用 #360 纯暖瓷 Surface/透明安全槽/暖棕阴影与菜单项透明零框，五项齐全且「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 暖粉分隔线；" +
         "角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦，选预设一次完成稍后；送达、失败重试与关闭语义不变（#320/#360）";
+    private const string ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning =
+        "提醒中心便签来源 40x40 DIP 容器带 1 DIP 暖边，文档 18x18 等比居中，打开来源 14x14 等比缩放；" +
+        "原计划时间在 460 DIP 同行、400 DIP 将「（北京时间）」整体换行，标题、计划时间、两行动作与自定义稍后表单共享左轴；" +
+        "稍后菜单使用 MotionContextMenu，真实 140/90ms 锚定缩放与淡入淡出、顶层 HWND、键盘 Enter/Esc 回焦及 reduced-motion 即时路径均通过（#367）";
     private const string ReminderRulesEditorSmokeFactMeaning =
         "规则编辑器在隔离桌面完成首帧，并能按自动化标识找到“提醒规则类型”下拉框（#297）";
     private const string ConfirmationDialogSmokeFactMeaning =
@@ -115,6 +121,10 @@ internal static class Program
         "规则编辑器仅窗口级「完成」使用实心主行动，表单提交为次级按钮；有未提交输入时点「完成」自动提交有效输入、拦住无效输入并保留草稿，不悄悄丢弃（#322）";
     private const string RuleEditorLayoutAndReachabilityFactMeaning =
         "规则编辑器在少规则与多规则下列表按内容取高、超上限后列表内滚动、列表与表单间距不超过区块间距、初始高度随内容且不超上限，688/826/1032 DIP 工作区高度下底部按钮与缩放手柄均可达，且取消、8 条上限与字段校验位置不变（#322）";
+    private const string ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning =
+        "提醒规则编辑器标题保留并将 0/8 条计数胶囊化，36x36 DIP 关闭按钮排除拖拽命中且与底部取消/Esc 一样放弃草稿；" +
+        "空态暖白浅卡、规则卡与独立暖白表单卡分层，无 min/max 窗口样式；月日 13x13 glyph 与「选择月份/选择日期」静默占位在未选、选择及清空恢复时正确，" +
+        "固定间隔和倒计时提前量显示分钟，日历周期单位实时切换天/周/个月/年（#367）";
     private const string RuleEditorPlainLabelsFactMeaning =
         "规则编辑器表单不再出现“日历频率 / 重复间隔 / 日历选择”等实现用语，改用最终日常词表；字段可访问名与可见标签一致且 LabeledBy 关系保持完整；四个规则类型名、类型化领域记录、规则 ID 与持久化 JSON 不变（#323）";
     private const string RuleEditorLivePreviewFactMeaning =
@@ -307,10 +317,12 @@ internal static class Program
             [ReminderCenterLongTitleFactName] = false,
             [ReminderCenterTwoRowLayoutFactName] = false,
             [ReminderCenterSnoozeMenuFactName] = false,
+            [ReminderCenterLeftAxisFlowAndMotionMenuFactName] = false,
             [ReminderRulesEditorSmokeFactName] = false,
             [ConfirmationDialogSmokeFactName] = false,
             [RuleEditorPrimaryAndDirtyFactName] = false,
             [RuleEditorLayoutAndReachabilityFactName] = false,
+            [ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName] = false,
             [RuleEditorPlainLabelsFactName] = false,
             [RuleEditorLivePreviewFactName] = false,
             [FloatingQuickAddErrorLayoutFactName] = false,
@@ -461,6 +473,11 @@ internal static class Program
                 ReminderCenterSnoozeMenuScenario.RunSnoozeMenuBehaviorAndDomainSemantics();
                 return (true, ReminderCenterSnoozeMenuFactMeaning);
             });
+            RunFact(ReminderCenterLeftAxisFlowAndMotionMenuFactName, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning, () =>
+            {
+                ReminderCenterSnoozeMenuScenario.RunIssue367VisualFlowAndMotionMenu(theme);
+                return (true, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning);
+            });
             RunFact(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunReminderRulesEditor();
@@ -481,6 +498,11 @@ internal static class Program
                 RuleEditorLayoutAndReachabilityFactMeaning,
                 () => ReminderRulesEditorScenario.RunContentSizedListAndReachableActions(
                     RuleEditorLayoutAndReachabilityFactMeaning));
+            RunFact(
+                ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName,
+                ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning,
+                () => ReminderRulesEditorScenario.RunIssue367HeaderCardsPlaceholdersAndUnits(
+                    ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning));
             RunFact(
                 RuleEditorPlainLabelsFactName,
                 RuleEditorPlainLabelsFactMeaning,

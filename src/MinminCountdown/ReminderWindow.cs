@@ -500,19 +500,19 @@ internal sealed class ReminderCenterWindow : Window
         var scheduledMoment = new TextBlock
         {
             Text = $"计划：{DateDisplay.FullMoment(item.Key.ScheduledUtc)}",
+            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap
         };
-        scheduledMoment.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         scheduledMoment.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         AutomationProperties.SetAutomationId(scheduledMoment, "ReminderEntryScheduledMoment");
         var scheduledTimeZone = new TextBlock
         {
             Text = "（北京时间）",
+            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap
         };
-        scheduledTimeZone.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         scheduledTimeZone.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         AutomationProperties.SetAutomationId(scheduledTimeZone, "ReminderEntryScheduledTimeZone");
         var scheduleFlow = new WrapPanel();

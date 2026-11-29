@@ -427,6 +427,7 @@ internal sealed class ReminderRulesEditorWindow : Window
             Width = 36,
             Height = 36,
             MinWidth = 0,
+            MinHeight = 0,
             Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,

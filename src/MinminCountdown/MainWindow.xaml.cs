@@ -1776,7 +1776,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             };
             name.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目。
-            // #369：主角徽章移至辅助带，长标题与徽章都不再被首行剩余时间列挤压。
+            // #364：「最近期待」直接跟在标题文本后；横向标题宿主不挤压固定剩余时间列。
             var title = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -1855,27 +1855,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 var badge = new Border
                 {
                     Child = badgeText,
-                    Margin = new Thickness(8, 0, 0, 0),
-                    Padding = new Thickness(8, 2, 8, 2),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    Padding = new Thickness(3, 2, 3, 2),
                     IsHitTestVisible = false,
                     Focusable = false,
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 badge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
                 badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
-                var deadlineWithBadge = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                deadlineWithBadge.Children.Add(deadline);
-                deadlineWithBadge.Children.Add(badge);
-                band.Children.Add(deadlineWithBadge);
+                title.Children.Add(badge);
             }
-            else
-            {
-                band.Children.Add(deadline);
-            }
+            band.Children.Add(deadline);
             band.Children.Add(tagChips);
             Grid.SetColumn(remaining, 1);
             Grid.SetColumn(blocksHost.Surface, 1);

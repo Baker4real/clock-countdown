@@ -56,15 +56,19 @@ public sealed partial class FloatingWindow
             FontWeight = FontWeights.SemiBold
         };
         title.SetResourceReference(TextBlock.ForegroundProperty, theme.TextBrushKey);
-        content.Children.Add(title);
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.Children.Add(title);
+        content.Children.Add(titleRow);
 
-        var badgeRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
-        badgeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        badgeRow.ColumnDefinitions.Add(new ColumnDefinition());
+        var timeRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        timeRow.ColumnDefinitions.Add(new ColumnDefinition());
         var badge = new Border
         {
             Name = "FloatingWorkdayCompletionBadge",
             MinHeight = 24,
+            Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(9, 2, 9, 2),
             CornerRadius = new CornerRadius(10),
             VerticalAlignment = VerticalAlignment.Stretch,
@@ -104,7 +108,8 @@ public sealed partial class FloatingWindow
         badgeContent.Children.Add(badgeText);
         badge.Child = badgeContent;
         _workdayCompletionBadge = badge;
-        badgeRow.Children.Add(badge);
+        Grid.SetColumn(badge, 1);
+        titleRow.Children.Add(badge);
         var time = new TextBlock
         {
             Name = "FloatingWorkdayCompletionTime",
@@ -120,10 +125,9 @@ public sealed partial class FloatingWindow
             new Typeface((FontFamily)FindResource("UiFontFamily"), time.FontStyle, time.FontWeight, time.FontStretch),
             time.FontSize,
             VisualTreeHelper.GetDpi(this).PixelsPerDip) + 0.5;
-        Grid.SetColumn(time, 1);
-        badgeRow.Children.Add(time);
-        Grid.SetRow(badgeRow, 1);
-        content.Children.Add(badgeRow);
+        timeRow.Children.Add(time);
+        Grid.SetRow(timeRow, 1);
+        content.Children.Add(timeRow);
 
         var income = new InteractiveStatusTextBlock
         {

@@ -74,12 +74,12 @@ internal static class FloatingNoteSearchScenario
                 () => WindowValidationInput.RaisePreviewKey(floating, Key.F, ModifierKeys.Control),
                 failures);
 
-            Check(failures, "展开搜索显示 16x16 共享描边放大镜与占位提示",
-                searchIcon.IsVisible && searchIcon.ActualWidth == 16 && searchIcon.ActualHeight == 16 &&
+            Check(failures, $"展开搜索显示 14x14 共享描边放大镜与占位提示（actual={searchIcon.ActualWidth:R}x{searchIcon.ActualHeight:R}, visible={searchIcon.IsVisible}, data={ReferenceEquals(searchIcon.Data, floating.FindResource("IconSearchGeometry"))}, stroke={searchIcon.Stroke is not null}, hit={searchIcon.IsHitTestVisible}, focusable={searchIcon.Focusable}, placeholder={placeholder.IsVisible}/{placeholder.Text}）",
+                searchIcon.IsVisible && Math.Abs(searchIcon.ActualWidth - 14) <= 0.01 && Math.Abs(searchIcon.ActualHeight - 14) <= 0.01 &&
                 ReferenceEquals(searchIcon.Data, floating.FindResource("IconSearchGeometry")) &&
-                searchIcon.Stroke is not null && !searchIcon.IsHitTestVisible &&
+                searchIcon.Stroke is not null && !searchIcon.IsHitTestVisible && !searchIcon.Focusable &&
                 placeholder.IsVisible && placeholder.Text == "搜索便签");
-            Check(failures, "展开空搜索隐藏 20x20 清除钮且底栏显示蜜桃激活圆底",
+            Check(failures, "展开空搜索隐藏 28x28 清除钮且底栏显示蜜桃激活圆底",
                 searchClear.Visibility == Visibility.Collapsed &&
                 BrushMatches(activeSlot.Background, floating.FindResource("PeachTintBrush") as System.Windows.Media.Brush));
 
@@ -89,8 +89,9 @@ internal static class FloatingNoteSearchScenario
                 failures,
                 "搜索词写入共享工作区筛选",
                 string.Equals(workspace.Snapshot.Filter.NoteSearch, SearchTerm, StringComparison.Ordinal));
-            Check(failures, "非空搜索显示 20x20 清除钮及准确自动化名称",
-                searchClear.IsVisible && searchClear.ActualWidth == 20 && searchClear.ActualHeight == 20 &&
+            Check(failures, "非空搜索显示 28x28 清除钮及准确自动化名称",
+                searchClear.IsVisible && searchClear.ActualWidth == 28 && searchClear.ActualHeight == 28 &&
+                !searchClear.Focusable && !searchClear.IsTabStop &&
                 string.Equals(AutomationProperties.GetName(searchClear), "清空当前搜索词", StringComparison.Ordinal));
             Keyboard.Focus(search);
             PointerClick(searchClear);
@@ -100,6 +101,23 @@ internal static class FloatingNoteSearchScenario
                 inputRow.Visibility == Visibility.Visible && ReferenceEquals(Keyboard.FocusedElement, search) &&
                 searchClear.Visibility == Visibility.Collapsed &&
                 BrushMatches(activeSlot.Background, floating.FindResource("PeachTintBrush") as System.Windows.Media.Brush));
+
+            var longInlineTerm = new string('长', 140);
+            search.Text = longInlineTerm;
+            search.CaretIndex = search.Text.Length;
+            search.ApplyTemplate();
+            var contentHost = search.Template.FindName("PART_ContentHost", search) as ScrollViewer;
+            contentHost?.ScrollToRightEnd();
+            Settle(floating);
+            var contentBounds = contentHost is null ? Rect.Empty : Bounds(contentHost, search);
+            var clearBounds = Bounds(searchClear, search);
+            Check(failures, $"140 字无断行搜索词保留全文、可滚到尾字且不被 28x28 清除钮裁切遮碰（text={search.Text.Length}, filter={workspace.Snapshot.Filter.NoteSearch.Length}, extent={contentHost?.ExtentWidth:0.##}, viewport={contentHost?.ViewportWidth:0.##}, offset={contentHost?.HorizontalOffset:0.##}/{contentHost?.ScrollableWidth:0.##}, content={contentBounds}, clear={clearBounds}, padding={search.Padding}, focus={ReferenceEquals(Keyboard.FocusedElement, search)}）",
+                search.Text.Length == 140 &&
+                string.Equals(workspace.Snapshot.Filter.NoteSearch, longInlineTerm, StringComparison.Ordinal) &&
+                contentHost is not null && contentHost.ExtentWidth > contentHost.ViewportWidth &&
+                Math.Abs(contentHost.HorizontalOffset - contentHost.ScrollableWidth) <= 0.5 &&
+                search.Padding.Right >= 44 && clearBounds.Left - contentBounds.Right >= 7.5 &&
+                ReferenceEquals(Keyboard.FocusedElement, search));
             search.Text = SearchTerm;
             Settle(floating);
             Check(
@@ -346,6 +364,10 @@ internal static class FloatingNoteSearchScenario
         });
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
     }
+
+    private static Rect Bounds(FrameworkElement element, FrameworkElement relativeTo) =>
+        element.TransformToVisual(relativeTo).TransformBounds(
+            new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
     private static bool BrushMatches(System.Windows.Media.Brush? actual, System.Windows.Media.Brush? expected) =>
         actual is System.Windows.Media.SolidColorBrush left &&

@@ -96,8 +96,8 @@ internal static class Program
         "悬浮窗在隔离桌面完成首帧，并能按自动化标识找到“打开管理窗口”按钮（#297）";
     private const string FloatingNoteSearchFactMeaning =
         "悬浮窗从 Ctrl+F、搜索按钮和提示条词钮展开搜索都在布局后聚焦输入框，连续触发不在入口返回前重入；" +
-        "#366 补齐 16x16 放大镜、32 DIP 文本/占位、非空 20x20 清除与清空保焦、28 DIP 底栏蜜桃激活槽、" +
-        "101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变";
+        "#366 补齐 14x14 放大镜、32 DIP 文本/占位、非空 28x28 清除与清空保焦、28 DIP 底栏蜜桃激活槽、" +
+        "140 字无断行词末尾可达且不被清除钮遮碰、101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变";
     private const string ReminderCenterSmokeFactMeaning =
         "提醒中心在隔离桌面完成首帧，并能按自动化标识找到“全部知道了”按钮（#297）";
     private const string ReminderCenterLongTitleFactMeaning =
@@ -130,7 +130,7 @@ internal static class Program
     private const string RuleEditorLivePreviewFactMeaning =
         "规则编辑器表单中的一句话预览随所有输入实时更新，在四类规则与各日历周期下均与保存后规则行摘要完全一致，并在输入未补全或越界时给出清晰提示、适配系统高对比度（#323）";
     private const string FloatingQuickAddErrorLayoutFactMeaning =
-        "悬浮窗快速新增使用 319 DIP 纯暖白固定闭环外壳、四边 1 DIP/6 DIP 圆角/12 DIP 阴影、24 DIP 顶壳与固定 20x3 珊瑚短标；" +
+        "悬浮窗快速新增使用 319 DIP 纯暖白固定闭环外壳、四边 1 DIP/6 DIP 圆角/12 DIP 阴影、24 DIP 顶壳与固定 18x3 珊瑚短标；" +
         "字段区接入共享滚动渐隐而底栏及 1 DIP 分隔固定；提醒按钮含铃铛和动态条数，零规则摘要折叠，显隐复用可中断 HeightRevealMotion；" +
         "原有出错可达、展开回顶、170 DIP 限高与 Tab 顺序不变（#318/#366）";
     private const string SecondaryDwmSupportedFactMeaning =
@@ -285,14 +285,14 @@ internal static class Program
         "横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）";
     private const string MainWindowIssue364PolishFactMeaning =
         "管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；" +
-        "三处共享 # 标签芯片、双幽灵动作、首条未到期主角/空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/" +
-        "悬停焦点暂停/错误常驻和 732+52 几何均符合 #364";
+        "三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、" +
+        "空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364";
     private const string Issue365ScrollContextFactMeaning =
         "16 张长便签在中段与底端真实滚动时，同步位移的同卡底护板覆盖日期条下沿外 2 DIP 且不漏正文残字，" +
         "sticky 日期条保持 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、" +
-        "22+28 DIP 渐隐，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
+        "共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板；边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
     private const string Issue366CountdownClosureFactMeaning =
-        "下班系统卡使用指定暖金微光、30 DIP 内容边距与 24/15/12 排版，标题下蜜桃满行高徽章含 10x10 矢量火花和固定下班时刻；" +
+        "下班系统卡使用指定暖金微光、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 矢量火花，固定下班时刻保留第二行右对齐；" +
         "主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、" +
         "至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）";
 

@@ -364,20 +364,34 @@ internal static class Issue365ScrollContextScenario
             var expectedAlpha = (byte)Math.Round(byte.MaxValue * (stickyProfile ? 0.4 : 0.18));
             Check(Math.Abs(stops[0].Color.A - expectedAlpha) <= 1,
                 $"{state} 上缘 alpha 错误，actual={stops[0].Color.A}，expected={expectedAlpha}", failures);
-            if (!stickyProfile)
+            if (stickyProfile)
             {
-                Check(stops.Any(stop => stop.Color.A == expectedAlpha && Math.Abs(stop.Offset * height - 22) <= 0.75) &&
-                      stops.Any(stop => stop.Color.A == byte.MaxValue && Math.Abs(stop.Offset * height - 50) <= 0.75),
-                    $"{state} 上缘应为 22 DIP 挡板 + 28 DIP 渐变，actual={DescribeMask(scroller)}", failures);
+                var edgeOffsets = stops.Where(stop => stop.Color.A == expectedAlpha)
+                    .Select(stop => stop.Offset).OrderBy(offset => offset).ToArray();
+                var coverDip = edgeOffsets.Length == 2 ? edgeOffsets[^1] * height : double.NaN;
+                var composite = (Presenter(scroller)?.OpacityMask as DrawingBrush)?.Drawing as DrawingGroup;
+                var opaqueGuard = composite?.Children.OfType<GeometryDrawing>().LastOrDefault();
+                var guardRect = (opaqueGuard?.Geometry as RectangleGeometry)?.Rect;
+                var guardOpaque = opaqueGuard?.Brush is SolidColorBrush guardBrush && guardBrush.Color == Colors.Black;
+                Check(edgeOffsets.Length == 2 &&
+                      stops.Any(stop => stop.Color.A == byte.MaxValue &&
+                          Math.Abs((stop.Offset - edgeOffsets[^1]) * height - 18) <= 0.75) &&
+                      guardOpaque && guardRect.HasValue && Math.Abs(guardRect.Value.Height - coverDip) <= 0.75,
+                    $"{state} sticky 必须在日期条下沿起 18 DIP 渐隐，并以独立不透明护板覆盖日期条，" +
+                    $"coverDip={coverDip:0.##}，guard={guardRect}，actual={DescribeMask(scroller)}", failures);
+            }
+            else
+            {
+                Check(stops.Any(stop => stop.Color.A == byte.MaxValue && Math.Abs(stop.Offset * height - 18) <= 0.75),
+                    $"{state} 共享上缘应为 alpha 0.18 到 18 DIP 处全不透明，不得另加 22+28 挡板，actual={DescribeMask(scroller)}", failures);
             }
         }
         if (below)
         {
             const byte expectedAlpha = 26;
             Check(Math.Abs(stops[^1].Color.A - expectedAlpha) <= 1 &&
-                  stops.Any(stop => stop.Color.A == byte.MaxValue && Math.Abs((1 - stop.Offset) * height - 50) <= 0.75) &&
-                  stops.Any(stop => stop.Color.A == expectedAlpha && Math.Abs((1 - stop.Offset) * height - 22) <= 0.75),
-                $"{state} 下缘应为 alpha 0.10、22 DIP 挡板 + 28 DIP 渐变，actual={DescribeMask(scroller)}",
+                  stops.Any(stop => stop.Color.A == byte.MaxValue && Math.Abs((1 - stop.Offset) * height - 18) <= 0.75),
+                $"{state} 共享下缘应在 18 DIP 前全不透明、边缘 alpha 0.10，不得另加 22+28 挡板，actual={DescribeMask(scroller)}",
                 failures);
         }
         if (evidenceDirectory is not null)

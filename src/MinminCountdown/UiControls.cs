@@ -1695,8 +1695,7 @@ internal static class SecondaryWindowChrome
 internal sealed class ScrollContextHint : IDisposable
 {
     private static readonly TimeSpan RevealDelay = TimeSpan.FromSeconds(1.2);
-    private const double SharedGuardLength = 22;
-    private const double SharedFadeLength = 28;
+    private const double SharedFadeLength = 18;
     private const double SharedAboveOpacity = 0.18;
     private const double SharedBelowOpacity = 0.10;
     private const double StickyFadeLength = 18;
@@ -1907,9 +1906,8 @@ internal sealed class ScrollContextHint : IDisposable
             Math.Clamp(offset, 0, 1)));
 
         var both = key.Above && key.Below;
-        var sharedTotal = Math.Min(SharedGuardLength + SharedFadeLength, height / (both ? 2 : 1));
-        var sharedGuard = sharedTotal * SharedGuardLength / (SharedGuardLength + SharedFadeLength);
-        var sharedFade = sharedTotal - sharedGuard;
+        // #365：普通共享列表只有 18 DIP 渐变，不另加挡板；sticky 的不透明区和 18 DIP 起点单独合成。
+        var sharedFade = Math.Min(SharedFadeLength, height / (both ? 2 : 1));
         var stickyCoverBottom = 0d;
         if (key.Above)
         {
@@ -1918,7 +1916,7 @@ internal sealed class ScrollContextHint : IDisposable
                 // sticky 本身与其上方完全不透明；18 DIP / 40% 渐隐从它下沿重新开始。
                 stickyCoverBottom = Math.Clamp(sticky.Bottom, 0, height);
                 // 小视口两侧提示不得交叠成额外暗带；sticky 渐隐在下缘渐隐起点前结束。
-                var oppositeFadeStart = key.Below ? height - sharedTotal : height;
+                var oppositeFadeStart = key.Below ? height - sharedFade : height;
                 var fade = Math.Min(StickyFadeLength, Math.Max(0, oppositeFadeStart - stickyCoverBottom));
                 Add(StickyEdgeOpacity, 0);
                 Add(StickyEdgeOpacity, stickyCoverBottom / height);
@@ -1927,8 +1925,7 @@ internal sealed class ScrollContextHint : IDisposable
             else
             {
                 Add(SharedAboveOpacity, 0);
-                Add(SharedAboveOpacity, sharedGuard / height);
-                Add(1, (sharedGuard + sharedFade) / height);
+                Add(1, sharedFade / height);
             }
         }
         else
@@ -1938,8 +1935,7 @@ internal sealed class ScrollContextHint : IDisposable
 
         if (key.Below)
         {
-            Add(1, 1 - (sharedGuard + sharedFade) / height);
-            Add(SharedBelowOpacity, 1 - sharedGuard / height);
+            Add(1, 1 - sharedFade / height);
             Add(SharedBelowOpacity, 1);
         }
         else

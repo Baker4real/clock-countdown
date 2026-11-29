@@ -318,10 +318,10 @@ internal sealed class ApplicationTheme : IDisposable
 
     private static void WriteIssue366Resources(ResourceDictionary resources)
     {
-        // #366：收尾卡专属层级保留直接验收的 24/15/12 DIP，同时服从 #229 的显式 token 消费。
+        // #366：收尾卡专属层级保留直接验收的 24/15/13 DIP，固定时刻守住父票 13 DIP 下限。
         resources["WorkdayCompletionTitleFontSize"] = 24d;
         resources["WorkdayCompletionBadgeFontSize"] = 15d;
-        resources["WorkdayCompletionTimeFontSize"] = 12d;
+        resources["WorkdayCompletionTimeFontSize"] = 13d;
     }
 
     private static void WriteIssue364Resources(ResourceDictionary resources, bool highContrast)

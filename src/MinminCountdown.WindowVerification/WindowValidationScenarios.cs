@@ -4299,6 +4299,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             TraceAnchoringForValidation("after-keyboard-focus-probe");
             // 放在最后：设置按钮与“…”编辑会揭示管理窗口，避免扰动前面的聚焦类探针。
             var bottomCommand = ProbeBottomCommandScenarios();
+            bottomCommand = bottomCommand with
+            {
+                QuickAddReopensAtTop = bottomCommand.QuickAddReopensAtTop &&
+                    ProbeQuickAddExceptionCleanupReopensAtTop()
+            };
             TraceAnchoringForValidation("after-bottom-command-probe");
             var structure = ProbeStructureScenarios();
 
@@ -5244,7 +5249,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
     ///     #117/#359 悬浮窗便签底部命令区与卡片视觉探针：默认收起的“＋ 添加便签”、“设置”打开主窗口、
     ///     “…”菜单编辑/删除、日期印记 pastel 轮换、统一暖白矢量卡底与手写体装饰。
     /// </summary>
-    private FloatingBottomCommandScenarios ProbeBottomCommandScenarios()
+    private FloatingBottomCommandScenarios ProbeBottomCommandScenarios(
+        Action? afterQuickAddScrolledForValidation = null)
     {
         var originalWorkspace = _workspace;
         var originalFilter = Workspace.Snapshot.Filter;
@@ -5503,6 +5509,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 window.FloatingNotesCommandScroller.ScrollToBottom();
                 WindowValidationInput.Pump(window.Dispatcher);
                 window.UpdateLayout();
+                afterQuickAddScrolledForValidation?.Invoke();
                 var commandAreaBottom = ValidationBounds(window.FloatingNotesCommandArea).Bottom;
                 var scrolledBarBounds = ValidationBounds(window.FloatingNotesCommandBar);
                 var commandBarReachableAtBottom =
@@ -5573,6 +5580,13 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         }
         finally
         {
+            // 任何异常路径都先复位命令区请求偏移，再收起并清理后续状态；否则 _quickAddExpanded
+            // 仍为 true 时，下一次展开不会触发产品 opening 回顶，旧偏移会直接复现。
+            window.FloatingNotesCommandScroller.ScrollToHome();
+            window.SetQuickAddExpanded(false);
+            window.FloatingNoteText.Text = string.Empty;
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
             foreach (var id in createdNoteIds)
             {
                 Workspace.Apply(new DeleteNoteChange(id));
@@ -5593,6 +5607,54 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 managerWindow.Activate();
                 WindowValidationInput.Pump(window.Dispatcher);
             }
+        }
+    }
+
+    // CODING_STANDARDS「验证探针收尾复原它改过的窗口状态」：不仅走正常收起路径，还在真实共享探针
+    // 滚到底后注入异常。外层 finally 必须先回顶再收起；随后再次展开长正文仍须从表单顶部开始。
+    private bool ProbeQuickAddExceptionCleanupReopensAtTop()
+    {
+        var originalWorkspace = _workspace;
+        var expected = new InvalidOperationException("快速新增共享探针异常收尾回归");
+        var observedExpectedException = false;
+        try
+        {
+            try
+            {
+                _ = ProbeBottomCommandScenarios(afterQuickAddScrolledForValidation: () => throw expected);
+            }
+            catch (InvalidOperationException exception) when (ReferenceEquals(exception, expected))
+            {
+                observedExpectedException = true;
+            }
+
+            var collapsedAfterException =
+                window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                window.FloatingNotesCommandScroller.VerticalOffset <= 0.5;
+
+            ShowWorkspace(WorkspaceKind.Notes);
+            window.SetQuickAddExpanded(true);
+            window.FloatingNoteText.Text = new string('敏', 60);
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+            var reopensAtTop =
+                observedExpectedException &&
+                window.FloatingNoteEntry.IsVisible &&
+                window.FloatingNotesCommandScroller.ScrollableHeight > 0.5 &&
+                window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
+                Math.Abs(
+                    ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                    ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5;
+            return collapsedAfterException && reopensAtTop;
+        }
+        finally
+        {
+            window.FloatingNotesCommandScroller.ScrollToHome();
+            window.SetQuickAddExpanded(false);
+            window.FloatingNoteText.Text = string.Empty;
+            ShowWorkspace(originalWorkspace);
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
         }
     }
 

@@ -88,9 +88,9 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Require(IsSameOrDescendant(commandScroller, noteEntry) && IsSameOrDescendant(addButton, noteEntry) &&
                     !IsSameOrDescendant(topShell, commandScroller) && !IsSameOrDescendant(addButton, commandScroller),
                 "固定外壳必须同时承载滚动字段、固定顶壳和固定底栏，顶壳与底栏不得位于字段 ScrollViewer 内。");
-            Require(topShell.Height == 24 && shortMarker.Width == 20 && shortMarker.Height == 3 &&
+            Require(topShell.Height == 24 && shortMarker.Width == 18 && shortMarker.Height == 3 &&
                     footerDivider.Height == 1,
-                "顶壳应为 24 DIP 并固定 20x3 珊瑚短标，底栏前应有 1 DIP 暖粉分隔线。");
+                "顶壳应为 24 DIP 并固定 18x3 珊瑚短标，底栏前应有 1 DIP 暖粉分隔线。");
             Require(reminderSummary.Visibility == Visibility.Collapsed,
                 "零规则且无校验提示时静态提醒摘要必须折叠。");
             var reminderButtonText = VisualDescendants<TextBlock>(manageReminderRules)

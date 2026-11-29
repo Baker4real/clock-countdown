@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -500,24 +501,51 @@ internal static class MainWindowIssue364PolishScenario
     private static void VerifyHero(Border card, bool expected, string label, ICollection<string> failures)
     {
         var badge = VisualDescendants<TextBlock>(card).SingleOrDefault(text => text.Text == "最近期待");
+        var title = VisualDescendants<TextBlock>(card).SingleOrDefault(text => text.Uid == "CountdownRowTitleText");
+        var remaining = VisualDescendants<TextBlock>(card).SingleOrDefault(text => text.Tag is MainCountdownBlocksHost);
         var track = VisualDescendants<WpfRectangle>(card)
             .SingleOrDefault(rectangle => AutomationProperties.GetAutomationId(rectangle) == "MainPrimaryCountdownAccentTrack");
         var gradient = card.Background as LinearGradientBrush;
         var gradientMatches = gradient is not null && gradient.GradientStops.Count == 2 &&
             gradient.GradientStops[0].Color == ParseColor("#FFFFF9FA") &&
             gradient.GradientStops[1].Color == ParseColor("#FFFDF1F4");
-        var badgeMatches = badge?.Parent is Border capsule && !capsule.IsHitTestVisible && !capsule.Focusable &&
+        var titleBounds = title is null ? Rect.Empty : Bounds(title, card);
+        var remainingBounds = remaining is null ? Rect.Empty : Bounds(remaining, card);
+        var badgeMatches = badge?.Parent is Border capsule && title is not null && remaining is not null &&
+                           title.Parent is StackPanel titleRow && titleRow.Orientation == Orientation.Horizontal &&
+                           ReferenceEquals(title.Parent, capsule.Parent) && !capsule.IsHitTestVisible && !capsule.Focusable &&
                            capsule.CornerRadius.TopLeft >= capsule.ActualHeight / 2 - 0.5 &&
                            badge.DesiredSize.Width <= badge.ActualWidth + 0.5 &&
-                           Bounds(capsule, card).Right <= Bounds((FrameworkElement)capsule.Parent, card).Right + 0.5;
+                           title.TextWrapping == TextWrapping.NoWrap && title.TextTrimming == TextTrimming.None &&
+                           Measure(title) <= title.ActualWidth + 0.5 &&
+                           Bounds(capsule, card) is var capsuleBounds &&
+                           capsuleBounds.Left >= titleBounds.Right + 3.5 &&
+                           Math.Abs((capsuleBounds.Top + capsuleBounds.Bottom) -
+                                    (titleBounds.Top + titleBounds.Bottom)) <= 1 &&
+                           titleBounds.Right <= remainingBounds.Left + 0.5 &&
+                           capsuleBounds.Right <= remainingBounds.Left + 0.5 &&
+                           capsuleBounds.Right <= Bounds(titleRow, card).Right + 0.5;
         var trackMatches = track is not null && Math.Abs(track.Width - 3.5) <= 0.01 &&
                            Math.Abs(track.RadiusX - 1.75) <= 0.01 && Math.Abs(track.RadiusY - 1.75) <= 0.01 &&
                            !track.IsHitTestVisible && Bounds(track, card).Left <= 1.5;
         Check(expected ? gradientMatches && badgeMatches && trackMatches : !gradientMatches && badge is null && track is null,
-            $"{label} 樱花渐变/3.5 DIP 圆头轨/最近期待微章应{(expected ? "完整存在" : "完全不用")}" +
-            $"（gradient={gradientMatches}, badge={badgeMatches}, track={trackMatches}, " +
-            $"trackWidth={track?.Width}, trackLeft={(track is null ? -1 : Bounds(track, card).Left):0.##}, " +
-            $"badgeWidth={badge?.ActualWidth}/{badge?.DesiredSize.Width}）", failures);
+            $"{label} 樱花渐变/3.5 DIP 圆头轨成立，最近期待必须在完整标题旁且不侵入剩余时间列，" +
+            $"应{(expected ? "完整存在" : "完全不用")}（gradient={gradientMatches}, badge={badgeMatches}, track={trackMatches}, " +
+            $"title={titleBounds}, titleTextWidth={(title is null ? -1 : Measure(title)):0.##}, " +
+            $"remaining={remainingBounds}, badgeWidth={badge?.ActualWidth}/{badge?.DesiredSize.Width}）", failures);
+    }
+
+    private static double Measure(TextBlock text)
+    {
+        var formatted = new FormattedText(
+            text.Text,
+            CultureInfo.CurrentCulture,
+            text.FlowDirection,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+            text.FontSize,
+            Brushes.Black,
+            VisualTreeHelper.GetDpi(text).PixelsPerDip);
+        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
     }
 
     private static void VerifyEmptyHalo(MainWindow main, bool countdowns, ICollection<string> failures)

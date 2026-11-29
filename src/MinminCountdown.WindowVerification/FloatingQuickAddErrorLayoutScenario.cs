@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
@@ -20,7 +21,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
 {
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
-    internal static (bool Passed, string Explanation) Run(string meaning)
+    internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
     {
         var settingsPath = Path.Combine(
             Path.GetTempPath(),
@@ -50,6 +51,10 @@ internal static class FloatingQuickAddErrorLayoutScenario
             var commandArea = FindNamed<FrameworkElement>(floating, "FloatingNotesCommandArea");
             var commandScroller = FindNamed<ScrollViewer>(floating, "FloatingNotesCommandScroller");
             var noteEntry = FindNamed<Border>(floating, "FloatingNoteEntry");
+            var topShell = FindNamed<Border>(floating, "FloatingQuickAddTopShell");
+            var shortMarker = FindNamed<Border>(floating, "FloatingQuickAddShortMarker");
+            var footerDivider = FindNamed<Border>(floating, "FloatingQuickAddFooterDivider");
+            var reminderSummary = FindNamed<TextBlock>(floating, "FloatingReminderRulesSummary");
             var noteText = FindNamed<TextBox>(floating, "FloatingNoteText");
             var noteTextError = FindNamed<TextBlock>(floating, "FloatingNoteTextError");
             var noteDate = FindNamed<DatePicker>(floating, "FloatingNoteDate");
@@ -75,6 +80,35 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Click(addToggle, floating);
             Require(noteEntry.IsVisible && addButton.IsVisible && addButton.IsEnabled,
                 "展开快速新增后表单与“添加”按钮必须可见可用。");
+            Require(noteEntry.BorderThickness == new Thickness(1) && noteEntry.CornerRadius == new CornerRadius(6) &&
+                    Math.Abs(noteEntry.ActualWidth - 319) <= 0.5 &&
+                    BrushMatches(noteEntry.Background, floating.FindResource("PanelBrush") as Brush) &&
+                    noteEntry.Effect is DropShadowEffect { BlurRadius: 12 },
+                "快速新增必须是 319 DIP 纯暖白、完整四边 1 DIP、6 DIP 圆角与 12 DIP 柔和阴影的固定外壳。");
+            Require(IsSameOrDescendant(commandScroller, noteEntry) && IsSameOrDescendant(addButton, noteEntry) &&
+                    !IsSameOrDescendant(topShell, commandScroller) && !IsSameOrDescendant(addButton, commandScroller),
+                "固定外壳必须同时承载滚动字段、固定顶壳和固定底栏，顶壳与底栏不得位于字段 ScrollViewer 内。");
+            Require(topShell.Height == 24 && shortMarker.Width == 20 && shortMarker.Height == 3 &&
+                    footerDivider.Height == 1,
+                "顶壳应为 24 DIP 并固定 20x3 珊瑚短标，底栏前应有 1 DIP 暖粉分隔线。");
+            Require(reminderSummary.Visibility == Visibility.Collapsed,
+                "零规则且无校验提示时静态提醒摘要必须折叠。");
+            var reminderButtonText = VisualDescendants<TextBlock>(manageReminderRules)
+                .SingleOrDefault(text => text.Name == "FloatingManageReminderRulesText");
+            Require(reminderButtonText is not null &&
+                    VisualDescendants<System.Windows.Shapes.Path>(manageReminderRules).Any(path =>
+                        ReferenceEquals(path.Data, floating.FindResource("IconBellOutlineGeometry"))),
+                "提醒规则按钮必须左嵌共享铃铛图标和动态文字槽。");
+            WindowScenarioAccess.SetFloatingReminderRules(floating,
+                [new AbsoluteOnceReminderRule("quick-add-count", FixtureUtc.AddDays(1))]);
+            Settle(floating);
+            Require(reminderSummary.IsVisible && reminderSummary.Text.Contains("1", StringComparison.Ordinal) &&
+                    reminderButtonText?.Text.Contains("1", StringComparison.Ordinal) == true,
+                "经真实编辑器新增一条规则后按钮与摘要都必须动态显示条数。");
+            WindowScenarioAccess.SetFloatingReminderRules(floating, Array.Empty<ReminderRule>());
+            Settle(floating);
+            Require(reminderSummary.Visibility == Visibility.Collapsed && reminderButtonText?.Text.Contains("0", StringComparison.Ordinal) != true,
+                "规则清零后摘要重新折叠且按钮不残留旧条数。");
             var expandedCommandLimitHeight = ResolveCommandOuterElement(commandArea, commandScroller).ActualHeight;
             Require(expandedCommandLimitHeight <= 170.5,
                 $"展开态命令区高度必须守住 170 DIP 限高，实际为 {expandedCommandLimitHeight:0.##}。");
@@ -86,6 +120,9 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Require(commandScroller.ScrollableHeight > 0.5,
                 $"输入长正文后字段区应真实可滚动，实际 ScrollableHeight={commandScroller.ScrollableHeight:0.##}。");
             var addBoundsBeforeScroll = Bounds(addButton, root);
+            var topShellBoundsBeforeScroll = Bounds(topShell, root);
+            var markerBoundsBeforeScroll = Bounds(shortMarker, root);
+            var dividerBoundsBeforeScroll = Bounds(footerDivider, root);
             var textBoundsBeforeScroll = Bounds(noteText, root);
             commandScroller.ScrollToBottom();
             Settle(floating);
@@ -98,7 +135,30 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Require(Math.Abs(addBoundsAfterScroll.Top - addBoundsBeforeScroll.Top) <= 0.5 &&
                     Math.Abs(addBoundsAfterScroll.Bottom - addBoundsBeforeScroll.Bottom) <= 0.5,
                 $"字段区滚动时“添加”所在动作行必须固定在命令区底部不得移动：before={addBoundsBeforeScroll}，after={addBoundsAfterScroll}。");
+            Require(Bounds(topShell, root) == topShellBoundsBeforeScroll &&
+                    Bounds(shortMarker, root) == markerBoundsBeforeScroll &&
+                    Bounds(footerDivider, root) == dividerBoundsBeforeScroll,
+                "字段滚动时顶壳、珊瑚短标与底部分隔线必须固定，不得随内容滚走。");
             RequireCompletelyVisibleAndClickable(addButton, root, taskCard, "字段滚到底时的“添加”按钮");
+            commandScroller.ApplyTemplate();
+            var commandPresenter = commandScroller.Template.FindName("PART_ScrollContentPresenter", commandScroller) as ScrollContentPresenter
+                ?? throw new InvalidOperationException("快速新增字段区缺少真实 ScrollContentPresenter。");
+            Require(WindowValidationInput.WaitUntil(floating.Dispatcher,
+                    () => commandPresenter.OpacityMask is LinearGradientBrush, 2500),
+                "快速新增滚到底后必须接入共享滚动上下文提示。");
+            Require(commandPresenter.OpacityMask is LinearGradientBrush bottomMask &&
+                    Math.Abs(bottomMask.GradientStops.First().Color.A - 46) <= 1 &&
+                    bottomMask.GradientStops.Last().Color.A == 255,
+                "快速新增底部态应出现上方 0.18 渐隐且底缘保持完全不透明。");
+            commandScroller.ScrollToHome();
+            Settle(floating);
+            Require(WindowValidationInput.WaitUntil(floating.Dispatcher,
+                    () => commandPresenter.OpacityMask is LinearGradientBrush, 2500),
+                "快速新增回顶后必须保留下缘滚动提示。");
+            Require(commandPresenter.OpacityMask is LinearGradientBrush topMask &&
+                    topMask.GradientStops.First().Color.A == 255 &&
+                    Math.Abs(topMask.GradientStops.Last().Color.A - 26) <= 1,
+                "快速新增顶部态应保留下方 0.10 渐隐且顶缘保持完全不透明。");
 
             // 2. 正文留空出错态：多出一行错误，“添加”仍完整位于视口内并可点击；错误文案与输入框同时可见。
             var captureDirectory = CreateCaptureDirectory();
@@ -199,6 +259,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
             VerifyTabSequence(floating, expectedOrder);
 
             Click(addToggle, floating);
+            VerifyHeightRevealMotion(floating, theme, noteEntry, addToggle);
             return (true, meaning);
         }
         finally
@@ -211,6 +272,80 @@ internal static class FloatingQuickAddErrorLayoutScenario
             DeleteSettingsFiles(settingsPath);
         }
     }
+
+    private static void VerifyHeightRevealMotion(
+        FloatingWindow floating,
+        ApplicationTheme theme,
+        Border shell,
+        Button toggle)
+    {
+        double target;
+        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+        {
+            theme.Apply();
+            Click(toggle, floating);
+            target = shell.ActualHeight;
+            Require(IsExpandedFinal(shell) && target > 0,
+                "reduced 快速新增展开必须立即 Auto/1 且无时钟。");
+            Click(toggle, floating);
+            Require(shell.Visibility == Visibility.Collapsed && !shell.HasAnimatedProperties,
+                "reduced 快速新增收起必须立即 Collapsed 且无时钟。");
+        }
+
+        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+        {
+            theme.Apply();
+            PointerClick(toggle);
+            var expanding = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300,
+                () => IsRevealMidframe(shell, target));
+            Require(expanding.Completed, "快速新增指针展开缺少真实 Height+Opacity 中间帧。");
+            PointerClick(toggle);
+            var collapsing = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300,
+                () => IsRevealMidframe(shell, target) && shell.Visibility == Visibility.Visible);
+            Require(collapsing.Completed, "快速新增中途收起未从当前高度与透明度反向。");
+            PointerClick(toggle);
+            Require(WindowValidationInput.WaitUntil(floating.Dispatcher, () => IsExpandedFinal(shell), 1000),
+                "快速新增展开→收起→展开必须服从最后输入并到 Auto/1。");
+            PointerClick(toggle);
+            Require(WindowValidationInput.WaitUntil(floating.Dispatcher,
+                    () => shell.Visibility == Visibility.Collapsed && !shell.HasAnimatedProperties, 1000),
+                "快速新增收起完成才 Collapsed 且必须清钟。");
+
+            floating.Activate();
+            Keyboard.Focus(toggle);
+            WindowValidationInput.RaisePreviewKey(toggle, Key.Space);
+            var immediate = false;
+            _ = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300, () =>
+            {
+                immediate = IsExpandedFinal(shell);
+                return true;
+            });
+            Require(immediate, "快速新增键盘 Space 必须首帧展开且无时钟。");
+            Click(toggle, floating);
+        }
+
+        theme.Apply();
+    }
+
+    private static bool IsRevealMidframe(FrameworkElement host, double target) =>
+        host.Visibility == Visibility.Visible && host.HasAnimatedProperties &&
+        host.ActualHeight > 0 && host.ActualHeight < target && host.Opacity > 0 && host.Opacity < 1;
+
+    private static bool IsExpandedFinal(FrameworkElement host) =>
+        host.Visibility == Visibility.Visible && double.IsNaN(host.Height) && host.ActualHeight > 0 &&
+        host.Opacity == 1 && !host.HasAnimatedProperties;
+
+    private static void PointerClick(ButtonBase button)
+    {
+        button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
+        });
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static bool BrushMatches(Brush? actual, Brush? expected) =>
+        actual is SolidColorBrush left && expected is SolidColorBrush right && left.Color == right.Color;
 
     private static void VerifyReopensAtTop(
         FloatingWindow floating,
@@ -239,14 +374,16 @@ internal static class FloatingQuickAddErrorLayoutScenario
         Click(addToggle, floating);
         noteText.Text = new string('敏', 60);
         Settle(floating);
-        var entryTop = Bounds(noteEntry, root).Top;
+        var fields = floating.FindName("FloatingNoteFields") as FrameworkElement
+            ?? throw new InvalidOperationException("快速新增缺少滚动字段容器。");
+        var fieldsTop = Bounds(fields, root).Top;
         var scrollerTop = Bounds(commandScroller, root).Top;
         Require(noteEntry.IsVisible &&
                 commandScroller.ScrollableHeight > 0.5 &&
                 commandScroller.VerticalOffset <= 0.5 &&
-                Math.Abs(entryTop - scrollerTop) <= 0.5,
+                Math.Abs(fieldsTop - scrollerTop) <= 0.5,
             $"{pathLabel}后再次展开未回到表单顶部：offset={commandScroller.VerticalOffset:0.##}，" +
-            $"scrollable={commandScroller.ScrollableHeight:0.##}，entryTop={entryTop:0.##}，scrollerTop={scrollerTop:0.##}。");
+            $"scrollable={commandScroller.ScrollableHeight:0.##}，fieldsTop={fieldsTop:0.##}，scrollerTop={scrollerTop:0.##}。");
 
         Click(addToggle, floating);
         noteText.Text = string.Empty;
@@ -481,6 +618,11 @@ internal static class FloatingQuickAddErrorLayoutScenario
         for (var pass = 0; pass < 3; pass++)
         {
             WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+        if (window.FindName("FloatingNoteEntry") is FrameworkElement shell)
+        {
+            _ = WindowValidationInput.WaitUntil(window.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
             window.UpdateLayout();
         }
     }

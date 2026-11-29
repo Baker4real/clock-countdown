@@ -80,6 +80,7 @@ internal static class Program
     internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
     internal const string MainWindowIssue364PolishFactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
     internal const string Issue365ScrollContextFactName = "FloatingStickyDateStripAndSharedScrollContextHint";
+    internal const string Issue366CountdownClosureFactName = "FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -93,7 +94,8 @@ internal static class Program
         "悬浮窗在隔离桌面完成首帧，并能按自动化标识找到“打开管理窗口”按钮（#297）";
     private const string FloatingNoteSearchFactMeaning =
         "悬浮窗从 Ctrl+F、搜索按钮和提示条词钮展开搜索都在布局后聚焦输入框，连续触发不在入口返回前重入；" +
-        "共享搜索词、Esc 清空收起和提示条三态保持不变（#315）";
+        "#366 补齐 16x16 放大镜、32 DIP 文本/占位、非空 20x20 清除与清空保焦、28 DIP 底栏蜜桃激活槽、" +
+        "101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变";
     private const string ReminderCenterSmokeFactMeaning =
         "提醒中心在隔离桌面完成首帧，并能按自动化标识找到“全部知道了”按钮（#297）";
     private const string ReminderCenterLongTitleFactMeaning =
@@ -118,7 +120,9 @@ internal static class Program
     private const string RuleEditorLivePreviewFactMeaning =
         "规则编辑器表单中的一句话预览随所有输入实时更新，在四类规则与各日历周期下均与保存后规则行摘要完全一致，并在输入未补全或越界时给出清晰提示、适配系统高对比度（#323）";
     private const string FloatingQuickAddErrorLayoutFactMeaning =
-        "悬浮窗快速新增便签的字段区在命令区限高内滚动，“添加”动作行固定在命令区底部不随字段滚动；正文留空或日期留空出错时“添加”完整位于视口内且可点击、错误文案可见，展开回顶、收起态几何与命中高度及 Tab 顺序均保持不变（#318）";
+        "悬浮窗快速新增使用 319 DIP 纯暖白固定闭环外壳、四边 1 DIP/6 DIP 圆角/12 DIP 阴影、24 DIP 顶壳与固定 20x3 珊瑚短标；" +
+        "字段区接入共享滚动渐隐而底栏及 1 DIP 分隔固定；提醒按钮含铃铛和动态条数，零规则摘要折叠，显隐复用可中断 HeightRevealMotion；" +
+        "原有出错可达、展开回顶、170 DIP 限高与 Tab 顺序不变（#318/#366）";
     private const string SecondaryDwmSupportedFactMeaning =
         "提醒中心与规则编辑器改为不透明无边框窗口，支持系统窗铬时请求系统圆角、投影与 1 DIP 暖色边框并随系统对比度切换同步更新；提醒中心不抢焦点/不置顶/头部拖动/右上首次放置保留手动位置，规则编辑器居中/夹取/高度与缩放手柄可达均保持不变（#324）";
     private const string SecondaryDwmFallbackFactMeaning =
@@ -148,7 +152,8 @@ internal static class Program
         "共享滚动条展开与收起仅以变换消费 MotionHoverDuration 缓出过渡并在系统关闭动画时直接到位，滚轮、拖动滑块、键盘翻页与点击轨道翻页照常可用（#306）";
     private const string FloatingBottomStatusAutomationFactMeaning =
         "悬浮窗底部状态以互斥的鼓励语无 peer 元素与可朗读/可调用状态元素进出自动化树；鼓励语不在树中，金额与日历状态名称同步，" +
-        "遮罩态子树不泄密且指针与键盘均可切换，三模式往返同步，直播区播报正常工作（#316）";
+        "遮罩态子树不泄密且指针与键盘均可切换；#366 金额显示/遮罩同为半角 ¥、同字族字重与宽度，至少 3ch 数字槽加空白区，" +
+        "可点击时真实 hover 加深并在离开恢复，三模式往返同步，直播区播报正常工作（#316/#366）";
     private const string DisabledStateUnifiedFactMeaning =
         "全部受影响控件的禁用透明度与系统对比度分支收为单一可复用定义；日间与系统对比度（含换色与恢复）下禁用外观、分段样式继承保留与退出确认死代码删除均通过（#310）";
     private const string MainAlignmentAndNoteRowsFactMeaning =
@@ -255,7 +260,7 @@ internal static class Program
         "倒计时、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP；#363 便签正文 46 DIP，日期/保存/取消与提醒/标签 41 DIP 且顶对齐，其余题定行高为 41/40 DIP（#358/#363）";
     private const string TextBoxSinglePaddingFactMeaning =
         "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
-        "倒计时名称/时刻与便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，首字符切换不跳动且不遮碰图标（#358）";
+        "倒计时名称/时刻与管理窗便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，悬浮搜索正文/占位为 32 DIP，首字符切换不跳动且不遮碰图标（#358/#366）";
     private const string MotionFoundationFactMeaning =
         "管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；" +
         "真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）";
@@ -276,6 +281,10 @@ internal static class Program
         "16 张长便签在中段与底端真实滚动时，同步位移的同卡底护板覆盖日期条下沿外 2 DIP 且不漏正文残字，" +
         "sticky 日期条保持 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、" +
         "22+28 DIP 渐隐，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
+    private const string Issue366CountdownClosureFactMeaning =
+        "下班系统卡使用指定暖金微光、30 DIP 内容边距与 24/15/12 排版，标题下蜜桃满行高徽章含 10x10 矢量火花和固定下班时刻；" +
+        "主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、" +
+        "至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -359,7 +368,8 @@ internal static class Program
             [MainWindowIssue362PolishFactName] = false,
             [MainWindowIssue363PolishFactName] = false,
             [MainWindowIssue364PolishFactName] = false,
-            [Issue365ScrollContextFactName] = false
+            [Issue365ScrollContextFactName] = false,
+            [Issue366CountdownClosureFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -428,7 +438,7 @@ internal static class Program
             });
             RunFact(FloatingNoteSearchFactName, FloatingNoteSearchFactMeaning, () =>
             {
-                FloatingNoteSearchScenario.Run();
+                FloatingNoteSearchScenario.Run(theme);
                 return (true, FloatingNoteSearchFactMeaning);
             });
             RunFact(ReminderCenterSmokeFactName, ReminderCenterSmokeFactMeaning, () =>
@@ -485,6 +495,7 @@ internal static class Program
                 FloatingQuickAddErrorLayoutFactName,
                 FloatingQuickAddErrorLayoutFactMeaning,
                 () => FloatingQuickAddErrorLayoutScenario.Run(
+                    theme,
                     FloatingQuickAddErrorLayoutFactMeaning));
             RunFact(
                 SecondaryDwmSupportedFactName,
@@ -766,6 +777,10 @@ internal static class Program
                 Issue365ScrollContextFactName,
                 Issue365ScrollContextFactMeaning,
                 () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
+            RunFact(
+                Issue366CountdownClosureFactName,
+                Issue366CountdownClosureFactMeaning,
+                () => FloatingIssue366CountdownScenario.Run(Issue366CountdownClosureFactMeaning));
         }
         catch (Exception exception)
         {

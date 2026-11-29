@@ -30,7 +30,7 @@ internal static class ExtendedNumericInputsScenario
     private const string IncompletePreviewText = "请完善上方设置以生成预览";
 
     private const decimal FixtureMonthlySalary = 4910.04m; // 2030-07 有 23 个工作日，日薪 213.48 元
-    private const string ExpectedQuarterDayEarningsText = "今日已赚 ￥53.37";
+    private const string ExpectedQuarterDayEarningsText = "今日已赚 ¥53.37";
 
     private static readonly DateTimeOffset RuleEditorFixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset SalaryFixtureUtc =
@@ -1720,6 +1720,11 @@ internal static class ExtendedNumericInputsScenario
         for (var pass = 0; pass < 3; pass++)
         {
             WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+        if (window is FloatingWindow && window.FindName("FloatingNoteEntry") is FrameworkElement shell)
+        {
+            _ = WindowValidationInput.WaitUntil(window.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
             window.UpdateLayout();
         }
     }

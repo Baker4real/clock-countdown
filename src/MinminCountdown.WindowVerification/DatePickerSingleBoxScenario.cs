@@ -1001,7 +1001,7 @@ internal static class DatePickerSingleBoxScenario
             var noteUndatedFilter = Required<ToggleButton>(main, "NoteUndatedFilter");
             var clearNoteDateFilter = Required<Button>(main, "ClearNoteDateFilter");
 
-            var floatingNoteEntry = Required<Border>(floating, "FloatingNoteEntry");
+            var floatingNoteFields = Required<Border>(floating, "FloatingNoteFields");
             var floatingNoteText = Required<TextBox>(floating, "FloatingNoteText");
             var floatingNoteDate = Required<DatePicker>(floating, "FloatingNoteDate");
             var floatingReminderRulesButton = Required<Button>(floating, "FloatingManageReminderRules");
@@ -1098,7 +1098,7 @@ internal static class DatePickerSingleBoxScenario
                         floating.SetQuickAddExpanded(false);
                         SettleWindow(floating);
                     },
-                    LayoutRoot: floatingNoteEntry),
+                    LayoutRoot: floatingNoteFields),
                 new(
                     "ReminderRules.FirstDueDate",
                     rulesEditor,
@@ -1205,6 +1205,11 @@ internal static class DatePickerSingleBoxScenario
         for (var pass = 0; pass < 2; pass++)
         {
             WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+        if (window is FloatingWindow && window.FindName("FloatingNoteEntry") is FrameworkElement shell)
+        {
+            _ = WindowValidationInput.WaitUntil(window.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
             window.UpdateLayout();
         }
     }

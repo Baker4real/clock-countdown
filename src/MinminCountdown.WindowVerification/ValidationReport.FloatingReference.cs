@@ -241,7 +241,7 @@ internal static partial class ValidationReport
                     rows,
                     referenceWorkdayTargetUtc,
                     referenceUtc) &&
-                string.Equals(referenceWindow.IncomeText, "今日已赚 ￥41.13", StringComparison.Ordinal);
+                string.Equals(referenceWindow.IncomeText, "今日已赚 ¥41.13", StringComparison.Ordinal);
             ClearCaptureKeyboardFocus(root);
             var actualCapture = CaptureVisual(root);
             var framedCapture = ScaleToFrame(actualCapture, captureWidth, captureHeight);

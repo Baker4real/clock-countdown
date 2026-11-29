@@ -264,6 +264,15 @@ internal static class ControlBoxModelScenario
                 "快速新增正文",
                 "写下要记住的事情吧…",
                 failures);
+            floating.FloatingSearchNotes.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(floating);
+            VerifyIconInput(
+                floating,
+                floating.FloatingNoteSearch,
+                "搜索",
+                "搜索便签",
+                failures,
+                expectedLeft: 32);
 
             editor = new ReminderRulesEditorWindow(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc))
             {
@@ -541,7 +550,8 @@ internal static class ControlBoxModelScenario
         TextBox input,
         string sample,
         string placeholderText,
-        ICollection<string> failures)
+        ICollection<string> failures,
+        double expectedLeft = 36)
     {
         var label = Label(input);
         input.Text = string.Empty;
@@ -550,9 +560,9 @@ internal static class ControlBoxModelScenario
         var placeholder = FindSiblingText(input, placeholderText)
             ?? throw new InvalidOperationException($"{label} 缺少占位提示 {placeholderText}。");
         var placeholderLeft = OffsetFromInput(input, placeholder);
-        if (Math.Abs(placeholderLeft - 36) > 0.5)
+        if (Math.Abs(placeholderLeft - expectedLeft) > 0.5)
         {
-            failures.Add($"{label}：占位提示实测左起点 {placeholderLeft:0.###} DIP，不是 36 DIP。");
+            failures.Add($"{label}：占位提示实测左起点 {placeholderLeft:0.###} DIP，不是 {expectedLeft:0.###} DIP。");
         }
 
         input.Text = sample;
@@ -560,9 +570,9 @@ internal static class ControlBoxModelScenario
         Settle(window);
         var textGeometry = MeasureTextGeometry(input, label, failures);
         var textLeft = textGeometry.CharacterLeft ?? textGeometry.ViewLeft;
-        if (Math.Abs(textLeft - 36) > 1.0 || Math.Abs(textLeft - placeholderLeft) > 1.0)
+        if (Math.Abs(textLeft - expectedLeft) > 1.0 || Math.Abs(textLeft - placeholderLeft) > 1.0)
         {
-            failures.Add($"{label}：带图标正文/36 DIP 占位不重合：placeholder={placeholderLeft:0.###}，text={textLeft:0.###} DIP。");
+            failures.Add($"{label}：带图标正文/{expectedLeft:0.###} DIP 占位不重合：placeholder={placeholderLeft:0.###}，text={textLeft:0.###} DIP。");
         }
         if (Math.Abs(emptyGeometry.ViewLeft - textGeometry.ViewLeft) > 0.05)
         {

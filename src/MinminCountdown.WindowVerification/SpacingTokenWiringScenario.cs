@@ -301,7 +301,7 @@ internal static class SpacingTokenWiringScenario
             // 碰巧同值但不同义的字面量不得随 token 变化
             CheckValue("Floating.FloatingAddNoteToggle.Padding.Left(excluded)", Required<Control>(floating, "FloatingAddNoteToggle").Padding.Left, 14, failures);
             CheckValue("Floating.FloatingHeaderSurface.Padding.Top(excluded)", Required<Border>(floating, "FloatingHeaderSurface").Padding.Top, 8, failures);
-            CheckValue("Floating.FloatingNoteEntry.Padding.Left(excluded)", Required<Border>(floating, "FloatingNoteEntry").Padding.Left, 10, failures);
+            CheckValue("Floating.FloatingNoteFields.Padding.Left(excluded)", Required<Border>(floating, "FloatingNoteFields").Padding.Left, 2, failures);
             CheckValue("Floating.FloatingOpenSettings.Padding.Left(excluded)", Required<Control>(floating, "FloatingOpenSettings").Padding.Left, 12, failures);
         }
         finally

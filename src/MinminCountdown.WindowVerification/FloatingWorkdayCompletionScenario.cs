@@ -22,8 +22,8 @@ internal static class FloatingWorkdayCompletionScenario
 {
     private const decimal FixtureMonthlySalary = 4910.04m; // 2030-07 有 23 个工作日，日薪精确 213.48 元
     private const string DailyCapDigits = "213.48";
-    private const string DailyCapText = "今日已赚 ￥213.48";
-    private const string ZeroDayEarningsText = "今日已赚 ￥0.00";
+    private const string DailyCapText = "今日已赚 ¥213.48";
+    private const string ZeroDayEarningsText = "今日已赚 ¥0.00";
     private const string UserCountdownName = "七月用户倒计时";
 
     private static readonly TimeSpan BeijingOffset = TimeSpan.FromHours(8);
@@ -116,7 +116,7 @@ internal static class FloatingWorkdayCompletionScenario
                 !HasCompletionCard() &&
                 VisualDescendants<TextBlock>(rows).Any(block => block.Text == "距离下班") &&
                 bottomIncome.Visibility == Visibility.Visible &&
-                bottomIncome.Text.StartsWith("今日已赚 ￥", StringComparison.Ordinal) &&
+                bottomIncome.Text.StartsWith("今日已赚 ¥", StringComparison.Ordinal) &&
                 bottomEncouragement.Visibility == Visibility.Collapsed);
 
             // 2. 精确到达下班时刻：主项切换为收尾卡，底栏改为鼓励语并退出自动化树，不含金额文字。
@@ -414,7 +414,7 @@ internal static class FloatingWorkdayCompletionScenario
                     StringComparison.Ordinal) &&
                 !VisualDescendants<TextBlock>(rows).Any(block =>
                     block.Text.Contains("今日已赚", StringComparison.Ordinal) ||
-                    block.Text.Contains("￥", StringComparison.Ordinal) ||
+                    block.Text.Contains("¥", StringComparison.Ordinal) ||
                     block.Text.Contains("¥••••", StringComparison.Ordinal)) &&
                 !zeroSalarySubtext.IsInvokable &&
                 !zeroSalarySubtext.Focusable &&

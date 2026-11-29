@@ -1632,6 +1632,7 @@ internal static partial class ValidationExercises
         var input = (TextBox)floating.FindName("FloatingNoteSearch");
         var inputRow = (FrameworkElement)floating.FindName("FloatingNoteSearchInputRow");
         var hint = (FrameworkElement)floating.FindName("FloatingNoteSearchHint");
+        var slot = (FrameworkElement)floating.FindName("FloatingNoteSearchSlot");
         var scroller = (ScrollViewer)floating.FindName("FloatingBodyScroller");
         var originalText = input.Text;
         try
@@ -1644,6 +1645,10 @@ internal static partial class ValidationExercises
                 WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             }
 
+            WindowValidationInput.WaitUntil(
+                floating.Dispatcher,
+                () => !slot.HasAnimatedProperties,
+                1000);
             floating.UpdateLayout();
             var inputHeight = inputRow.ActualHeight;
             var expandedScrollerHeight = scroller.ActualHeight;
@@ -1651,6 +1656,10 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             search.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.WaitUntil(
+                floating.Dispatcher,
+                () => hint.Visibility == Visibility.Visible && !slot.HasAnimatedProperties,
+                1000);
             floating.UpdateLayout();
             return hint.Visibility == Visibility.Visible &&
                    Math.Abs(hint.ActualHeight - inputHeight) <= 1 &&

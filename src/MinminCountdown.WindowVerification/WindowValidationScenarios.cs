@@ -4337,7 +4337,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.FindName("FloatingManageReminderRules") is Button &&
                 window.FindName("FloatingReminderRulesSummary") is TextBlock,
             window.FloatingManageReminderRules.Visibility == Visibility.Visible &&
-                window.FloatingReminderRulesSummary.Visibility == Visibility.Visible,
+                window.FloatingReminderRulesSummary.Visibility == Visibility.Collapsed,
             window.FloatingManageReminderRules.Width <= 116,
             window.FindName("FloatingReminder") is null &&
                 window.FindName("FloatingReminderSchedule") is null &&
@@ -5331,6 +5331,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 window.UpdateLayout();
                 window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 WindowValidationInput.Pump(window.Dispatcher);
+                WindowValidationInput.WaitUntil(window.Dispatcher,
+                    () => window.FloatingNoteEntry.IsVisible &&
+                          double.IsNaN(window.FloatingNoteEntry.Height) &&
+                          !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
                 window.UpdateLayout();
                 toggleExpandsWithFilterTags =
                     window.FloatingNoteEntry.IsVisible &&
@@ -5340,18 +5344,19 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     window.FloatingOpenSettings.IsVisible &&
                     window.FloatingOpenSettings.IsTabStop &&
                     ValidationBounds(window.FloatingNotesCommandScroller).Bottom <= window.ActualHeight + 0.5 &&
-                    ValidationBounds(window.FloatingNoteEntry).Top >=
-                        ValidationBounds(window.FloatingNotesCommandScroller).Top - 0.5 &&
-                    ValidationBounds(window.FloatingNoteEntry).Top <=
-                        ValidationBounds(window.FloatingNotesCommandScroller).Bottom + 0.5 &&
+                    Math.Abs(
+                        ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                        ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5 &&
                     window.FloatingTags.SelectedTagIds.SequenceEqual(
                         new[] { createdTag.Id },
                         StringComparer.Ordinal) &&
                     window.FloatingNoteText.IsEnabled &&
                     window.FloatingNoteDate.IsEnabled;
-
                 window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 WindowValidationInput.Pump(window.Dispatcher);
+                WindowValidationInput.WaitUntil(window.Dispatcher,
+                    () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                          !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
                 window.UpdateLayout();
                 toggleCollapses =
                     window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
@@ -5512,12 +5517,15 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 WindowValidationInput.Pump(window.Dispatcher);
                 window.UpdateLayout();
                 var noteTextTop = ValidationBounds(window.FloatingNoteText).Top;
+                var fieldsTopAfterHome = ValidationBounds(
+                    (FrameworkElement)window.FindName("FloatingNoteFields")).Top;
                 var entryTopAfterHome = ValidationBounds(window.FloatingNoteEntry).Top;
                 var entryRestoredToTop =
                     window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
-                    Math.Abs(entryTopAfterHome - expandedScrollerBounds.Top) <= 0.5 &&
-                    noteTextTop >= expandedScrollerBounds.Top - 0.5 &&
-                    noteTextTop <= expandedScrollerBounds.Top + 24;
+                    Math.Abs(expandedScrollerBounds.Top - entryTopAfterHome - 25) <= 0.5 &&
+                    Math.Abs(fieldsTopAfterHome - expandedScrollerBounds.Top) <= 0.5 &&
+                    noteTextTop >= fieldsTopAfterHome - 0.5 &&
+                    noteTextTop <= fieldsTopAfterHome + 6;
 
                 window.SetQuickAddExpanded(false);
                 window.FloatingNoteText.Text = string.Empty;
@@ -5629,6 +5637,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
     {
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.IsVisible &&
+                  double.IsNaN(window.FloatingNoteEntry.Height) &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.FloatingNoteText.Text = textBeforeCollapse;
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
@@ -5641,11 +5653,18 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
         collapse();
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.UpdateLayout();
         var collapsed = window.FloatingNoteEntry.Visibility == Visibility.Collapsed;
 
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.IsVisible &&
+                  double.IsNaN(window.FloatingNoteEntry.Height) &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.FloatingNoteText.Text = textAfterReopen;
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
@@ -5653,11 +5672,16 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.FloatingNoteEntry.IsVisible &&
             window.FloatingNotesCommandScroller.ScrollableHeight > 0.5 &&
             window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
-            Math.Abs(ValidationBounds(window.FloatingNoteEntry).Top - ValidationBounds(window.FloatingNotesCommandScroller).Top) <= 0.5;
+            Math.Abs(
+                ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5;
 
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         window.FloatingNoteText.Text = string.Empty;
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.UpdateLayout();
         return scrolledDown && collapsed && reopenedAtTop;
     }
@@ -7715,7 +7739,7 @@ internal sealed record FloatingQuickAddPaletteBindingValidation(
 
 internal static class FloatingQuickAddPaletteBindings
 {
-    private const string DayInputSurface = "FloatingDayNoteInputBrush";
+    private const string DayInputSurface = "PanelBrush";
     private const string DayInputText = "FloatingDayNoteInputTextBrush";
     private const string DayError = "FloatingDayErrorBrush";
     internal static IReadOnlyList<string> KnownResourceKeys { get; } =

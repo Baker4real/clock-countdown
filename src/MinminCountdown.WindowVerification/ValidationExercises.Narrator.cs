@@ -143,7 +143,7 @@ internal static partial class ValidationExercises
             var statusBrushKey = FloatingThemePalette.Daylight.MutedBrushKey;
             const string encouragementBrushKey = "DecoTextSoftBrush";
             var encouragementFont = (FontFamily)floating.FindResource("HandwrittenDecoFontFamily");
-            const string amountName = "今日已赚 ￥41.13";
+            const string amountName = "今日已赚 ¥41.13";
             const string encouragementText = "加油！美好的事情正在靠近 ~";
             const string calendarStatusName = "节假日安排未就绪：距离下班和今日已赚暂不可用，联网后自动恢复";
             var resolvedAmount = FloatingBottomStatus.Resolve(

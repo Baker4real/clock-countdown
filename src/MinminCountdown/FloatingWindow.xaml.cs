@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MinminCountdown.Core;
@@ -36,6 +37,7 @@ public sealed partial class FloatingWindow : Window
     private int _searchFocusRequestVersion;
     private bool _quickAddExpanded;
     private bool _earningsHidden;
+    private bool _bottomIncomeHovered;
     private IReadOnlyList<ReminderRule> _floatingReminderRules = Array.Empty<ReminderRule>();
     private FloatingThemePalette? _activeTheme;
     private BitmapImage? _dayCardRaster;
@@ -295,13 +297,12 @@ public sealed partial class FloatingWindow : Window
     ///     列表滚动偏移不受影响（表单位于外层滚动容器之外）。每次从收起展开都从表单顶部开始：命令区
     ///     ScrollViewer 收起后仍记着上次的请求偏移，不复位就回到旧位置，表单顶部卷出视口。
     /// </summary>
-    internal void SetQuickAddExpanded(bool expanded)
+    internal void SetQuickAddExpanded(bool expanded, bool immediate = true)
     {
         var opening = expanded && !_quickAddExpanded;
         _quickAddExpanded = expanded;
-        var entryVisibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        FloatingNoteEntry.Visibility = entryVisibility;
-        FloatingNoteActionRow.Visibility = entryVisibility;
+        // #366：只动画固定外壳；顶标、滚动字段和固定底栏不再分别显隐造成断口。
+        HeightRevealMotion.SetExpanded(FloatingNoteEntry, expanded, immediate);
         // The command bar remains reachable while the in-place editor is open;
         // the search action is part of the notes workspace contract.
         FloatingNotesCommandBar.Visibility = Visibility.Visible;
@@ -320,6 +321,8 @@ public sealed partial class FloatingWindow : Window
         {
             FloatingNotesCommandScroller.ScrollToHome();
         }
+
+        UpdateQuickAddScrollContextHint();
 
         var snapshot = _desktopWorkspace.Snapshot;
         FloatingTags.SetSelection(snapshot.Filter.SelectedTagIds);
@@ -493,10 +496,30 @@ public sealed partial class FloatingWindow : Window
         SetRasterTranslation(CloseFloatingButton, 0, 0);
         SetRasterTranslation(FloatingIncome, 2, 3);
         SetRasterTranslation(FloatingEncouragement, 2, 3);
-        FloatingNoteEntry.Background = ThemeBrush(nextTheme.NoteInputBrushKey);
+        FloatingNoteEntry.Background = ThemeBrush("PanelBrush");
         FloatingNoteEntry.BorderBrush = ThemeBrush(nextTheme.BorderBrushKey);
-        FloatingNoteActionRow.Background = ThemeBrush(nextTheme.NoteInputBrushKey);
+        FloatingNoteActionRow.Background = ThemeBrush("PanelBrush");
         FloatingNoteActionRow.BorderBrush = ThemeBrush(nextTheme.BorderBrushKey);
+        FloatingNoteEntry.Effect = contrast
+            ? null
+            : new DropShadowEffect
+            {
+                BlurRadius = 12,
+                ShadowDepth = 2,
+                Direction = 270,
+                Opacity = 1,
+                Color = ((SolidColorBrush)ApplicationThemeBrush("OverlayShadowBrush")).Color,
+                RenderingBias = RenderingBias.Performance
+            };
+        if (_workdayCompletionGlow is { } glow)
+        {
+            glow.Visibility = decorationVisibility;
+            glow.Background = CreateWorkdayCompletionGlow();
+        }
+        if (_workdayCompletionBadge is { } completionBadge)
+        {
+            completionBadge.Visibility = decorationVisibility;
+        }
         // 局部 BodyBrush 指向悬浮窗弱化色；恢复提示沿用应用正文色。
         SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("BodyBrush");
         RefreshCalendarIndexRuleBrushes();
@@ -681,6 +704,7 @@ public sealed partial class FloatingWindow : Window
         UiAccessibility.Name(FloatingAddNoteToggle, "添加便签");
         UiAccessibility.Name(FloatingOpenSettings, "设置");
         UiAccessibility.Name(FloatingNoteSearch, "搜索便签");
+        UiAccessibility.Name(FloatingNoteSearchClear, "清空当前搜索词");
         UiAccessibility.Name(FloatingNoteSearchHintClear, "清除搜索");
         FloatingNoteSearch.IsTabStop = false;
         UiAccessibility.MarkLive(FloatingNoteTextError);
@@ -694,6 +718,16 @@ public sealed partial class FloatingWindow : Window
     private void WireEvents()
     {
         FloatingIncome.Invoked += OnEarningsToggleInvoked;
+        FloatingIncome.MouseEnter += (_, _) =>
+        {
+            _bottomIncomeHovered = true;
+            ApplyEarningsHover(FloatingIncome);
+        };
+        FloatingIncome.MouseLeave += (_, _) =>
+        {
+            _bottomIncomeHovered = false;
+            ApplyEarningsHover(FloatingIncome);
+        };
         WorkspaceEntryMotion.BindPointer(FloatingCountdownsButton, pointerInitiated =>
         {
             if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Countdowns);
@@ -721,9 +755,19 @@ public sealed partial class FloatingWindow : Window
         FloatingNoteText.TextChanged += (_, _) => ClearNoteFieldError(FloatingNoteTextError);
         FloatingManageReminderRules.Click += (_, _) => OpenFloatingReminderRulesEditor();
         FloatingAddNote.Click += (_, _) => AddNote();
+        FloatingAddNoteToggle.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key is not (Key.Space or Key.Enter) || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)
+            {
+                return;
+            }
+
+            SetQuickAddExpanded(!_quickAddExpanded, immediate: true);
+            args.Handled = true;
+        };
         FloatingAddNoteToggle.Click += (_, _) =>
         {
-            SetQuickAddExpanded(!_quickAddExpanded);
+            SetQuickAddExpanded(!_quickAddExpanded, immediate: false);
         };
         FloatingOpenSettings.Click += (_, _) => _manager.RevealPreferences(_workspace);
         FloatingSearchNotes.Click += (_, _) => ToggleNoteSearch();
@@ -738,6 +782,8 @@ public sealed partial class FloatingWindow : Window
         {
             _scrollContextHintController?.Dispose();
             _scrollContextHintController = null;
+            _quickAddScrollContextHintController?.Dispose();
+            _quickAddScrollContextHintController = null;
             CloseNoteOverflowMenu(immediate: true);
             CancelPendingSearchFocus();
             ApplicationTheme.PaletteChanged -= OnPaletteChanged;
@@ -749,9 +795,11 @@ public sealed partial class FloatingWindow : Window
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateNoteDateStampStickyOffsets();
         // #251：偏移、视口或内容高度变化后同步边缘渐隐提示（FloatingWindow.ScrollContext）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateScrollContextHint();
+        FloatingNotesCommandScroller.ScrollChanged += (_, _) => UpdateQuickAddScrollContextHint();
         FloatingNoteSearch.TextChanged += (_, _) => OnNoteSearchTextChanged();
-        FloatingNoteSearchHintTerm.Click += (_, _) => ExpandNoteSearch(focus: true);
-        FloatingNoteSearchHintClear.Click += (_, _) => ClearNoteSearch();
+        FloatingNoteSearchClear.Click += (_, _) => ClearExpandedNoteSearch();
+        FloatingNoteSearchHintTerm.Click += (_, _) => ExpandNoteSearch(focus: true, immediate: false);
+        FloatingNoteSearchHintClear.Click += (_, _) => ClearNoteSearch(immediate: false);
         FloatingTags.CreateErrorCleared += (_, _) =>
         {
             if (!string.IsNullOrEmpty(_floatingTagCreateError) &&
@@ -955,8 +1003,13 @@ public sealed partial class FloatingWindow : Window
         if (_workdayCompletionIncome is not null)
         {
             _workdayCompletionIncome.Invoked -= OnEarningsToggleInvoked;
+            _workdayCompletionIncome.MouseEnter -= OnWorkdayIncomeMouseEnter;
+            _workdayCompletionIncome.MouseLeave -= OnWorkdayIncomeMouseLeave;
             _workdayCompletionIncome = null;
         }
+        _workdayCompletionGlow = null;
+        _workdayCompletionBadge = null;
+        _workdayIncomeHovered = false;
         ClearNoteDateStampStickyEntries();
         if (countdownView is not null)
         {
@@ -1183,6 +1236,7 @@ public sealed partial class FloatingWindow : Window
         if (_workdayCompletionIncome is { } completionIncome)
         {
             ApplyWorkdayCompletionIncome(completionIncome, presentation);
+            ApplyEarningsHover(completionIncome);
         }
 
         var bottomPresentation = showingWorkdayCompletion
@@ -1202,6 +1256,27 @@ public sealed partial class FloatingWindow : Window
             ActiveTheme.MutedBrushKey,
             "DecoTextSoftBrush",
             (FontFamily)FindResource("HandwrittenDecoFontFamily"));
+        ApplyEarningsHover(FloatingIncome);
+    }
+
+    private void OnWorkdayIncomeMouseEnter(object? sender, MouseEventArgs args)
+    {
+        _workdayIncomeHovered = true;
+        if (_workdayCompletionIncome is not null) ApplyEarningsHover(_workdayCompletionIncome);
+    }
+
+    private void OnWorkdayIncomeMouseLeave(object? sender, MouseEventArgs args)
+    {
+        _workdayIncomeHovered = false;
+        if (_workdayCompletionIncome is not null) ApplyEarningsHover(_workdayCompletionIncome);
+    }
+
+    private void ApplyEarningsHover(InteractiveStatusTextBlock target)
+    {
+        var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
+        target.SetResourceReference(
+            TextBlock.ForegroundProperty,
+            hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
     }
 
     private static void ApplyWorkdayCompletionIncome(
@@ -1214,6 +1289,14 @@ public sealed partial class FloatingWindow : Window
 
         target.IsInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
         target.Text = presentation.Text;
+        if (presentation.Kind == FloatingBottomStatusKind.Earnings)
+        {
+            FloatingBottomStatus.ApplyStableEarningsWidth(target, presentation.Text);
+        }
+        else
+        {
+            target.MinWidth = 0;
+        }
         AutomationProperties.SetName(target, presentation.Text);
         target.IsHitTestVisible = target.IsInvokable;
 
@@ -1454,11 +1537,11 @@ public sealed partial class FloatingWindow : Window
         if (_searchExpanded)
         {
             _searchExpanded = false;
-            UpdateSearchPresentation();
+            UpdateSearchPresentation(immediate: false);
             return;
         }
 
-        ExpandNoteSearch(focus: true);
+        ExpandNoteSearch(focus: true, immediate: false);
     }
 
     private void ExpandNoteSearchFromShortcut()
@@ -1468,13 +1551,13 @@ public sealed partial class FloatingWindow : Window
             ShowWorkspace(WorkspaceKind.Notes);
         }
 
-        ExpandNoteSearch(focus: true);
+        ExpandNoteSearch(focus: true, immediate: true);
     }
 
-    private void ExpandNoteSearch(bool focus)
+    private void ExpandNoteSearch(bool focus, bool immediate = true)
     {
         _searchExpanded = true;
-        UpdateSearchPresentation();
+        UpdateSearchPresentation(immediate);
         if (!focus)
         {
             CancelPendingSearchFocus();
@@ -1509,7 +1592,24 @@ public sealed partial class FloatingWindow : Window
         _searchFocusRequestVersion++;
     }
 
-    private void ClearNoteSearch()
+    private void ClearExpandedNoteSearch()
+    {
+        _searchExpanded = true;
+        if (FloatingNoteSearch.Text.Length > 0)
+        {
+            FloatingNoteSearch.Clear();
+        }
+        else
+        {
+            ApplyNoteSearchTerm(string.Empty);
+        }
+
+        UpdateSearchPresentation(immediate: true);
+        FloatingNoteSearch.Focus();
+        Keyboard.Focus(FloatingNoteSearch);
+    }
+
+    private void ClearNoteSearch(bool immediate = true)
     {
         _searchExpanded = false;
         if (FloatingNoteSearch.Text.Length > 0)
@@ -1521,7 +1621,7 @@ public sealed partial class FloatingWindow : Window
             ApplyNoteSearchTerm(string.Empty);
         }
 
-        UpdateSearchPresentation();
+        UpdateSearchPresentation(immediate);
     }
 
     private void OnNoteSearchTextChanged()
@@ -1570,13 +1670,13 @@ public sealed partial class FloatingWindow : Window
         }
     }
 
-    private void UpdateSearchPresentation()
+    private void UpdateSearchPresentation(bool immediate = true)
     {
         var searchSlotWasVisible = FloatingNoteSearchSlot.Visibility == Visibility.Visible;
         var keepBottomAnchored = _workspace == WorkspaceKind.Notes &&
             (FloatingBodyScroller.ScrollableHeight <= 0.5 ||
              FloatingBodyScroller.VerticalOffset >= FloatingBodyScroller.ScrollableHeight - 0.5);
-        UpdateSearchPresentationCore();
+        UpdateSearchPresentationCore(immediate);
         var searchSlotVisibilityChanged =
             (FloatingNoteSearchSlot.Visibility == Visibility.Visible) != searchSlotWasVisible;
         if (!searchSlotVisibilityChanged || !keepBottomAnchored)
@@ -1597,52 +1697,64 @@ public sealed partial class FloatingWindow : Window
         }), DispatcherPriority.Loaded);
     }
 
-    private void UpdateSearchPresentationCore()
+    private void UpdateSearchPresentationCore(bool immediate)
     {
         var notesWorkspace = _workspace == WorkspaceKind.Notes;
         FloatingSearchNotes.Visibility = notesWorkspace ? Visibility.Visible : Visibility.Collapsed;
         FloatingSearchNotes.IsTabStop = notesWorkspace;
         var term = FloatingNoteSearch.Text;
+        if (_searchExpanded || term.Length > 0)
+        {
+            FloatingSearchNotesActiveSlot.SetResourceReference(Border.BackgroundProperty, "PeachTintBrush");
+        }
+        else
+        {
+            FloatingSearchNotesActiveSlot.Background = System.Windows.Media.Brushes.Transparent;
+        }
+
+        FloatingNoteSearchClear.Visibility = notesWorkspace && _searchExpanded && term.Length > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         if (!notesWorkspace)
         {
-            FloatingNoteSearchSlot.Visibility = Visibility.Collapsed;
             FloatingNoteSearchInputRow.Visibility = Visibility.Collapsed;
             FloatingNoteSearchHint.Visibility = Visibility.Collapsed;
             FloatingNoteSearchPlaceholder.Visibility = Visibility.Collapsed;
             FloatingNoteSearch.IsTabStop = false;
+            HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, false, immediate);
             ReleaseCollapsedSearchFocus();
             return;
         }
 
         if (_searchExpanded)
         {
-            FloatingNoteSearchSlot.Visibility = Visibility.Visible;
             FloatingNoteSearchInputRow.Visibility = Visibility.Visible;
             FloatingNoteSearchHint.Visibility = Visibility.Collapsed;
             FloatingNoteSearchPlaceholder.Visibility =
                 string.IsNullOrEmpty(term) ? Visibility.Visible : Visibility.Collapsed;
             FloatingNoteSearch.IsTabStop = true;
+            HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, true, immediate);
             return;
         }
 
         if (!string.IsNullOrWhiteSpace(term))
         {
-            FloatingNoteSearchSlot.Visibility = Visibility.Visible;
             FloatingNoteSearchInputRow.Visibility = Visibility.Collapsed;
             FloatingNoteSearchHint.Visibility = Visibility.Visible;
             FloatingNoteSearchPlaceholder.Visibility = Visibility.Collapsed;
             FloatingNoteSearchHintTerm.Content = $"搜索:{term}";
             UiAccessibility.Name(FloatingNoteSearchHintTerm, $"展开搜索：{term}");
             FloatingNoteSearch.IsTabStop = false;
+            HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, true, immediate);
             ReleaseCollapsedSearchFocus();
             return;
         }
 
-        FloatingNoteSearchSlot.Visibility = Visibility.Collapsed;
         FloatingNoteSearchInputRow.Visibility = Visibility.Collapsed;
         FloatingNoteSearchHint.Visibility = Visibility.Collapsed;
         FloatingNoteSearchPlaceholder.Visibility = Visibility.Collapsed;
         FloatingNoteSearch.IsTabStop = false;
+        HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, false, immediate);
         ReleaseCollapsedSearchFocus();
     }
 
@@ -1743,9 +1855,15 @@ public sealed partial class FloatingWindow : Window
 
     private void UpdateFloatingReminderRulesSummary()
     {
-        FloatingReminderRulesSummary.Text = _floatingReminderRules.Count == 0
-            ? "不提醒"
-            : $"已配置 {_floatingReminderRules.Count} 条提醒规则";
+        var count = _floatingReminderRules.Count;
+        FloatingManageReminderRulesText.Text = count == 0 ? "提醒规则" : $"提醒规则 {count}";
+        AutomationProperties.SetName(
+            FloatingManageReminderRules,
+            count == 0 ? "管理快速便签提醒规则" : $"管理快速便签提醒规则，已配置 {count} 条");
+        FloatingReminderRulesSummary.Text = count == 0
+            ? string.Empty
+            : $"已配置 {count} 条提醒规则";
+        FloatingReminderRulesSummary.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(
             FloatingReminderRulesSummary,
             $"快速便签提醒规则摘要：{FloatingReminderRulesSummary.Text}");
@@ -1804,12 +1922,23 @@ public sealed partial class FloatingWindow : Window
 
         FloatingNotesCommandScroller.UpdateLayout();
         var targetRect = focusTarget
-            .TransformToAncestor(FloatingNoteEntry)
+            .TransformToAncestor(FloatingNoteFields)
             .TransformBounds(new Rect(new Point(0, 0), focusTarget.RenderSize));
         var errorRect = errorField
-            .TransformToAncestor(FloatingNoteEntry)
+            .TransformToAncestor(FloatingNoteFields)
             .TransformBounds(new Rect(new Point(0, 0), errorField.RenderSize));
-        FloatingNoteEntry.BringIntoView(Rect.Union(targetRect, errorRect));
+        var union = Rect.Union(targetRect, errorRect);
+        var offset = FloatingNotesCommandScroller.VerticalOffset;
+        if (union.Top < offset)
+        {
+            offset = union.Top;
+        }
+        if (union.Bottom > offset + FloatingNotesCommandScroller.ViewportHeight)
+        {
+            offset = union.Bottom - FloatingNotesCommandScroller.ViewportHeight;
+        }
+
+        FloatingNotesCommandScroller.ScrollToVerticalOffset(offset);
     }
 
     private static void SetNoteFieldError(TextBlock field, string message)

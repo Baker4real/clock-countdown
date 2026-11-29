@@ -9,6 +9,13 @@ namespace MinminCountdown;
 public sealed partial class FloatingWindow
 {
     private ScrollContextHint? _scrollContextHintController;
+    private ScrollContextHint? _quickAddScrollContextHintController;
+
+    private void UpdateQuickAddScrollContextHint()
+    {
+        _quickAddScrollContextHintController ??= new ScrollContextHint(FloatingNotesCommandScroller);
+        _quickAddScrollContextHintController.Refresh();
+    }
 
     private void UpdateScrollContextHint()
     {

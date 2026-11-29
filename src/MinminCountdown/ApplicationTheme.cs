@@ -126,6 +126,9 @@ internal sealed class ApplicationTheme : IDisposable
 
         // 悬浮窗组件原色
         Token("FloatingDayPrimaryCountdownAccentColor", "FloatingDayPrimaryCountdownAccentBrush", "#EE2B46", SystemColorRole.Highlight),
+        // #366：下班系统卡的暖金奶油微光；高对比下整层隐藏，仅保留系统 Window 底。
+        Token("WorkdayCompletionGlowTopColor", "WorkdayCompletionGlowTopBrush", "#FFFFFBF0", SystemColorRole.Window),
+        Token("WorkdayCompletionGlowBottomColor", "WorkdayCompletionGlowBottomBrush", "#FFFEF4DC", SystemColorRole.Window),
         Token("FloatingDayPlushGlowColor", "FloatingDayPlushGlowBrush", "#B9794E", SystemColorRole.Window)
     ];
 
@@ -248,6 +251,7 @@ internal sealed class ApplicationTheme : IDisposable
             WritePalette(resources, static token => token.Color);
             WriteMainActionGradients(resources, highContrast: false);
             WriteIssue364Resources(resources, highContrast: false);
+            WriteIssue366Resources(resources);
         }
         finally
         {
@@ -271,6 +275,7 @@ internal sealed class ApplicationTheme : IDisposable
             WritePalette(_resources, token => highContrast ? SystemColorFor(token.SystemRole, systemColors) : token.Color);
             WriteMainActionGradients(_resources, highContrast);
             WriteIssue364Resources(_resources, highContrast);
+            WriteIssue366Resources(_resources);
             ApplyMotionTokens();
         }
         finally
@@ -309,6 +314,14 @@ internal sealed class ApplicationTheme : IDisposable
 
         SetVerticalGradient(resources, "MainActionGradientBrush", "MainActionTopColor", "MainActionColor");
         SetVerticalGradient(resources, "MainActionHoverGradientBrush", "MainActionHoverTopColor", "MainActionHoverColor");
+    }
+
+    private static void WriteIssue366Resources(ResourceDictionary resources)
+    {
+        // #366：收尾卡专属层级保留直接验收的 24/15/12 DIP，同时服从 #229 的显式 token 消费。
+        resources["WorkdayCompletionTitleFontSize"] = 24d;
+        resources["WorkdayCompletionBadgeFontSize"] = 15d;
+        resources["WorkdayCompletionTimeFontSize"] = 12d;
     }
 
     private static void WriteIssue364Resources(ResourceDictionary resources, bool highContrast)

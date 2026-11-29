@@ -22,9 +22,9 @@ internal static class FloatingBottomStatusAutomationScenario
 {
     private const decimal FixtureMonthlySalary = 4910.04m; // 2030-07 有 23 个工作日，日薪精确 213.48 元
     private const string InitialAmountDigits = "53.37";
-    private const string InitialAmountText = "今日已赚 ￥53.37";
+    private const string InitialAmountText = "今日已赚 ¥53.37";
     private const string LaterAmountDigits = "106.74";
-    private const string LaterAmountText = "今日已赚 ￥106.74";
+    private const string LaterAmountText = "今日已赚 ¥106.74";
     private const string LoadingStatusText = "节假日日历正在加载";
 
     private static readonly DateTimeOffset QuarterDayUtc =
@@ -114,6 +114,31 @@ internal static class FloatingBottomStatusAutomationScenario
                 encouragementElement,
                 InitialAmountText,
                 "日历就绪后进入未遮罩金额模式");
+            var visibleWidth = statusElement.ActualWidth;
+            var visibleFamily = statusElement.FontFamily;
+            var visibleWeight = statusElement.FontWeight;
+            var normalBrush = statusElement.Foreground;
+            var zeroWidth = MeasureText(statusElement, "0");
+            var prefixWidth = MeasureText(statusElement, "今日已赚 ¥");
+            Check(failures, "底栏金额预留至少 3ch 数字槽并保留空白区",
+                statusElement.MinWidth + 0.01 >= prefixWidth + 3 * zeroWidth &&
+                statusElement.Parent is FrameworkElement statusHost && statusHost.ActualWidth > statusElement.ActualWidth);
+            statusElement.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+            {
+                RoutedEvent = UIElement.MouseEnterEvent,
+                Source = statusElement
+            });
+            WindowValidationInput.Pump(floating.Dispatcher);
+            Check(failures, "可点击底栏金额 hover 加深为正文墨色",
+                BrushColorEquals(statusElement.Foreground, floating.FindResource("FloatingDayTextBrush") as Brush));
+            statusElement.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+            {
+                RoutedEvent = UIElement.MouseLeaveEvent,
+                Source = statusElement
+            });
+            WindowValidationInput.Pump(floating.Dispatcher);
+            Check(failures, "底栏金额离开 hover 后恢复原字色",
+                BrushColorEquals(statusElement.Foreground, normalBrush));
 
             // 指针取消路径：无按下释放、按下后移出都不切换遮罩。
             RaiseMouse(statusElement, UIElement.MouseLeftButtonUpEvent);
@@ -147,6 +172,9 @@ internal static class FloatingBottomStatusAutomationScenario
                 encouragementElement,
                 FloatingBottomStatus.HiddenEarningsText,
                 "指针点击切换到金额遮罩态");
+            Check(failures, "底栏显示与遮罩切换同宽、同字族字重",
+                statusElement.ActualWidth == visibleWidth &&
+                statusElement.FontFamily == visibleFamily && statusElement.FontWeight == visibleWeight);
             Check(
                 failures,
                 "指针点击切换遮罩后不残留键盘焦点环",
@@ -415,10 +443,10 @@ internal static class FloatingBottomStatusAutomationScenario
             Settle(floating);
             var toggle = RequiredByName<Button>(floating, "FloatingAddNoteToggle");
             var addButton = RequiredByName<Button>(floating, "FloatingAddNote");
-            var errorBlock = RequiredByName<TextBlock>(floating, "FloatingNoteTextError");
 
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Settle(floating);
+            var errorBlock = RequiredByName<TextBlock>(floating, "FloatingNoteTextError");
             addButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Settle(floating);
 
@@ -662,6 +690,22 @@ internal static class FloatingBottomStatusAutomationScenario
     private static bool IsTransparent(Brush? brush) =>
         brush is null || (brush is SolidColorBrush solid && solid.Color.A == 0);
 
+    private static bool BrushColorEquals(Brush? actual, Brush? expected) =>
+        actual is SolidColorBrush left && expected is SolidColorBrush right && left.Color == right.Color;
+
+    private static double MeasureText(TextBlock text, string value)
+    {
+        var formatted = new FormattedText(
+            value,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+            text.FontSize,
+            Brushes.Black,
+            VisualTreeHelper.GetDpi(text).PixelsPerDip);
+        return formatted.WidthIncludingTrailingWhitespace;
+    }
+
     private static void WaitForTask(Task task, FloatingWindow floating)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -742,6 +786,11 @@ internal static class FloatingBottomStatusAutomationScenario
         WindowValidationInput.Pump(floating.Dispatcher);
         floating.UpdateLayout();
         WindowValidationInput.Pump(floating.Dispatcher);
+        if (floating.FindName("FloatingNoteEntry") is FrameworkElement shell)
+        {
+            _ = WindowValidationInput.WaitUntil(floating.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
+            floating.UpdateLayout();
+        }
     }
 
     private static T RequiredByName<T>(Window window, string elementName) where T : FrameworkElement

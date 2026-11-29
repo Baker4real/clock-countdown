@@ -277,7 +277,7 @@ internal static partial class ValidationReport
         var beforeGeneration = window.FloatingRowsRebuildGenerationForValidation;
         At(end);
         Require(HasCompletion() && rows.Children[0] is Border &&
-            Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ￥169.54") &&
+            Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
             encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
@@ -294,9 +294,14 @@ internal static partial class ValidationReport
         var due = workspace.GetDueReminderOccurrences(end);
         Require(due.Count == 1 && due[0].Source is NoteReminderSource { Id: "reference-note-1" },
             "下班系统行不能增加提醒 occurrence。");
-        Require(Descendants<TextBlock>(card).All(text => text.FontSize >= 12 && SingleLineTextFits(text)) &&
-            BoundsIn(Descendants<TextBlock>(card).First(), root).Right <= 396,
-            "收尾标题与金额必须使用可读字号并保留正文安全区。");
+        var completionTexts = Descendants<TextBlock>(card).ToArray();
+        var textFailures = completionTexts
+            .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
+            .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
+            .ToArray();
+        var titleRight = BoundsIn(completionTexts.First(), root).Right;
+        Require(textFailures.Length == 0 && titleRight <= 396,
+            $"收尾标题与金额必须使用可读字号并保留正文安全区。titleRight={titleRight:0.###}；{string.Join(" | ", textFailures)}");
         var generation = window.FloatingRowsRebuildGenerationForValidation;
         At(end.AddSeconds(1));
         Require(ReferenceEquals(rows.Children[0], card) &&
@@ -306,7 +311,7 @@ internal static partial class ValidationReport
         ClearCaptureKeyboardFocus(root);
         var capture = VisualReferenceBaseline.Floating.ActualCapture("floating-workday-complete-day",
             EncodePng(ScaleToFrame(CaptureVisual(root), 520, 390)),
-            "Countdowns", string.Empty, "下班啦，今日已赚 ￥169.54", 0, 0, "下班啦", "七月倒计时");
+            "Countdowns", string.Empty, "下班啦，今日已赚 ¥169.54", 0, 0, "下班啦", "七月倒计时");
         ToggleCompletionIncome();
         At(end.AddHours(1));
         Require(Descendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
@@ -364,7 +369,7 @@ internal static partial class ValidationReport
         Require(HasCompletion(), "后续真实工作日到点应产生当天收尾。");
         At(end.AddDays(2).AddHours(6));
         Require(!HasCompletion() && Descendants<TextBlock>(rows).Any(text => text.Text == "距离下班") &&
-            income.Text == "今日已赚 ￥0.00", "下一工作日零点必须显示新日倒计时及归零金额。");
+            income.Text == "今日已赚 ¥0.00", "下一工作日零点必须显示新日倒计时及归零金额。");
         At(end.AddYears(1));
         Require(!HasCompletion(), "日历不覆盖的年份不能使用旧年收尾事实。");
         Require(SettingsContract.SerializeCanonical(workspace.Snapshot.Settings) == savedSettings &&
@@ -414,14 +419,14 @@ internal static partial class ValidationReport
         }
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-        Require(income.Text == "今日已赚 ￥41.13", "未在金额上按下的释放不应切换金额。");
+        Require(income.Text == "今日已赚 ¥41.13", "未在金额上按下的释放不应切换金额。");
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
         income.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
             { RoutedEvent = UIElement.MouseLeaveEvent });
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-        Require(income.Text == "今日已赚 ￥41.13", "按下后移出金额区域不应触发切换。");
+        Require(income.Text == "今日已赚 ¥41.13", "按下后移出金额区域不应触发切换。");
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
@@ -469,7 +474,7 @@ internal static partial class ValidationReport
             restarted.Show();
             restarted.UpdateTime(clock.UtcNow);
             PumpDispatcher();
-            Require(restarted.IncomeText == "今日已赚 ￥59.97", "新实例未恢复显示当前金额。");
+            Require(restarted.IncomeText == "今日已赚 ¥59.97", "新实例未恢复显示当前金额。");
         }
         finally { restarted?.Close(); }
 
@@ -478,7 +483,7 @@ internal static partial class ValidationReport
             peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "金额入口缺少键盘或 Invoke 语义。");
         ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
         PumpDispatcher();
-        Require(income.Text == "今日已赚 ￥59.97", "Invoke 后未显示最新金额。");
+        Require(income.Text == "今日已赚 ¥59.97", "Invoke 后未显示最新金额。");
         WindowValidationInput.RaiseKey(income, Key.Enter);
         RequireHidden();
         var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single();
@@ -498,7 +503,7 @@ internal static partial class ValidationReport
         WindowValidationInput.RaiseKey(income, Key.Space);
         clock.UtcNow = originalTime;
         window.UpdateTime(originalTime);
-        Require(income.Text == "今日已赚 ￥41.13", "空格切换后没有恢复显示。");
+        Require(income.Text == "今日已赚 ¥41.13", "空格切换后没有恢复显示。");
         Require(File.ReadAllBytes(settingsPath).SequenceEqual(savedBytes), "运行期遮罩状态进入设置文件。");
         // Restore the original reference composition after advancing the fixture clock.
         window.ShowWorkspace(WorkspaceKind.Notes);
@@ -551,12 +556,15 @@ internal static partial class ValidationReport
             throw new InvalidOperationException($"#229 主项四字标题或截止行徽章不符合合同：title={titleBounds}; deadline={deadlineBounds}; badge={badgeBounds}");
     }
 
-    private static bool SingleLineTextFits(TextBlock text)
+    private static bool SingleLineTextFits(TextBlock text) =>
+        MeasureRequiredTextWidth(text) <= text.ActualWidth;
+
+    private static double MeasureRequiredTextWidth(TextBlock text)
     {
         var formatted = new FormattedText(text.Text, CultureInfo.CurrentCulture, text.FlowDirection,
             new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
             text.FontSize, text.Foreground, VisualTreeHelper.GetDpi(text).PixelsPerDip);
-        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing) <= text.ActualWidth;
+        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
     }
 
     private static bool WorkdayCountdownUsesPrimaryVisual(

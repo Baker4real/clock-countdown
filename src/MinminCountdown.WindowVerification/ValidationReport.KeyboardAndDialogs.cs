@@ -1182,7 +1182,7 @@ internal static partial class ValidationReport
                     "ReminderCenterContentRoot",
                     "提醒中心",
                     "排版验证正文",
-                    "计划：2031 年 4 月 5 日 09:00\n（北京时间）",
+                    "打开来源",
                     "便签"),
                 MeasureSecondaryTypography(
                     editor,

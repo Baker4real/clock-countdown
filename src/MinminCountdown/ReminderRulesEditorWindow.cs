@@ -6,6 +6,8 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using MinminCountdown.Core;
 
 namespace MinminCountdown;
@@ -17,6 +19,9 @@ internal sealed class ReminderRulesEditorWindow : Window
     private const double RuleListMaxContentHeight = 288;
     private const double WorkAreaMargin = 18;
     private const double OuterChromeVerticalInset = 42;
+    private const int GwlStyle = -16;
+    private const int WsMinimizeBox = 0x00020000;
+    private const int WsMaximizeBox = 0x00010000;
 
     private readonly ReminderRulesEditorViewModel _viewModel;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
@@ -30,6 +35,7 @@ internal sealed class ReminderRulesEditorWindow : Window
     private readonly TextBox _relativeOffset = new() { MaxLength = 7 };
     private readonly ComboBox _calendarFrequency = new();
     private readonly TextBox _calendarInterval = new() { MaxLength = 3 };
+    private readonly TextBlock _calendarIntervalUnit = CreateUnitLabel("天", "ReminderRuleCalendarIntervalUnit");
     private readonly ComboBox _calendarMonth = new();
     private readonly ComboBox _calendarDay = new();
     private readonly CheckBox _calendarLastDay = new() { Content = "最后一天" };
@@ -63,6 +69,8 @@ internal sealed class ReminderRulesEditorWindow : Window
     private TextBlock _firstDueLabel = null!;
     private Button _cancelDraftButton = null!;
     private Border _dragHeader = null!;
+    private Grid _calendarMonthSlot = null!;
+    private Grid _calendarDaySlot = null!;
     private bool _hasManualWindowPlacement;
     private bool _placementInitialized;
     private int _nativeWindowDragRequestCount;
@@ -115,6 +123,7 @@ internal sealed class ReminderRulesEditorWindow : Window
             logger,
             dwmChromeHost);
         Content = surface;
+        SourceInitialized += (_, _) => RemoveMinimizeAndMaximizeButtons();
         Bind(_firstDueLabel, TextBlock.TextProperty, nameof(ReminderRulesEditorViewModel.FirstDueLabel), _viewModel);
         WireEvents();
         WindowWorkAreaGeometry.TrackChanges(this, ReapplyPlacement,
@@ -358,6 +367,8 @@ internal sealed class ReminderRulesEditorWindow : Window
         Bind(_calendarDateSelector, StackPanel.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCalendarDateSelectorVisible), _viewModel, converter: _visibilityConverter);
         Bind(_calendarMonth, ComboBox.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCalendarMonthVisible), _viewModel, converter: _visibilityConverter);
         Bind(_calendarDay, ComboBox.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCalendarDayVisible), _viewModel, converter: _visibilityConverter);
+        Bind(_calendarMonthSlot, UIElement.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCalendarMonthVisible), _viewModel, converter: _visibilityConverter);
+        Bind(_calendarDaySlot, UIElement.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCalendarDayVisible), _viewModel, converter: _visibilityConverter);
         Bind(_firstDueDate, AutomationProperties.NameProperty, nameof(ReminderRulesEditorViewModel.FirstDueDateAutomationName), _viewModel);
         Bind(_firstDueTime, AutomationProperties.NameProperty, nameof(ReminderRulesEditorViewModel.FirstDueTimeAutomationName), _viewModel);
 
@@ -377,6 +388,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         {
             BindHelpText(checkBox, nameof(ReminderRulesEditorViewModel.CalendarSelectorError));
         }
+        UpdateCalendarIntervalUnit();
     }
 
     private Border BuildContent()
@@ -389,20 +401,67 @@ internal sealed class ReminderRulesEditorWindow : Window
         };
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-        _countText.Margin = new Thickness(12, 0, 0, 0);
+        _countText.Margin = new Thickness(0);
         _countText.VerticalAlignment = VerticalAlignment.Center;
         _countText.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         _countText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var countBadge = new Border
+        {
+            Margin = new Thickness(12, 0, 0, 0),
+            Padding = new Thickness(8, 2, 8, 2),
+            CornerRadius = new CornerRadius(9),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _countText
+        };
+        countBadge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+        AutomationProperties.SetAutomationId(countBadge, "ReminderRulesCountBadge");
         var titleRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center
         };
         titleRow.Children.Add(heading);
-        titleRow.Children.Add(_countText);
+        titleRow.Children.Add(countBadge);
+        var closeButton = new Button
+        {
+            Width = 36,
+            Height = 36,
+            MinWidth = 0,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = "放弃草稿并关闭"
+        };
+        closeButton.SetResourceReference(StyleProperty, "IconButton");
+        closeButton.SetResourceReference(Control.ForegroundProperty, "DangerBrush");
+        NameControl(closeButton, "关闭提醒规则编辑器");
+        AutomationProperties.SetAutomationId(closeButton, "CloseReminderRulesEditorButton");
+        Bind(closeButton, Button.CommandProperty, nameof(ReminderRulesEditorViewModel.CancelDraftCommand), _viewModel);
+        var closeIcon = new System.Windows.Shapes.Path
+        {
+            Width = 13,
+            Height = 13,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Data = IconGeometries.Resolve(IconGeometries.Close),
+            StrokeThickness = 1.8,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            IsHitTestVisible = false
+        };
+        closeIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "DangerBrush");
+        closeButton.Content = closeIcon;
+        var headerGrid = new Grid();
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(closeButton, 1);
+        headerGrid.Children.Add(titleRow);
+        headerGrid.Children.Add(closeButton);
         _dragHeader = new Border
         {
-            Child = titleRow,
+            Child = headerGrid,
             Background = Brushes.Transparent,
             Cursor = Cursors.SizeAll,
             Padding = new Thickness(0, 4, 0, 4)
@@ -423,7 +482,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
         _ = new ScrollContextHint(scroller);
 
-        var form = new Grid { Margin = new Thickness(0, blockGap, 0, 0) };
+        var form = new Grid();
         form.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });
         form.ColumnDefinitions.Add(new ColumnDefinition());
         AddFormRow(form, 0, "规则类型", _mode, _modeError);
@@ -435,12 +494,24 @@ internal sealed class ReminderRulesEditorWindow : Window
             nameof(ReminderRulesEditorViewModel.IsIntervalVisible));
         AutomationProperties.SetLabeledBy(_interval, intervalLabel);
         AutomationProperties.SetLabeledBy(_customInterval, intervalLabel);
-        AddFormRow(form, 3, "提前分钟", _relativeOffset, _relativeOffsetError,
+        var relativeOffsetLabel = AddFormRow(
+            form,
+            3,
+            "提前分钟",
+            BuildNumericUnitRow(_relativeOffset, CreateUnitLabel("分钟", "ReminderRuleRelativeOffsetUnit")),
+            _relativeOffsetError,
             nameof(ReminderRulesEditorViewModel.IsRelativeVisible));
+        AutomationProperties.SetLabeledBy(_relativeOffset, relativeOffsetLabel);
         AddFormRow(form, 4, "重复周期", _calendarFrequency, ErrorText(),
             nameof(ReminderRulesEditorViewModel.IsCalendarFrequencyVisible));
-        AddFormRow(form, 5, "每隔几个周期", _calendarInterval, _calendarIntervalError,
+        var calendarIntervalLabel = AddFormRow(
+            form,
+            5,
+            "每隔几个周期",
+            BuildNumericUnitRow(_calendarInterval, _calendarIntervalUnit),
+            _calendarIntervalError,
             nameof(ReminderRulesEditorViewModel.IsCalendarIntervalVisible));
+        AutomationProperties.SetLabeledBy(_calendarInterval, calendarIntervalLabel);
         var calendarSelectorLabel = AddFormRow(form, 6, "具体哪几天", _calendarSelector, _calendarSelectorError,
             nameof(ReminderRulesEditorViewModel.IsCalendarSelectorVisible));
         Bind(calendarSelectorLabel, UIElement.VisibilityProperty,
@@ -504,11 +575,28 @@ internal sealed class ReminderRulesEditorWindow : Window
         dialogActions.Children.Add(accept);
         dialogActions.Children.Add(cancel);
 
+        var formCardContent = new Grid();
+        formCardContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        formCardContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(ruleActionsRow, 1);
+        formCardContent.Children.Add(form);
+        formCardContent.Children.Add(ruleActionsRow);
+        var formCard = new Border
+        {
+            Child = formCardContent,
+            Margin = new Thickness(0, blockGap, 0, 0),
+            Padding = new Thickness(14),
+            BorderThickness = new Thickness(1)
+        };
+        formCard.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
+        formCard.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+        formCard.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
+        AutomationProperties.SetAutomationId(formCard, "ReminderRuleFormCard");
+
         var layout = new RuleEditorLayoutPanel(
             _dragHeader,
             scroller,
-            form,
-            ruleActionsRow,
+            formCard,
             dialogActions,
             () => SizeToContent == SizeToContent.Height,
             RuleListMaxContentHeight + blockGap,
@@ -568,11 +656,41 @@ internal sealed class ReminderRulesEditorWindow : Window
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_customInterval, 1);
         _customInterval.Margin = new Thickness(SpacingTokens.Resolve(this, SpacingTokens.Unit), 0, 0, 0);
+        var unit = CreateUnitLabel("分钟", "ReminderRuleCustomIntervalUnit");
+        Bind(unit, UIElement.VisibilityProperty, nameof(ReminderRulesEditorViewModel.IsCustomIntervalVisible), _viewModel, converter: _visibilityConverter);
+        Grid.SetColumn(unit, 2);
         row.Children.Add(_interval);
         row.Children.Add(_customInterval);
+        row.Children.Add(unit);
         return row;
+    }
+
+    private static Grid BuildNumericUnitRow(TextBox input, TextBlock unit)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(unit, 1);
+        row.Children.Add(input);
+        row.Children.Add(unit);
+        return row;
+    }
+
+    private static TextBlock CreateUnitLabel(string text, string automationId)
+    {
+        var unit = new TextBlock
+        {
+            Text = text,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        unit.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        unit.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(unit, automationId);
+        return unit;
     }
 
     private void BuildCalendarSelector()
@@ -580,14 +698,67 @@ internal sealed class ReminderRulesEditorWindow : Window
         _calendarDateSelector.Orientation = Orientation.Horizontal;
         _calendarMonth.Width = 90;
         _calendarDay.Width = 90;
-        _calendarDay.Margin = new Thickness(SpacingTokens.Resolve(this, SpacingTokens.Unit), 0, 0, 0);
+        _calendarMonthSlot = CreateSelectionPlaceholderSlot(
+            _calendarMonth,
+            "选择月份",
+            "ReminderRuleCalendarMonthPlaceholder");
+        _calendarDaySlot = CreateSelectionPlaceholderSlot(
+            _calendarDay,
+            "选择日期",
+            "ReminderRuleCalendarDayPlaceholder");
+        _calendarDaySlot.Margin = new Thickness(SpacingTokens.Resolve(this, SpacingTokens.Unit), 0, 0, 0);
         _calendarLastDay.Margin = new Thickness(12, 0, 0, 0);
         AutomationProperties.SetAutomationId(_calendarDateSelector, "ReminderRuleCalendarDateSelector");
-        _calendarDateSelector.Children.Add(_calendarMonth);
-        _calendarDateSelector.Children.Add(_calendarDay);
+        _calendarDateSelector.Children.Add(_calendarMonthSlot);
+        _calendarDateSelector.Children.Add(_calendarDaySlot);
         _calendarDateSelector.Children.Add(_calendarLastDay);
         _calendarSelector.Children.Add(_calendarWeekdays);
         _calendarSelector.Children.Add(_calendarDateSelector);
+        ConfigureCalendarDropDownGlyph(_calendarMonth, "ReminderRuleCalendarMonthDropDownGlyph");
+        ConfigureCalendarDropDownGlyph(_calendarDay, "ReminderRuleCalendarDayDropDownGlyph");
+    }
+
+    private static Grid CreateSelectionPlaceholderSlot(ComboBox target, string text, string automationId)
+    {
+        var placeholder = new SilentTextBlock
+        {
+            Text = text,
+            Margin = new Thickness(12, 0, 36, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Visibility = target.SelectedIndex < 0 ? Visibility.Visible : Visibility.Collapsed
+        };
+        placeholder.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(placeholder, automationId);
+        target.SelectionChanged += (_, _) =>
+            placeholder.Visibility = target.SelectedIndex < 0 ? Visibility.Visible : Visibility.Collapsed;
+        var slot = new Grid();
+        slot.Children.Add(target);
+        slot.Children.Add(placeholder);
+        return slot;
+    }
+
+    private static void ConfigureCalendarDropDownGlyph(ComboBox target, string automationId)
+    {
+        void ApplyGlyph()
+        {
+            var arrow = PickerTemplateParts.GetArrowToggle(target);
+            arrow?.ApplyTemplate();
+            if (arrow is null || VisualTreeHelper.GetChildrenCount(arrow) == 0 ||
+                VisualTreeHelper.GetChild(arrow, 0) is not Border { Child: System.Windows.Shapes.Path glyph })
+            {
+                return;
+            }
+
+            glyph.Width = 13;
+            glyph.Height = 13;
+            glyph.Stretch = Stretch.Uniform;
+            AutomationProperties.SetAutomationId(glyph, automationId);
+        }
+
+        target.Loaded += (_, _) => ApplyGlyph();
+        ApplyGlyph();
     }
 
     private TextBlock AddFormRow(
@@ -670,6 +841,10 @@ internal sealed class ReminderRulesEditorWindow : Window
                 string.Equals(args.PropertyName, nameof(ReminderRulesEditorViewModel.IsRulePreviewValid), StringComparison.Ordinal))
             {
                 UpdateRulePreviewForeground();
+            }
+            if (string.Equals(args.PropertyName, nameof(ReminderRulesEditorViewModel.CalendarFrequencyIndex), StringComparison.Ordinal))
+            {
+                UpdateCalendarIntervalUnit();
             }
         };
         _viewModel.DraftAccepted += (_, _) => DialogResult = true;
@@ -807,11 +982,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         _rulesHost.Children.Clear();
         if (_viewModel.IsEmpty)
         {
-            var empty = new TextBlock();
-            Bind(empty, TextBlock.TextProperty, nameof(ReminderRulesEditorViewModel.EmptyText), _viewModel);
-            empty.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
-            empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            _rulesHost.Children.Add(empty);
+            _rulesHost.Children.Add(CreateEmptyRuleState());
             return;
         }
 
@@ -855,15 +1026,69 @@ internal sealed class ReminderRulesEditorWindow : Window
             var surface = new Border
             {
                 Child = row,
-                Padding = new Thickness(12),
+                Padding = new Thickness(14),
                 Margin = new Thickness(0, 0, 0, index == itemCount - 1 ? 0 : itemSpacing),
                 BorderThickness = new Thickness(1)
             };
-            surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+            surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
             surface.SetResourceReference(Border.BackgroundProperty, "NoteBrush");
             surface.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
             _rulesHost.Children.Add(surface);
         }
+    }
+
+    private Border CreateEmptyRuleState()
+    {
+        var icon = new System.Windows.Shapes.Path
+        {
+            Width = 14,
+            Height = 14,
+            Stretch = Stretch.Uniform,
+            Margin = new Thickness(0, 3, 10, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Data = IconGeometries.Resolve(IconGeometries.BellOutline),
+            StrokeThickness = 1.6,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            IsHitTestVisible = false
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(icon, "ReminderRulesEmptyStateIcon");
+        var heading = new TextBlock { FontWeight = FontWeights.SemiBold };
+        Bind(heading, TextBlock.TextProperty, nameof(ReminderRulesEditorViewModel.EmptyText), _viewModel);
+        heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowBodyFontSize");
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+        var guide = new TextBlock
+        {
+            Text = "在下方设置提醒方式，再选择「添加规则」。",
+            Margin = new Thickness(0, 4, 0, 0),
+            TextWrapping = TextWrapping.Wrap
+        };
+        guide.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        guide.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(guide, "ReminderRulesEmptyStateGuide");
+        var copy = new StackPanel();
+        copy.Children.Add(heading);
+        copy.Children.Add(guide);
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(copy, 1);
+        content.Children.Add(icon);
+        content.Children.Add(copy);
+        var empty = new Border
+        {
+            Child = content,
+            Padding = new Thickness(14),
+            BorderThickness = new Thickness(1)
+        };
+        empty.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
+        empty.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
+        empty.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
+        AutomationProperties.SetAutomationId(empty, "ReminderRulesEmptyState");
+        return empty;
     }
 
     // #257：行内动作的内容、可访问性、样式、危险语义、焦点和提示均由 InlineActionButton 提供。
@@ -913,8 +1138,36 @@ internal sealed class ReminderRulesEditorWindow : Window
             TextBlock.ForegroundProperty,
             _viewModel.IsRulePreviewValid ? "InkBrush" : "MutedBrush");
 
+    private void UpdateCalendarIntervalUnit() =>
+        _calendarIntervalUnit.Text = _viewModel.CalendarFrequencyIndex switch
+        {
+            0 => "天",
+            1 => "周",
+            2 => "个月",
+            3 => "年",
+            _ => string.Empty
+        };
+
     private static void NameControl(DependencyObject target, string name) =>
         AutomationProperties.SetName(target, name);
+
+    private void RemoveMinimizeAndMaximizeButtons()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var style = GetWindowLong(handle, GwlStyle);
+        _ = SetWindowLong(handle, GwlStyle, style & ~(WsMinimizeBox | WsMaximizeBox));
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowLong(IntPtr windowHandle, int index);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetWindowLong(IntPtr windowHandle, int index, int value);
 
     // #322：规则列表按内容取高，超上限或窗口受工作区约束时在列表内滚动，表单紧随其后不拉大空白，
     // 且固定区块与底部动作始终保持可见。
@@ -923,7 +1176,6 @@ internal sealed class ReminderRulesEditorWindow : Window
         private readonly UIElement _header;
         private readonly UIElement _ruleList;
         private readonly UIElement _form;
-        private readonly UIElement _ruleActionsRow;
         private readonly UIElement _dialogActions;
         private readonly Func<bool> _isAutoSizing;
         private readonly double _autoListSlotMaxHeight;
@@ -933,7 +1185,6 @@ internal sealed class ReminderRulesEditorWindow : Window
             UIElement header,
             UIElement ruleList,
             UIElement form,
-            UIElement ruleActionsRow,
             UIElement dialogActions,
             Func<bool> isAutoSizing,
             double autoListSlotMaxHeight,
@@ -942,7 +1193,6 @@ internal sealed class ReminderRulesEditorWindow : Window
             _header = header;
             _ruleList = ruleList;
             _form = form;
-            _ruleActionsRow = ruleActionsRow;
             _dialogActions = dialogActions;
             _isAutoSizing = isAutoSizing;
             _autoListSlotMaxHeight = autoListSlotMaxHeight;
@@ -951,7 +1201,6 @@ internal sealed class ReminderRulesEditorWindow : Window
             Children.Add(header);
             Children.Add(ruleList);
             Children.Add(form);
-            Children.Add(ruleActionsRow);
             Children.Add(dialogActions);
         }
 
@@ -960,13 +1209,11 @@ internal sealed class ReminderRulesEditorWindow : Window
             var infiniteHeight = new Size(availableSize.Width, double.PositiveInfinity);
             _header.Measure(infiniteHeight);
             _form.Measure(infiniteHeight);
-            _ruleActionsRow.Measure(infiniteHeight);
             _dialogActions.Measure(infiniteHeight);
 
             var fixedHeight =
                 _header.DesiredSize.Height +
                 _form.DesiredSize.Height +
-                _ruleActionsRow.DesiredSize.Height +
                 _dialogActions.DesiredSize.Height;
 
             var autoSizing = _isAutoSizing();
@@ -988,9 +1235,7 @@ internal sealed class ReminderRulesEditorWindow : Window
                 double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width,
                 Math.Max(
                     Math.Max(_header.DesiredSize.Width, _ruleList.DesiredSize.Width),
-                    Math.Max(
-                        _form.DesiredSize.Width,
-                        Math.Max(_ruleActionsRow.DesiredSize.Width, _dialogActions.DesiredSize.Width))));
+                    Math.Max(_form.DesiredSize.Width, _dialogActions.DesiredSize.Width)));
             var desiredHeight = fixedHeight + _ruleList.DesiredSize.Height;
             if (autoSizing)
             {
@@ -1015,7 +1260,6 @@ internal sealed class ReminderRulesEditorWindow : Window
             var fixedHeight =
                 _header.DesiredSize.Height +
                 _form.DesiredSize.Height +
-                _ruleActionsRow.DesiredSize.Height +
                 _dialogActions.DesiredSize.Height;
             var remainingForList = Math.Max(0, finalSize.Height - fixedHeight);
             var listHeight = Math.Min(_ruleList.DesiredSize.Height, remainingForList);
@@ -1029,9 +1273,6 @@ internal sealed class ReminderRulesEditorWindow : Window
 
             _form.Arrange(new Rect(0, y, width, _form.DesiredSize.Height));
             y += _form.DesiredSize.Height;
-
-            _ruleActionsRow.Arrange(new Rect(0, y, width, _ruleActionsRow.DesiredSize.Height));
-            y += _ruleActionsRow.DesiredSize.Height;
 
             var dialogY = Math.Max(y, finalSize.Height - _dialogActions.DesiredSize.Height);
             _dialogActions.Arrange(new Rect(0, dialogY, width, _dialogActions.DesiredSize.Height));

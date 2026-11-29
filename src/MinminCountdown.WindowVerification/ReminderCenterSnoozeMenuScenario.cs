@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -42,6 +43,224 @@ internal static class ReminderCenterSnoozeMenuScenario
         var captureDirectory = GetCaptureDirectory();
         RunDeliveryGateCloseGuardAndMenuInteractionScenario(captureDirectory);
         RunAllPresetsAndFailureRetryScenario();
+    }
+
+    // #367：由集成 owner 注册为 ReminderCenterLeftAxisFlowAndMotionMenu。
+    internal static void RunIssue367VisualFlowAndMotionMenu(ApplicationTheme theme)
+    {
+        var captureDirectory = GetCaptureDirectory();
+        var key = new ActiveReminderOccurrenceKey("issue367-note-rule", FixtureUtc.AddMinutes(-5));
+        var center = new ReminderCenterWindow();
+        ContextMenu? menu = null;
+        try
+        {
+            center.AddEntry(new ReminderCenterItem(
+                key,
+                new NoteRecord(
+                    "issue367-note",
+                    "核对发版前接口回归结果",
+                    "2038-07-10",
+                    false,
+                    Array.Empty<string>(),
+                    Array.Empty<ReminderRule>()),
+                0,
+                0));
+            PrepareOffscreen(center);
+            center.Left = 40;
+            center.Top = 40;
+            center.Opacity = 1;
+            center.Show();
+            center.SetDeliveryReady(key);
+            center.UpdateTime(FixtureUtc);
+            Settle(center);
+
+            VerifyIssue367VisualFlowAtWidth(center, key, 460);
+            CaptureVisual(center, center.Content as FrameworkElement, captureDirectory, "issue367-460-left-axis");
+            center.Opacity = 1;
+            center.Width = 400;
+            Settle(center);
+            VerifyIssue367VisualFlowAtWidth(center, key, 400);
+            CaptureVisual(center, center.Content as FrameworkElement, captureDirectory, "issue367-400-timezone-wrap");
+            center.Opacity = 1;
+            center.Width = 460;
+            Settle(center);
+
+            var row = FindRow(center, key);
+            var snoozeButton = Action(row, "稍后提醒：");
+            menu = RequireSnoozeMenu(snoozeButton);
+            Require(menu is MotionContextMenu && PopupMotionBehavior.GetIsContextMenuEnabled(menu),
+                "稍后提醒必须实例化 MotionContextMenu 并附加共享 PopupMotionBehavior。");
+            SelectMenuItemByHeader(center, snoozeButton, menu, "自定义");
+            Settle(center);
+            var customPanel = VisualDescendants<StackPanel>(row).Single(panel =>
+                string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryCustomSnoozePanel", StringComparison.Ordinal));
+            var contentPanel = VisualDescendants<WrapPanel>(row).Single(panel =>
+                    string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsPrimaryRow", StringComparison.Ordinal))
+                .Parent as Panel ?? throw new InvalidOperationException("找不到提醒条目内容面板。");
+            Require(Math.Abs(Bounds(customPanel, contentPanel).Left) <= 0.5,
+                "自定义稍后表单未与标题、计划时间和两行动作共用左轴。");
+            PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
+            Settle(center);
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            {
+                theme.Apply();
+                var enterMs = Application.Current.TryFindResource("MotionPopupEnterDuration") is Duration enter && enter.HasTimeSpan
+                    ? enter.TimeSpan.TotalMilliseconds
+                    : -1;
+                var exitMs = Application.Current.TryFindResource("MotionPopupExitDuration") is Duration exit && exit.HasTimeSpan
+                    ? exit.TimeSpan.TotalMilliseconds
+                    : -1;
+                Require(Math.Abs(enterMs - 140) < 0.1 && Math.Abs(exitMs - 90) < 0.1,
+                    $"稍后菜单真实动效 token 应为 140/90ms，实际为 {enterMs}/{exitMs}ms。");
+
+                ActivateForKeyboard(center);
+                Require(Keyboard.Focus(snoozeButton) == snoozeButton, "无法聚焦稍后提醒按钮。");
+                WindowValidationInput.RaiseKey(snoozeButton, Key.Enter);
+                WindowValidationInput.Pump(center.Dispatcher);
+                var surface = MotionSurface(menu);
+                Require(menu.IsOpen && IsResting(surface),
+                    "键盘 Enter 打开稍后菜单必须首帧到位且不播进入动效。");
+                var items = menu.Items.OfType<MenuItem>().ToArray();
+                using (WindowValidationInput.AcquireContextMenuInputForValidation(menu))
+                {
+                    if (!items[0].IsKeyboardFocused)
+                    {
+                        Keyboard.Focus(menu);
+                        Settle(center);
+                        WindowValidationInput.RaiseKey(menu, Key.Down);
+                        Settle(center);
+                    }
+                    Require(items[0].IsKeyboardFocused, "键盘打开后焦点未进入首个菜单项。");
+                    WindowValidationInput.RaiseKey(items[0], Key.Escape);
+                    WindowValidationInput.Pump(center.Dispatcher);
+                }
+                Settle(center);
+                Require(!menu.IsOpen && ReferenceEquals(Keyboard.FocusedElement, snoozeButton),
+                    "Esc 必须立即关闭菜单并把焦点还给稍后提醒按钮。");
+
+                var enterSamples = new List<(double Opacity, double Scale, double Y, bool Animated)>();
+                PointerClickButton(snoozeButton);
+                var enterSettled = WindowValidationInput.PumpRenderedFrames(
+                    center.Dispatcher,
+                    2000,
+                    () =>
+                    {
+                        if (menu.IsOpen)
+                        {
+                            enterSamples.Add(ReadMotionSample(surface));
+                        }
+                        return menu.IsOpen && IsResting(surface);
+                    });
+                Require(enterSettled.Completed && enterSamples.Any(sample =>
+                        sample.Scale > 0.9605 && sample.Scale < 0.9995 &&
+                        sample.Opacity > 0.001 && sample.Opacity < 0.999),
+                    "指针打开未观察到 0.96→1 锚定微缩放与淡入的真实 140ms 中间帧。");
+                Require(surface.RenderTransformOrigin == new Point(0.5, 0),
+                    $"下方展开的稍后菜单缩放锚点应为可视 Surface 顶部中心，实际为 {surface.RenderTransformOrigin}。");
+                Require(!center.Topmost && PresentationSource.FromVisual(menu) is HwndSource menuSource &&
+                    (GetWindowLong(menuSource.Handle, -20) & 0x00000008) != 0,
+                    "提醒中心不置顶时，稍后菜单的顶层 HWND zOrder 仍必须保留。");
+                CaptureVisual(center, menu, captureDirectory, "issue367-snooze-motion-open");
+                center.Opacity = 1;
+
+                var exitSamples = new List<(bool Open, bool Closing, double Opacity, double Scale, double Y, bool Animated)>();
+                PointerClickButton(snoozeButton);
+                var exitSamplesObservedClosing = menu.IsOpen && PopupMotionBehavior.IsContextMenuClosing(menu);
+                var exitSettled = WindowValidationInput.PumpRenderedFrames(
+                    center.Dispatcher,
+                    2000,
+                    () =>
+                    {
+                        var sample = ReadMotionSample(surface);
+                        exitSamples.Add((menu.IsOpen, PopupMotionBehavior.IsContextMenuClosing(menu), sample.Opacity, sample.Scale, sample.Y, sample.Animated));
+                        return !menu.IsOpen;
+                    });
+                Require(exitSamplesObservedClosing && exitSettled.Completed && !menu.IsOpen &&
+                    exitSamples.Any(sample => sample.Open && sample.Closing &&
+                        sample.Scale > 0.9605 && sample.Scale < 0.9995 &&
+                        sample.Opacity > 0.001 && sample.Opacity < 0.999),
+                    "指针再次点击未观察到保持顶层弹层可见的 90ms 微缩放淡出中间帧。");
+            }
+            theme.Apply();
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                theme.Apply();
+                PointerClickButton(snoozeButton);
+                WindowValidationInput.Pump(center.Dispatcher);
+                Require(menu.IsOpen && IsResting(MotionSurface(menu)),
+                    "系统关闭客户区动画时，指针打开必须直接到位。");
+                PointerClickButton(snoozeButton);
+                WindowValidationInput.Pump(center.Dispatcher);
+                Require(!menu.IsOpen, "系统关闭客户区动画时，指针关闭必须立即完成。");
+            }
+            theme.Apply();
+        }
+        finally
+        {
+            if (menu is { IsOpen: true })
+            {
+                PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
+            }
+            center.ForceClose();
+            WindowValidationInput.Pump(center.Dispatcher);
+        }
+    }
+
+    private static void VerifyIssue367VisualFlowAtWidth(
+        ReminderCenterWindow center,
+        ActiveReminderOccurrenceKey key,
+        double expectedWidth)
+    {
+        Require(Math.Abs(center.ActualWidth - expectedWidth) <= 1,
+            $"提醒中心宽度应为 {expectedWidth}，实际为 {center.ActualWidth:0.##}。");
+        var row = FindRow(center, key);
+        var sourceIcon = VisualDescendants<Border>(row).Single(border =>
+            string.Equals(AutomationProperties.GetAutomationId(border), "ReminderEntrySourceIcon", StringComparison.Ordinal));
+        var document = VisualDescendants<System.Windows.Shapes.Path>(sourceIcon).Single();
+        Require(sourceIcon.BorderThickness == new Thickness(1) &&
+            ReferenceEquals(sourceIcon.BorderBrush, Application.Current.FindResource("NoteLineBrush")) &&
+            document.Width == 18 && document.Height == 18 && document.Stretch == Stretch.Uniform &&
+            document.HorizontalAlignment == HorizontalAlignment.Center && document.VerticalAlignment == VerticalAlignment.Center,
+            "便签来源 40 x 40 容器缺少 1 DIP 暖边，或文档不是居中 18 x 18 等比图标。");
+        var openSource = Action(row, "打开便签来源：");
+        var external = VisualDescendants<System.Windows.Shapes.Path>(openSource).First();
+        Require(external.Width == 14 && external.Height == 14 && external.Stretch == Stretch.Uniform,
+            "打开来源外链图标不是 14 x 14 等比缩放。");
+
+        var flow = VisualDescendants<WrapPanel>(row).Single(panel =>
+            string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryScheduleFlow", StringComparison.Ordinal));
+        var parts = flow.Children.OfType<TextBlock>().ToArray();
+        Require(parts.Length == 2 && parts.All(part => part.TextWrapping == TextWrapping.NoWrap),
+            "原计划必须由两个不可拆字的原子文本段组成，父级 WrapPanel 负责自然折行。");
+        var momentBounds = Bounds(parts[0], flow);
+        var zoneBounds = Bounds(parts[1], flow);
+        if (expectedWidth == 460)
+        {
+            Require(Math.Abs(momentBounds.Top - zoneBounds.Top) <= 0.5 && zoneBounds.Left >= momentBounds.Right - 0.5,
+                $"460 DIP 下完整原计划与北京时间未自然同行：{momentBounds} / {zoneBounds}。");
+        }
+        else
+        {
+            Require(zoneBounds.Top > momentBounds.Top + 0.5 && Math.Abs(zoneBounds.Left) <= 0.5,
+                $"400 DIP 下北京时间未整体移到次行：{momentBounds} / {zoneBounds}。");
+        }
+
+        var scheduleRow = flow.Parent as Panel;
+        var content = scheduleRow?.Parent as Panel;
+        Require(scheduleRow is not null && content is not null, "找不到计划时间所在的内容轴。");
+        var primary = VisualDescendants<WrapPanel>(content!).Single(panel =>
+            string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsPrimaryRow", StringComparison.Ordinal));
+        var secondary = VisualDescendants<WrapPanel>(content!).Single(panel =>
+            string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsSecondaryRow", StringComparison.Ordinal));
+        var title = VisualDescendants<TextBlock>(content!).Single(text => text.Text == "核对发版前接口回归结果");
+        Require(secondary.HorizontalAlignment == HorizontalAlignment.Left &&
+            Math.Abs(Bounds(title, content!).Left) <= 0.5 &&
+            Math.Abs(Bounds(scheduleRow!, content!).Left) <= 0.5 &&
+            Math.Abs(Bounds((FrameworkElement)primary.Children[0], content!).Left) <= 0.5 &&
+            Math.Abs(Bounds((FrameworkElement)secondary.Children[0], content!).Left) <= 0.5,
+            "标题、计划时间、两行动作未共享同一左轴。");
     }
 
     private static string? GetCaptureDirectory()
@@ -772,18 +991,17 @@ internal static class ReminderCenterSnoozeMenuScenario
                 }
             }
 
-            // 第二行居中且不拉伸。
+            // #367：第二行保持固有宽度并与第一行、正文共用左轴，不再居中。
             var expectedSecondaryWidth = isNote
                 ? secondaryButtons[0].ActualWidth + secondaryButtons[0].Margin.Right + secondaryButtons[1].ActualWidth
                 : secondaryButtons[0].ActualWidth;
-            var leftGap = secondaryRowBounds.Left;
-            var rightGap = contentRect.Right - secondaryRowBounds.Right;
-            Require(secondaryRow.HorizontalAlignment == HorizontalAlignment.Center &&
+            Require(secondaryRow.HorizontalAlignment == HorizontalAlignment.Left &&
                     Math.Abs(secondaryRow.ActualWidth - expectedSecondaryWidth) <= 0.5 &&
                     secondaryRow.ActualWidth < contentRect.Width - 1.0 &&
-                    Math.Abs(leftGap - rightGap) <= 1.5,
-                $"宽度 {expectedWidth} 下第二行未居中或发生拉伸：actualW={secondaryRow.ActualWidth:0.##}，" +
-                $"expectedW={expectedSecondaryWidth:0.##}，contentW={contentRect.Width:0.##}，leftGap={leftGap:0.##}，rightGap={rightGap:0.##}。");
+                    Math.Abs(secondaryRowBounds.Left) <= 0.5 &&
+                    Math.Abs(secBounds[0].Left) <= 0.5,
+                $"宽度 {expectedWidth} 下第二行未与正文和第一行共用左轴或发生拉伸：actualW={secondaryRow.ActualWidth:0.##}，" +
+                $"expectedW={expectedSecondaryWidth:0.##}，contentW={contentRect.Width:0.##}，rowLeft={secondaryRowBounds.Left:0.##}，buttonLeft={secBounds[0].Left:0.##}。");
         }
     }
 
@@ -969,6 +1187,54 @@ internal static class ReminderCenterSnoozeMenuScenario
         using var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
         encoder.Save(stream);
     }
+
+    private static FrameworkElement MotionSurface(ContextMenu menu)
+    {
+        menu.ApplyTemplate();
+        return menu.Template?.FindName("Surface", menu) as FrameworkElement ?? menu;
+    }
+
+    private static (double Opacity, double Scale, double Y, bool Animated) ReadMotionSample(FrameworkElement surface)
+    {
+        var scale = surface.RenderTransform switch
+        {
+            ScaleTransform direct => direct,
+            TransformGroup group => group.Children.OfType<ScaleTransform>().LastOrDefault(),
+            _ => null
+        };
+        var y = surface.RenderTransform switch
+        {
+            TranslateTransform direct => direct.Y,
+            TransformGroup group => group.Children.OfType<TranslateTransform>().LastOrDefault()?.Y ?? 0,
+            _ => 0
+        };
+        var animated = DependencyPropertyHelper.GetValueSource(surface, UIElement.OpacityProperty).IsAnimated ||
+            (scale is not null && DependencyPropertyHelper.GetValueSource(scale, ScaleTransform.ScaleXProperty).IsAnimated);
+        return (surface.Opacity, scale?.ScaleX ?? 1, y, animated);
+    }
+
+    private static bool IsResting(FrameworkElement surface)
+    {
+        var sample = ReadMotionSample(surface);
+        return Math.Abs(sample.Opacity - 1) < 0.001 &&
+            Math.Abs(sample.Scale - 1) < 0.001 &&
+            Math.Abs(sample.Y) < 0.001 &&
+            !sample.Animated;
+    }
+
+    private static void PointerClickButton(Button button)
+    {
+        var down = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+            Source = button
+        };
+        button.RaiseEvent(down);
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowLong(IntPtr windowHandle, int index);
 
     private static void Require(bool condition, string message)
     {

@@ -698,13 +698,13 @@ internal static partial class ValidationReport
         // #221/#237: the 864x1000 form remains below its top decoration band (TopBandEnd 395 ->
         // 395 * 1000 / 1350 = 292.6, form top 300). #251 moves the 10 DIP heading-to-fields gap
         // onto the collapsed heading, so the countdown label/input and their scan shift up 10 DIP.
-        // Independently compare the immutable v71/v74 PNGs at x=200: every sampled RGB row and
-        // edge is identical after that translation. Keep delta>=30, exact edges and all #189
-        // negative fixtures; notes and the scaled lower decoration bands remain unchanged.
+        // Independently compare the current PNGs at x=200 with delta>=30. #369 verified that
+        // countdown edges are unchanged; notes edges follow #363's compact 46/41 editor and layered
+        // input/focus surfaces. Label exclusion, lower-decoration bands and all #189 negative fixtures stay unchanged.
         var specs = new[]
         {
             new MainDaySingleBorderSpec("Countdown-Day", "countdown", "main-day-countdowns-empty.png", 328, 381, new[] { 332, 333, 334, 349, 350, 353, 354, 356, 357, 358, 359, 360, 372, 373, 374 }, 309, 327),
-            new MainDaySingleBorderSpec("Notes-Day", "notes", "main-day-notes-empty.png", 309, 389, new[] { 314, 315, 348, 349, 367, 379, 380 }, 300, 313)
+            new MainDaySingleBorderSpec("Notes-Day", "notes", "main-day-notes-empty.png", 309, 389, new[] { 314, 315, 348, 350, 365, 366, 371, 372, 377, 378 }, 300, 313)
         };
         var measurements = specs.Select(spec =>
         {

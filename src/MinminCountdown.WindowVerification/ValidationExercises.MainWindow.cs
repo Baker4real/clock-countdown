@@ -1078,11 +1078,12 @@ internal static partial class ValidationExercises
                 Array.Empty<string>(), Array.Empty<ReminderRule>());
             main.LoadNoteIntoEditor(note);
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(main.FindName("NoteEditorTitle") is TextBlock { Text: "编辑便签", IsVisible: true },
+            var editorTitle = (TextBlock)main.FindName("NoteEditorTitle");
+            Must(editorTitle is { Text: "编辑便签", IsVisible: true },
                 "#227：编辑态必须显示编辑便签标题。");
             ((Button)main.FindName("CancelNoteEdit")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(!((FrameworkElement)main.FindName("NoteEditorTitle")).IsVisible,
+            Must(!editorTitle.IsVisible,
                 "#227：取消编辑后不能继续显示编辑便签标题。");
             var summary = (FrameworkElement)main.FindName("NoteReminderRulesSummary");
             var field = (FrameworkElement)main.FindName("ManageNoteReminderRulesButton");
@@ -1322,13 +1323,14 @@ internal static partial class ValidationExercises
             salary.Text = "invalid";
             save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
+            var statusText = (TextBlock)main.FindName("StatusText");
             Must(((TextBlock)main.FindName("MonthlySalaryError")).IsVisible && salary.IsKeyboardFocusWithin &&
-                 ((TextBlock)main.FindName("StatusText")).Text == "月薪格式无效。",
+                 statusText.Text == "月薪格式无效。",
                 "#221：设置字段错误必须在弹层中可见且镜像状态栏。");
             salary.Text = "12345";
             save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(((TextBlock)main.FindName("StatusText")).Text == "设置已保存" &&
+            Must(statusText.Text == "设置已保存" &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Preferences.MonthlySalary == 12345,
                 "#221：设置保存应持久化并显示设置已保存。");
             WindowValidationInput.ClosePopupForCleanup(popup);
@@ -1395,6 +1397,9 @@ internal static partial class ValidationExercises
             var time = (TextBox)main.FindName("CountdownTime");
             var toggle = (Button)main.FindName("CountdownEditorExpandButton");
             var rows = (Panel)main.FindName("CountdownRows");
+            var cancelEdit = (Button)main.FindName("CancelCountdownEdit");
+            var saveCountdown = (Button)main.FindName("SaveCountdownButton");
+            var countdownMessage = (TextBlock)main.FindName("CountdownMessage");
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible, "#221/#328：展开新增应显示截止时刻、标签及提醒规则。");
@@ -1410,9 +1415,9 @@ internal static partial class ValidationExercises
             edit.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && ((TextBlock)main.FindName("CountdownEditorTitle")).Text == "编辑倒计时" &&
-                 ((Button)main.FindName("CancelCountdownEdit")).IsVisible,
+                 cancelEdit.IsVisible,
                 "#221：编辑现有倒计时应自动展开并显示编辑标题和取消。");
-            ((Button)main.FindName("CancelCountdownEdit")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            cancelEdit.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(!time.IsVisible && name.Text.Length == 0 && main.EditingCountdownId is null,
                 "#221：取消编辑返回折叠新增，不写入或删除记录。");
@@ -1422,11 +1427,11 @@ internal static partial class ValidationExercises
             name.Text = "无效时间草稿";
             time.Text = "25:00:00";
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            ((Button)main.FindName("SaveCountdownButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            saveCountdown.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && time.IsKeyboardFocusWithin && name.Text == "无效时间草稿" &&
-                 ((TextBlock)main.FindName("CountdownMessage")).IsVisible &&
-                 !string.IsNullOrEmpty(((TextBlock)main.FindName("CountdownMessage")).Text) &&
+                 countdownMessage.IsVisible &&
+                 !string.IsNullOrEmpty(countdownMessage.Text) &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Countdowns.Count == 1,
                 "#221：收起后的非法时间草稿提交必须重新展开并聚焦无效时间，保留草稿且不写入。");
             time.Text = "07:08:09";
@@ -1449,7 +1454,7 @@ internal static partial class ValidationExercises
                 }
                 finally { editor.Close(); }
             }));
-            ((Button)main.FindName("SaveCountdownButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            saveCountdown.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && reminderErrorFocused && name.Text == "无效时间草稿" &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Countdowns.Count == 1,

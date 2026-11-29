@@ -451,7 +451,7 @@ Add-ToolingCheck -Name 'visual-baseline:design-anchors' -Passed ($designAnchorFa
 # 每个类按它的全部 partial 文件合计。
 $controlNameLookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
 $controlNameLookupCeilings = [ordered]@{
-    'ValidationReport' = 341
+    'ValidationReport' = 340
     'ValidationExercises' = 204
 }
 $controlNameLookupFailures = [System.Collections.Generic.List[string]]::new()
@@ -1159,8 +1159,6 @@ foreach ($case in @(
 $codePathIconKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
     [string[]] @(
         'FloatingWindow.xaml.cs:CreateAddNoteToggleContent'
-        'ReminderWindow.cs:CreateExternalLinkIcon'
-        'ReminderWindow.cs:CreateNoteIcon'
     ),
     [System.StringComparer]::Ordinal)
 $codePathIconScan = Get-UnboundedCodePathIconLeaks -CodeByName $windowCodeByName

@@ -67,6 +67,104 @@ internal static class SecondaryWindowDwmChromeScenario
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
     }
 
+    internal static (bool Passed, string Explanation) RunMainWindowBorderColor(string meaning)
+    {
+        var failures = new List<string>();
+        RunCase(
+            "支持环境",
+            new RecordingDwmHost(isSupportedOperatingSystem: true),
+            DwmWindowChromeResult.Applied,
+            expectBorderCall: true,
+            expectBorderFallbackLog: false);
+        RunCase(
+            "不支持系统",
+            new RecordingDwmHost(isSupportedOperatingSystem: false),
+            DwmWindowChromeResult.Fallback,
+            expectBorderCall: false,
+            expectBorderFallbackLog: false);
+        RunCase(
+            "仅边框失败",
+            new RecordingDwmHost(
+                isSupportedOperatingSystem: true,
+                attribute => attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR ? InvalidArgHr : 0),
+            DwmWindowChromeResult.Applied,
+            expectBorderCall: true,
+            expectBorderFallbackLog: true);
+
+        return failures.Count == 0
+            ? (true, meaning)
+            : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
+
+        void RunCase(
+            string label,
+            RecordingDwmHost host,
+            DwmWindowChromeResult expectedResult,
+            bool expectBorderCall,
+            bool expectBorderFallbackLog)
+        {
+            var settingsPath = Path.Combine(
+                Path.GetTempPath(),
+                $"MinminCountdown-main-dwm-360-{Guid.NewGuid():N}.settings.json");
+            var logPath = settingsPath + ".diagnostic.jsonl";
+            MainWindow? main = null;
+            HolidayCalendar? calendar = null;
+            try
+            {
+                using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
+                    new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
+                var workspace = DesktopWorkspace.Load(
+                    settingsPath,
+                    new SettingsStore(clock: new FixedClock(FixtureUtc)));
+                calendar = new HolidayCalendar(AppContext.BaseDirectory);
+                main = new MainWindow(
+                    workspace,
+                    calendar,
+                    new DiagnosticLogger(logPath),
+                    AppContext.BaseDirectory,
+                    dwmChromeHost: host)
+                {
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -20_000,
+                    Top = -20_000,
+                    Opacity = 0
+                };
+                main.Show();
+                Settle(main);
+                var calls = host.Calls.ToArray();
+                var borderCalls = calls.Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR).ToArray();
+                if (main.DwmWindowChromeResultForValidation != expectedResult)
+                    failures.Add($"管理窗{label} DWM 结果错误：actual={main.DwmWindowChromeResultForValidation}, expected={expectedResult}。");
+                if ((borderCalls.Length == 1) != expectBorderCall)
+                    failures.Add($"管理窗{label} DWMWA_BORDER_COLOR 调用次数错误：actual={borderCalls.Length}, expected={expectBorderCall}。");
+                if (expectBorderCall && borderCalls.Length == 1)
+                {
+                    var expectedColor = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+                    var handle = new WindowInteropHelper(main).Handle;
+                    if (borderCalls[0].Value != expectedColor || borderCalls[0].Handle != handle)
+                        failures.Add($"管理窗{label} 暖边 COLORREF 或 HWND 不符：value=0x{borderCalls[0].Value:X6}, expected=0x{expectedColor:X6}。");
+                }
+                var entries = ReadDiagnosticEntries(logPath);
+                var hasBorderFallback = entries.Any(entry =>
+                    entry.Event == DwmWindowChrome.MainWindowEvents.BorderColorFallback);
+                if (hasBorderFallback != expectBorderFallbackLog)
+                    failures.Add($"管理窗{label} 边框失败诊断不符：actual={hasBorderFallback}, expected={expectBorderFallbackLog}。");
+            }
+            catch (Exception exception)
+            {
+                failures.Add($"管理窗{label} 初始化或显示抛异常：{exception.Message}");
+            }
+            finally
+            {
+                if (main is not null) CloseWindow(main);
+                calendar?.Dispose();
+                DeleteSettingsFiles(settingsPath);
+                DeleteFileIfPresent(logPath);
+            }
+        }
+    }
+
     private static void CheckNativeSupportedReminderCenter(
         List<string> failures,
         Action<Window, string>? captureEvidence)

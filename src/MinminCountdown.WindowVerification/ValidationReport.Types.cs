@@ -399,6 +399,7 @@ internal static partial class ValidationReport
         string Key,
         FrameworkElement Root,
         Button Toggle,
+        Border Host,
         StackPanel Rows);
 
     private sealed record NoteSectionExerciseResult(

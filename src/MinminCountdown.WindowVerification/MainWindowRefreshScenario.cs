@@ -138,7 +138,7 @@ internal static class MainWindowRefreshScenario
                     noteSearch.Text = prefix;
                     if (!string.Equals(prefix, "便签搜索", StringComparison.Ordinal))
                     {
-                        WaitDuration(main.Dispatcher, 25);
+                        WaitDurationWithSaturatedDispatcher(main.Dispatcher, 25);
                     }
                 }
 
@@ -340,8 +340,8 @@ internal static class MainWindowRefreshScenario
                 Check(
                     failures,
                     "标签改名后四处标签控件均同步显示新名称",
-                    afterRename.CountdownPickerItems.Any(box => Equals(box.Content, "已改名临时标签")) &&
-                    afterRename.NotePickerItems.Any(box => Equals(box.Content, "已改名临时标签")) &&
+                    afterRename.CountdownPickerItems.Any(box => TagPickerItemText(box) == "已改名临时标签") &&
+                    afterRename.NotePickerItems.Any(box => TagPickerItemText(box) == "已改名临时标签") &&
                     afterRename.FilterChips.OfType<ToggleButton>().Any(toggle => Equals(toggle.Content, "已改名临时标签")) &&
                     ReadTagManagerNames(tagManagerRows).Contains("已改名临时标签", StringComparer.Ordinal),
                     $"tagManagerNames=[{string.Join(',', ReadTagManagerNames(tagManagerRows))}]");
@@ -831,22 +831,54 @@ internal static class MainWindowRefreshScenario
         }
     }
 
+    private static void WaitDurationWithSaturatedDispatcher(Dispatcher dispatcher, int milliseconds)
+    {
+        // Regression: higher-priority work may postpone a Normal timer indefinitely.
+        // The injection self-stops so the old implementation fails this timing check
+        // instead of hanging the entire validation host.
+        const int saturationMilliseconds = 250;
+        var continueSaturation = 1;
+        using var stopSaturation = new System.Threading.Timer(
+            _ => System.Threading.Interlocked.Exchange(ref continueSaturation, 0),
+            null,
+            saturationMilliseconds,
+            System.Threading.Timeout.Infinite);
+        void QueueSend()
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref continueSaturation, 0, 0) == 0) return;
+            dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(QueueSend));
+        }
+
+        var watch = Stopwatch.StartNew();
+        QueueSend();
+        try
+        {
+            WaitDuration(dispatcher, milliseconds);
+        }
+        finally
+        {
+            System.Threading.Interlocked.Exchange(ref continueSaturation, 0);
+        }
+
+        if (watch.ElapsedMilliseconds > 150)
+        {
+            throw new InvalidOperationException(
+                $"The {milliseconds} ms search delay was starved for {watch.ElapsedMilliseconds} ms.");
+        }
+    }
+
     private static void WaitDuration(Dispatcher dispatcher, int milliseconds)
     {
+        dispatcher.VerifyAccess();
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(milliseconds)
-        };
-        EventHandler? onTick = null;
-        onTick = (_, _) =>
-        {
-            timer.Stop();
-            timer.Tick -= onTick;
-            frame.Continue = false;
-        };
-        timer.Tick += onTick;
-        timer.Start();
+        // DispatcherTimer can be postponed indefinitely by sustained dispatcher
+        // work. Continue is free-threaded and wakes the pump, so this timer gives
+        // the nested frame an independent wall-clock exit without blocking the UI.
+        using var timer = new System.Threading.Timer(
+            _ => frame.Continue = false,
+            null,
+            milliseconds,
+            System.Threading.Timeout.Infinite);
         Dispatcher.PushFrame(frame);
     }
 
@@ -880,6 +912,11 @@ internal static class MainWindowRefreshScenario
             .Where(name => name.StartsWith("完成便签 ", StringComparison.Ordinal))
             .Select(name => name["完成便签 ".Length..])
             .ToArray();
+
+    private static string TagPickerItemText(CheckBox box) =>
+        box.Content is StackPanel content
+            ? content.Children.OfType<TextBlock>().Single().Text
+            : box.Content as string ?? string.Empty;
 
     private static string[] ReadTagManagerNames(Panel tagManagerRows) =>
         tagManagerRows.Children

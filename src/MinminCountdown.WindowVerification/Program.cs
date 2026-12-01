@@ -18,17 +18,22 @@ internal static class Program
     internal const string ReminderCenterLongTitleFactName = "ReminderCenterLongTitleDisclosure";
     internal const string ReminderCenterTwoRowLayoutFactName = "ReminderCenterTwoRowLayoutAndLazyCustomSnooze";
     internal const string ReminderCenterSnoozeMenuFactName = "ReminderCenterSnoozeMenuBehaviorAndDomainSemantics";
+    internal const string ReminderCenterLeftAxisFlowAndMotionMenuFactName = "ReminderCenterLeftAxisFlowAndMotionMenu";
     internal const string ReminderRulesEditorSmokeFactName = "ReminderRulesEditorRendersAndFindsMode";
     internal const string ConfirmationDialogSmokeFactName = "ConfirmationDialogRendersAndFindsCancel";
     internal const string RuleEditorPrimaryAndDirtyFactName = "ReminderRulesEditorSinglePrimaryActionAndDirtyAccept";
     internal const string RuleEditorLayoutAndReachabilityFactName = "ReminderRulesEditorContentSizedListAndReachableActions";
+    internal const string ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName = "ReminderRulesEditorHeaderCardsPlaceholdersAndUnits";
     internal const string RuleEditorPlainLabelsFactName = "ReminderRulesEditorPlainLanguageLabelsAndAccessibility";
     internal const string RuleEditorLivePreviewFactName = "ReminderRulesEditorLivePreviewMatchesSavedSummary";
     internal const string FloatingQuickAddErrorLayoutFactName = "FloatingQuickAddActionPinnedInErrorState";
     internal const string SecondaryDwmSupportedFactName = "SecondaryWindowsUseDwmRoundedChromeAndBorderColor";
     internal const string SecondaryDwmFallbackFactName = "SecondaryWindowsFallbackSquareChromeWhenDwmUnsupported";
+    internal const string MainWindowDwmBorderFactName = "MainWindowDwmWarmBorderRequestAndFallback";
     internal const string ConfirmationDialogTitleFactName = "ConfirmationDialogTitleAppearsOnce";
     internal const string ConfirmationDialogResourcesFactName = "ConfirmationDialogReusesLocalWpfUiResources";
+    internal const string ConfirmationDialogNativeChromeFactName = "ConfirmationDialogUsesNativeWarmChromeAndSingleSurface";
+    internal const string StartupDialogsNativeChromeFactName = "StartupDialogsUseNativeWarmChromeStylesAndDrag";
     internal const string MainTagRenameSyncFactName = "MainTagRenameSyncsAcrossAllSurfaces";
     internal const string InputFocusAndErrorFactName = "MainCountdownInputFocusAndErrorStates";
     internal const string SharedScrollBarGeometryFactName = "SharedScrollBarRestingThinAndExpandBehavior";
@@ -68,6 +73,16 @@ internal static class Program
     internal const string ViewModelSourceGeneratorsFactName = "ReminderViewModelsUseSourceGeneratorsWithoutBehaviorDrift";
     internal const string FloatingNoteBodyWidthOptionBGeometryFactName = "FloatingNoteBodyWidthOptionBGeometryAndDateStrip";
     internal const string FloatingNoteBodyWidthOptionBScrollSearchFactName = "FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky";
+    internal const string FloatingVectorCardSurfacesFactName = "FloatingVectorCardSurfacesGeometryAndContrast";
+    internal const string ThemeLayeredControlSurfacesFactName = "ThemeLayeredControlSurfacesAndContrast";
+    internal const string FormControlSurfaceAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
+    internal const string TextBoxSinglePaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
+    internal const string MotionFoundationFactName = "WorkspaceAndDedicatedCheckboxMotionWired";
+    internal const string MainWindowIssue362PolishFactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
+    internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
+    internal const string MainWindowIssue364PolishFactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
+    internal const string Issue365ScrollContextFactName = "FloatingStickyDateStripAndSharedScrollContextHint";
+    internal const string Issue366CountdownClosureFactName = "FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings";
 
     private const string ViewportFactMeaning =
         "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
@@ -81,7 +96,8 @@ internal static class Program
         "悬浮窗在隔离桌面完成首帧，并能按自动化标识找到“打开管理窗口”按钮（#297）";
     private const string FloatingNoteSearchFactMeaning =
         "悬浮窗从 Ctrl+F、搜索按钮和提示条词钮展开搜索都在布局后聚焦输入框，连续触发不在入口返回前重入；" +
-        "共享搜索词、Esc 清空收起和提示条三态保持不变（#315）";
+        "#366 补齐 14x14 放大镜、32 DIP 文本/占位、非空 28x28 清除与清空保焦、28 DIP 底栏蜜桃激活槽、" +
+        "140 字无断行词末尾可达且不被清除钮遮碰、101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变";
     private const string ReminderCenterSmokeFactMeaning =
         "提醒中心在隔离桌面完成首帧，并能按自动化标识找到“全部知道了”按钮（#297）";
     private const string ReminderCenterLongTitleFactMeaning =
@@ -91,8 +107,12 @@ internal static class Program
         "提醒中心在默认 460 与最小 400 DIP 宽度下动作区恰为两行、互不重叠不裁切且第二行居中不拉伸；" +
         "条目不预创建自定义稍后控件，首次选「自定义」才创建并展开日期、时分与确认按钮，无效自定义时间错误紧邻其下（#320）";
     private const string ReminderCenterSnoozeMenuFactMeaning =
-        "提醒中心稍后提醒菜单应用共享暖粉样式、五项齐全且角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦菜单按钮，" +
-        "选预设一次完成稍后；送达前禁用、失败保留重试、打开来源可用、不抢焦点与有条目拒绝关闭不变（#320）";
+        "提醒中心稍后提醒菜单应用 #360 纯暖瓷 Surface/透明安全槽/暖棕阴影与菜单项透明零框，五项齐全且「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 暖粉分隔线；" +
+        "角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦，选预设一次完成稍后；送达、失败重试与关闭语义不变（#320/#360）";
+    private const string ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning =
+        "提醒中心便签来源 40x40 DIP 容器带 1 DIP 暖边，文档 18x18 等比居中，打开来源 14x14 等比缩放；" +
+        "原计划时间在 460 DIP 同行、400 DIP 将「（北京时间）」整体换行，标题、计划时间、两行动作与自定义稍后表单共享左轴；" +
+        "稍后菜单使用 MotionContextMenu，真实 140/90ms 锚定缩放与淡入淡出、顶层 HWND、键盘 Enter/Esc 回焦及 reduced-motion 即时路径均通过（#367）";
     private const string ReminderRulesEditorSmokeFactMeaning =
         "规则编辑器在隔离桌面完成首帧，并能按自动化标识找到“提醒规则类型”下拉框（#297）";
     private const string ConfirmationDialogSmokeFactMeaning =
@@ -101,49 +121,66 @@ internal static class Program
         "规则编辑器仅窗口级「完成」使用实心主行动，表单提交为次级按钮；有未提交输入时点「完成」自动提交有效输入、拦住无效输入并保留草稿，不悄悄丢弃（#322）";
     private const string RuleEditorLayoutAndReachabilityFactMeaning =
         "规则编辑器在少规则与多规则下列表按内容取高、超上限后列表内滚动、列表与表单间距不超过区块间距、初始高度随内容且不超上限，688/826/1032 DIP 工作区高度下底部按钮与缩放手柄均可达，且取消、8 条上限与字段校验位置不变（#322）";
+    private const string ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning =
+        "提醒规则编辑器标题保留并将 0/8 条计数胶囊化，36x36 DIP 关闭按钮排除拖拽命中且与底部取消/Esc 一样放弃草稿；" +
+        "空态暖白浅卡、规则卡与独立暖白表单卡分层，无 min/max 窗口样式；月日 13x13 glyph 与「选择月份/选择日期」静默占位在未选、选择及清空恢复时正确，" +
+        "固定间隔和倒计时提前量显示分钟，日历周期单位实时切换天/周/个月/年（#367）";
     private const string RuleEditorPlainLabelsFactMeaning =
         "规则编辑器表单不再出现“日历频率 / 重复间隔 / 日历选择”等实现用语，改用最终日常词表；字段可访问名与可见标签一致且 LabeledBy 关系保持完整；四个规则类型名、类型化领域记录、规则 ID 与持久化 JSON 不变（#323）";
     private const string RuleEditorLivePreviewFactMeaning =
         "规则编辑器表单中的一句话预览随所有输入实时更新，在四类规则与各日历周期下均与保存后规则行摘要完全一致，并在输入未补全或越界时给出清晰提示、适配系统高对比度（#323）";
     private const string FloatingQuickAddErrorLayoutFactMeaning =
-        "悬浮窗快速新增便签的字段区在命令区限高内滚动，“添加”动作行固定在命令区底部不随字段滚动；正文留空或日期留空出错时“添加”完整位于视口内且可点击、错误文案可见，展开回顶、收起态几何与命中高度及 Tab 顺序均保持不变（#318）";
+        "悬浮窗快速新增使用 319 DIP 纯暖白固定闭环外壳、四边 1 DIP/6 DIP 圆角/12 DIP 阴影、24 DIP 顶壳与固定 18x3 珊瑚短标；" +
+        "字段区接入共享滚动渐隐而底栏及 1 DIP 分隔固定；提醒按钮含铃铛和动态条数，零规则摘要折叠，显隐复用可中断 HeightRevealMotion；" +
+        "原有出错可达、展开回顶、170 DIP 限高与 Tab 顺序不变（#318/#366）";
     private const string SecondaryDwmSupportedFactMeaning =
         "提醒中心与规则编辑器改为不透明无边框窗口，支持系统窗铬时请求系统圆角、投影与 1 DIP 暖色边框并随系统对比度切换同步更新；提醒中心不抢焦点/不置顶/头部拖动/右上首次放置保留手动位置，规则编辑器居中/夹取/高度与缩放手柄可达均保持不变（#324）";
     private const string SecondaryDwmFallbackFactMeaning =
         "系统不支持 DWM 圆角、投影或边框色时（较旧 Windows、DWM 返回失败或抛出异常），提醒中心与规则编辑器均照常显示并可操作，保持非分层不透明与直角回退，由内容边界承担 1 DIP 暖边，并写出与管理窗口同类的回退诊断事件（#324）";
+    private const string MainWindowDwmBorderFactMeaning =
+        "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 暖粉边；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360）";
     private const string ConfirmationDialogTitleFactMeaning =
-        "确认框标题在可见树只出现一次，窗口名称不变，取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314）";
+        "确认框标题在可见树只出现一次，窗口名称不变；危险删除/退出使用砖红警示圆标、普通完成使用暖珊瑚对勾圆标，均不进入自动化朗读树，正文行高 24 DIP；" +
+        "取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314/#368）";
     private const string ConfirmationDialogResourcesFactMeaning =
-        "连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源，运行中切换系统对比度配色后已开与新开确认框配色正确（#314）";
+        "连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源；运行中切换系统对比度配色后已开与新开确认框配色正确、纯装饰语义圆标隐藏，" +
+        "关闭系统对比度后圆标与暖粉日间配色恢复（#314/#368）";
+    private const string ConfirmationDialogNativeChromeFactMeaning =
+        "危险删除/退出与普通完成确认在支持 DWM 时请求系统圆角、柔和阴影与 PeachLine COLORREF 原生 1 DIP 暖边；不支持或仅原生暖边失败时由唯一内容根承担 8 DIP 圆角与 1 DIP 暖边，无框套框；" +
+        "危险/完成语义圆标不进入自动化树、正文 24 DIP、取消保持 Enter/Esc 安全默认（#368）";
+    private const string StartupDialogsNativeChromeFactMeaning =
+        "设置恢复与单实例激活失败窗在支持 DWM 时请求系统圆角、阴影与 PeachLine COLORREF 原生暖边，不支持或仅暖边失败时由唯一内容根保留 8 DIP 圆角与 1 DIP 暖边；" +
+        "两窗共享 MainActionGradientBrush 主色、SecondaryCapsuleBrush 暖奶油软胶囊与 9 DIP 模板圆角，标题空白拖动且按钮不触发，恢复/知道了默认与 Esc 契约不变（#368）";
     private const string MainTagRenameSyncFactMeaning =
         "标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）";
     private const string InputFocusAndErrorFactMeaning =
-        "文本框、下拉框与日期框使用非红色焦点和更深暖色悬停边；倒计时编辑器的有效焦点、错误无焦点与错误有焦点" +
-        "分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303）";
+        "文本框、下拉框与日期框使用 #357 InputSlotHoverBorderBrush 悬停边和主行动色焦点；倒计时编辑器的有效焦点、错误无焦点与错误有焦点" +
+        "分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303/#357）";
     private const string SharedScrollBarGeometryFactMeaning =
         "共享滚动条在管理窗口列表与窗口级滚动、提醒中心、规则编辑器与弹层内静止可见宽 4 DIP、悬停命中轨或拖动展开到 10 DIP、命中轨保持 10 DIP 且颜色对邻近表面对比度不低于 3:1，悬浮窗 4 DIP 滚动条不变（#306）";
     private const string SharedScrollBarMotionFactMeaning =
         "共享滚动条展开与收起仅以变换消费 MotionHoverDuration 缓出过渡并在系统关闭动画时直接到位，滚轮、拖动滑块、键盘翻页与点击轨道翻页照常可用（#306）";
     private const string FloatingBottomStatusAutomationFactMeaning =
         "悬浮窗底部状态以互斥的鼓励语无 peer 元素与可朗读/可调用状态元素进出自动化树；鼓励语不在树中，金额与日历状态名称同步，" +
-        "遮罩态子树不泄密且指针与键盘均可切换，三模式往返同步，直播区播报正常工作（#316）";
+        "遮罩态子树不泄密且指针与键盘均可切换；#366 金额显示/遮罩同为半角 ¥、同字族字重与宽度，至少 3ch 数字槽加空白区，" +
+        "可点击时真实 hover 加深并在离开恢复，三模式往返同步，直播区播报正常工作（#316/#366）";
     private const string DisabledStateUnifiedFactMeaning =
         "全部受影响控件的禁用透明度与系统对比度分支收为单一可复用定义；日间与系统对比度（含换色与恢复）下禁用外观、分段样式继承保留与退出确认死代码删除均通过（#310）";
     private const string MainAlignmentAndNoteRowsFactMeaning =
         "管理窗口命令栏三枚命令按钮等高居中并与数量文字共用垂直中线、右缘对齐内容区右缘，页签对称槽保持 51 DIP 外部高度；" +
         "切页前后主标题水平位置不变并保留两页标题装饰；便签新增与编辑态正文列吸收剩余宽度、行尾留白等于行首留白且取消内边距与次级按钮一致（#304）";
     private const string MainWorkspaceSlidingPillFactMeaning =
-        "管理窗口工作区页签使用 190×50 对称暖边槽与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
-        "选中/未选中 hover、单层焦点环、Ctrl+1/2 与隐藏揭示首帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
+        "管理窗口工作区页签使用 #362 的 216×50 对称暖边槽、共享 14x14 图标与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
+        "选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
     private const string MainNotesSlidingPillGeometryFactMeaning =
         "便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；" +
-        "两段无 #707070 冷灰边，保留 3×19/1.5 暖橙竖轨、完整数量徽章、hover、Tab 与可访问名，系统对比度 2 DIP Highlight 往返符合 #338";
+        "两段无 #707070 冷灰边，保留 #363 的 3×12/左距 11/圆角 1.5 暖橙短轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338";
     private const string MainNotesSlidingPillDynamicFactMeaning =
-        "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
+        "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
         "不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）";
     private const string MainEmptyAndHighContrastRibbonFactMeaning =
-        "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、≥3:1 边框、≥4.5:1 文字与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
-        "系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304）";
+        "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
+        "系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304/#357）";
     private const string FloatingWorkdayCompletionFactMeaning =
         "下班收尾期间悬浮窗底部改为鼓励语并退出自动化树、不含金额文字；收尾卡内金额支持指针、键盘回车/空格与自动化 Invoke 切换遮罩且遮罩态子树与 ToolTip 不泄密、焦点环规范且状态不持久化；" +
         "月薪为零显示鼓励文案不伪造金额或遮罩按钮，下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变（#317）";
@@ -152,8 +189,9 @@ internal static class Program
     private const string RuleEditorFixedIntervalVisualFactMeaning =
         "规则编辑器固定间隔输入满足单层焦点描边、暖金焦点与危险错误边框（不挤布局）、对比度基线、系统对比度主题、可见标签 LabeledBy 关系，且 WPF-UI 资源不进入应用级资源、其他窗口外观不受影响（#330）";
     private const string OverlaySurfaceBordersFactMeaning =
-        "筛选、标签管理、显示设置与标签选择四个弹层（含主窗两处与浮窗一处标签选择器）表面边界均消费 ControlBorderBrush，" +
-        "对自身底色与各邻近页面/卡片表面对比度均不低于 3:1，保持原底色与 RadiusOverlay 圆角且无投影，并在系统对比度主题开启、换色与恢复时正确映射（#305）";
+        "筛选、标签管理、显示设置与标签选择四个业务弹层（含主窗两处与浮窗一处标签选择器）及共享下拉/日历均有左右 10、上 6、下 14 DIP 透明安全槽，" +
+        "真实可视 Surface 为 #FFFFFE 配 1 DIP #E6CBC0 和 #1E3B190D/20/6/270° 暖棕弥散阴影，外槽尺寸比 Surface 增加 20×20 DIP；" +
+        "系统高对比开启与换色时去阴影并映射 Window/WindowText 1 DIP 硬边，关闭后完整恢复（#360；沿用原事实 ID）";
     private const string FilterMatchModeAndFocusFactMeaning =
         "筛选弹层仅在已选不少于两个具体标签时显示并可聚焦匹配方式（默认任一匹配），0/1 个标签或「无标签」时完全折叠且不可聚焦；" +
         "「无标签」位于同标签芯片组并与具体标签互斥，筛选结果语义不变；四类弹层均保持打开聚焦首项、层内 Tab 循环与 Esc 关闭返焦生命周期（#305）";
@@ -176,11 +214,11 @@ internal static class Program
     private const string TagManagerErrorsEscDeleteFactMeaning =
         "标签管理重名或空名失败时错误贴在该行、保留用户输入并把焦点放回该输入框，修正即清；Esc 放弃未提交改名并关闭弹层返焦，删除标签保持取消默认确认与只解除关联、不删记录语义（#308）";
     private const string FloatingNoteOverflowNativeAndLazyFactMeaning =
-        "悬浮窗便签「…」不再为每张卡预创建弹层与按钮，打开时懒创建并跨卡复用共享暖粉原生 ContextMenu / MenuItem（#309），" +
-        "自动化角色为 Menu / MenuItem 且名称包含动作与便签对象，打开期间跟随系统对比度切换并产出实拍（#319）";
+        "悬浮窗便签「…」懒创建并跨卡复用原生 ContextMenu / MenuItem；#360 菜单 Surface 为纯暖瓷+透明安全槽+暖棕阴影，" +
+        "项常态透明零框、0,1/12,8 间距并带 14×14 铅笔/垃圾桶，危险聚焦为砖红+浅白且 ≥4.5:1；自动化角色、对象名、高对比去阴影与实拍保持完整";
     private const string FloatingNoteOverflowInteractionsAndMotionFactMeaning =
         "悬浮窗便签「…」支持方向键移动、Enter/空格激活编辑与删除（删除保持以取消为安全默认的确认框与 10 秒撤销，卡片 Delete 行为不变）、" +
-        "Esc 立即关闭并把焦点还给「…」触发器、点外部关闭；指针打开消费既有弹层进入与退出动效，键盘打开与系统关闭动画均即时到位（#319）";
+        "Esc 立即关闭并把焦点还给「…」触发器、点外部关闭；危险项键盘高亮用 DangerBrush 且浅白字 ≥4.5:1（#360）；指针/键盘/减弱动画时序不变（#319）";
     private const string CountdownDeadlineTimeTypingFactMeaning =
         "管理窗口倒计时截止时刻改为单一可键入 HH:mm:ss 文本框：新增默认当前北京时间、直接键入与编辑保存保持精确领域值，" +
         "光标按时/分/秒分段支持上下键步进与边界回绕，复用 TimeInputBehavior 兼顾 HH:mm 格式（#328）";
@@ -219,6 +257,44 @@ internal static class Program
     private const string FloatingNoteBodyWidthOptionBScrollSearchFactMeaning =
         "悬浮窗便签方案 B 下验证长便签自然折行、5 个标签绑定与筛选、唯一外层滚动与滚动提示、" +
         "视口裁切与搜索展开时的上缘单行粘性置顶不覆盖搜索槽/底部命令栏/勾选/…菜单且回顶归零（#335）";
+    private const string FloatingVectorCardSurfacesFactMeaning =
+        "悬浮窗倒计时次项与便签卡使用 #EBFFFDFB 半透明暖白、12 DIP 圆角和 1 DIP #F2DCD0 柔边；" +
+        "次项右界≤396并保留54 DIP角色安全区，319 DIP便签卡与4 DIP滚动条保持净间距且正文不越界；" +
+        "Ink/Body/Muted在合成底对比度达标且白字负控制可辨，系统高对比Window/WindowText直角硬边换色与关闭恢复（#359）";
+    private const string ThemeLayeredControlSurfacesFactMeaning =
+        "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
+        "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
+        "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）";
+    private const string FormControlSurfaceAlignmentFactMeaning =
+        "全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；" +
+        "倒计时、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP；#363 便签正文 46 DIP，日期/保存/取消与提醒/标签 41 DIP 且顶对齐，其余题定行高为 41/40 DIP（#358/#363）";
+    private const string TextBoxSinglePaddingFactMeaning =
+        "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
+        "倒计时名称/时刻与管理窗便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，悬浮搜索正文/占位为 32 DIP，首字符切换不跳动且不遮碰图标（#358/#366）";
+    private const string MotionFoundationFactMeaning =
+        "管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；" +
+        "真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）";
+    private const string MainWindowIssue362PolishFactMeaning =
+        "管理窗口筛选/标签弹层在两工作区分别测量可视 Surface 与 10 DIP 透明外槽并严格对齐 835/829 右轴；" +
+        "筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，" +
+        "Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；" +
+        "指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）";
+    private const string MainWindowIssue363PolishFactMeaning =
+        "管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；" +
+        "搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；" +
+        "横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）";
+    private const string MainWindowIssue364PolishFactMeaning =
+        "管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；" +
+        "三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、" +
+        "空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364";
+    private const string Issue365ScrollContextFactMeaning =
+        "16 张长便签在中段与底端真实滚动时，同步位移的同卡底护板覆盖日期条下沿外 2 DIP 且不漏正文残字，" +
+        "sticky 日期条保持 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、" +
+        "共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板；边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
+    private const string Issue366CountdownClosureFactMeaning =
+        "下班系统卡使用指定暖金微光、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 矢量火花，固定下班时刻保留第二行右对齐；" +
+        "主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、" +
+        "至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）";
 
     [STAThread]
     private static int Main(string[] args)
@@ -241,17 +317,22 @@ internal static class Program
             [ReminderCenterLongTitleFactName] = false,
             [ReminderCenterTwoRowLayoutFactName] = false,
             [ReminderCenterSnoozeMenuFactName] = false,
+            [ReminderCenterLeftAxisFlowAndMotionMenuFactName] = false,
             [ReminderRulesEditorSmokeFactName] = false,
             [ConfirmationDialogSmokeFactName] = false,
             [RuleEditorPrimaryAndDirtyFactName] = false,
             [RuleEditorLayoutAndReachabilityFactName] = false,
+            [ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName] = false,
             [RuleEditorPlainLabelsFactName] = false,
             [RuleEditorLivePreviewFactName] = false,
             [FloatingQuickAddErrorLayoutFactName] = false,
             [SecondaryDwmSupportedFactName] = false,
             [SecondaryDwmFallbackFactName] = false,
+            [MainWindowDwmBorderFactName] = false,
             [ConfirmationDialogTitleFactName] = false,
             [ConfirmationDialogResourcesFactName] = false,
+            [ConfirmationDialogNativeChromeFactName] = false,
+            [StartupDialogsNativeChromeFactName] = false,
             [MainTagRenameSyncFactName] = false,
             [InputFocusAndErrorFactName] = false,
             [SharedScrollBarGeometryFactName] = false,
@@ -290,7 +371,17 @@ internal static class Program
             [SecondaryWindowsFormErrorBordersFactName] = false,
             [ViewModelSourceGeneratorsFactName] = false,
             [FloatingNoteBodyWidthOptionBGeometryFactName] = false,
-            [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false
+            [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false,
+            [FloatingVectorCardSurfacesFactName] = false,
+            [ThemeLayeredControlSurfacesFactName] = false,
+            [FormControlSurfaceAlignmentFactName] = false,
+            [TextBoxSinglePaddingFactName] = false,
+            [MotionFoundationFactName] = false,
+            [MainWindowIssue362PolishFactName] = false,
+            [MainWindowIssue363PolishFactName] = false,
+            [MainWindowIssue364PolishFactName] = false,
+            [Issue365ScrollContextFactName] = false,
+            [Issue366CountdownClosureFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -359,7 +450,7 @@ internal static class Program
             });
             RunFact(FloatingNoteSearchFactName, FloatingNoteSearchFactMeaning, () =>
             {
-                FloatingNoteSearchScenario.Run();
+                FloatingNoteSearchScenario.Run(theme);
                 return (true, FloatingNoteSearchFactMeaning);
             });
             RunFact(ReminderCenterSmokeFactName, ReminderCenterSmokeFactMeaning, () =>
@@ -382,6 +473,11 @@ internal static class Program
                 ReminderCenterSnoozeMenuScenario.RunSnoozeMenuBehaviorAndDomainSemantics();
                 return (true, ReminderCenterSnoozeMenuFactMeaning);
             });
+            RunFact(ReminderCenterLeftAxisFlowAndMotionMenuFactName, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning, () =>
+            {
+                ReminderCenterSnoozeMenuScenario.RunIssue367VisualFlowAndMotionMenu(theme);
+                return (true, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning);
+            });
             RunFact(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunReminderRulesEditor();
@@ -403,6 +499,11 @@ internal static class Program
                 () => ReminderRulesEditorScenario.RunContentSizedListAndReachableActions(
                     RuleEditorLayoutAndReachabilityFactMeaning));
             RunFact(
+                ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName,
+                ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning,
+                () => ReminderRulesEditorScenario.RunIssue367HeaderCardsPlaceholdersAndUnits(
+                    ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning));
+            RunFact(
                 RuleEditorPlainLabelsFactName,
                 RuleEditorPlainLabelsFactMeaning,
                 () => ReminderRulesEditorCopyAndPreviewScenario.RunPlainLanguageLabelsAndAccessibility(
@@ -416,6 +517,7 @@ internal static class Program
                 FloatingQuickAddErrorLayoutFactName,
                 FloatingQuickAddErrorLayoutFactMeaning,
                 () => FloatingQuickAddErrorLayoutScenario.Run(
+                    theme,
                     FloatingQuickAddErrorLayoutFactMeaning));
             RunFact(
                 SecondaryDwmSupportedFactName,
@@ -427,6 +529,11 @@ internal static class Program
                 SecondaryDwmFallbackFactMeaning,
                 () => SecondaryWindowDwmChromeScenario.RunUnsupportedDwmChromeFallback(
                     SecondaryDwmFallbackFactMeaning));
+            RunFact(
+                MainWindowDwmBorderFactName,
+                MainWindowDwmBorderFactMeaning,
+                () => SecondaryWindowDwmChromeScenario.RunMainWindowBorderColor(
+                    MainWindowDwmBorderFactMeaning));
             RunFact(ConfirmationDialogTitleFactName, ConfirmationDialogTitleFactMeaning, () =>
             {
                 WindowSmokeScenario.RunConfirmationDialogTitle();
@@ -437,6 +544,16 @@ internal static class Program
                 WindowSmokeScenario.RunConfirmationDialogResources();
                 return (true, ConfirmationDialogResourcesFactMeaning);
             });
+            RunFact(
+                ConfirmationDialogNativeChromeFactName,
+                ConfirmationDialogNativeChromeFactMeaning,
+                () => ConfirmationStartupChromeScenario.RunConfirmationNativeChrome(
+                    ConfirmationDialogNativeChromeFactMeaning));
+            RunFact(
+                StartupDialogsNativeChromeFactName,
+                StartupDialogsNativeChromeFactMeaning,
+                () => ConfirmationStartupChromeScenario.RunStartupNativeChromeAndStyles(
+                    StartupDialogsNativeChromeFactMeaning));
             RunFact(
                 MainTagRenameSyncFactName,
                 MainTagRenameSyncFactMeaning,
@@ -643,6 +760,49 @@ internal static class Program
                 FloatingNoteBodyWidthOptionBScrollSearchFactMeaning,
                 () => FloatingNoteBodyWidthOptionBScenario.RunScrollSearchTagsAndSticky(
                     FloatingNoteBodyWidthOptionBScrollSearchFactMeaning));
+            RunFact(
+                FloatingVectorCardSurfacesFactName,
+                FloatingVectorCardSurfacesFactMeaning,
+                () => FloatingVectorCardSurfaceScenario.Run(FloatingVectorCardSurfacesFactMeaning));
+            RunFact(
+                ThemeLayeredControlSurfacesFactName,
+                ThemeLayeredControlSurfacesFactMeaning,
+                () => ThemeLayeredControlSurfaceScenario.Run(
+                    theme,
+                    ThemeLayeredControlSurfacesFactMeaning));
+            RunFact(
+                FormControlSurfaceAlignmentFactName,
+                FormControlSurfaceAlignmentFactMeaning,
+                () => ControlBoxModelScenario.RunFormAlignment(FormControlSurfaceAlignmentFactMeaning));
+            RunFact(
+                TextBoxSinglePaddingFactName,
+                TextBoxSinglePaddingFactMeaning,
+                () => ControlBoxModelScenario.RunTextPadding(TextBoxSinglePaddingFactMeaning));
+            RunFact(MotionFoundationFactName, MotionFoundationFactMeaning, () =>
+            {
+                var passed = MotionFoundationScenario.Run(theme);
+                return (passed, MotionFoundationFactMeaning);
+            });
+            RunFact(
+                MainWindowIssue362PolishFactName,
+                MainWindowIssue362PolishFactMeaning,
+                () => MainWindowIssue362PolishScenario.Run(theme, MainWindowIssue362PolishFactMeaning));
+            RunFact(
+                MainWindowIssue363PolishFactName,
+                MainWindowIssue363PolishFactMeaning,
+                () => MainWindowIssue363PolishScenario.Run(theme, MainWindowIssue363PolishFactMeaning));
+            RunFact(
+                MainWindowIssue364PolishFactName,
+                MainWindowIssue364PolishFactMeaning,
+                () => MainWindowIssue364PolishScenario.Run(theme, MainWindowIssue364PolishFactMeaning));
+            RunFact(
+                Issue365ScrollContextFactName,
+                Issue365ScrollContextFactMeaning,
+                () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
+            RunFact(
+                Issue366CountdownClosureFactName,
+                Issue366CountdownClosureFactMeaning,
+                () => FloatingIssue366CountdownScenario.Run(Issue366CountdownClosureFactMeaning));
         }
         catch (Exception exception)
         {

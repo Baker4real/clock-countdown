@@ -329,6 +329,10 @@ Add-ToolingCheck -Name 'process-capture:explicit-encoding' -Passed ($captureProb
 $ornamentScene = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-MainDayOrnamentScene.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'ornament:day-scene' -Passed ($LASTEXITCODE -eq 0) -Detail (($ornamentScene -join ' ') -replace '\s+', ' ')
 
+# #359：外壳白槽、标题暗斑、双管理图极边/耳尖/16px羽化的独立像素采样与负控制，不开窗口。
+$issue359SceneAssets = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-Issue359SceneAssets.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'ornament:issue-359-scene-assets' -Passed ($LASTEXITCODE -eq 0) -Detail (($issue359SceneAssets -join ' ') -replace '\s+', ' ')
+
 # 隔离启动器遇到崩溃对话框要立即结束进程，不挂到阶段超时；对话框只弹在自建的隔离桌面上。
 $crashDialogWatchdog = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-IsolatedCrashDialogWatchdog.ps1') 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($LASTEXITCODE -eq 0) -Detail (($crashDialogWatchdog -join ' ') -replace '\s+', ' ')
@@ -447,7 +451,7 @@ Add-ToolingCheck -Name 'visual-baseline:design-anchors' -Passed ($designAnchorFa
 # 每个类按它的全部 partial 文件合计。
 $controlNameLookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
 $controlNameLookupCeilings = [ordered]@{
-    'ValidationReport' = 341
+    'ValidationReport' = 340
     'ValidationExercises' = 204
 }
 $controlNameLookupFailures = [System.Collections.Generic.List[string]]::new()
@@ -721,28 +725,14 @@ foreach ($case in @(
     $caseLeaks = @((Get-ContentHostDoublePaddingLeaks -XamlByName @{ 'case.xaml' = ($focusXamlRoot -f $case.Body) }).Leaks).Count
     if ($caseLeaks -ne $case.Leaks) { $contentHostSelfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks") }
 }
-$contentHostKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
-    [string[]] @(
-        'App.xaml:TargetType={x:Type TextBox}'
-        'App.xaml:DatePickerTextBoxStyle'
-    ),
-    [System.StringComparer]::Ordinal)
 $contentHostScan = Get-ContentHostDoublePaddingLeaks -XamlByName $focusXaml
-$contentHostActualSet = [System.Collections.Generic.HashSet[string]]::new([string[]] @($contentHostScan.Leaks), [System.StringComparer]::Ordinal)
 $contentHostFailures = [System.Collections.Generic.List[string]]::new()
 foreach ($leak in $contentHostScan.Leaks) {
-    if (-not $contentHostKnownExemptions.Contains($leak)) {
-        $contentHostFailures.Add("$leak 的 ScrollViewer PART_ContentHost 绑定了 Margin={TemplateBinding Padding} 却未显式设 Padding=""0""，会叠加双重内边距")
-    }
-}
-foreach ($exempt in $contentHostKnownExemptions) {
-    if (-not $contentHostActualSet.Contains($exempt)) {
-        $contentHostFailures.Add("豁免项 $exempt 已消除双重内边距：请从 contentHostKnownExemptions 移除以收紧棘轮")
-    }
+    $contentHostFailures.Add("$leak 的 ScrollViewer PART_ContentHost 绑定了 Margin={TemplateBinding Padding} 却未显式设 Padding=""0""，会叠加双重内边距")
 }
 $contentHostProblems = @($contentHostSelfTestFailures) + @($contentHostFailures)
 $contentHostDetail = if ($contentHostProblems.Count -eq 0) {
-    "检查 $($contentHostScan.CheckedHosts) 个 ScrollViewer PART_ContentHost 模板（存量豁免 $($contentHostKnownExemptions.Count) 项）；自检 5 例通过"
+    "检查 $($contentHostScan.CheckedHosts) 个 ScrollViewer PART_ContentHost 模板；自检 5 例通过"
 } else { $contentHostProblems -join ' | ' }
 Add-ToolingCheck -Name 'xaml:content-host-single-padding' -Passed ($contentHostProblems.Count -eq 0) -Detail $contentHostDetail
 
@@ -795,34 +785,14 @@ foreach ($case in @(
     $caseLeaks = @((Get-ButtonSurfaceInsetMarginLeaks -XamlByName @{ 'case.xaml' = ($focusXamlRoot -f $case.Body) }).Leaks).Count
     if ($caseLeaks -ne $case.Leaks) { $buttonSurfaceSelfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks") }
 }
-$buttonSurfaceKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
-    [string[]] @(
-        'App.xaml:TargetType={x:Type Button}'
-        'App.xaml:PrimaryButton'
-        'App.xaml:FloatingAccentButton'
-        'App.xaml:FloatingHeaderIconButton'
-        'MainWindow.xaml:MainEmptyStateGuideButton'
-        'MainWindow.xaml:MainNoteDateDisclosureButton'
-        'MainWindow.xaml:MainPrimaryButton'
-        'MainWindow.xaml:MainSecondarySolidButton'
-    ),
-    [System.StringComparer]::Ordinal)
 $buttonSurfaceScan = Get-ButtonSurfaceInsetMarginLeaks -XamlByName $focusXaml
-$buttonSurfaceActualSet = [System.Collections.Generic.HashSet[string]]::new([string[]] @($buttonSurfaceScan.Leaks), [System.StringComparer]::Ordinal)
 $buttonSurfaceFailures = [System.Collections.Generic.List[string]]::new()
 foreach ($leak in $buttonSurfaceScan.Leaks) {
-    if (-not $buttonSurfaceKnownExemptions.Contains($leak)) {
-        $buttonSurfaceFailures.Add("$leak 的 Button 模板同时含 FocusRing 与非零内缩 Surface Margin，会导致同行按钮可见高度矮于输入框")
-    }
-}
-foreach ($exempt in $buttonSurfaceKnownExemptions) {
-    if (-not $buttonSurfaceActualSet.Contains($exempt)) {
-        $buttonSurfaceFailures.Add("豁免项 $exempt 已清零 Surface 内缩 Margin：请从 buttonSurfaceKnownExemptions 移除以收紧棘轮")
-    }
+    $buttonSurfaceFailures.Add("$leak 的 Button 模板同时含 FocusRing 与非零内缩 Surface Margin，会导致同行按钮可见高度矮于输入框")
 }
 $buttonSurfaceProblems = @($buttonSurfaceSelfTestFailures) + @($buttonSurfaceFailures)
 $buttonSurfaceDetail = if ($buttonSurfaceProblems.Count -eq 0) {
-    "检查 $($buttonSurfaceScan.CheckedButtons) 个带 FocusRing 的 Button 模板（存量豁免 $($buttonSurfaceKnownExemptions.Count) 项）；自检 5 例通过"
+    "检查 $($buttonSurfaceScan.CheckedButtons) 个带 FocusRing 的 Button 模板；自检 5 例通过"
 } else { $buttonSurfaceProblems -join ' | ' }
 Add-ToolingCheck -Name 'xaml:button-surface-zero-margin' -Passed ($buttonSurfaceProblems.Count -eq 0) -Detail $buttonSurfaceDetail
 
@@ -1189,8 +1159,6 @@ foreach ($case in @(
 $codePathIconKnownExemptions = [System.Collections.Generic.HashSet[string]]::new(
     [string[]] @(
         'FloatingWindow.xaml.cs:CreateAddNoteToggleContent'
-        'ReminderWindow.cs:CreateExternalLinkIcon'
-        'ReminderWindow.cs:CreateNoteIcon'
     ),
     [System.StringComparer]::Ordinal)
 $codePathIconScan = Get-UnboundedCodePathIconLeaks -CodeByName $windowCodeByName

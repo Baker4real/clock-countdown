@@ -261,22 +261,17 @@ internal static class InlineActionButton
                 button.MinHeight = MainRowMinHeight;
                 button.Margin = new Thickness(4, 0, 0, 0);
                 button.FontSize = (double)scope.FindResource("TypeCaptionFontSize");
-                if (intent == InlineActionIntent.Edit)
-                {
-                    button.ContentTemplate = CreateGlyphButtonTemplate(
-                        scope,
-                        IconGeometries.Pencil,
-                        "InkBrush");
-                }
-                else
-                {
-                    button.SetResourceReference(Control.ForegroundProperty, "DangerBrush");
-                    button.BorderBrush = Brushes.Transparent;
-                    button.ContentTemplate = CreateGlyphButtonTemplate(
-                        scope,
-                        IconGeometries.Trash,
-                        "DangerBrush");
-                }
+                // #364：主行双幽灵常态透明零框；其余表面仍使用原共享按钮样式。
+                button.Background = Brushes.Transparent;
+                button.BorderBrush = Brushes.Transparent;
+                button.BorderThickness = new Thickness(0);
+                button.Template = CreateMainRowGhostTemplate(danger);
+                var foregroundKey = danger ? "InlineActionDangerBrush" : "InlineActionEditBrush";
+                button.SetResourceReference(Control.ForegroundProperty, foregroundKey);
+                button.ContentTemplate = CreateGlyphButtonTemplate(
+                    scope,
+                    danger ? IconGeometries.Trash : IconGeometries.Pencil,
+                    foregroundKey);
                 break;
             case InlineActionSurface.TagManager:
                 button.MinWidth = 65;
@@ -298,6 +293,91 @@ internal static class InlineActionButton
             : foldedName;
         KeyboardFocusPolicy.Apply(button);
         return button;
+    }
+
+    private static ControlTemplate CreateMainRowGhostTemplate(bool danger)
+    {
+        var root = new FrameworkElementFactory(typeof(Grid));
+        root.Name = "InteractionSurface";
+        root.SetValue(Grid.BackgroundProperty, Brushes.Transparent);
+        root.SetValue(MotionBehavior.IsEnabledProperty, true);
+        root.SetValue(
+            MotionBehavior.HoverBackgroundResourceKeyProperty,
+            danger ? "PinkTintSoftBrush" : "PeachBadgeBrush");
+        root.SetValue(
+            MotionBehavior.HoverBorderBrushResourceKeyProperty,
+            danger ? "InlineActionDangerBrush" : "ActiveHoverBrush");
+        root.SetValue(DisabledStateBehavior.IsEnabledProperty, true);
+
+        var focusRing = new FrameworkElementFactory(typeof(Border));
+        focusRing.Name = "FocusRing";
+        focusRing.SetValue(Border.MarginProperty, new Thickness(-3));
+        focusRing.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusRing.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusRing.SetResourceReference(Border.BorderThicknessProperty, "FocusBorderThickness");
+        focusRing.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        root.AppendChild(focusRing);
+
+        var surface = new FrameworkElementFactory(typeof(Border));
+        surface.Name = "Surface";
+        surface.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        surface.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        if (danger)
+        {
+            // 按钮常态 BorderThickness=0；内部保留全透明 1 DIP 槽，hover 填色时不挤布局。
+            surface.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        }
+        else
+        {
+            surface.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        }
+        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        // hover 控制器写 Surface 本地画刷；键盘胶囊在相同边界内承接焦点，避免本地值盖住触发器。
+        var focusCapsule = new FrameworkElementFactory(typeof(Border));
+        focusCapsule.Name = "FocusCapsule";
+        focusCapsule.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderThicknessProperty, new Thickness(0));
+        focusCapsule.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        focusCapsule.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+        focusCapsule.AppendChild(content);
+        surface.AppendChild(focusCapsule);
+        root.AppendChild(surface);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
+        if (danger)
+        {
+            var hover = new Trigger { Property = Button.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "Surface"));
+            template.Triggers.Add(hover);
+        }
+
+        var keyboard = new MultiTrigger();
+        keyboard.Conditions.Add(new System.Windows.Condition(Button.IsKeyboardFocusedProperty, true));
+        keyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
+        keyboard.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            new DynamicResourceExtension("ActiveBrush"),
+            "FocusRing"));
+        keyboard.Setters.Add(new Setter(
+            Border.BackgroundProperty,
+            new DynamicResourceExtension(danger ? "PinkTintSoftBrush" : "PeachBadgeBrush"),
+            "FocusCapsule"));
+        if (danger)
+        {
+            keyboard.Setters.Add(new Setter(
+                Border.BorderBrushProperty,
+                new DynamicResourceExtension("InlineActionDangerBrush"),
+                "FocusCapsule"));
+            keyboard.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1), "FocusCapsule"));
+        }
+        template.Triggers.Add(keyboard);
+        template.Seal();
+        return template;
     }
 
     // 主行 Content 仍是可见字符串；铅笔/垃圾桶只经 ContentTemplate 注入，共享冻结几何（#307）与 #247 笔画保持一致。
@@ -448,6 +528,67 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
     }
 }
 
+// #360：Popup.Child / ContextMenu 模板根仍是动效与命中宿主；Margin 是它外围的透明安全槽。
+// 后续定位与动效通过这里的公开内部 seam 区分可视 Surface 和包含安全槽的外槽，不把两者混为一边界。
+internal static class OverlaySurfaceMaterial
+{
+    internal const string SafetySlotResourceKey = "OverlaySafetySlotThickness";
+
+    internal static void Apply(Border surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        surface.Style = (Style)Application.Current.FindResource("OverlaySurfaceStyle");
+        surface.SetResourceReference(Border.BackgroundProperty, "OverlaySurfaceBrush");
+        surface.SetResourceReference(Border.BorderBrushProperty, "OverlayBorderBrush");
+        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
+        ApplySafetySlot(surface);
+        surface.BorderThickness = new Thickness(1);
+    }
+
+    internal static void Apply(Popup popup)
+    {
+        ArgumentNullException.ThrowIfNull(popup);
+        var surface = popup.Child as Border ?? throw new InvalidOperationException("弹层必须先设置可视 Border Surface。");
+        Apply(surface);
+        popup.HorizontalOffset = TransparentSlotPlacementOffset(surface);
+    }
+
+    internal static double TransparentSlotPlacementOffset(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        var safetySlot = (Thickness)Application.Current.FindResource(SafetySlotResourceKey);
+        return popupContent.Margin == safetySlot ? -safetySlot.Left : 0;
+    }
+
+    internal static FrameworkElement ResolveVisibleSurface(Popup popup)
+    {
+        ArgumentNullException.ThrowIfNull(popup);
+        if (popup.Child is Calendar calendar)
+        {
+            calendar.ApplyTemplate();
+            return calendar.Template?.FindName("Surface", calendar) as Border ?? (FrameworkElement)calendar;
+        }
+
+        return popup.Child as FrameworkElement
+            ?? throw new InvalidOperationException("弹层缺少可视 Surface。");
+    }
+
+    internal static void ApplySafetySlot(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        popupContent.SetResourceReference(FrameworkElement.MarginProperty, SafetySlotResourceKey);
+    }
+
+    internal static Size MeasureOuterSlot(FrameworkElement popupContent)
+    {
+        ArgumentNullException.ThrowIfNull(popupContent);
+        var slot = popupContent.Margin;
+        return new Size(
+            popupContent.ActualWidth + slot.Left + slot.Right,
+            popupContent.ActualHeight + slot.Top + slot.Bottom);
+    }
+}
+
 internal static class PopupFocusLifecycle
 {
     // Dynamic note rows replace their menus on refresh. Keep lifecycle state on
@@ -456,6 +597,8 @@ internal static class PopupFocusLifecycle
         "IsAttached", typeof(bool), typeof(PopupFocusLifecycle), new PropertyMetadata(false));
     private static readonly DependencyProperty ClipTargetProperty = DependencyProperty.RegisterAttached(
         "ClipTarget", typeof(FrameworkElement), typeof(PopupFocusLifecycle), new PropertyMetadata(null));
+    private static readonly DependencyProperty RightAxisTargetProperty = DependencyProperty.RegisterAttached(
+        "RightAxisTarget", typeof(FrameworkElement), typeof(PopupFocusLifecycle), new PropertyMetadata(null));
 
     public static void Attach(
         Popup popup,
@@ -592,11 +735,23 @@ internal static class PopupFocusLifecycle
         Keyboard.Focus(trigger);
     }
 
-    public static void ClipToCanvas(Popup popup, FrameworkElement canvas)
+    public static void ClipToCanvas(Popup popup, FrameworkElement canvas, FrameworkElement? rightAxisTarget = null)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(canvas);
         popup.SetValue(ClipTargetProperty, canvas);
+        popup.SetValue(RightAxisTargetProperty, rightAxisTarget);
+        if (popup.Child is FrameworkElement content)
+        {
+            // #362：标签等内容可在 Opened 后继续完成测量；可视尺寸变化时重算同一右轴。
+            content.SizeChanged += (_, _) =>
+            {
+                if (popup.IsOpen)
+                {
+                    ClampPopupToCanvas(popup);
+                }
+            };
+        }
     }
 
     private static void ClampPopupToCanvas(Popup popup)
@@ -607,6 +762,7 @@ internal static class PopupFocusLifecycle
             return;
         }
 
+        var rightAxisTarget = popup.GetValue(RightAxisTargetProperty) as FrameworkElement;
         void Apply()
         {
             if (!popup.IsOpen || popup.PlacementTarget is not FrameworkElement target)
@@ -614,26 +770,35 @@ internal static class PopupFocusLifecycle
                 return;
             }
 
+            var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
             canvas.UpdateLayout();
             child.UpdateLayout();
+            surface.UpdateLayout();
             target.UpdateLayout();
-            if (canvas.ActualWidth <= 0 || child.ActualWidth <= 0)
+            rightAxisTarget?.UpdateLayout();
+            if (canvas.ActualWidth <= 0 || surface.ActualWidth <= 0 ||
+                rightAxisTarget is { ActualWidth: <= 0 })
             {
                 return;
             }
 
-            var dip = VisualTreeHelper.GetDpi(child).PixelsPerDip;
+            var dip = VisualTreeHelper.GetDpi(surface).PixelsPerDip;
             if (dip <= 0)
             {
                 dip = 1;
             }
 
-            popup.HorizontalOffset = 0;
+            var baseHorizontalOffset = OverlaySurfaceMaterial.TransparentSlotPlacementOffset(child);
+            popup.HorizontalOffset = baseHorizontalOffset;
             Point desired;
             Point targetLeft;
             try
             {
-                desired = canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0));
+                // #362：主窗筛选/标签弹层显式跟随当前工作区命令栏右轴；其他共享 Popup 保留原 Canvas 夹取。
+                var rightAxisOnCanvas = rightAxisTarget is null
+                    ? canvas.ActualWidth - 8
+                    : rightAxisTarget.TranslatePoint(new Point(rightAxisTarget.ActualWidth, 0), canvas).X;
+                desired = canvas.PointToScreen(new Point(rightAxisOnCanvas, 0));
                 targetLeft = target.PointToScreen(new Point(0, 0));
             }
             catch (InvalidOperationException)
@@ -641,9 +806,10 @@ internal static class PopupFocusLifecycle
                 return;
             }
 
-            var childRight = targetLeft.X + (child.ActualWidth * dip);
-            var overflow = childRight - desired.X;
-            popup.HorizontalOffset = -overflow / dip;
+            // 目标边和宽度都属于可视 Surface；透明外槽可越出右轴，不参与可视边框对齐。
+            var surfaceRight = targetLeft.X + ((baseHorizontalOffset + surface.ActualWidth) * dip);
+            var overflow = surfaceRight - desired.X;
+            popup.HorizontalOffset = baseHorizontalOffset - (overflow / dip);
         }
 
         Apply();
@@ -674,6 +840,104 @@ internal static class PopupFocusLifecycle
         }
 
         return false;
+    }
+}
+
+internal static class TagColorSwatch
+{
+    internal static Border Create(FrameworkElement scope, TagRecord tag, string automationId)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(tag);
+        var swatch = new Border
+        {
+            Uid = tag.Id,
+            Width = 10,
+            Height = 10,
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        AutomationProperties.SetAutomationId(swatch, automationId);
+        swatch.SetResourceReference(Border.BorderBrushProperty, "ControlBorderBrush");
+        if (TryParseBrush(tag.Color) is { } saved)
+        {
+            ApplicationTheme.ApplyContrastAwareBrush(swatch, Border.BackgroundProperty, saved, "TagBrush");
+        }
+        else
+        {
+            swatch.SetResourceReference(Border.BackgroundProperty, "TagBrush");
+        }
+
+        return swatch;
+    }
+
+    internal static Brush? TryParseBrush(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return null;
+        try
+        {
+            return new BrushConverter().ConvertFromString(color) as Brush;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+}
+
+internal static class SharedTagChip
+{
+    internal static void Populate(
+        FrameworkElement scope,
+        WrapPanel panel,
+        IReadOnlyList<TagRecord> availableTags,
+        IReadOnlyList<string> tagIds,
+        double rowGap = 0)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(panel);
+        panel.Children.Clear();
+        foreach (var tag in availableTags.Where(tag => tagIds.Contains(tag.Id, StringComparer.OrdinalIgnoreCase)))
+        {
+            // #364：三个表面共享同一 '# '、8/2、全圆角、深暖墨与 1 DIP 暖细边。
+            // 单枚仍不折字，长标签省略并保留全文 ToolTip；集合由 WrapPanel 折行。
+            var text = new TextBlock
+            {
+                Text = $"# {tag.Name}",
+                FontSize = (double)scope.FindResource("TypeCaptionFontSize"),
+                TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, "TagChipTextBrush");
+            var chip = new Border
+            {
+                Uid = tag.Id,
+                MaxWidth = MainWindow.TagChipMaxWidth,
+                Margin = new Thickness(0, rowGap, 4, 0),
+                Padding = new Thickness(8, 2, 8, 2),
+                BorderThickness = new Thickness(1),
+                Child = text,
+                ToolTip = tag.Name,
+                SnapsToDevicePixels = true,
+                UseLayoutRounding = true
+            };
+            AutomationProperties.SetAutomationId(chip, "SharedTagChip");
+            chip.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+            chip.SetResourceReference(Border.BorderBrushProperty, "TagChipBorderBrush");
+            if (TagColorSwatch.TryParseBrush(tag.Color) is { } saved)
+            {
+                ApplicationTheme.ApplyContrastAwareBrush(chip, Border.BackgroundProperty, saved, "TagBrush");
+            }
+            else
+            {
+                chip.SetResourceReference(Border.BackgroundProperty, "TagBrush");
+            }
+
+            panel.Children.Add(chip);
+        }
     }
 }
 
@@ -795,10 +1059,7 @@ internal sealed class TagSelector : Grid
             Child = panel,
             MinWidth = 230
         };
-        // #250/#305：标签选择浮层与筛选、标签管理、显示设置浮层同用 RadiusOverlay 与 ControlBorderBrush（≥3:1）。
-        _surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
-        _surface.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-        _surface.SetResourceReference(Border.BorderBrushProperty, "ControlBorderBrush");
+        // #360：标签选择浮层与四个业务弹层共享纯暖瓷 Surface、透明安全槽和弥散阴影。
         _popup = new Popup
         {
             PlacementTarget = _trigger,
@@ -808,6 +1069,9 @@ internal sealed class TagSelector : Grid
             PopupAnimation = PopupAnimation.None,
             Child = _surface
         };
+        OverlaySurfaceMaterial.Apply(_popup);
+        // 原 Surface.Margin.Top=SpacingUnit(8)；安全槽已占 6，补 2 DIP 保持可视顶缘不动。
+        _popup.VerticalOffset = 2;
         _popup.Closed += (_, _) => ClearCreateError();
         PopupMotionBehavior.Attach(_popup);
         PopupFocusLifecycle.Attach(_popup, _trigger, () => _search);
@@ -903,8 +1167,8 @@ internal sealed class TagSelector : Grid
     internal TextBox PopupInitialFocus => _search;
 
     internal bool PopupSurfaceFollowsActiveTheme =>
-        ReferenceEquals(_surface.Background, Application.Current.FindResource("CanvasBrush")) &&
-        ReferenceEquals(_surface.BorderBrush, Application.Current.FindResource("ControlBorderBrush"));
+        ReferenceEquals(_surface.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
+        ReferenceEquals(_surface.BorderBrush, Application.Current.FindResource("OverlayBorderBrush"));
 
     public bool ProbeCreateAction(string query)
     {
@@ -950,10 +1214,19 @@ internal sealed class TagSelector : Grid
                 tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase));
             foreach (var tag in visibleTags)
             {
+                var content = new StackPanel { Orientation = Orientation.Horizontal };
+                var swatch = TagColorSwatch.Create(this, tag, "TagSelectorColorSwatch");
+                swatch.Margin = new Thickness(0, 0, 6, 0);
+                content.Children.Add(swatch);
+                content.Children.Add(new TextBlock
+                {
+                    Text = tag.Name,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
                 var checkBox = UiAccessibility.Name(
                     new CheckBox
                     {
-                        Content = tag.Name,
+                        Content = content,
                         IsChecked = SelectedTagIds.Contains(tag.Id),
                         Tag = tag.Id,
                         Uid = tag.Id,
@@ -1146,6 +1419,11 @@ internal sealed class WpfUiDatePicker : DatePicker
         base.OnCalendarOpened(eventArgs);
         DetachOpenCalendar();
         _openCalendar = PickerTemplateParts.GetCalendar(this);
+        if (_openCalendar is not null)
+        {
+            // 原生 DatePicker 打开路径会重写 Calendar.Margin；在 base.OnCalendarOpened 之后重接共享透明安全槽。
+            OverlaySurfaceMaterial.ApplySafetySlot(_openCalendar);
+        }
         _openCalendar?.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnCalendarKeyDown), true);
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
         {
@@ -1412,15 +1690,339 @@ internal static class SecondaryWindowChrome
     };
 }
 
+// #365：共享滚动上下文提示。所有方向判断都来自 ScrollViewer 的实际 offset/viewport/extent；
+// 悬浮窗可另供业务内容 span 以排除首尾固定留白，并提供 sticky 不透明区。
+internal sealed class ScrollContextHint : IDisposable
+{
+    private static readonly TimeSpan RevealDelay = TimeSpan.FromSeconds(1.2);
+    private const double SharedFadeLength = 18;
+    private const double SharedAboveOpacity = 0.18;
+    private const double SharedBelowOpacity = 0.10;
+    private const double StickyFadeLength = 18;
+    private const double StickyEdgeOpacity = 0.4;
+
+    private readonly ScrollViewer _scroller;
+    private readonly Func<Visual, (double Top, double Bottom)?>? _contentSpan;
+    private readonly Func<Visual, Rect?>? _stickyRect;
+    private readonly DispatcherTimer _revealTimer;
+    private ScrollContentPresenter? _presenter;
+    private MaskKey? _applied;
+    private bool _pendingReveal;
+    private bool _disposed;
+
+    public ScrollContextHint(
+        ScrollViewer scroller,
+        Func<Visual, (double Top, double Bottom)?>? contentSpan = null,
+        Func<Visual, Rect?>? stickyRect = null)
+    {
+        _scroller = scroller;
+        _contentSpan = contentSpan;
+        _stickyRect = stickyRect;
+        _revealTimer = new DispatcherTimer(DispatcherPriority.Background, scroller.Dispatcher)
+        {
+            Interval = RevealDelay
+        };
+        _revealTimer.Tick += OnReveal;
+        _scroller.ScrollChanged += OnScrollChanged;
+        _scroller.LayoutUpdated += OnLayoutUpdated;
+        _scroller.SizeChanged += OnLayoutUpdated;
+        _scroller.IsVisibleChanged += OnIsVisibleChanged;
+        _scroller.Unloaded += OnUnloaded;
+        ApplicationTheme.PaletteChanged += OnPaletteChanged;
+        BeginReveal();
+    }
+
+    internal void Refresh()
+    {
+        if (!_pendingReveal)
+        {
+            ApplyCurrent();
+        }
+    }
+
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // 每次真实滚动先撤掉旧方向；到顶/到底因此不会把旧渐隐多留 1.2 秒。
+        _revealTimer.Stop();
+        _pendingReveal = false;
+        SetMask(null);
+        BeginReveal();
+    }
+
+    private void OnLayoutUpdated(object? sender, EventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_pendingReveal)
+        {
+            if (!ReadTarget().Active)
+            {
+                CancelAndClear();
+            }
+            return;
+        }
+
+        // 内容、布局、视口与工作区变化直接按最新真实几何重算，不沿用旧画刷。
+        ApplyCurrent();
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (args.NewValue is true)
+        {
+            BeginReveal();
+        }
+        else
+        {
+            CancelAndClear();
+        }
+    }
+
+    private void OnPaletteChanged(object? sender, EventArgs args)
+    {
+        if (ApplicationTheme.HighContrastEnabled)
+        {
+            CancelAndClear();
+            return;
+        }
+
+        _revealTimer.Stop();
+        _pendingReveal = false;
+        ApplyCurrent();
+    }
+
+    private void OnReveal(object? sender, EventArgs args)
+    {
+        _revealTimer.Stop();
+        _pendingReveal = false;
+        ApplyCurrent();
+    }
+
+    private void BeginReveal()
+    {
+        if (_disposed || !ReadTarget().Active)
+        {
+            CancelAndClear();
+            return;
+        }
+
+        _pendingReveal = true;
+        SetMask(null);
+        _revealTimer.Start();
+    }
+
+    private void CancelAndClear()
+    {
+        _revealTimer.Stop();
+        _pendingReveal = false;
+        SetMask(null);
+    }
+
+    private void ApplyCurrent()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var target = ReadTarget();
+        if (!target.Active || target.Presenter is null)
+        {
+            CancelAndClear();
+            return;
+        }
+
+        if (ReferenceEquals(_presenter, target.Presenter) && _applied == target.Key)
+        {
+            return;
+        }
+
+        SetMask(target.Key, target.Presenter);
+    }
+
+    private Target ReadTarget()
+    {
+        if (_disposed || ApplicationTheme.HighContrastEnabled || !_scroller.IsVisible ||
+            _scroller.Template?.FindName("PART_ScrollContentPresenter", _scroller) is not ScrollContentPresenter presenter)
+        {
+            return default;
+        }
+
+        var height = presenter.ActualHeight;
+        var width = presenter.ActualWidth;
+        if (height <= 0 || width <= 0 || _scroller.ScrollableHeight <= 0.5 ||
+            double.IsNaN(_scroller.VerticalOffset) || double.IsNaN(_scroller.ViewportHeight) ||
+            double.IsNaN(_scroller.ExtentHeight))
+        {
+            return default;
+        }
+
+        var above = _scroller.VerticalOffset > 0.5;
+        var below = _scroller.VerticalOffset + _scroller.ViewportHeight < _scroller.ExtentHeight - 0.5;
+        if (_contentSpan is not null)
+        {
+            if (_contentSpan(presenter) is not { } span)
+            {
+                return default;
+            }
+            above = span.Top < -0.5;
+            below = span.Bottom > height + 0.5;
+        }
+
+        Rect? sticky = above ? _stickyRect?.Invoke(presenter) : null;
+        if (sticky is { IsEmpty: true })
+        {
+            sticky = null;
+        }
+        return new Target(true, presenter, new MaskKey(width, height, above, below, sticky));
+    }
+
+    private void SetMask(MaskKey? key, ScrollContentPresenter? presenter = null)
+    {
+        var target = presenter ?? _presenter;
+        if (target is not null)
+        {
+            target.OpacityMask = key is null ? null : CreateMask(key);
+        }
+        _presenter = key is null && presenter is null ? _presenter : target;
+        _applied = key;
+    }
+
+    private static Brush CreateMask(MaskKey key)
+    {
+        var height = key.Height;
+        var opaque = Colors.Black;
+        var stops = new List<GradientStop>();
+        void Add(double opacity, double offset) => stops.Add(new GradientStop(
+            Color.FromArgb((byte)Math.Round(byte.MaxValue * opacity), 0, 0, 0),
+            Math.Clamp(offset, 0, 1)));
+
+        var both = key.Above && key.Below;
+        // #365：普通共享列表只有 18 DIP 渐变，不另加挡板；sticky 的不透明区和 18 DIP 起点单独合成。
+        var sharedFade = Math.Min(SharedFadeLength, height / (both ? 2 : 1));
+        var stickyCoverBottom = 0d;
+        if (key.Above)
+        {
+            if (key.Sticky is { } sticky)
+            {
+                // sticky 本身与其上方完全不透明；18 DIP / 40% 渐隐从它下沿重新开始。
+                stickyCoverBottom = Math.Clamp(sticky.Bottom, 0, height);
+                // 小视口两侧提示不得交叠成额外暗带；sticky 渐隐在下缘渐隐起点前结束。
+                var oppositeFadeStart = key.Below ? height - sharedFade : height;
+                var fade = Math.Min(StickyFadeLength, Math.Max(0, oppositeFadeStart - stickyCoverBottom));
+                Add(StickyEdgeOpacity, 0);
+                Add(StickyEdgeOpacity, stickyCoverBottom / height);
+                Add(1, (stickyCoverBottom + fade) / height);
+            }
+            else
+            {
+                Add(SharedAboveOpacity, 0);
+                Add(1, sharedFade / height);
+            }
+        }
+        else
+        {
+            Add(1, 0);
+        }
+
+        if (key.Below)
+        {
+            Add(1, 1 - sharedFade / height);
+            Add(SharedBelowOpacity, 1);
+        }
+        else
+        {
+            Add(1, 1);
+        }
+
+        var gradient = new LinearGradientBrush(
+            new GradientStopCollection(stops.OrderBy(stop => stop.Offset)),
+            new Point(0, 0),
+            new Point(0, height))
+        {
+            MappingMode = BrushMappingMode.Absolute
+        };
+        gradient.Freeze();
+        if (key.Sticky is null || stickyCoverBottom <= 0)
+        {
+            return gradient;
+        }
+
+        var bounds = new Rect(0, 0, key.Width, height);
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new GeometryDrawing(gradient, null, new RectangleGeometry(bounds)));
+        drawing.Children.Add(new GeometryDrawing(
+            Brushes.Black,
+            null,
+            new RectangleGeometry(new Rect(0, 0, key.Width, stickyCoverBottom))));
+        var composite = new DrawingBrush(drawing)
+        {
+            Viewbox = bounds,
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Viewport = bounds,
+            ViewportUnits = BrushMappingMode.Absolute,
+            Stretch = Stretch.Fill,
+            TileMode = TileMode.None
+        };
+        composite.Freeze();
+        return composite;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args) => Dispose();
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancelAndClear();
+        _disposed = true;
+        _revealTimer.Tick -= OnReveal;
+        _scroller.ScrollChanged -= OnScrollChanged;
+        _scroller.LayoutUpdated -= OnLayoutUpdated;
+        _scroller.SizeChanged -= OnLayoutUpdated;
+        _scroller.IsVisibleChanged -= OnIsVisibleChanged;
+        _scroller.Unloaded -= OnUnloaded;
+        ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+        _presenter = null;
+    }
+
+    private sealed record MaskKey(double Width, double Height, bool Above, bool Below, Rect? Sticky);
+    private readonly record struct Target(bool Active, ScrollContentPresenter? Presenter, MaskKey Key);
+}
+
+internal sealed class SilentDecorativeBorder : Border
+{
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
+}
+
 internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
 {
     private static ResourceDictionary? _sharedWpfUiResources;
     private Style? _dayCancelStyle;
     private Style? _dayConfirmStyle;
     private bool _systemContrastApplied;
+    private readonly bool _dangerConfirmation;
+    private SilentDecorativeBorder? _semanticIcon;
 
     internal void ApplyTheme()
     {
+        if (_semanticIcon is not null)
+        {
+            _semanticIcon.Visibility = ApplicationTheme.HighContrastEnabled
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
         // 局部别名复制的是画刷实例；由共享字典随 PaletteChanged 统一重取，此处补齐按钮系统对比度样式。
         if (_sharedWpfUiResources is not null)
         {
@@ -1452,7 +2054,19 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         string message,
         string confirmText = "确认删除",
         string confirmStyleKey = "DangerButton")
+        : this(owner, title, message, confirmText, confirmStyleKey, dwmChromeHost: null)
     {
+    }
+
+    internal ConfirmationDialog(
+        Window owner,
+        string title,
+        string message,
+        string confirmText,
+        string confirmStyleKey,
+        IDwmWindowChromeHost? dwmChromeHost)
+    {
+        _dangerConfirmation = string.Equals(confirmStyleKey, "DangerButton", StringComparison.Ordinal);
         // #205/#314：WPF-UI 资源字典进程内只构建一次并在确认框实例间共享；始终留在
         // 确认框窗口级 Resources，不触碰 Application.Current.Resources。
         Resources = GetSharedWpfUiResources();
@@ -1470,6 +2084,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         WindowWorkAreaGeometry.TrackChanges(this, () => WindowWorkAreaGeometry.Fit(this,
             MonitorWorkAreaResolver.ResolveForWindow(this).WorkAreaDip, 18));
         WindowStyle = WindowStyle.None;
+        DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
         Topmost = false;
@@ -1482,7 +2097,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         PrimaryButtonAppearance = Wpf.Ui.Controls.ControlAppearance.Secondary;
         IsPrimaryButtonEnabled = true;
         SecondaryButtonText = confirmText;
-        SecondaryButtonAppearance = string.Equals(confirmStyleKey, "DangerButton", StringComparison.Ordinal)
+        SecondaryButtonAppearance = _dangerConfirmation
             ? Wpf.Ui.Controls.ControlAppearance.Danger
             : Wpf.Ui.Controls.ControlAppearance.Secondary;
         IsSecondaryButtonEnabled = true;
@@ -1498,17 +2113,27 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         var heading = new TextBlock
         {
             Text = title,
-            FontWeight = FontWeights.SemiBold
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
         };
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         AutomationProperties.SetAutomationId(heading, "ConfirmationHeading");
+        _semanticIcon = CreateSemanticIcon(_dangerConfirmation);
+        var headingRow = new Grid();
+        headingRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headingRow.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(heading, 1);
+        headingRow.Children.Add(_semanticIcon);
+        headingRow.Children.Add(heading);
         var body = new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 0),
+            LineHeight = 24,
             VerticalAlignment = VerticalAlignment.Top
         };
+        body.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush");
         BodyText = body;
         AutomationProperties.SetAutomationId(body, "ConfirmationBody");
         var bodyScroller = new ScrollViewer
@@ -1521,18 +2146,83 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         BodyScroller = bodyScroller;
         AutomationProperties.SetAutomationId(bodyScroller, "ConfirmationBodyScroller");
         Grid.SetRow(bodyScroller, 1);
-        layout.Children.Add(heading);
+        layout.Children.Add(headingRow);
         layout.Children.Add(bodyScroller);
-        var surface = new Border
-        {
-            Child = layout,
-            BorderThickness = new Thickness(1)
-        };
-        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
-        surface.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
+        var surface = new Border { Child = layout };
+        surface.SetResourceReference(Border.BackgroundProperty, "BackgroundBrush");
+        // #368：DWM 成功时由系统承担圆角/阴影/暖边；失败时只保留这一层圆角内容暖边，消除框套框。
+        DwmWindowChrome.AttachSecondaryWindow(
+            this,
+            surface,
+            "PeachLineColor",
+            "PeachLineBrush",
+            DwmWindowChrome.ConfirmationDialogEvents,
+            host: dwmChromeHost,
+            fallbackCornerRadius: 8);
         Content = surface;
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) => ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+    }
+
+    private SilentDecorativeBorder CreateSemanticIcon(bool danger)
+    {
+        var icon = new SilentDecorativeBorder
+        {
+            Width = 22,
+            Height = 22,
+            Margin = new Thickness(0, 0, 10, 0),
+            CornerRadius = new CornerRadius(11),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Focusable = false,
+            Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible
+        };
+        icon.SetResourceReference(Border.BackgroundProperty, danger ? "DangerBrush" : "MainActionBrush");
+        AutomationProperties.SetAutomationId(icon, "ConfirmationSemanticIcon");
+        if (!danger)
+        {
+            var check = new WpfPath
+            {
+                Width = 11,
+                Height = 11,
+                Data = IconGeometries.Resolve(this, IconGeometries.Checkmark),
+                Stretch = Stretch.Uniform,
+                StrokeThickness = 1.8,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                StrokeLineJoin = PenLineJoin.Round,
+                IsHitTestVisible = false
+            };
+            check.SetResourceReference(WpfPath.StrokeProperty, "MainActionTextBrush");
+            icon.Child = check;
+            return icon;
+        }
+
+        var warning = new Grid { IsHitTestVisible = false };
+        var stem = new System.Windows.Shapes.Rectangle
+        {
+            Width = 2,
+            Height = 7,
+            RadiusX = 1,
+            RadiusY = 1,
+            Margin = new Thickness(0, 5, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false
+        };
+        stem.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainActionTextBrush");
+        var dot = new System.Windows.Shapes.Ellipse
+        {
+            Width = 2,
+            Height = 2,
+            Margin = new Thickness(0, 0, 0, 4),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false
+        };
+        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainActionTextBrush");
+        warning.Children.Add(stem);
+        warning.Children.Add(dot);
+        icon.Child = warning;
+        return icon;
     }
 
     private void OnPaletteChanged(object? sender, EventArgs args) => ApplyTheme();

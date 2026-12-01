@@ -4,21 +4,668 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace MinminCountdown;
 
+// #361：通用高度裁剪揭示。控制器只拥有呈现状态，业务展开/折叠仍由调用方决定；
+// 下游搜索、分组与批量横幅用同一入口，不再各自拼接 Height/Opacity 时钟。
+internal static class HeightRevealMotion
+{
+    private static readonly DependencyProperty ControllerProperty = DependencyProperty.RegisterAttached(
+        "Controller", typeof(HeightRevealController), typeof(HeightRevealMotion), new PropertyMetadata(null));
+
+    internal static void SetExpanded(FrameworkElement host, bool expanded, bool immediate = false)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        if (host.ReadLocalValue(ControllerProperty) is not HeightRevealController controller)
+        {
+            controller = new HeightRevealController(host);
+            host.SetValue(ControllerProperty, controller);
+        }
+
+        controller.SetExpanded(expanded, immediate);
+    }
+
+    private sealed class HeightRevealController
+    {
+        private readonly FrameworkElement _host;
+        private DoubleAnimation? _heightAnimation;
+        private EventHandler? _completed;
+        private bool _targetExpanded;
+        private long _version;
+
+        internal HeightRevealController(FrameworkElement host)
+        {
+            _host = host;
+            _host.ClipToBounds = true;
+            _host.Unloaded += OnUnloaded;
+        }
+
+        internal void SetExpanded(bool expanded, bool immediate)
+        {
+            var wasVisible = _host.Visibility == Visibility.Visible;
+            var currentHeight = wasVisible ? _host.ActualHeight : 0;
+            var currentOpacity = wasVisible ? _host.Opacity : 0;
+            _targetExpanded = expanded;
+            var version = ++_version;
+            DetachActiveAnimation();
+            ClearClocks();
+
+            if (expanded)
+            {
+                _host.Visibility = Visibility.Visible;
+                _host.Height = double.NaN;
+                _host.Opacity = currentOpacity;
+                var targetHeight = MeasureTargetHeight();
+                var duration = immediate || !_host.IsLoaded
+                    ? TimeSpan.Zero
+                    : ResolveDuration("MotionRevealExpandDuration", MotionTokens.RevealExpandDuration);
+                if (duration <= TimeSpan.Zero ||
+                    (Math.Abs(currentHeight - targetHeight) <= 0.0001 && Math.Abs(currentOpacity - 1) <= 0.0001))
+                {
+                    Complete(expanded: true);
+                    return;
+                }
+
+                // 与 Popup 相同：时钟启动前的同步读仍返回当前呈现值；完成回调再写 Auto/1。
+                _host.Height = currentHeight;
+                _host.Opacity = currentOpacity;
+                Start(version, currentHeight, targetHeight, currentOpacity, 1, duration, expanded: true);
+            }
+            else
+            {
+                var duration = immediate || !_host.IsLoaded || !wasVisible
+                    ? TimeSpan.Zero
+                    : ResolveDuration("MotionRevealCollapseDuration", MotionTokens.RevealCollapseDuration);
+                if (duration <= TimeSpan.Zero ||
+                    (currentHeight <= 0.0001 && currentOpacity <= 0.0001))
+                {
+                    Complete(expanded: false);
+                    return;
+                }
+
+                // 收起期间仍可见；只有 130ms 完成回调才把 Visibility 改为 Collapsed。
+                _host.Visibility = Visibility.Visible;
+                _host.Height = currentHeight;
+                _host.Opacity = currentOpacity;
+                Start(version, currentHeight, 0, currentOpacity, 0, duration, expanded: false);
+            }
+        }
+
+        private double MeasureTargetHeight()
+        {
+            var width = _host.ActualWidth > 0
+                ? _host.ActualWidth
+                : !double.IsNaN(_host.Width) && !double.IsInfinity(_host.Width) && _host.Width > 0
+                    ? _host.Width
+                    : double.PositiveInfinity;
+            _host.Measure(new Size(width, double.PositiveInfinity));
+            return Math.Max(0, _host.DesiredSize.Height);
+        }
+
+        private void Start(long version, double fromHeight, double toHeight,
+            double fromOpacity, double toOpacity, TimeSpan duration, bool expanded)
+        {
+            var easing = _host.TryFindResource("MotionEaseOut") as IEasingFunction ?? MotionTokens.CreateEaseOut();
+            _heightAnimation = new DoubleAnimation
+            {
+                From = fromHeight,
+                To = toHeight,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            var opacityAnimation = new DoubleAnimation
+            {
+                From = fromOpacity,
+                To = toOpacity,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            _completed = (_, _) =>
+            {
+                if (version == _version)
+                {
+                    Complete(expanded);
+                }
+            };
+            _heightAnimation.Completed += _completed;
+            ApplicationTheme.PaletteChanged += OnPaletteChanged;
+            _host.BeginAnimation(FrameworkElement.HeightProperty, _heightAnimation, HandoffBehavior.SnapshotAndReplace);
+            _host.BeginAnimation(UIElement.OpacityProperty, opacityAnimation, HandoffBehavior.SnapshotAndReplace);
+        }
+
+        private TimeSpan ResolveDuration(string key, TimeSpan fallback)
+        {
+            var configured = _host.TryFindResource(key) is Duration { HasTimeSpan: true } duration
+                ? duration.TimeSpan
+                : fallback;
+            return ApplicationTheme.GetEffectiveMotionDuration(configured);
+        }
+
+        private void OnPaletteChanged(object? sender, EventArgs args)
+        {
+            if (!ApplicationTheme.ClientAreaAnimationEnabled && _heightAnimation is not null)
+            {
+                Complete(_targetExpanded);
+            }
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (_heightAnimation is not null)
+            {
+                Complete(_targetExpanded);
+            }
+        }
+
+        private void Complete(bool expanded)
+        {
+            _version++;
+            DetachActiveAnimation();
+            ClearClocks();
+            _host.ClipToBounds = true;
+            if (expanded)
+            {
+                _host.Visibility = Visibility.Visible;
+                _host.Height = double.NaN;
+                _host.Opacity = 1;
+            }
+            else
+            {
+                _host.Height = 0;
+                _host.Opacity = 0;
+                _host.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void DetachActiveAnimation()
+        {
+            if (_heightAnimation is not null && _completed is not null)
+            {
+                _heightAnimation.Completed -= _completed;
+            }
+
+            _heightAnimation = null;
+            _completed = null;
+            ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+        }
+
+        private void ClearClocks()
+        {
+            _host.BeginAnimation(FrameworkElement.HeightProperty, null);
+            _host.BeginAnimation(UIElement.OpacityProperty, null);
+        }
+    }
+}
+
+internal enum WorkspaceEntryDirection
+{
+    Forward,
+    Backward
+}
+
+// #361：双工作区共用的轻柔进入原语。方向是显式导航方向，绝不读取“最近输入设备”。
+internal static class WorkspaceEntryMotion
+{
+    private static readonly DependencyProperty ControllerProperty = DependencyProperty.RegisterAttached(
+        "Controller", typeof(WorkspaceEntryController), typeof(WorkspaceEntryMotion), new PropertyMetadata(null));
+
+    internal static void BindPointer(ButtonBase trigger, Action<bool> activate)
+    {
+        ArgumentNullException.ThrowIfNull(trigger);
+        ArgumentNullException.ThrowIfNull(activate);
+        var pointerInitiated = false;
+        trigger.PreviewMouseLeftButtonDown += (_, _) => pointerInitiated = true;
+        trigger.PreviewKeyDown += (_, _) => pointerInitiated = false;
+        trigger.LostKeyboardFocus += (_, _) => pointerInitiated = false;
+        trigger.Unloaded += (_, _) => pointerInitiated = false;
+        trigger.Click += (_, _) =>
+        {
+            var animate = pointerInitiated;
+            pointerInitiated = false;
+            activate(animate);
+        };
+    }
+
+    internal static void Enter(FrameworkElement entering, WorkspaceEntryDirection direction, bool immediate = false)
+    {
+        ArgumentNullException.ThrowIfNull(entering);
+        if (entering.ReadLocalValue(ControllerProperty) is not WorkspaceEntryController controller)
+        {
+            controller = new WorkspaceEntryController(entering);
+            entering.SetValue(ControllerProperty, controller);
+        }
+
+        controller.Enter(direction, immediate);
+    }
+
+    private sealed class WorkspaceEntryController
+    {
+        private readonly FrameworkElement _entering;
+        private TranslateTransform? _translation;
+        private DoubleAnimation? _opacityAnimation;
+        private EventHandler? _completed;
+        private long _version;
+
+        internal WorkspaceEntryController(FrameworkElement entering)
+        {
+            _entering = entering;
+            _entering.Unloaded += OnUnloaded;
+        }
+
+        internal void Enter(WorkspaceEntryDirection direction, bool immediate)
+        {
+            var translation = EnsureTranslation(_entering);
+            var wasActive = _opacityAnimation is not null;
+            var fromOpacity = wasActive ? _entering.Opacity : 0.35;
+            var fromX = wasActive ? translation.X : direction == WorkspaceEntryDirection.Forward ? 4 : -4;
+            _version++;
+            DetachActiveAnimation();
+            ClearClocks();
+            var duration = immediate || !_entering.IsLoaded || !_entering.IsVisible
+                ? TimeSpan.Zero
+                : ResolveDuration();
+            if (duration <= TimeSpan.Zero ||
+                (Math.Abs(fromOpacity - 1) <= 0.0001 && Math.Abs(fromX) <= 0.0001))
+            {
+                Complete();
+                return;
+            }
+
+            var version = _version;
+            var easing = _entering.TryFindResource("MotionEaseOut") as IEasingFunction ?? MotionTokens.CreateEaseOut();
+            _entering.Opacity = fromOpacity;
+            translation.X = fromX;
+            _opacityAnimation = new DoubleAnimation
+            {
+                From = fromOpacity,
+                To = 1,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            var translationAnimation = new DoubleAnimation
+            {
+                From = fromX,
+                To = 0,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            _completed = (_, _) =>
+            {
+                if (version == _version)
+                {
+                    Complete();
+                }
+            };
+            _opacityAnimation.Completed += _completed;
+            ApplicationTheme.PaletteChanged += OnPaletteChanged;
+            _entering.BeginAnimation(UIElement.OpacityProperty, _opacityAnimation, HandoffBehavior.SnapshotAndReplace);
+            translation.BeginAnimation(TranslateTransform.XProperty, translationAnimation, HandoffBehavior.SnapshotAndReplace);
+        }
+
+        private TimeSpan ResolveDuration()
+        {
+            var configured = _entering.TryFindResource("MotionWorkspaceEnterDuration") is Duration { HasTimeSpan: true } duration
+                ? duration.TimeSpan
+                : MotionTokens.WorkspaceEnterDuration;
+            return ApplicationTheme.GetEffectiveMotionDuration(configured);
+        }
+
+        private TranslateTransform EnsureTranslation(FrameworkElement entering)
+        {
+            if (_translation is not null && ReferenceEquals(_translation, FindTranslation(entering)))
+            {
+                return _translation;
+            }
+
+            if (FindTranslation(entering) is { IsFrozen: false } existing)
+            {
+                _translation = existing;
+                return existing;
+            }
+
+            var translation = new TranslateTransform();
+            if (entering.RenderTransform is null || entering.RenderTransform == Transform.Identity)
+            {
+                entering.RenderTransform = translation;
+            }
+            else
+            {
+                var group = entering.RenderTransform is TransformGroup { IsFrozen: false } existingGroup
+                    ? existingGroup
+                    : entering.RenderTransform is TransformGroup frozenGroup
+                        ? frozenGroup.Clone()
+                        : new TransformGroup { Children = { entering.RenderTransform.Clone() } };
+                group.Children.Add(translation);
+                entering.RenderTransform = group;
+            }
+
+            _translation = translation;
+            return translation;
+        }
+
+        private static TranslateTransform? FindTranslation(FrameworkElement entering) =>
+            entering.RenderTransform is TranslateTransform direct
+                ? direct
+                : entering.RenderTransform is TransformGroup group
+                    ? group.Children.OfType<TranslateTransform>().LastOrDefault()
+                    : null;
+
+        private void OnPaletteChanged(object? sender, EventArgs args)
+        {
+            if (!ApplicationTheme.ClientAreaAnimationEnabled && _opacityAnimation is not null)
+            {
+                Complete();
+            }
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            if (_opacityAnimation is not null)
+            {
+                Complete();
+            }
+        }
+
+        private void Complete()
+        {
+            _version++;
+            DetachActiveAnimation();
+            ClearClocks();
+            _entering.Opacity = 1;
+            if (_translation is not null)
+            {
+                _translation.X = 0;
+            }
+        }
+
+        private void DetachActiveAnimation()
+        {
+            if (_opacityAnimation is not null && _completed is not null)
+            {
+                _opacityAnimation.Completed -= _completed;
+            }
+
+            _opacityAnimation = null;
+            _completed = null;
+            ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+        }
+
+        private void ClearClocks()
+        {
+            _entering.BeginAnimation(UIElement.OpacityProperty, null);
+            _translation?.BeginAnimation(TranslateTransform.XProperty, null);
+        }
+    }
+}
+
+// #361：复选对勾只反馈真实指针勾选；键盘、自动化、Binding 与初始化均直接到位。
+internal static class CheckBoxTickMotion
+{
+    public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
+        "IsEnabled", typeof(bool), typeof(CheckBoxTickMotion),
+        new PropertyMetadata(false, OnIsEnabledChanged));
+
+    private static readonly DependencyProperty ControllerProperty = DependencyProperty.RegisterAttached(
+        "Controller", typeof(CheckBoxTickController), typeof(CheckBoxTickMotion), new PropertyMetadata(null));
+
+    public static void SetIsEnabled(DependencyObject element, bool value) => element.SetValue(IsEnabledProperty, value);
+    public static bool GetIsEnabled(DependencyObject element) => (bool)element.GetValue(IsEnabledProperty);
+
+    private static void OnIsEnabledChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+    {
+        if (dependencyObject is not FrameworkElement tick)
+        {
+            return;
+        }
+
+        if (args.NewValue is true && tick.ReadLocalValue(ControllerProperty) is not CheckBoxTickController)
+        {
+            tick.SetValue(ControllerProperty, new CheckBoxTickController(tick));
+        }
+        else if (args.NewValue is false && tick.ReadLocalValue(ControllerProperty) is CheckBoxTickController controller)
+        {
+            controller.Dispose();
+            tick.ClearValue(ControllerProperty);
+        }
+    }
+
+    private sealed class CheckBoxTickController : IDisposable
+    {
+        private readonly FrameworkElement _tick;
+        private readonly ScaleTransform _scale;
+        private CheckBox? _checkBox;
+        private DoubleAnimation? _scaleAnimation;
+        private EventHandler? _completed;
+        private bool _pointerInitiated;
+        private long _version;
+
+        internal CheckBoxTickController(FrameworkElement tick)
+        {
+            _tick = tick;
+            _tick.RenderTransformOrigin = new Point(0.5, 0.5);
+            _scale = EnsureScale(tick);
+            _tick.Loaded += OnLoaded;
+            _tick.Unloaded += OnUnloaded;
+            Attach();
+        }
+
+        private void Attach()
+        {
+            if (_checkBox is not null)
+            {
+                return;
+            }
+
+            _checkBox = _tick.TemplatedParent as CheckBox;
+            if (_checkBox is null)
+            {
+                return;
+            }
+
+            _checkBox.PreviewMouseLeftButtonDown += OnPointerDown;
+            _checkBox.PreviewMouseLeftButtonUp += OnPointerUp;
+            _checkBox.PreviewKeyDown += OnKeyDown;
+            _checkBox.LostKeyboardFocus += OnLostKeyboardFocus;
+            _checkBox.Checked += OnChecked;
+            _checkBox.Unchecked += OnUnchecked;
+        }
+
+        private void OnPointerDown(object sender, MouseButtonEventArgs args) => _pointerInitiated = true;
+        private void OnKeyDown(object sender, KeyEventArgs args) => _pointerInitiated = false;
+        private void OnLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs args) => _pointerInitiated = false;
+
+        private void OnPointerUp(object sender, MouseButtonEventArgs args)
+        {
+            // Click/Checked 在 release 路径先消费标志；未形成点击时在后台清空，避免污染后续 Binding。
+            _tick.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => _pointerInitiated = false));
+        }
+
+        private void OnChecked(object sender, RoutedEventArgs args)
+        {
+            var animate = _pointerInitiated;
+            _pointerInitiated = false;
+            Start(animate);
+        }
+
+        private void OnUnchecked(object sender, RoutedEventArgs args)
+        {
+            _pointerInitiated = false;
+            Complete();
+        }
+
+        private void Start(bool animate)
+        {
+            var current = _scaleAnimation is not null ? _scale.ScaleX : animate ? 0.65 : 1;
+            _version++;
+            DetachActiveAnimation();
+            ClearClocks();
+            var duration = animate && _checkBox?.IsLoaded == true && _checkBox.IsVisible
+                ? ResolveDuration()
+                : TimeSpan.Zero;
+            if (duration <= TimeSpan.Zero || Math.Abs(current - 1) <= 0.0001)
+            {
+                Complete();
+                return;
+            }
+
+            var version = _version;
+            _scale.ScaleX = current;
+            _scale.ScaleY = current;
+            var easing = _tick.TryFindResource("MotionEaseOut") as IEasingFunction ?? MotionTokens.CreateEaseOut();
+            _scaleAnimation = new DoubleAnimation
+            {
+                From = current,
+                To = 1,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            var scaleYAnimation = new DoubleAnimation
+            {
+                From = current,
+                To = 1,
+                Duration = new Duration(duration),
+                EasingFunction = easing
+            };
+            _completed = (_, _) =>
+            {
+                if (version == _version)
+                {
+                    Complete();
+                }
+            };
+            _scaleAnimation.Completed += _completed;
+            ApplicationTheme.PaletteChanged += OnPaletteChanged;
+            _scale.BeginAnimation(ScaleTransform.ScaleXProperty, _scaleAnimation, HandoffBehavior.SnapshotAndReplace);
+            _scale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYAnimation, HandoffBehavior.SnapshotAndReplace);
+        }
+
+        private TimeSpan ResolveDuration()
+        {
+            var configured = _tick.TryFindResource("MotionCheckTickDuration") is Duration { HasTimeSpan: true } duration
+                ? duration.TimeSpan
+                : MotionTokens.CheckTickDuration;
+            return ApplicationTheme.GetEffectiveMotionDuration(configured);
+        }
+
+        private static ScaleTransform EnsureScale(FrameworkElement tick)
+        {
+            if (tick.RenderTransform is ScaleTransform { IsFrozen: false } direct)
+            {
+                return direct;
+            }
+
+            if (tick.RenderTransform is TransformGroup group &&
+                group.Children.OfType<ScaleTransform>().LastOrDefault() is { IsFrozen: false } existing)
+            {
+                return existing;
+            }
+
+            var scale = new ScaleTransform();
+            if (tick.RenderTransform is null || tick.RenderTransform == Transform.Identity)
+            {
+                tick.RenderTransform = scale;
+            }
+            else
+            {
+                var next = tick.RenderTransform is TransformGroup { IsFrozen: false } existingGroup
+                    ? existingGroup
+                    : tick.RenderTransform is TransformGroup frozenGroup
+                        ? frozenGroup.Clone()
+                        : new TransformGroup { Children = { tick.RenderTransform.Clone() } };
+                next.Children.Add(scale);
+                tick.RenderTransform = next;
+            }
+
+            return scale;
+        }
+
+        private void OnPaletteChanged(object? sender, EventArgs args)
+        {
+            if (!ApplicationTheme.ClientAreaAnimationEnabled && _scaleAnimation is not null)
+            {
+                Complete();
+            }
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs args) => Attach();
+
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            Complete();
+            DetachCheckBox();
+        }
+
+        private void Complete()
+        {
+            _version++;
+            DetachActiveAnimation();
+            ClearClocks();
+            _scale.ScaleX = 1;
+            _scale.ScaleY = 1;
+        }
+
+        private void DetachActiveAnimation()
+        {
+            if (_scaleAnimation is not null && _completed is not null)
+            {
+                _scaleAnimation.Completed -= _completed;
+            }
+
+            _scaleAnimation = null;
+            _completed = null;
+            ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+        }
+
+        private void ClearClocks()
+        {
+            _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        }
+
+        private void DetachCheckBox()
+        {
+            if (_checkBox is null)
+            {
+                return;
+            }
+
+            _checkBox.PreviewMouseLeftButtonDown -= OnPointerDown;
+            _checkBox.PreviewMouseLeftButtonUp -= OnPointerUp;
+            _checkBox.PreviewKeyDown -= OnKeyDown;
+            _checkBox.LostKeyboardFocus -= OnLostKeyboardFocus;
+            _checkBox.Checked -= OnChecked;
+            _checkBox.Unchecked -= OnUnchecked;
+            _checkBox = null;
+            _pointerInitiated = false;
+        }
+
+        public void Dispose()
+        {
+            DetachCheckBox();
+            Complete();
+            _tick.Loaded -= OnLoaded;
+            _tick.Unloaded -= OnUnloaded;
+        }
+    }
+}
+
 // #253：展开箭头只表达低频指针操作的状态反馈。输入接线和角度过渡放在一起；键盘与程序移交不进入动效。
 // 两个现有展开入口共用短按压时长、缓出和可中断 RenderTransform，不给面板高度或业务布局挂动画。
 internal static class DisclosureMotion
 {
+    private static readonly DependencyProperty OnlyArrowMotionProperty = DependencyProperty.RegisterAttached(
+        "OnlyArrowMotion", typeof(bool), typeof(DisclosureMotion), new PropertyMetadata(false));
     private static readonly DependencyProperty ActiveRotationProperty = DependencyProperty.RegisterAttached(
         "ActiveRotation", typeof(ActiveRotation), typeof(DisclosureMotion), new PropertyMetadata(null));
 
     internal static void Bind(Button button, Action<bool> activate)
     {
+        button.SetValue(OnlyArrowMotionProperty, true);
         var pointerInitiated = false;
         button.PreviewMouseLeftButtonDown += (_, _) => pointerInitiated = true;
         button.PreviewKeyDown += (_, _) => pointerInitiated = false;
@@ -31,6 +678,9 @@ internal static class DisclosureMotion
             activate(animate);
         };
     }
+
+    internal static bool GetOnlyArrowMotion(DependencyObject element) =>
+        (bool)element.GetValue(OnlyArrowMotionProperty);
 
     internal static void MoveTo(FrameworkElement owner, RotateTransform rotation, double target, bool animate)
     {
@@ -338,8 +988,8 @@ internal static class MotionBehavior
             _attached = true;
             ApplicationTheme.PaletteChanged += OnPaletteChanged;
             ApplyState(
-                CurrentBrushColor(surface.Background),
-                CurrentBrushColor(surface.BorderBrush),
+                CurrentBrush(surface.Background),
+                CurrentBrush(surface.BorderBrush),
                 CurrentScale(surface),
                 animateColors: false);
         }
@@ -382,8 +1032,8 @@ internal static class MotionBehavior
             // on a fading pale fill, or dark unselected text on the old pink.
             _stateVersion++;
             ApplyState(
-                CurrentBrushColor(_surface.Background),
-                CurrentBrushColor(_surface.BorderBrush),
+                CurrentBrush(_surface.Background),
+                CurrentBrush(_surface.BorderBrush),
                 CurrentScale(_surface),
                 animateColors: false);
         }
@@ -392,7 +1042,7 @@ internal static class MotionBehavior
         {
             _stateVersion++;
             if (_surface is not null)
-                ApplyState(CurrentBrushColor(_surface.Background), CurrentBrushColor(_surface.BorderBrush),
+                ApplyState(CurrentBrush(_surface.Background), CurrentBrush(_surface.BorderBrush),
                     CurrentScale(_surface), animateColors: false);
         }
 
@@ -417,8 +1067,8 @@ internal static class MotionBehavior
             }
 
             var version = ++_stateVersion;
-            var currentBackground = CurrentBrushColor(_surface.Background);
-            var currentBorder = CurrentBrushColor(_surface.BorderBrush);
+            var currentBackground = CurrentBrush(_surface.Background);
+            var currentBorder = CurrentBrush(_surface.BorderBrush);
             var currentScale = CurrentScale(_surface);
             _host.Dispatcher.BeginInvoke(
                 DispatcherPriority.Render,
@@ -431,7 +1081,7 @@ internal static class MotionBehavior
                 }));
         }
 
-        private void ApplyState(Color? currentBackground, Color? currentBorder, double currentScale, bool animateColors = true)
+        private void ApplyState(Brush? currentBackground, Brush? currentBorder, double currentScale, bool animateColors = true)
         {
             if (_control is null || _surface is null)
             {
@@ -448,8 +1098,14 @@ internal static class MotionBehavior
                 null,
                 GetCheckedBorderBrushResourceKey(_host),
                 _control.BorderBrush);
+            var onlyArrowMotion = DisclosureMotion.GetOnlyArrowMotion(_control);
+            if (onlyArrowMotion)
+            {
+                targetBackground = _control.Background ?? Brushes.Transparent;
+                targetBorder = _control.BorderBrush ?? Brushes.Transparent;
+            }
             var isPressed = IsPressed;
-            var colorDuration = animateColors
+            var colorDuration = animateColors && !onlyArrowMotion
                 ? ResolveMotionDuration(
                     isPressed ? "MotionPressDuration" : "MotionHoverDuration",
                     isPressed ? MotionTokens.PressDuration : MotionTokens.HoverDuration)
@@ -474,7 +1130,7 @@ internal static class MotionBehavior
             }
 
             var scale = EnsureScaleTransform(_surface);
-            var targetScale = isPressed ? 0.97 : 1;
+            var targetScale = isPressed && !onlyArrowMotion ? 0.97 : 1;
             AnimateScale(
                 scale,
                 currentScale,
@@ -523,15 +1179,14 @@ internal static class MotionBehavior
         private static void AnimateBrush(
             Border surface,
             DependencyProperty property,
-            Color? current,
+            Brush? current,
             Brush target,
             TimeSpan duration,
             IEasingFunction easing)
         {
-            var targetColor = CurrentBrushColor(target) ?? Colors.Transparent;
             surface.BeginAnimation(property, null);
             surface.SetValue(property, target);
-            if (duration <= TimeSpan.Zero || current is not { } from || from == targetColor)
+            if (duration <= TimeSpan.Zero || current is not { } from || BrushesEqual(from, target))
             {
                 return;
             }
@@ -541,12 +1196,20 @@ internal static class MotionBehavior
                 new BrushColorAnimation
                 {
                     From = from,
-                    To = targetColor,
+                    To = target,
                     Duration = new Duration(duration),
                     EasingFunction = easing
                 },
                 HandoffBehavior.SnapshotAndReplace);
         }
+
+        private static bool BrushesEqual(Brush first, Brush second) =>
+            ReferenceEquals(first, second) ||
+            (first is SolidColorBrush a && second is SolidColorBrush b && a.Color == b.Color) ||
+            (first is LinearGradientBrush gradient && second is LinearGradientBrush target &&
+             gradient.StartPoint == target.StartPoint && gradient.EndPoint == target.EndPoint &&
+             gradient.GradientStops.Select(stop => (stop.Offset, stop.Color)).SequenceEqual(
+                 target.GradientStops.Select(stop => (stop.Offset, stop.Color))));
 
         private static void AnimateScale(
             ScaleTransform scale,
@@ -600,8 +1263,7 @@ internal static class MotionBehavior
             return clone;
         }
 
-        private static Color? CurrentBrushColor(Brush? brush) =>
-            brush is SolidColorBrush solid ? solid.Color : null;
+        private static Brush? CurrentBrush(Brush? brush) => brush;
 
         private static double CurrentScale(Border surface) =>
             surface.RenderTransform is ScaleTransform scale ? scale.ScaleX : 1;
@@ -612,16 +1274,16 @@ internal static class MotionBehavior
         public static readonly DependencyProperty FromProperty =
             DependencyProperty.Register(
                 nameof(From),
-                typeof(Color),
+                typeof(Brush),
                 typeof(BrushColorAnimation),
-                new PropertyMetadata(Colors.Transparent));
+                new PropertyMetadata(Brushes.Transparent));
 
         public static readonly DependencyProperty ToProperty =
             DependencyProperty.Register(
                 nameof(To),
-                typeof(Color),
+                typeof(Brush),
                 typeof(BrushColorAnimation),
-                new PropertyMetadata(Colors.Transparent));
+                new PropertyMetadata(Brushes.Transparent));
 
         public static readonly DependencyProperty EasingFunctionProperty =
             DependencyProperty.Register(
@@ -630,15 +1292,15 @@ internal static class MotionBehavior
                 typeof(BrushColorAnimation),
                 new PropertyMetadata(null));
 
-        public Color From
+        public Brush From
         {
-            get => (Color)GetValue(FromProperty);
+            get => (Brush)GetValue(FromProperty);
             set => SetValue(FromProperty, value);
         }
 
-        public Color To
+        public Brush To
         {
-            get => (Color)GetValue(ToProperty);
+            get => (Brush)GetValue(ToProperty);
             set => SetValue(ToProperty, value);
         }
 
@@ -658,15 +1320,72 @@ internal static class MotionBehavior
             AnimationClock animationClock)
         {
             var progress = animationClock.CurrentProgress ?? 1;
+            if (progress <= 0) return From;
+            if (progress >= 1) return To;
             var easedProgress = EasingFunction?.Ease(progress) ?? progress;
+            if (From is SolidColorBrush fromSolid && To is SolidColorBrush toSolid)
+            {
+                return new SolidColorBrush(LerpColor(fromSolid.Color, toSolid.Color, easedProgress));
+            }
+
+            if (From is not LinearGradientBrush && To is not LinearGradientBrush)
+            {
+                return To;
+            }
+
+            var geometry = To as LinearGradientBrush ?? (LinearGradientBrush)From;
+            var result = new LinearGradientBrush
+            {
+                StartPoint = geometry.StartPoint,
+                EndPoint = geometry.EndPoint,
+                MappingMode = geometry.MappingMode,
+                SpreadMethod = geometry.SpreadMethod,
+                ColorInterpolationMode = geometry.ColorInterpolationMode,
+                Opacity = From.Opacity + ((To.Opacity - From.Opacity) * easedProgress)
+            };
+            for (var index = 0; index < geometry.GradientStops.Count; index++)
+            {
+                var offset = geometry.GradientStops[index].Offset;
+                result.GradientStops.Add(new GradientStop(
+                    LerpColor(ColorAt(From, index, offset, geometry.GradientStops.Count),
+                        ColorAt(To, index, offset, geometry.GradientStops.Count), easedProgress),
+                    offset));
+            }
+            return result;
+        }
+
+        private static Color ColorAt(Brush brush, int index, double offset, int targetStopCount)
+        {
+            if (brush is SolidColorBrush solid) return solid.Color;
+            var gradient = (LinearGradientBrush)brush;
+            if (gradient.GradientStops.Count == targetStopCount)
+            {
+                return gradient.GradientStops[index].Color;
+            }
+
+            var ordered = gradient.GradientStops.OrderBy(stop => stop.Offset).ToArray();
+            if (ordered.Length == 0) return Colors.Transparent;
+            if (offset <= ordered[0].Offset) return ordered[0].Color;
+            if (offset >= ordered[^1].Offset) return ordered[^1].Color;
+            for (var stop = 1; stop < ordered.Length; stop++)
+            {
+                if (offset > ordered[stop].Offset) continue;
+                var span = ordered[stop].Offset - ordered[stop - 1].Offset;
+                var progress = span <= 0 ? 1 : (offset - ordered[stop - 1].Offset) / span;
+                return LerpColor(ordered[stop - 1].Color, ordered[stop].Color, progress);
+            }
+            return ordered[^1].Color;
+        }
+
+        private static Color LerpColor(Color from, Color to, double progress)
+        {
             static byte Lerp(byte from, byte to, double progress) =>
                 (byte)Math.Round(from + ((to - from) * progress));
-
-            return new SolidColorBrush(Color.FromArgb(
-                Lerp(From.A, To.A, easedProgress),
-                Lerp(From.R, To.R, easedProgress),
-                Lerp(From.G, To.G, easedProgress),
-                Lerp(From.B, To.B, easedProgress)));
+            return Color.FromArgb(
+                Lerp(from.A, to.A, progress),
+                Lerp(from.R, to.R, progress),
+                Lerp(from.G, to.G, progress),
+                Lerp(from.B, to.B, progress));
         }
     }
 }
@@ -1013,6 +1732,7 @@ internal static class PopupMotionBehavior
         private DependencyObject? _placementTarget;
         private FrameworkElement? _visual;
         private TranslateTransform? _translation;
+        private ScaleTransform? _scale;
         private TransitionKind _transition;
         private long _transitionVersion;
         internal string DescribeTransition() =>
@@ -1112,6 +1832,7 @@ internal static class PopupMotionBehavior
             ClearAnimations();
             _visual = null;
             _translation = null;
+            _scale = null;
             if (_owner is MotionPopup popupWithRetainedExit)
             {
                 popupWithRetainedExit.CoerceValue(Popup.IsOpenProperty);
@@ -1176,13 +1897,14 @@ internal static class PopupMotionBehavior
                 // ContextMenu 在外部点击后退出 MenuMode；中途重开时保留当前呈现值并重新建立原生 MenuMode。
                 var resumeOpacity = _visual?.Opacity ?? 0;
                 var resumeY = _translation?.Y ?? _offset;
+                var resumeScale = _scale?.ScaleX ?? 0.96;
                 RestoreCapturePolicy();
                 SetIsOpen(false);
                 SetIsOpen(true);
                 ResolveVisual();
                 if (_visual is not null)
                 {
-                    SetVisualValues(resumeOpacity, resumeY);
+                    SetVisualValues(resumeOpacity, resumeY, resumeScale);
                     _hasPresented = true;
                 }
             }
@@ -1483,8 +2205,11 @@ internal static class PopupMotionBehavior
             var previous = _transition;
             _transition = kind;
             var translation = EnsureTranslation(_visual);
+            var scale = EnsureScale(_visual);
+            translation = _translation ?? translation;
             var fromOpacity = _visual.Opacity;
             var fromY = translation.Y;
+            var fromScale = scale.ScaleX;
             ClearAnimations();
             UpdateOffsetFromPlacement(kind, settleLayout: kind == TransitionKind.Opening &&
                 previous != TransitionKind.Closing);
@@ -1494,13 +2219,14 @@ internal static class PopupMotionBehavior
                 (fromOpacity <= 0.001 ||
                     (!_hasPresented && fromOpacity >= 0.999 && Math.Abs(fromY) < 0.001)))
             {
-                // 从静止出发：完全透明，停在触发点一侧。
+                // 从静止出发：完全透明，停在触发点一侧，并从 0.96 轻微展开。
                 fromOpacity = 0;
                 fromY = _offset;
+                fromScale = 0.96;
             }
             else if (fromY * _offset < 0)
             {
-                // 续接途中重新定位换了一侧：只镜像当前位移，不透明度照常从当前值续接。
+                // 续接途中重新定位换了一侧：只镜像当前位移，不透明度和缩放照常从当前值续接。
                 fromY = -fromY;
             }
 
@@ -1518,6 +2244,7 @@ internal static class PopupMotionBehavior
 
             var targetOpacity = kind == TransitionKind.Opening ? 1 : 0;
             var targetY = kind == TransitionKind.Opening ? 0 : _offset;
+            var targetScale = kind == TransitionKind.Opening ? 1 : 0.96;
             var duration = _immediateRequest
                 ? TimeSpan.Zero
                 : ResolveDuration(
@@ -1528,10 +2255,10 @@ internal static class PopupMotionBehavior
                         ? MotionTokens.PopupEnterDuration
                         : MotionTokens.PopupExitDuration);
             var easing = ResolveEasing();
-            SetVisualValues(fromOpacity, fromY);
+            SetVisualValues(fromOpacity, fromY, fromScale);
             if (duration <= TimeSpan.Zero)
             {
-                CompleteTransition(version, kind, targetOpacity, targetY);
+                CompleteTransition(version, kind, targetOpacity, targetY, targetScale);
                 return;
             }
 
@@ -1546,7 +2273,7 @@ internal static class PopupMotionBehavior
             {
                 if (version == _transitionVersion)
                 {
-                    CompleteTransition(version, kind, targetOpacity, targetY, deferClose: true);
+                    CompleteTransition(version, kind, targetOpacity, targetY, targetScale, deferClose: true);
                 }
             };
             _visual.BeginAnimation(
@@ -1563,6 +2290,19 @@ internal static class PopupMotionBehavior
                     EasingFunction = easing
                 },
                 HandoffBehavior.SnapshotAndReplace);
+            foreach (var property in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+            {
+                scale.BeginAnimation(
+                    property,
+                    new DoubleAnimation
+                    {
+                        From = fromScale,
+                        To = targetScale,
+                        Duration = new Duration(duration),
+                        EasingFunction = easing
+                    },
+                    HandoffBehavior.SnapshotAndReplace);
+            }
         }
 
         private void CompleteTransition(
@@ -1570,6 +2310,7 @@ internal static class PopupMotionBehavior
             TransitionKind kind,
             double targetOpacity,
             double targetY,
+            double targetScale,
             bool deferClose = false)
         {
             if (version != _transitionVersion || _visual is null)
@@ -1577,7 +2318,7 @@ internal static class PopupMotionBehavior
                 return;
             }
 
-            SetVisualValues(targetOpacity, targetY);
+            SetVisualValues(targetOpacity, targetY, targetScale);
             if (kind == TransitionKind.Opening)
             {
                 _transition = TransitionKind.None;
@@ -1616,7 +2357,7 @@ internal static class PopupMotionBehavior
             _hasPresented = false;
             if (_visual is not null)
             {
-                SetVisualValues(0, _offset);
+                SetVisualValues(0, _offset, 0.96);
             }
 
             if (IsOpen)
@@ -1646,6 +2387,15 @@ internal static class PopupMotionBehavior
             else if (kind == TransitionKind.Opening)
             {
                 _offset = -PopupOffset;
+                side = PlacementSide.Below;
+            }
+
+            if (kind == TransitionKind.Opening && _visual is not null)
+            {
+                // #361：缩放在定位完成后锚定可视 Surface；上方（含翻转）从右上角展开。
+                _visual.RenderTransformOrigin = side == PlacementSide.Above
+                    ? new Point(1, 0)
+                    : new Point(0.5, 0);
             }
         }
 
@@ -1691,18 +2441,23 @@ internal static class PopupMotionBehavior
             {
                 _visual = (ToolTip)_owner;
                 _translation = null;
+                _scale = null;
                 return;
             }
 
             if (_isContextMenu)
             {
-                _visual = (ContextMenu)_owner;
+                var menu = (ContextMenu)_owner;
+                menu.ApplyTemplate();
+                _visual = menu.Template?.FindName("Surface", menu) as FrameworkElement ?? menu;
                 _translation = null;
+                _scale = null;
                 return;
             }
 
-            _visual = ((Popup)_owner).Child as FrameworkElement;
+            _visual = OverlaySurfaceMaterial.ResolveVisibleSurface((Popup)_owner);
             _translation = null;
+            _scale = null;
         }
 
         private TranslateTransform EnsureTranslation(FrameworkElement visual)
@@ -1756,7 +2511,59 @@ internal static class PopupMotionBehavior
             return null;
         }
 
-        private void SetVisualValues(double opacity, double y)
+        private ScaleTransform EnsureScale(FrameworkElement visual)
+        {
+            if (_scale is not null && ReferenceEquals(_scale, FindScale(visual)))
+            {
+                return _scale;
+            }
+
+            var existing = FindScale(visual);
+            if (existing is not null && !existing.IsFrozen)
+            {
+                _scale = existing;
+                _translation = FindTranslation(visual);
+                return existing;
+            }
+
+            var scale = new ScaleTransform();
+            if (visual.RenderTransform is null || visual.RenderTransform == Transform.Identity)
+            {
+                visual.RenderTransform = scale;
+            }
+            else
+            {
+                var group = visual.RenderTransform is TransformGroup { IsFrozen: false } existingGroup
+                    ? existingGroup
+                    : visual.RenderTransform is TransformGroup frozenGroup
+                        ? frozenGroup.Clone()
+                        : new TransformGroup { Children = { visual.RenderTransform.Clone() } };
+                group.Children.Add(scale);
+                visual.RenderTransform = group;
+            }
+
+            // EnsureTranslation 可能为组装 TransformGroup 克隆过旧变换；始终重取实际树上的引用。
+            _translation = FindTranslation(visual);
+            _scale = scale;
+            return scale;
+        }
+
+        private static ScaleTransform? FindScale(FrameworkElement visual)
+        {
+            if (visual.RenderTransform is ScaleTransform scale)
+            {
+                return scale;
+            }
+
+            if (visual.RenderTransform is TransformGroup group)
+            {
+                return group.Children.OfType<ScaleTransform>().LastOrDefault();
+            }
+
+            return null;
+        }
+
+        private void SetVisualValues(double opacity, double y, double scale)
         {
             if (_visual is null)
             {
@@ -1764,15 +2571,21 @@ internal static class PopupMotionBehavior
             }
 
             var translation = EnsureTranslation(_visual);
+            var scaleTransform = EnsureScale(_visual);
+            translation = _translation ?? translation;
             ClearAnimations();
             _visual.Opacity = opacity;
             translation.Y = y;
+            scaleTransform.ScaleX = scale;
+            scaleTransform.ScaleY = scale;
         }
 
         private void ClearAnimations()
         {
             _visual?.BeginAnimation(UIElement.OpacityProperty, null);
             _translation?.BeginAnimation(TranslateTransform.YProperty, null);
+            _scale?.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _scale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         }
 
         private TimeSpan ResolveDuration(string key, TimeSpan fallback)

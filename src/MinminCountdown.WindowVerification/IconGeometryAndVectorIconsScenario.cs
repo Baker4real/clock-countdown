@@ -394,7 +394,7 @@ internal static class IconGeometryAndVectorIconsScenario
             "保存便签",
             "添加或保存便签（Ctrl+S；正文 Ctrl+Enter）",
             98,
-            50,
+            41,
             "Main.SaveNoteButton",
             failures);
 
@@ -763,14 +763,17 @@ internal static class IconGeometryAndVectorIconsScenario
             // Tag (×3: TagManagerButton, NoteTagsLabel row, TagSelector trigger)
             CheckShared(failures, "Main.TagManagerIcon", FirstPath(Required<Button>(main, "TagManagerButton")), expected["IconTagGeometry"]);
             var noteTagsLabelHost = Required<FrameworkElement>(main, "NoteTagsLabel").Parent as DependencyObject;
-            CheckShared(failures, "Main.NoteTagsLabelIcon", noteTagsLabelHost is null ? null : FirstPath(noteTagsLabelHost), expected["IconTagGeometry"]);
+            Check(failures, "Main.NoteTagsLabel 不含冗余标签图标（#363）",
+                noteTagsLabelHost is not null && FirstPath(noteTagsLabelHost) is null);
             CheckShared(failures, "Main.NoteTagsSelectorIcon", FirstPath(Required<FrameworkElement>(main, "NoteTags")), expected["IconTagGeometry"]);
 
             // StickyNote, BellOutline, Search
             var noteTextLabelHost = Required<FrameworkElement>(main, "NoteTextLabel").Parent as DependencyObject;
-            CheckShared(failures, "Main.NoteTextLabelIcon", DirectChildPath(noteTextLabelHost), expected["IconStickyNoteGeometry"]);
+            Check(failures, "Main.NoteTextLabel 不含冗余便签图标（#363）",
+                noteTextLabelHost is not null && DirectChildPath(noteTextLabelHost) is null);
             var noteReminderLabelHost = Required<FrameworkElement>(main, "NoteReminderModeLabel").Parent as DependencyObject;
-            CheckShared(failures, "Main.NoteReminderLabelIcon", DirectChildPath(noteReminderLabelHost), expected["IconBellOutlineGeometry"]);
+            Check(failures, "Main.NoteReminderLabel 不含冗余提醒图标（#363）",
+                noteReminderLabelHost is not null && DirectChildPath(noteReminderLabelHost) is null);
             var noteSearchHost = Required<FrameworkElement>(main, "NoteSearch").Parent as DependencyObject;
             CheckShared(failures, "Main.NoteSearchIcon", DirectChildPath(noteSearchHost), expected["IconSearchGeometry"]);
 

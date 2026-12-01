@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using MinminCountdown.Core;
 
 namespace MinminCountdown;
@@ -17,6 +18,9 @@ public sealed partial class FloatingWindow
     private const string EncourageBadgeText = "超期待！";
     private const double KeyTextMinimumFontSize = 12;
     private InteractiveStatusTextBlock? _workdayCompletionIncome;
+    private Border? _workdayCompletionGlow;
+    private Border? _workdayCompletionBadge;
+    private bool _workdayIncomeHovered;
 
     private FrameworkElement BuildWarmPaperCountdownRow(FloatingCountdownRow row)
     {
@@ -36,27 +40,110 @@ public sealed partial class FloatingWindow
     private FrameworkElement BuildWorkdayCompletionRow()
     {
         var theme = ActiveTheme;
-        var content = new StackPanel { Margin = new Thickness(12, 8, 68, 8) };
+        var content = new Grid
+        {
+            Name = "FloatingWorkdayCompletionContent",
+            Margin = new Thickness(30, 8, 30, 8)
+        };
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var title = new TextBlock
         {
+            Name = "FloatingWorkdayCompletionTitle",
             Text = "下班啦",
-            FontSize = (double)FindResource("TypeBodyFontSize"),
+            FontSize = (double)FindResource("WorkdayCompletionTitleFontSize"),
             FontWeight = FontWeights.SemiBold
         };
         title.SetResourceReference(TextBlock.ForegroundProperty, theme.TextBrushKey);
-        content.Children.Add(title);
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        titleRow.Children.Add(title);
+        content.Children.Add(titleRow);
+
+        var timeRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+        timeRow.ColumnDefinitions.Add(new ColumnDefinition());
+        var badge = new Border
+        {
+            Name = "FloatingWorkdayCompletionBadge",
+            MinHeight = 24,
+            Margin = new Thickness(8, 0, 0, 0),
+            Padding = new Thickness(9, 2, 9, 2),
+            CornerRadius = new CornerRadius(10),
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsHitTestVisible = false,
+            Focusable = false,
+            Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible
+        };
+        badge.SetResourceReference(Border.BackgroundProperty, "PeachBadgeBrush");
+        var badgeContent = new StackPanel { Orientation = Orientation.Horizontal, IsHitTestVisible = false };
+        var spark = new System.Windows.Shapes.Path
+        {
+            Name = "FloatingWorkdayCompletionSpark",
+            Width = 10,
+            Height = 10,
+            Data = IconGeometries.Resolve(this, IconGeometries.Plus),
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1.2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new RotateTransform(45),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        spark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PeachRailBrush");
+        var badgeText = new SilentTextBlock
+        {
+            Text = "辛苦啦 ♡",
+            FontSize = (double)FindResource("WorkdayCompletionBadgeFontSize"),
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        badgeText.SetResourceReference(TextBlock.ForegroundProperty, theme.TextBrushKey);
+        badgeContent.Children.Add(spark);
+        badgeContent.Children.Add(badgeText);
+        badge.Child = badgeContent;
+        _workdayCompletionBadge = badge;
+        Grid.SetColumn(badge, 1);
+        titleRow.Children.Add(badge);
+        var time = new TextBlock
+        {
+            Name = "FloatingWorkdayCompletionTime",
+            Text = $"今天 {CountdownFormatting.FormatWorkTime(_desktopWorkspace.Snapshot.Settings.Preferences.WorkEnd)} 已下班",
+            FontSize = (double)FindResource("WorkdayCompletionTimeFontSize"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap
+        };
+        time.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
+        time.MinWidth = MeasureText(
+            time.Text,
+            new Typeface((FontFamily)FindResource("UiFontFamily"), time.FontStyle, time.FontWeight, time.FontStretch),
+            time.FontSize,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip) + 0.5;
+        timeRow.Children.Add(time);
+        Grid.SetRow(timeRow, 1);
+        content.Children.Add(timeRow);
 
         var income = new InteractiveStatusTextBlock
         {
-            FontSize = (double)FindResource("TypeCaptionFontSize"),
+            FontSize = (double)FindResource("WorkdayCompletionBadgeFontSize"),
+            HorizontalAlignment = HorizontalAlignment.Left,
             // CODING_STANDARDS 特例：InteractiveStatusTextBlock 继承自 TextBlock 而非 Control，没有 ControlTemplate，
             // 焦点环由下方同级 focusRing Border 绑定 FocusVisualState 绘制（与 FloatingWindow.xaml 同步），故在代码里清掉默认虚线框。
             FocusVisualStyle = null,
-            TextWrapping = TextWrapping.Wrap
+            TextWrapping = TextWrapping.NoWrap
         };
         income.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
         Typography.SetNumeralAlignment(income, FontNumeralAlignment.Tabular);
         income.Invoked += OnEarningsToggleInvoked;
+        income.MouseEnter += OnWorkdayIncomeMouseEnter;
+        income.MouseLeave += OnWorkdayIncomeMouseLeave;
+        _workdayIncomeHovered = false;
         _workdayCompletionIncome = income;
 
         var focusRing = new Border
@@ -88,11 +175,19 @@ public sealed partial class FloatingWindow
         var incomeHost = new Grid { Margin = new Thickness(0, 6, 0, 0) };
         incomeHost.Children.Add(income);
         incomeHost.Children.Add(focusRing);
+        Grid.SetRow(incomeHost, 2);
         content.Children.Add(incomeHost);
-        return BuildWarmPaperRow(content, "下班啦", true);
+        // 内容左右各 30 DIP，同时由独立安全宿主保留 54 DIP 角色区。
+        var safeHost = new Grid { Margin = new Thickness(0, 0, CountdownMascotSafeInset, 0) };
+        safeHost.Children.Add(content);
+        return BuildWarmPaperRow(safeHost, "下班啦", true, workdayCompletion: true);
     }
 
-    private Border BuildWarmPaperRow(FrameworkElement content, string accessibleName, bool isPrimary)
+    private Border BuildWarmPaperRow(
+        FrameworkElement content,
+        string accessibleName,
+        bool isPrimary,
+        bool workdayCompletion = false)
     {
         var theme = ActiveTheme;
         var root = new Grid
@@ -111,7 +206,7 @@ public sealed partial class FloatingWindow
                 Opacity = 0.8,
                 IsHitTestVisible = false
             };
-            // #250：主次倒计时行底色同用 §13.3 RadiusCard（次行不再另写 6）。
+            // #250：主倒计时行继续消费 §13.3 RadiusCard。
             tint.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
             tint.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
             root.Children.Add(tint);
@@ -127,18 +222,46 @@ public sealed partial class FloatingWindow
             };
             accent.SetResourceReference(Border.BackgroundProperty, theme.PrimaryCountdownAccentBrushKey);
             root.Children.Add(accent);
+            if (workdayCompletion)
+            {
+                var glow = new Border
+                {
+                    Name = "FloatingWorkdayCompletionGlow",
+                    Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
+                    IsHitTestVisible = false,
+                    Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible,
+                    Background = CreateWorkdayCompletionGlow()
+                };
+                glow.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+                _workdayCompletionGlow = glow;
+                root.Children.Add(glow);
+            }
         }
         else
         {
             var tint = new Border
             {
                 Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
-                Opacity = 0.72,
                 IsHitTestVisible = false
             };
-            tint.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
-            tint.SetResourceReference(Border.BackgroundProperty, "CardAltBrush");
+            ApplicationTheme.ApplyFloatingVectorCardSurface(tint);
             root.Children.Add(tint);
+            var rail = new Rectangle
+            {
+                Name = "FloatingSecondaryCountdownRail",
+                Width = 2.5,
+                Height = 20,
+                RadiusX = 1.25,
+                RadiusY = 1.25,
+                Margin = new Thickness(0, 8, 0, 8),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.55,
+                IsHitTestVisible = false,
+                Focusable = false
+            };
+            rail.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, theme.MutedBrushKey);
+            root.Children.Add(rail);
         }
 
         var rule = new Border
@@ -150,7 +273,10 @@ public sealed partial class FloatingWindow
             IsHitTestVisible = false
         };
         rule.SetResourceReference(Border.BackgroundProperty, theme.BorderBrushKey);
-        root.Children.Add(rule);
+        if (isPrimary)
+        {
+            root.Children.Add(rule);
+        }
 
         root.Children.Add(content);
         return new Border
@@ -162,6 +288,16 @@ public sealed partial class FloatingWindow
             UseLayoutRounding = true
         };
     }
+
+    private LinearGradientBrush CreateWorkdayCompletionGlow() =>
+        new(
+            new GradientStopCollection
+            {
+                new((Color)FindResource("WorkdayCompletionGlowTopColor"), 0),
+                new((Color)FindResource("WorkdayCompletionGlowBottomColor"), 1)
+            },
+            new Point(0, 0),
+            new Point(1, 1));
 
     private FrameworkElement BuildWarmPaperPrimaryContent(
         FloatingCountdownRow row)

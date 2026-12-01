@@ -1,0 +1,885 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using MinminCountdown.Core;
+using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
+
+namespace MinminCountdown.WindowVerification;
+
+// #358：从真实 WPF 视觉树测量可见 Surface、外扩焦点环和文本首字符原点。
+// 模板属性只作辅助诊断；通过判定必须来自布局矩形、TextBoxView 变换和焦点环实际像素。
+internal static class ControlBoxModelScenario
+{
+    private const double GeometryTolerance = 0.5;
+    private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
+
+    internal static (bool Passed, string Explanation) RunFormAlignment(string meaning)
+    {
+        var failures = new List<string>();
+        var tempRoot = NewTempRoot("form-alignment");
+        MainWindow? main = null;
+        Window? gallery = null;
+        HolidayCalendar? calendar = null;
+        using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+        try
+        {
+            var workspace = LoadWorkspace(tempRoot);
+            calendar = new HolidayCalendar(AppContext.BaseDirectory);
+            main = CreateMainWindow(workspace, calendar, tempRoot);
+            ShowWindow(main);
+            main.SetCountdownEditorExpanded(true);
+            Settle(main);
+
+            var layout = Required<Canvas>(main, "MainLayoutSurface");
+            RequireAlignedRow(
+                "倒计时名称/日期/动作行 41 DIP",
+                layout,
+                41,
+                new Control[]
+                {
+                    Required<TextBox>(main, "CountdownName"),
+                    Required<DatePicker>(main, "CountdownDate"),
+                    Required<Button>(main, "SaveCountdownButton"),
+                    Required<Button>(main, "CountdownEditorExpandButton")
+                },
+                failures);
+            RequireAlignedRow(
+                "倒计时时刻/标签行 41 DIP",
+                layout,
+                41,
+                new Control[]
+                {
+                    Required<TextBox>(main, "CountdownTime"),
+                    Required<TagSelector>(main, "CountdownTags").PopupTrigger
+                },
+                failures);
+
+            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            Settle(main);
+            RequireAlignedRow(
+                "便签正文/日期/动作行",
+                layout,
+                expectedHeight: null,
+                new Control[]
+                {
+                    Required<TextBox>(main, "NoteText"),
+                    Required<DatePicker>(main, "NoteDate"),
+                    Required<Button>(main, "SaveNoteButton")
+                },
+                failures,
+                alignBottom: false);
+            RequireAlignedRow(
+                "便签提醒/标签行",
+                layout,
+                expectedHeight: null,
+                new Control[]
+                {
+                    Required<Button>(main, "ManageNoteReminderRulesButton"),
+                    Required<TagSelector>(main, "NoteTags").PopupTrigger
+                },
+                failures);
+
+            main.FilterPopup.IsOpen = true;
+            Settle(main);
+            var filterRoot = RequiredPopupRoot(main.FilterPopup);
+            RequireAlignedRow(
+                "筛选便签日期行 40 DIP",
+                filterRoot,
+                40,
+                new Control[]
+                {
+                    Required<DatePicker>(main, "NoteDateFilter"),
+                    Required<Button>(main, "ClearNoteDateFilter")
+                },
+                failures);
+            main.FilterPopup.IsOpen = false;
+            Settle(main);
+
+            main.TagManagerPopup.IsOpen = true;
+            Settle(main);
+            RequireAlignedRow(
+                "标签管理新建行 40 DIP",
+                RequiredPopupRoot(main.TagManagerPopup),
+                40,
+                new Control[]
+                {
+                    Required<TextBox>(main, "NewTagInput"),
+                    Required<Button>(main, "CreateTagButton")
+                },
+                failures);
+            main.TagManagerPopup.IsOpen = false;
+            Settle(main);
+
+            main.PreferencesPopup.IsOpen = true;
+            Settle(main);
+            var preferencesRoot = RequiredPopupRoot(main.PreferencesPopup);
+            RequireAlignedRow(
+                "显示设置精度/月薪行",
+                preferencesRoot,
+                expectedHeight: null,
+                new Control[]
+                {
+                    Required<ComboBox>(main, "DisplayPrecision"),
+                    Required<TextBox>(main, "MonthlySalary")
+                },
+                failures);
+            RequireAlignedRow(
+                "显示设置上下班时间行",
+                preferencesRoot,
+                expectedHeight: null,
+                new Control[]
+                {
+                    Required<TextBox>(main, "WorkStart"),
+                    Required<TextBox>(main, "WorkEnd")
+                },
+                failures);
+            var savePreferences = Required<Button>(main, "SavePreferencesButton");
+            RequireSurfaceFillsControl(savePreferences, preferencesRoot, "显示设置保存动作", failures);
+
+            VerifyButtonTemplateGallery(main, ref gallery, failures);
+            if (gallery is not null)
+            {
+                gallery.Close();
+                WindowValidationInput.Pump(gallery.Dispatcher);
+                gallery = null;
+            }
+            main.PreferencesPopup.IsOpen = false;
+            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Countdowns);
+            main.Activate();
+            Settle(main);
+            VerifyRenderedFocusOutset(
+                main,
+                Required<Button>(main, "SaveCountdownButton"),
+                layout,
+                "MainActionFocusBrush",
+                "管理窗口添加倒计时焦点环不被父容器裁剪",
+                failures);
+            main.PreferencesPopup.IsOpen = true;
+            Settle(main);
+            VerifyRenderedFocusOutset(
+                main,
+                savePreferences,
+                preferencesRoot,
+                "MainActionFocusBrush",
+                "显示设置主行动保存按钮焦点环不被弹层裁剪",
+                failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"表单 Surface/焦点场景异常：{exception}");
+        }
+        finally
+        {
+            if (gallery is not null)
+            {
+                gallery.Close();
+                WindowValidationInput.Pump(gallery.Dispatcher);
+            }
+            if (main is not null)
+            {
+                main.FilterPopup.IsOpen = false;
+                main.TagManagerPopup.IsOpen = false;
+                main.PreferencesPopup.IsOpen = false;
+                main.Close();
+                WindowValidationInput.Pump(main.Dispatcher);
+            }
+            calendar?.Dispose();
+            TryDeleteDirectory(tempRoot);
+        }
+
+        return Result(meaning, failures);
+    }
+
+    internal static (bool Passed, string Explanation) RunTextPadding(string meaning)
+    {
+        var failures = new List<string>();
+        var tempRoot = NewTempRoot("text-padding");
+        MainWindow? main = null;
+        FloatingWindow? floating = null;
+        ReminderRulesEditorWindow? editor = null;
+        HolidayCalendar? calendar = null;
+        using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+        try
+        {
+            var workspace = LoadWorkspace(tempRoot);
+            var createTag = workspace.Apply(new CreateTagChange("工作", "#F4B183"));
+            if (!createTag.Succeeded)
+            {
+                throw new InvalidOperationException($"无法建立标签改名夹具：{createTag.Error}");
+            }
+
+            calendar = new HolidayCalendar(AppContext.BaseDirectory);
+            main = CreateMainWindow(workspace, calendar, tempRoot);
+            ShowWindow(main);
+            VerifyIconInput(main, Required<TextBox>(main, "CountdownName"), "名称", "例如：生日、考试、旅行…", failures);
+            main.SetCountdownEditorExpanded(true);
+            Settle(main);
+            VerifyIconInput(main, Required<TextBox>(main, "CountdownTime"), "10:20:30", "HH:mm:ss", failures);
+
+            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            Settle(main);
+            VerifyPlainInput(main, Required<TextBox>(main, "NoteText"), "便签正文", "写下要记住的事情吧…", failures);
+            VerifyIconInput(main, Required<TextBox>(main, "NoteSearch"), "搜索", "搜索关键词…", failures);
+
+            main.PreferencesPopup.IsOpen = true;
+            Settle(main);
+            VerifyPlainInput(main, Required<TextBox>(main, "MonthlySalary"), "12345", placeholderText: null, failures);
+            VerifyPlainInput(main, Required<TextBox>(main, "WorkStart"), "08:30", "HH:mm", failures);
+            VerifyPlainInput(main, Required<TextBox>(main, "WorkEnd"), "18:00", "HH:mm", failures);
+            main.PreferencesPopup.IsOpen = false;
+            Settle(main);
+
+            main.TagManagerPopup.IsOpen = true;
+            Settle(main);
+            VerifyPlainInput(main, Required<TextBox>(main, "NewTagInput"), "新标签", placeholderText: null, failures);
+            var rename = VisualDescendants<TextBox>(Required<StackPanel>(main, "TagManagerRows")).FirstOrDefault()
+                ?? throw new InvalidOperationException("标签管理没有真实改名输入框。");
+            VerifyPlainInput(main, rename, "改名", placeholderText: null, failures);
+            main.TagManagerPopup.IsOpen = false;
+            Settle(main);
+
+            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Countdowns);
+            Settle(main);
+            var tags = Required<TagSelector>(main, "CountdownTags");
+            tags.IsPopupOpen = true;
+            Settle(main);
+            VerifyPlainInput(main, tags.PopupInitialFocus, "标签搜索", placeholderText: null, failures);
+            tags.IsPopupOpen = false;
+            Settle(main);
+
+            floating = new FloatingWindow(workspace, calendar, new StubManagerHost(), AppContext.BaseDirectory);
+            ShowWindow(floating);
+            floating.FloatingNotesButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(floating);
+            floating.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(floating);
+            VerifyPlainInput(
+                floating,
+                floating.FloatingNoteText,
+                "快速新增正文",
+                "写下要记住的事情吧…",
+                failures);
+            floating.FloatingSearchNotes.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(floating);
+            VerifyIconInput(
+                floating,
+                floating.FloatingNoteSearch,
+                "搜索",
+                "搜索便签",
+                failures,
+                expectedLeft: 32);
+
+            editor = new ReminderRulesEditorWindow(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc))
+            {
+                Owner = main
+            };
+            ShowWindow(editor);
+            var mode = ByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            mode.SelectedIndex = 0;
+            Settle(editor);
+            VerifyPlainInput(
+                editor,
+                ByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime"),
+                "10:30",
+                placeholderText: null,
+                failures);
+            mode.SelectedIndex = 1;
+            Settle(editor);
+            ByAutomationId<ComboBox>(editor, "ReminderRuleInterval").SelectedIndex = 3;
+            Settle(editor);
+            VerifyPlainInput(
+                editor,
+                ByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval"),
+                "25",
+                placeholderText: null,
+                failures);
+            mode.SelectedIndex = 2;
+            Settle(editor);
+            ByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency").SelectedIndex = 0;
+            var calendarInterval = ByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
+            calendarInterval.BringIntoView();
+            Settle(editor);
+            VerifyPlainInput(
+                editor,
+                calendarInterval,
+                "2",
+                placeholderText: null,
+                failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"文本单次 Padding 场景异常：{exception}");
+        }
+        finally
+        {
+            if (editor is not null)
+            {
+                editor.Close();
+                WindowValidationInput.Pump(editor.Dispatcher);
+            }
+            if (floating is not null)
+            {
+                floating.Close();
+                WindowValidationInput.Pump(floating.Dispatcher);
+            }
+            if (main is not null)
+            {
+                main.CountdownTags.IsPopupOpen = false;
+                main.TagManagerPopup.IsOpen = false;
+                main.PreferencesPopup.IsOpen = false;
+                main.Close();
+                WindowValidationInput.Pump(main.Dispatcher);
+            }
+            calendar?.Dispose();
+            TryDeleteDirectory(tempRoot);
+        }
+
+        return Result(meaning, failures);
+    }
+
+    private static void VerifyButtonTemplateGallery(
+        MainWindow main,
+        ref Window? gallery,
+        ICollection<string> failures)
+    {
+        var localResources = Required<Grid>(main, "MainContentProjection");
+        var styles = new[]
+        {
+            new ButtonStyleCase("App.Button", (Style)Application.Current.FindResource(typeof(Button)), "ActiveBrush"),
+            new ButtonStyleCase("App.PrimaryButton", (Style)Application.Current.FindResource("PrimaryButton"), "MainActionFocusBrush"),
+            new ButtonStyleCase("App.FloatingAccentButton", (Style)Application.Current.FindResource("FloatingAccentButton"), "MainActionFocusBrush"),
+            new ButtonStyleCase("App.FloatingHeaderIconButton", (Style)Application.Current.FindResource("FloatingHeaderIconButton"), "ActiveBrush"),
+            new ButtonStyleCase("MainEmptyStateGuideButton", (Style)localResources.FindResource("MainEmptyStateGuideButton"), "ActiveBrush"),
+            new ButtonStyleCase("MainNoteDateDisclosureButton", (Style)localResources.FindResource("MainNoteDateDisclosureButton"), "ActiveBrush"),
+            new ButtonStyleCase("MainPrimaryButton", (Style)localResources.FindResource("MainPrimaryButton"), "MainActionFocusBrush"),
+            new ButtonStyleCase("MainSecondarySolidButton", (Style)localResources.FindResource("MainSecondarySolidButton"), "ActiveBrush")
+        };
+        var panel = new StackPanel();
+        var cases = new List<(ButtonStyleCase Case, Button Button, Border Host)>();
+        foreach (var styleCase in styles)
+        {
+            var button = new Button
+            {
+                Content = styleCase.Name,
+                Style = styleCase.Style,
+                Width = 132,
+                Height = 40
+            };
+            var host = new Border
+            {
+                Padding = new Thickness(10),
+                Margin = new Thickness(4),
+                Child = button
+            };
+            host.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            panel.Children.Add(host);
+            cases.Add((styleCase, button, host));
+        }
+
+        gallery = new Window
+        {
+            Width = 180,
+            SizeToContent = SizeToContent.Height,
+            Content = panel,
+            Owner = main
+        };
+        ShowWindow(gallery);
+        foreach (var (styleCase, button, host) in cases)
+        {
+            RequireSurfaceFillsControl(button, host, styleCase.Name, failures);
+            button.ApplyTemplate();
+            if (button.Template?.FindName("FocusRing", button) is not Border ring)
+            {
+                failures.Add($"{styleCase.Name} 缺少 FocusRing。");
+                continue;
+            }
+            if (ring.Margin != new Thickness(-3) ||
+                ring.BorderThickness != new Thickness(2))
+            {
+                failures.Add($"{styleCase.Name} 焦点环不是 2 DIP 厚、-3 DIP 外扩：Margin={ring.Margin}，BorderThickness={ring.BorderThickness}。");
+            }
+            var ringBounds = Bounds(ring, button);
+            var expectedRing = new Rect(-3, -3, button.ActualWidth + 6, button.ActualHeight + 6);
+            if (!RectNear(ringBounds, expectedRing, 0.5))
+            {
+                failures.Add($"{styleCase.Name} 焦点环实测未外扩 3 DIP：actual={ringBounds}，expected={expectedRing}。");
+            }
+            VerifyRenderedFocusOutset(gallery, button, host, styleCase.FocusBrushKey, styleCase.Name, failures);
+        }
+    }
+
+    private static void VerifyRenderedFocusOutset(
+        Window window,
+        Button button,
+        FrameworkElement captureRoot,
+        string focusBrushKey,
+        string label,
+        ICollection<string> failures)
+    {
+        window.Activate();
+        Keyboard.Focus(button);
+        FocusVisualState.SetIsKeyboardFocusVisible(button, true);
+        Settle(window);
+        button.ApplyTemplate();
+        if (button.Template?.FindName("FocusRing", button) is not Border ring ||
+            button.Template.FindName("Surface", button) is not Border surface)
+        {
+            failures.Add($"{label}：缺少真实 FocusRing/Surface。");
+            return;
+        }
+        if (!button.IsKeyboardFocused || !KeyboardFocusPolicy.KeyboardFocusDrawnOnce(button))
+        {
+            failures.Add($"{label}：真实键盘焦点不是单层模板描边。");
+        }
+        if (Application.Current.FindResource(focusBrushKey) is not SolidColorBrush expected)
+        {
+            failures.Add($"{label}：找不到焦点画刷 {focusBrushKey}。");
+            return;
+        }
+
+        var ringBounds = Bounds(ring, captureRoot);
+        var surfaceBounds = Bounds(surface, captureRoot);
+        if (ringBounds.Top > surfaceBounds.Top - 2.5 ||
+            ringBounds.Left > surfaceBounds.Left - 2.5 ||
+            ringBounds.Bottom < surfaceBounds.Bottom + 2.5 ||
+            ringBounds.Right < surfaceBounds.Right + 2.5)
+        {
+            failures.Add($"{label}：焦点环未完整位于 Surface 四边外侧：ring={ringBounds}，surface={surfaceBounds}。");
+        }
+
+        var directEffectSurface = captureRoot.Effect is not null;
+        // #360：Effect Surface 沿用 ValidationReport.CaptureVisual 的 96 DPI 直渲；其它离屏宿主保留真实 DPI。
+        var dpi = directEffectSurface ? new DpiScale(1, 1) : VisualTreeHelper.GetDpi(captureRoot);
+        var bitmap = new RenderTargetBitmap(
+            Math.Max(1, (int)Math.Ceiling(captureRoot.ActualWidth * dpi.DpiScaleX)),
+            Math.Max(1, (int)Math.Ceiling(captureRoot.ActualHeight * dpi.DpiScaleY)),
+            dpi.PixelsPerInchX,
+            dpi.PixelsPerInchY,
+            PixelFormats.Pbgra32);
+        if (directEffectSurface)
+        {
+            bitmap.Render(captureRoot);
+        }
+        else
+        {
+            var drawing = new DrawingVisual();
+            using (var context = drawing.RenderOpen())
+            {
+                context.DrawRectangle(
+                    new VisualBrush(captureRoot),
+                    null,
+                    new Rect(0, 0, captureRoot.ActualWidth, captureRoot.ActualHeight));
+            }
+            bitmap.Render(drawing);
+        }
+        if (directEffectSurface)
+        {
+            // Effect 的重投影不改变“环是否存在四条边”的判定；直接检查实际焦点色连通区域的四个外边。
+            if (!HasFourRenderedSides(bitmap, expected.Color))
+                failures.Add($"{label}：实际 {focusBrushKey} 焦点色未构成完整上/下/左/右四边，可能被 Effect 重投影或父容器裁切。");
+        }
+        else
+        {
+            var strokeBands = new[]
+            {
+                new Rect(ringBounds.Left, ringBounds.Top, ringBounds.Width, 2),
+                new Rect(ringBounds.Left, ringBounds.Bottom - 2, ringBounds.Width, 2),
+                new Rect(ringBounds.Left, ringBounds.Top, 2, ringBounds.Height),
+                new Rect(ringBounds.Right - 2, ringBounds.Top, 2, ringBounds.Height)
+            };
+            foreach (var band in strokeBands)
+            {
+                if (!ContainsColor(bitmap, band, dpi, expected.Color))
+                    failures.Add($"{label}：外扩环描带 {band} 没有实测 {focusBrushKey} {expected.Color} 像素，可能被父容器裁剪。");
+            }
+        }
+        FocusVisualState.SetIsKeyboardFocusVisible(button, false);
+    }
+
+    private static void VerifyPlainInput(
+        Window window,
+        TextBox input,
+        string sample,
+        string? placeholderText,
+        ICollection<string> failures)
+    {
+        var label = Label(input);
+        input.Text = string.Empty;
+        Settle(window);
+        var emptyGeometry = MeasureTextGeometry(input, label, failures);
+        var placeholder = placeholderText is null ? null : FindSiblingText(input, placeholderText);
+        double? placeholderLeft = null;
+        if (placeholderText is not null)
+        {
+            if (placeholder is null)
+            {
+                failures.Add($"{label}：找不到占位提示「{placeholderText}」。");
+            }
+            else
+            {
+                placeholderLeft = OffsetFromInput(input, placeholder);
+            }
+        }
+
+        input.Text = sample;
+        input.CaretIndex = 0;
+        Settle(window);
+        var textGeometry = MeasureTextGeometry(input, label, failures);
+        var textLeft = textGeometry.CharacterLeft ?? textGeometry.ViewLeft;
+        if (textLeft < 10.95 || textLeft > 12.05)
+        {
+            failures.Add($"{label}：无图标正文实测左起点 {textLeft:0.###} DIP，不在 11..12 DIP。");
+        }
+        if (Math.Abs(emptyGeometry.ViewLeft - textGeometry.ViewLeft) > 0.05)
+        {
+            failures.Add($"{label}：空态到首字符的文本视图原点跳动 {emptyGeometry.ViewLeft:0.###} -> {textGeometry.ViewLeft:0.###} DIP。");
+        }
+        if (placeholderLeft is { } hint && Math.Abs(hint - textLeft) > 1.0)
+        {
+            failures.Add($"{label}：正文与占位左起点不重合：placeholder={hint:0.###}，text={textLeft:0.###} DIP。");
+        }
+    }
+
+    private static void VerifyIconInput(
+        Window window,
+        TextBox input,
+        string sample,
+        string placeholderText,
+        ICollection<string> failures,
+        double expectedLeft = 36)
+    {
+        var label = Label(input);
+        input.Text = string.Empty;
+        Settle(window);
+        var emptyGeometry = MeasureTextGeometry(input, label, failures);
+        var placeholder = FindSiblingText(input, placeholderText)
+            ?? throw new InvalidOperationException($"{label} 缺少占位提示 {placeholderText}。");
+        var placeholderLeft = OffsetFromInput(input, placeholder);
+        if (Math.Abs(placeholderLeft - expectedLeft) > 0.5)
+        {
+            failures.Add($"{label}：占位提示实测左起点 {placeholderLeft:0.###} DIP，不是 {expectedLeft:0.###} DIP。");
+        }
+
+        input.Text = sample;
+        input.CaretIndex = 0;
+        Settle(window);
+        var textGeometry = MeasureTextGeometry(input, label, failures);
+        var textLeft = textGeometry.CharacterLeft ?? textGeometry.ViewLeft;
+        if (Math.Abs(textLeft - expectedLeft) > 1.0 || Math.Abs(textLeft - placeholderLeft) > 1.0)
+        {
+            failures.Add($"{label}：带图标正文/{expectedLeft:0.###} DIP 占位不重合：placeholder={placeholderLeft:0.###}，text={textLeft:0.###} DIP。");
+        }
+        if (Math.Abs(emptyGeometry.ViewLeft - textGeometry.ViewLeft) > 0.05)
+        {
+            failures.Add($"{label}：空态到首字符的文本视图原点跳动 {emptyGeometry.ViewLeft:0.###} -> {textGeometry.ViewLeft:0.###} DIP。");
+        }
+
+        var icon = VisualTreeHelper.GetParent(input) is DependencyObject parent
+            ? VisualDescendants<System.Windows.Shapes.Path>(parent).FirstOrDefault(path => path.IsVisible)
+            : null;
+        if (icon is null)
+        {
+            failures.Add($"{label}：找不到真实前导图标。");
+            return;
+        }
+        var root = RootVisual(input);
+        var iconBounds = Bounds(icon, root);
+        var textAbsoluteLeft = input.TransformToAncestor(root).Transform(new Point()).X + textLeft;
+        if (iconBounds.Right > textAbsoluteLeft - 3)
+        {
+            failures.Add($"{label}：首字符遮碰前导图标：icon={iconBounds}，textLeft={textAbsoluteLeft:0.###}。");
+        }
+    }
+
+    private static TextGeometry MeasureTextGeometry(TextBox input, string label, ICollection<string> failures)
+    {
+        input.ApplyTemplate();
+        input.UpdateLayout();
+        if (input.Template?.FindName("PART_ContentHost", input) is not ScrollViewer host)
+        {
+            failures.Add($"{label}：缺少 ScrollViewer PART_ContentHost。");
+            return new TextGeometry(double.NaN, null);
+        }
+        if (host.Padding != default)
+        {
+            failures.Add($"{label}：PART_ContentHost 自身仍消费 Padding={host.Padding}，与 Margin={host.Margin} 双计。");
+        }
+        var view = VisualDescendants<FrameworkElement>(input)
+            .FirstOrDefault(element => string.Equals(element.GetType().Name, "TextBoxView", StringComparison.Ordinal));
+        if (view is null)
+        {
+            failures.Add($"{label}：真实视觉树没有 TextBoxView。");
+            return new TextGeometry(double.NaN, null);
+        }
+        var origin = view.TransformToAncestor(input).Transform(new Point());
+        var firstCharacter = input.GetRectFromCharacterIndex(0);
+        return new TextGeometry(origin.X, firstCharacter.IsEmpty ? null : firstCharacter.Left);
+    }
+
+    private static void RequireAlignedRow(
+        string label,
+        Visual root,
+        double? expectedHeight,
+        IReadOnlyList<Control> controls,
+        ICollection<string> failures,
+        bool alignBottom = true)
+    {
+        var rects = controls.Select(control => Bounds(RequiredSurface(control), root)).ToArray();
+        var topDelta = rects.Max(rect => rect.Top) - rects.Min(rect => rect.Top);
+        var bottomDelta = rects.Max(rect => rect.Bottom) - rects.Min(rect => rect.Bottom);
+        if (topDelta > GeometryTolerance || alignBottom && bottomDelta > GeometryTolerance)
+        {
+            failures.Add($"{label} 可见 Surface 上下缘有台阶：topDelta={topDelta:0.###}，bottomDelta={bottomDelta:0.###}，{DescribeRects(controls, rects)}。");
+        }
+        if (expectedHeight is { } height)
+        {
+            for (var index = 0; index < rects.Length; index++)
+            {
+                if (Math.Abs(rects[index].Height - height) > GeometryTolerance)
+                {
+                    failures.Add($"{label}：{Label(controls[index])} 可见高 {rects[index].Height:0.###} DIP，不是 {height:0.###} DIP。");
+                }
+            }
+        }
+        for (var index = 0; index < controls.Count; index++)
+        {
+            RequireSurfaceFillsControl(controls[index], root, $"{label}/{Label(controls[index])}", failures);
+        }
+    }
+
+    private static void RequireSurfaceFillsControl(
+        Control control,
+        Visual root,
+        string label,
+        ICollection<string> failures)
+    {
+        control.ApplyTemplate();
+        control.UpdateLayout();
+        var surface = RequiredSurface(control);
+        var surfaceRect = Bounds(surface, root);
+        var controlRect = Bounds(control, root);
+        if (!RectNear(surfaceRect, controlRect, 0.05))
+        {
+            failures.Add($"{label}：可见 Surface 未填满控件标称框：control={controlRect}，surface={surfaceRect}，Margin={surface.Margin}。");
+        }
+    }
+
+    private static Border RequiredSurface(Control control)
+    {
+        control.ApplyTemplate();
+        return control.Template?.FindName("Surface", control) as Border
+            ?? throw new InvalidOperationException($"{Label(control)} 缺少可见 Surface。");
+    }
+
+    private static bool ContainsColor(
+        RenderTargetBitmap bitmap,
+        Rect region,
+        DpiScale dpi,
+        Color expected)
+    {
+        const double samplingOutset = 0.75;
+        var left = Math.Clamp((int)Math.Floor((region.Left - samplingOutset) * dpi.DpiScaleX), 0, bitmap.PixelWidth - 1);
+        var top = Math.Clamp((int)Math.Floor((region.Top - samplingOutset) * dpi.DpiScaleY), 0, bitmap.PixelHeight - 1);
+        var right = Math.Clamp((int)Math.Ceiling((region.Right + samplingOutset) * dpi.DpiScaleX), left + 1, bitmap.PixelWidth);
+        var bottom = Math.Clamp((int)Math.Ceiling((region.Bottom + samplingOutset) * dpi.DpiScaleY), top + 1, bitmap.PixelHeight);
+        for (var y = top; y < bottom; y++)
+        {
+            for (var x = left; x < right; x++)
+            {
+                if (ColorNear(ReadPixel(bitmap, x, y), expected)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasFourRenderedSides(RenderTargetBitmap bitmap, Color expected)
+    {
+        var bounds = FindColorBounds(bitmap, expected);
+        if (bounds is not { } rect || rect.Width < 4 || rect.Height < 4) return false;
+        var left = (int)rect.Left;
+        var top = (int)rect.Top;
+        var right = (int)rect.Right - 1;
+        var bottom = (int)rect.Bottom - 1;
+        bool Horizontal(int y) => Enumerable.Range(left, (int)rect.Width)
+            .Count(x => ColorNear(ReadPixel(bitmap, x, y), expected)) >= rect.Width * 0.5;
+        bool Vertical(int x) => Enumerable.Range(top, (int)rect.Height)
+            .Count(y => ColorNear(ReadPixel(bitmap, x, y), expected)) >= rect.Height * 0.5;
+        return new[] { top, top + 1 }.Any(Horizontal) &&
+               new[] { bottom - 1, bottom }.Any(Horizontal) &&
+               new[] { left, left + 1 }.Any(Vertical) &&
+               new[] { right - 1, right }.Any(Vertical);
+    }
+
+    private static Rect? FindColorBounds(RenderTargetBitmap bitmap, Color expected)
+    {
+        var left = int.MaxValue;
+        var top = int.MaxValue;
+        var right = -1;
+        var bottom = -1;
+        for (var y = 0; y < bitmap.PixelHeight; y++)
+        for (var x = 0; x < bitmap.PixelWidth; x++)
+        {
+            if (!ColorNear(ReadPixel(bitmap, x, y), expected)) continue;
+            left = Math.Min(left, x);
+            top = Math.Min(top, y);
+            right = Math.Max(right, x);
+            bottom = Math.Max(bottom, y);
+        }
+        return right < 0 ? null : new Rect(left, top, right - left + 1, bottom - top + 1);
+    }
+
+    private static Color ReadPixel(RenderTargetBitmap bitmap, int x, int y)
+    {
+        var bytes = new byte[4];
+        bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), bytes, 4, 0);
+        return Color.FromArgb(bytes[3], bytes[2], bytes[1], bytes[0]);
+    }
+
+    private static bool ColorNear(Color actual, Color expected) =>
+        Math.Abs(actual.A - expected.A) <= 12 &&
+        Math.Abs(actual.R - expected.R) <= 12 &&
+        Math.Abs(actual.G - expected.G) <= 12 &&
+        Math.Abs(actual.B - expected.B) <= 12;
+
+    private static bool RectNear(Rect actual, Rect expected, double tolerance) =>
+        Math.Abs(actual.Left - expected.Left) <= tolerance &&
+        Math.Abs(actual.Top - expected.Top) <= tolerance &&
+        Math.Abs(actual.Width - expected.Width) <= tolerance &&
+        Math.Abs(actual.Height - expected.Height) <= tolerance;
+
+    private static string DescribeRects(IReadOnlyList<Control> controls, IReadOnlyList<Rect> rects) =>
+        string.Join("; ", controls.Select((control, index) => $"{Label(control)}={rects[index]}"));
+
+    private static TextBlock? FindSiblingText(FrameworkElement input, string text)
+    {
+        return VisualTreeHelper.GetParent(input) is DependencyObject parent
+            ? VisualDescendants<TextBlock>(parent).FirstOrDefault(candidate => candidate.Text == text)
+            : null;
+    }
+
+    private static double OffsetFromInput(FrameworkElement input, FrameworkElement target)
+    {
+        var root = RootVisual(input);
+        var inputLeft = input.TransformToAncestor(root).Transform(new Point()).X;
+        var targetLeft = target.TransformToAncestor(root).Transform(new Point()).X;
+        return targetLeft - inputLeft;
+    }
+
+    private static Visual RootVisual(FrameworkElement element)
+    {
+        if (PresentationSource.FromVisual(element)?.RootVisual is Visual sourceRoot)
+        {
+            return sourceRoot;
+        }
+        DependencyObject current = element;
+        while (VisualTreeHelper.GetParent(current) is { } parent)
+        {
+            current = parent;
+        }
+        return current as Visual ?? throw new InvalidOperationException($"{Label(element)} 没有视觉根。");
+    }
+
+    private static FrameworkElement RequiredPopupRoot(Popup popup) =>
+        popup.Child as FrameworkElement ?? throw new InvalidOperationException($"{popup.Name} 没有可见内容根。");
+
+    private static DesktopWorkspace LoadWorkspace(string tempRoot)
+    {
+        return DesktopWorkspace.Load(
+            Path.Combine(tempRoot, "settings.json"),
+            new SettingsStore(clock: new FixedClock(FixtureUtc)));
+    }
+
+    private static MainWindow CreateMainWindow(
+        DesktopWorkspace workspace,
+        HolidayCalendar calendar,
+        string tempRoot)
+    {
+        return new MainWindow(
+            workspace,
+            calendar,
+            new DiagnosticLogger(Path.Combine(tempRoot, "diagnostic.jsonl")),
+            AppContext.BaseDirectory);
+    }
+
+    private static void ShowWindow(Window window)
+    {
+        window.ShowInTaskbar = false;
+        window.ShowActivated = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = -20_000;
+        window.Top = -20_000;
+        window.Opacity = 0.01;
+        window.Topmost = false;
+        window.Show();
+        window.Activate();
+        Settle(window);
+    }
+
+    private static void Settle(Window window)
+    {
+        for (var pass = 0; pass < 3; pass++)
+        {
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+    }
+
+    private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
+        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}。");
+
+    private static T ByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
+        VisualDescendants<DependencyObject>(root)
+            .OfType<T>()
+            .Single(candidate => AutomationProperties.GetAutomationId(candidate) == id);
+
+    private static string Label(DependencyObject element) =>
+        element is FrameworkElement framework && !string.IsNullOrWhiteSpace(framework.Name)
+            ? framework.Name
+            : AutomationProperties.GetAutomationId(element) is { Length: > 0 } id
+                ? id
+                : element.GetType().Name;
+
+    private static string NewTempRoot(string scenario)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-358-{scenario}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // 临时夹具清理失败不改变几何结论。
+        }
+    }
+
+    private static (bool Passed, string Explanation) Result(string meaning, List<string> failures) =>
+        failures.Count == 0
+            ? (true, meaning)
+            : (false, $"{meaning}；失败 {failures.Count} 项：{string.Join(" | ", failures)}");
+
+    private sealed record TextGeometry(double ViewLeft, double? CharacterLeft);
+
+    private sealed record ButtonStyleCase(string Name, Style Style, string FocusBrushKey);
+
+    private sealed class StubManagerHost : IManagerWorkspaceHost
+    {
+        public void Reveal(WorkspaceKind workspace)
+        {
+        }
+
+        public void RevealPreferences(WorkspaceKind workspace)
+        {
+        }
+    }
+}

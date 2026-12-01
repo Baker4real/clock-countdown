@@ -13,6 +13,7 @@ internal static class VerificationSuite
         Run(results, "notes-share-status-date-and-reverse-insertion-order-without-mutation", VerifyNoteOrdering);
         Run(results, "visible-date-full-moments-use-beijing-and-spaced-chinese-dates", VerifyVisibleFullDates);
         Run(results, "visible-date-note-groups-preserve-relative-labels-and-years", VerifyVisibleNoteGroups);
+        Run(results, "confirmation-copy-uses-chinese-corner-quotes", VerifyConfirmationCopyUsesChineseCornerQuotes);
         foreach (var fixture in SettingsFixtures.AllVersions)
         {
             Run(
@@ -113,6 +114,18 @@ internal static class VerificationSuite
         }
 
         return results;
+    }
+
+    private static void VerifyConfirmationCopyUsesChineseCornerQuotes()
+    {
+        Equal(
+            "确定删除「发布检查单」吗？删除后 10 秒内可撤销。",
+            ConfirmationCopy.Delete("发布检查单"),
+            "删除确认对象名称使用中文直角引号");
+        Equal(
+            "确定完成「整理周报」吗？完成将清除该便签在提醒中心的全部条目。",
+            ConfirmationCopy.Complete("整理周报"),
+            "完成确认对象名称使用中文直角引号");
     }
 
     private static void VerifyNoteOrdering()

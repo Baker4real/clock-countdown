@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -51,7 +52,7 @@ internal static class FloatingBottomStatus
             }
 
             return new(FloatingBottomStatusKind.Earnings,
-                hideEarnings ? HiddenEarningsText : $"今日已赚 ￥{earnings.Value:N2}");
+                hideEarnings ? HiddenEarningsText : $"今日已赚 ¥{earnings.Value:N2}");
         }
 
         if (monthlySalary <= 0 &&
@@ -66,6 +67,18 @@ internal static class FloatingBottomStatus
         }
 
         return new(FloatingBottomStatusKind.Status, calendarStatusText);
+    }
+
+    // #366：显示与遮罩共用字族/字重；最小槽宽至少容纳 3 个表格数字，并取当前金额与遮罩的较大值。
+    // 多余宽度自然留作尾随空白，切换只改字形，不改外层布局或相邻内容位置。
+    public static void ApplyStableEarningsWidth(InteractiveStatusTextBlock target, string text)
+    {
+        var zeroWidth = Measure(target, "0");
+        var prefixWidth = Measure(target, "今日已赚 ¥");
+        var required = Math.Max(
+            prefixWidth + 3 * zeroWidth,
+            Math.Max(Measure(target, text), Measure(target, HiddenEarningsText))) + 0.5;
+        target.MinWidth = Math.Max(target.MinWidth, required);
     }
 
     public static void Apply(
@@ -87,6 +100,7 @@ internal static class FloatingBottomStatus
         {
             statusTarget.IsInvokable = false;
             statusTarget.Text = string.Empty;
+            statusTarget.MinWidth = 0;
             AutomationProperties.SetName(statusTarget, string.Empty);
             statusTarget.Visibility = Visibility.Collapsed;
             statusTarget.IsHitTestVisible = false;
@@ -105,6 +119,14 @@ internal static class FloatingBottomStatus
 
             statusTarget.IsInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
             statusTarget.Text = presentation.Text;
+            if (presentation.Kind == FloatingBottomStatusKind.Earnings)
+            {
+                ApplyStableEarningsWidth(statusTarget, presentation.Text);
+            }
+            else
+            {
+                statusTarget.MinWidth = 0;
+            }
             AutomationProperties.SetName(statusTarget, presentation.Text);
             statusTarget.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
             statusTarget.SetResourceReference(TextBlock.ForegroundProperty, statusBrushKey);
@@ -119,5 +141,18 @@ internal static class FloatingBottomStatus
         {
             UIElementAutomationPeer.FromElement(statusTarget)?.InvalidatePeer();
         }
+    }
+
+    private static double Measure(TextBlock text, string value)
+    {
+        var formatted = new FormattedText(
+            value,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+            text.FontSize,
+            System.Windows.Media.Brushes.Black,
+            VisualTreeHelper.GetDpi(text).PixelsPerDip);
+        return formatted.WidthIncludingTrailingWhitespace;
     }
 }

@@ -56,9 +56,14 @@ internal static partial class ValidationExercises
 
             return defaultDecisionIsExit &&
                    closeKeepsExit &&
+                   !window.AllowsTransparency &&
+                   window.Content is Border { CornerRadius: { } radius } shell &&
+                   radius == new CornerRadius(8) &&
                    buttons.Length == 2 &&
                    recover is { IsDefault: true, IsEnabled: true } &&
+                   ReferenceEquals(recover.Style, window.FindResource("PrimaryButton")) &&
                    exit is { IsCancel: true, IsEnabled: true, IsDefault: false } &&
+                   ReferenceEquals(exit.Style, window.FindResource("SecondaryButton")) &&
                    failureExitIsDefault &&
                    !declinedPresented &&
                    failurePresented &&
@@ -360,6 +365,9 @@ internal static partial class ValidationExercises
             foreach (var item in cases)
             {
                 var button = panel.Children.OfType<Button>().Single(candidate => Equals(candidate.Tag, item.Id));
+                var expectedDangerBrush = item.Surface == InlineActionSurface.MainRow
+                    ? (Brush)host.FindResource("InlineActionDangerBrush")
+                    : dangerBrush;
                 var expectedStyle = item.Surface switch
                 {
                     InlineActionSurface.MainRow => secondaryStyle,
@@ -367,7 +375,7 @@ internal static partial class ValidationExercises
                     _ => item.Danger ? dangerStyle : defaultStyle
                 };
                 var dangerPresentation = !item.Danger ||
-                    ReferenceEquals(button.Foreground, dangerBrush) &&
+                    ReferenceEquals(button.Foreground, expectedDangerBrush) &&
                     (item.Surface != InlineActionSurface.MainRow || ReferenceEquals(button.BorderBrush, Brushes.Transparent));
                 var glyphPresentation = (button.ContentTemplate is not null) == item.Glyph &&
                     (!item.Glyph || VisualDescendants<System.Windows.Shapes.Path>(button).Any(path => path.IsVisible));
@@ -398,8 +406,8 @@ internal static partial class ValidationExercises
 
     public static bool ProbeSettingsRecoverySecondaryUsesCanvas()
     {
-        // #150：期望值是现役 CanvasBrush 的静态副本（#FDF3EB），随活体 token 同步。
-        var expected = Color.FromRgb(0xFD, 0xF3, 0xEB);
+        // 兼容既有报告字段名；#368 起实际断言 SecondaryCapsuleBrush 与共享 SecondaryButton。
+        var expected = ApplicationTheme.DayColorFor("SecondaryCapsuleBrush");
         var failure = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: false);
         var recoverable = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: true);
         try
@@ -440,14 +448,16 @@ internal static partial class ValidationExercises
             {
                 return recover is null &&
                        exit is { IsDefault: true, IsCancel: true } &&
-                       exitUsesCanvas;
+                       exitUsesCanvas &&
+                       ReferenceEquals(exit.Style, window.FindResource("SecondaryButton"));
             }
 
             return recover is { IsDefault: true } &&
                    exit is { IsDefault: false, IsCancel: true } &&
                    exitUsesCanvas &&
-                   recover.Background is SolidColorBrush recoverBrush &&
-                   recoverBrush.Color != expected;
+                   ReferenceEquals(exit.Style, window.FindResource("SecondaryButton")) &&
+                   ReferenceEquals(recover.Style, window.FindResource("PrimaryButton")) &&
+                   Equals(recover.Background, window.FindResource("MainActionGradientBrush"));
         }
     }
 
@@ -533,7 +543,7 @@ internal static partial class ValidationExercises
                     openSource is null ||
                     !ButtonHasIconAndText(acknowledge, "知道了") ||
                     !ButtonHasIconTextAndChevron(snooze, "稍后提醒") ||
-                    snooze.ContextMenu is not { Items.Count: 5 } ||
+                    snooze.ContextMenu is not { Items.Count: 6 } ||
                     !ButtonHasIconAndText(openSource, "打开来源") ||
                     expectComplete != (complete is not null))
                 {
@@ -557,7 +567,7 @@ internal static partial class ValidationExercises
                       ReferenceEquals(secondaryChildren[1], openSource)
                     : secondaryChildren.Length == 1 &&
                       ReferenceEquals(secondaryChildren[0], openSource);
-                // #150/#320：第一行不折行、第二行居中且不拉伸——行宽等于子项期望宽之和，且不得吸满整张卡。
+                // #367：第一行不折行、第二行保持固有宽度并与第一行和正文共用左轴。
                 var acknowledgeTop = acknowledge.TranslatePoint(new Point(0, 0), primaryRow).Y;
                 var snoozeTop = snooze.TranslatePoint(new Point(0, 0), primaryRow).Y;
                 var primarySingleLine = Math.Abs(acknowledgeTop - snoozeTop) <= 1.0 &&
@@ -575,7 +585,7 @@ internal static partial class ValidationExercises
                 if (!primaryOrderMatches ||
                     !primarySingleLine ||
                     !secondaryOrderMatches ||
-                    secondaryRow.HorizontalAlignment != HorizontalAlignment.Center ||
+                    secondaryRow.HorizontalAlignment != HorizontalAlignment.Left ||
                     !secondaryNotStretched)
                 {
                     return false;
@@ -583,7 +593,8 @@ internal static partial class ValidationExercises
 
                 if (primaryRow.Parent is not Panel content ||
                     content.Children.IndexOf(primaryRow) < 0 ||
-                    content.Children.IndexOf(secondaryRow) <= content.Children.IndexOf(primaryRow))
+                    content.Children.IndexOf(secondaryRow) <= content.Children.IndexOf(primaryRow) ||
+                    Math.Abs(secondaryRow.TranslatePoint(new Point(0, 0), content).X) > 0.5)
                 {
                     return false;
                 }
@@ -641,7 +652,9 @@ internal static partial class ValidationExercises
             var reminderCard = Application.Current.FindResource("ReminderCardBrush");
             var reminderPage = Application.Current.FindResource("ReminderPageBrush");
             var sourceNoteIcon = Application.Current.FindResource("SourceNoteIconBrush");
+            var noteLineBrush = Application.Current.FindResource("NoteLineBrush");
             var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
+            var pinkAccentStrong = Application.Current.FindResource("PinkAccentStrongBrush");
             var inkBrush = Application.Current.FindResource("InkBrush");
             if (window.Content is not Border surface ||
                 !ReferenceEquals(surface.Background, reminderPage))
@@ -696,11 +709,26 @@ internal static partial class ValidationExercises
                         "ReminderEntrySourceIcon",
                         StringComparison.Ordinal));
                 var expectedIconBrush = isCountdown ? pinkTintSoft : sourceNoteIcon;
-                // #150：来源图标是纯装饰，不携带可访问名（不作为独立控件朗读）；
-                // 名称留在整行可访问名上。
+                var expectedIconBorder = isCountdown ? pinkAccentStrong : noteLineBrush;
+                var expectedIconSize = isCountdown ? 17 : 18;
+                var iconMark = iconBlock is null
+                    ? null
+                    : VisualDescendants<System.Windows.Shapes.Path>(iconBlock).SingleOrDefault();
+                // #367：40 x 40 来源容器保留 1 DIP 暖边；便签文档显式 18 x 18 等比居中。
                 if (iconBlock is null ||
                     iconBlock.Focusable ||
+                    iconBlock.ActualWidth != 40 ||
+                    iconBlock.ActualHeight != 40 ||
+                    iconBlock.BorderThickness != new Thickness(1) ||
                     !ReferenceEquals(iconBlock.Background, expectedIconBrush) ||
+                    !ReferenceEquals(iconBlock.BorderBrush, expectedIconBorder) ||
+                    iconMark is null ||
+                    iconMark.Width != expectedIconSize ||
+                    iconMark.Height != expectedIconSize ||
+                    iconMark.Stretch != Stretch.Uniform ||
+                    (!isCountdown &&
+                     (iconMark.HorizontalAlignment != HorizontalAlignment.Center ||
+                      iconMark.VerticalAlignment != VerticalAlignment.Center)) ||
                     !string.IsNullOrEmpty(AutomationProperties.GetName(iconBlock)) ||
                     !AutomationProperties.GetName(row).StartsWith(
                         isCountdown ? "倒计时提醒：" : "便签提醒：",
@@ -709,23 +737,38 @@ internal static partial class ValidationExercises
                     return false;
                 }
 
-                var scheduledText = VisualDescendants<TextBlock>(row).Single(text =>
-                    text.Text.StartsWith("计划：", StringComparison.Ordinal));
-                var scheduledRow = scheduledText.Parent as Panel;
+                var scheduleFlow = VisualDescendants<WrapPanel>(row).SingleOrDefault(panel =>
+                    string.Equals(
+                        AutomationProperties.GetAutomationId(panel),
+                        "ReminderEntryScheduleFlow",
+                        StringComparison.Ordinal));
+                var scheduledParts = scheduleFlow?.Children.OfType<TextBlock>().ToArray();
+                Must(scheduledParts is { Length: 2 } &&
+                    scheduledParts[0].Text == $"计划：{DateDisplay.FullMoment(key.ScheduledUtc)}" &&
+                    scheduledParts[1].Text == "（北京时间）" &&
+                    scheduledParts[0].TextWrapping == TextWrapping.NoWrap &&
+                    scheduledParts[1].TextWrapping == TextWrapping.NoWrap,
+                    "#367：提醒中心原计划须由完整时刻与不可拆字的北京时间两段组成，不再使用固定换行。");
+                var resolvedScheduleFlow = scheduleFlow!;
+                var resolvedScheduledParts = scheduledParts!;
+                var scheduledRow = resolvedScheduleFlow.Parent as Panel;
                 var scheduledClock = scheduledRow is not null &&
                     (VisualDescendants<System.Windows.Shapes.Path>(scheduledRow).Any(path => path.Data is not null) ||
                      VisualDescendants<System.Windows.Shapes.Ellipse>(scheduledRow).Any());
-                // #253：时区标记整体位于下一行，完整宽度能放入卡片，不逐字拆开，也不改变原有文案。
-                var timezoneWidth = new FormattedText("（北京时间）", CultureInfo.CurrentCulture, scheduledText.FlowDirection,
-                    new Typeface(scheduledText.FontFamily, scheduledText.FontStyle, scheduledText.FontWeight, scheduledText.FontStretch),
-                    scheduledText.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(scheduledText).PixelsPerDip).WidthIncludingTrailingWhitespace;
-                Must(scheduledText.Text == $"计划：{DateDisplay.FullMoment(key.ScheduledUtc)}\n（北京时间）" &&
-                    timezoneWidth <= scheduledText.ActualWidth + 0.5,
-                    "#253：提醒中心必须将完整的「（北京时间）」放在下一行，且整段标记不拆字、不裁切。");
-                var scheduledFitsCard =
-                    scheduledText.ActualWidth > 0 &&
-                    scheduledText.TranslatePoint(new Point(scheduledText.ActualWidth, 0), row).X <=
-                        row.ActualWidth - row.BorderThickness.Right - row.Padding.Right + 0.5;
+                var scheduledSameLine = Math.Abs(
+                    resolvedScheduledParts[0].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y -
+                    resolvedScheduledParts[1].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y) <= 0.5;
+                Must(scheduledSameLine,
+                    "#367：默认 460 DIP 下原计划完整值与北京时区必须自然同行。" +
+                    $"moment=({resolvedScheduledParts[0].ActualWidth:0.##},{resolvedScheduledParts[0].ActualHeight:0.##})，" +
+                    $"zone=({resolvedScheduledParts[1].ActualWidth:0.##},{resolvedScheduledParts[1].ActualHeight:0.##})，" +
+                    $"flow={resolvedScheduleFlow.ActualWidth:0.##}，" +
+                    $"momentY={resolvedScheduledParts[0].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y:0.##}，" +
+                    $"zoneY={resolvedScheduledParts[1].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y:0.##}。");
+                var scheduledFitsCard = resolvedScheduledParts.All(part =>
+                    part.ActualWidth > 0 &&
+                    part.TranslatePoint(new Point(part.ActualWidth, 0), row).X <=
+                        row.ActualWidth - row.BorderThickness.Right - row.Padding.Right + 0.5);
                 var divider = VisualDescendants<Border>(row).Any(border =>
                     border.Child is null &&
                     Math.Abs(border.Height - 1) < 0.01);
@@ -742,8 +785,33 @@ internal static partial class ValidationExercises
                     snoozeButton.Content is StackPanel snoozeContent &&
                     snoozeContent.Children[2] is System.Windows.Shapes.Path chevron &&
                     ReferenceEquals(chevron.Stroke, inkBrush) &&
-                    snoozeButton.ContextMenu is { Items.Count: 5 };
-                if (!scheduledClock || !scheduledFitsCard || !divider || !snoozeMenuButtonMatches)
+                    snoozeButton.ContextMenu is MotionContextMenu { Items.Count: 6 } snoozeMenu &&
+                    PopupMotionBehavior.GetIsContextMenuEnabled(snoozeMenu) &&
+                    snoozeMenu.Items[4] is Separator { Focusable: false };
+                var openSourceButton = FindEntryButton(row, "打开");
+                var openSourceIcon = openSourceButton is null
+                    ? null
+                    : VisualDescendants<System.Windows.Shapes.Path>(openSourceButton).FirstOrDefault();
+                var secondaryActions = VisualDescendants<WrapPanel>(row).Single(panel =>
+                    string.Equals(
+                        AutomationProperties.GetAutomationId(panel),
+                        "ReminderEntryActionsSecondaryRow",
+                        StringComparison.Ordinal));
+                var primaryActions = VisualDescendants<WrapPanel>(row).Single(panel =>
+                    string.Equals(
+                        AutomationProperties.GetAutomationId(panel),
+                        "ReminderEntryActionsPrimaryRow",
+                        StringComparison.Ordinal));
+                var actionContent = primaryActions.Parent as Panel;
+                var secondarySharesLeftAxis = actionContent is not null &&
+                    secondaryActions.HorizontalAlignment == HorizontalAlignment.Left &&
+                    Math.Abs(secondaryActions.TranslatePoint(new Point(0, 0), actionContent).X) <= 0.5;
+                if (!scheduledClock || !scheduledFitsCard || !divider || !snoozeMenuButtonMatches ||
+                    !secondarySharesLeftAxis ||
+                    openSourceIcon is null ||
+                    openSourceIcon.Width != 14 ||
+                    openSourceIcon.Height != 14 ||
+                    openSourceIcon.Stretch != Stretch.Uniform)
                 {
                     return false;
                 }
@@ -1433,21 +1501,27 @@ internal static partial class ValidationExercises
         }
     }
 
-    public static bool ProbePopupRightInsetIsEightFromCanvas(MainWindow main)
+    public static bool ProbePopupRightAxes(MainWindow main, ApplicationTheme theme)
     {
         var canvas = (Canvas)main.FindName("MainLayoutSurface");
+        var commandBar = (FrameworkElement)main.FindName("MainCommandBarZone");
         var filter = (Popup)main.FindName("FilterPopup");
         var tagManager = (Popup)main.FindName("TagManagerPopup");
         var selector = (TagSelector)main.FindName("NoteTags");
         var originalWorkspace = main.CurrentWorkspace;
         try
         {
-            main.ShowWorkspace(WorkspaceKind.Notes);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            main.UpdateLayout();
-            return PopupRightInsetIsEight(filter, canvas, requireExact: true) &&
-                   PopupRightInsetIsEight(tagManager, canvas, requireExact: true) &&
-                   PopupRightInsetIsEight(selector.Popup, canvas, requireExact: true);
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                theme.Apply();
+                main.ShowWorkspace(WorkspaceKind.Notes);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                main.UpdateLayout();
+                // #362：筛选/标签管理跟当前工作区 829 DIP 可视右轴；共享标签选择仍保持整画布 8 DIP 内缩。
+                return PopupRightEdgeMatches(filter, (Button)main.FindName("FilterButton"), canvas, commandBar, requireExact: true) &&
+                       PopupRightEdgeMatches(tagManager, (Button)main.FindName("TagManagerButton"), canvas, commandBar, requireExact: true) &&
+                       PopupRightEdgeMatches(selector.Popup, selector.PopupTrigger, canvas, rightAxisTarget: null, requireExact: true);
+            }
         }
         finally
         {
@@ -1456,6 +1530,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.ClosePopupForCleanup(selector.Popup);
             main.ShowWorkspace(originalWorkspace);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            theme.Apply();
         }
     }
 
@@ -1614,6 +1689,7 @@ internal static partial class ValidationExercises
         var input = (TextBox)floating.FindName("FloatingNoteSearch");
         var inputRow = (FrameworkElement)floating.FindName("FloatingNoteSearchInputRow");
         var hint = (FrameworkElement)floating.FindName("FloatingNoteSearchHint");
+        var slot = (FrameworkElement)floating.FindName("FloatingNoteSearchSlot");
         var scroller = (ScrollViewer)floating.FindName("FloatingBodyScroller");
         var originalText = input.Text;
         try
@@ -1626,6 +1702,10 @@ internal static partial class ValidationExercises
                 WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             }
 
+            WindowValidationInput.WaitUntil(
+                floating.Dispatcher,
+                () => !slot.HasAnimatedProperties,
+                1000);
             floating.UpdateLayout();
             var inputHeight = inputRow.ActualHeight;
             var expandedScrollerHeight = scroller.ActualHeight;
@@ -1633,6 +1713,10 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             search.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.WaitUntil(
+                floating.Dispatcher,
+                () => hint.Visibility == Visibility.Visible && !slot.HasAnimatedProperties,
+                1000);
             floating.UpdateLayout();
             return hint.Visibility == Visibility.Visible &&
                    Math.Abs(hint.ActualHeight - inputHeight) <= 1 &&
@@ -1761,40 +1845,66 @@ internal static partial class ValidationExercises
         }
     }
 
-    private static bool PopupRightInsetIsEight(Popup popup, Canvas canvas, bool requireExact)
+    private static bool PopupRightEdgeMatches(
+        Popup popup,
+        ButtonBase trigger,
+        Canvas canvas,
+        FrameworkElement? rightAxisTarget,
+        bool requireExact)
     {
         var wasOpen = popup.IsOpen;
         try
         {
-            popup.IsOpen = true;
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            if (popup.Child is not FrameworkElement child)
+            if (!wasOpen)
             {
-                return false;
+                Window.GetWindow(trigger)?.Activate();
+                trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             }
-
-            child.UpdateLayout();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
+            var settled = WindowValidationInput.WaitUntil(
+                Dispatcher.CurrentDispatcher,
+                () => PopupMotionBehavior.DescribeTransitionForValidation(popup)
+                    .Contains("kind=None", StringComparison.Ordinal),
+                1000);
+            surface.UpdateLayout();
             canvas.UpdateLayout();
-            if (popup.PlacementTarget is not FrameworkElement target)
+            rightAxisTarget?.UpdateLayout();
+            if (!settled)
             {
                 return false;
             }
+            // 完成回调可能早于原生 Popup 最后一帧同步；测量的是一个实际渲染后的静止表面。
+            _ = WindowValidationInput.PumpRenderedFrames(Dispatcher.CurrentDispatcher, 300, () => true);
 
-            target.UpdateLayout();
-            var dip = VisualTreeHelper.GetDpi(child).PixelsPerDip;
-            if (dip <= 0)
-            {
-                dip = 1;
-            }
-
-            var desiredRight = canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0)).X;
+            // 直接读可视 Surface 的真实屏幕右缘；透明外槽不参与，1.5 像素仅容纳原生 HWND 取整。
+            var desiredRight = rightAxisTarget is null
+                ? canvas.PointToScreen(new Point(canvas.ActualWidth - 8, 0)).X
+                : rightAxisTarget.PointToScreen(new Point(rightAxisTarget.ActualWidth, 0)).X;
             var canvasRight = canvas.PointToScreen(new Point(canvas.ActualWidth, 0)).X;
-            var targetLeft = target.PointToScreen(new Point(0, 0)).X;
-            var childRight = targetLeft + (popup.HorizontalOffset * dip) + (child.ActualWidth * dip);
-            var delta = childRight - desiredRight;
-            return childRight <= canvasRight + 0.5 &&
-                   (requireExact ? Math.Abs(delta) <= 1.5 : delta <= 1.5);
+            var surfaceRight = surface.PointToScreen(new Point(surface.ActualWidth, 0)).X;
+            var delta = surfaceRight - desiredRight;
+            var passed = surfaceRight <= canvasRight + 1.5 &&
+                         (requireExact ? Math.Abs(delta) <= 1.5 : delta <= 1.5);
+            if (!passed)
+            {
+                var target = (FrameworkElement)popup.PlacementTarget;
+                var targetLeft = target.PointToScreen(new Point()).X;
+                var dip = VisualTreeHelper.GetDpi(surface).PixelsPerDip;
+                var expectedOffset = ((desiredRight - targetLeft) / dip) - surface.ActualWidth;
+                var computedRight = targetLeft + ((popup.HorizontalOffset + surface.ActualWidth) * dip);
+                Console.Error.WriteLine(
+                    $"POPUP_RIGHT_AXIS_PROBE: popup={popup.Name}; actual={surfaceRight:0.###}; expected={desiredRight:0.###}; " +
+                    $"canvasRight={canvasRight:0.###}; delta={delta:0.###}; offset={popup.HorizontalOffset:0.###}; " +
+                    $"expectedOffset={expectedOffset:0.###}; computedRight={computedRight:0.###}; targetLeft={targetLeft:0.###}; " +
+                    $"surfaceWidth={surface.ActualWidth:0.###}; dip={dip:0.###}; transition={PopupMotionBehavior.DescribeTransitionForValidation(popup)}");
+            }
+            return passed;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
         }
         finally
         {
@@ -1825,9 +1935,9 @@ internal static partial class ValidationExercises
             new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
-    // #250/#324：区块表面、条目卡、输入与按钮、芯片的圆角归并到 DESIGN.md §13.3 的既有 token。期望值抄自 §13.3 的表：
-    // 区块表面与弹层 RadiusOverlay 12，条目卡 RadiusCard 8，按钮、输入与分段 RadiusControl 9，
-    // 芯片与复选框 RadiusChip 5；提醒中心与规则编辑器外壳（#324）改为不透明无边框窗口并交由 DWM 绘制系统圆角，
+    // #250/#324/#359：区块表面、条目卡、输入与按钮、芯片的圆角归并到 DESIGN.md §13.3 的既有 token。期望值抄自 §13.3 的表：
+    // 区块表面与弹层 RadiusOverlay 12，其他条目卡 RadiusCard 8，#359 两类悬浮矢量卡独立为 12 DIP，按钮、输入与分段 RadiusControl 9，
+    // #364 标签芯片消费 RadiusPill 19 形成全圆角，复选框继续 RadiusChip 5；提醒中心与规则编辑器外壳（#324）改为不透明无边框窗口并交由 DWM 绘制系统圆角，
     // 内容根 Border 保持直角 0 以免回退直角窗时露出死角。在管理窗口、悬浮窗、提醒中心与规则编辑器的真实视觉树上逐个取样，
     // 每类都要取到样本；胶囊、数字色块、指示条、强调轨、徽章与装饰按各自章节派生，不在取样范围。违反项汇总后一次报出。
     public static bool RunSharedSurfaceRadiusBehavior()
@@ -1836,6 +1946,7 @@ internal static partial class ValidationExercises
         {
             ["Section"] = 12,
             ["Card"] = 8,
+            ["FloatingVectorCard"] = 12,
             ["WindowShell"] = 0,
             ["Control"] = 9,
             ["Chip"] = 5
@@ -1911,14 +2022,20 @@ internal static partial class ValidationExercises
             samples.Add(new SurfaceRadiusSample("WindowShell", "RulesEditor.Shell", (editor.Content as Border)?.CornerRadius));
             samples.AddRange(VisualDescendants<Border>(editor)
                 .Where(border => ReferenceEquals(border.Background, noteBrush) && border.Child is Grid)
-                .Select(border => new SurfaceRadiusSample("Card", "RulesEditor.RuleRow", border.CornerRadius)));
+                .Select(border => new SurfaceRadiusSample("Section", "RulesEditor.RuleRow", border.CornerRadius)));
+            samples.AddRange(VisualDescendants<Border>(editor)
+                .Where(border => string.Equals(
+                    AutomationProperties.GetAutomationId(border),
+                    "ReminderRuleFormCard",
+                    StringComparison.Ordinal))
+                .Select(border => new SurfaceRadiusSample("Section", "RulesEditor.FormCard", border.CornerRadius)));
 
             var violations = samples
                 .Where(sample => sample.Radius is not { } radius ||
                     new[] { radius.TopLeft, radius.TopRight, radius.BottomRight, radius.BottomLeft }
-                        .Any(corner => Math.Abs(corner - expected[sample.Role]) > 0.01))
+                        .Any(corner => Math.Abs(corner - (sample.Element == "TagChip" ? 19 : expected[sample.Role])) > 0.01))
                 .GroupBy(sample => $"{sample.Element}={(sample.Radius is { } radius ? radius.ToString() : "缺失")}")
-                .Select(group => $"{group.Key}（{group.First().Role} 应为 {expected[group.First().Role]}，{group.Count()} 处）")
+                .Select(group => $"{group.Key}（{group.First().Role} 应为 {(group.First().Element == "TagChip" ? 19 : expected[group.First().Role])}，{group.Count()} 处）")
                 .ToArray();
             // 覆盖下限：每个取样点都要真的取到，避免夹具变化后空集合放过。
             var requiredElements = new[]
@@ -1926,16 +2043,16 @@ internal static partial class ValidationExercises
                 "CountdownRows.Card", "ActiveNoteRows.Card", "TagChip", "FilterPopup.Child", "TagManagerPopup.Child",
                 "CountdownPreferencesSurface", "CountdownTags.Popup.Child", "SaveCountdownButton.Surface",
                 "SavePreferencesButton.Surface", "NoteDateDisclosure.Surface", "NoteCompletionCheck.Box", "TopmostCheck.Box",
-                "MainWorkspaceTabHost.Parent", "NotesSegmentHost.Parent", "FloatingCountdownRowTint", "FloatingNoteCard",
-                "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry", "RulesEditor.Shell",
-                "RulesEditor.RuleRow"
+                "MainWorkspaceTabHost.Parent", "NotesSegmentHost.Parent", "FloatingCountdownRowTint", "FloatingCountdownVectorCard",
+                "FloatingNoteCard", "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry", "RulesEditor.Shell",
+                "RulesEditor.RuleRow", "RulesEditor.FormCard"
             };
             var missing = requiredElements
                 .Where(element => !samples.Any(sample => string.Equals(sample.Element, element, StringComparison.Ordinal)))
                 .ToArray();
             Must(
                 violations.Length == 0 && missing.Length == 0,
-                $"#250：共享表面圆角 {violations.Length} 类不在 token 上" +
+                $"#250/#359：共享表面圆角 {violations.Length} 类不在各自合同上" +
                 (violations.Length == 0 ? string.Empty : "：" + string.Join("；", violations)) +
                 (missing.Length == 0 ? string.Empty : $"；未取到样本：{string.Join("、", missing)}"));
             return true;

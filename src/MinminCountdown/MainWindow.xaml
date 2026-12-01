@@ -84,23 +84,23 @@
             <Style x:Key="MainSecondaryButton"
                    TargetType="{x:Type Button}"
                    BasedOn="{StaticResource SecondaryButton}">
-              <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="FontSize" Value="{DynamicResource TypeCaptionFontSize}" />
               <Setter Property="Padding" Value="13,0" />
               <!-- 管理窗口等比收缩：共享 Button 的 38/40 最小命中随之降到 28/30（仍 ≥ 24 紧凑下限）。 -->
               <Setter Property="MinHeight" Value="28" />
               <Setter Property="MinWidth" Value="30" />
             </Style>
-            <!-- #248/#304：空态填写引导。基于次级按钮语言，使用柔和暖粉底（PinkTintSoftBrush）、
-                 ≥3:1 控件边（ControlBorderBrush）与不可命中上指箭头，常态即可辨认为可点，
+            <!-- #248/#304/#357：空态填写引导。基于次级按钮语言，使用柔和暖粉底（PinkTintSoftBrush）、
+                 SecondaryCapsuleBorderBrush 轻柔暖边与不可命中上指箭头，常态即可辨认为可点，
                  同时保持比表单唯一实心主行动（MainActionBrush）更轻的视觉权重；悬停切深暖粉底与暖边，
                  焦点沿用常驻 2px ActiveBrush 环，系统对比度下映射 Window / WindowText / Highlight。 -->
             <Style x:Key="MainEmptyStateGuideButton"
                    TargetType="{x:Type Button}"
                    BasedOn="{StaticResource MainSecondaryButton}">
               <Setter Property="Background" Value="{DynamicResource PinkTintSoftBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
               <Setter Property="Padding" Value="13,0" />
               <Setter Property="MinHeight" Value="32" />
@@ -114,12 +114,13 @@
                           focus:MotionBehavior.HoverBackgroundResourceKey="PinkTintBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="{DynamicResource FocusBorderThickness}"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -242,22 +243,22 @@
                           focus:MotionBehavior.HoverBackgroundResourceKey="CardAltBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="2"
-                              CornerRadius="{DynamicResource RadiusControl}">
-                        <Border x:Name="Surface"
-                                Margin="2"
-                                Padding="{TemplateBinding Padding}"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="{DynamicResource RadiusControl}"
-                                RenderTransformOrigin="0.5,0.5">
-                          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                            VerticalAlignment="Center"
-                                            RecognizesAccessKey="True" />
-                        </Border>
+                              CornerRadius="{DynamicResource RadiusControl}" />
+                      <Border x:Name="Surface"
+                              Margin="0"
+                              Padding="{TemplateBinding Padding}"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              CornerRadius="{DynamicResource RadiusControl}"
+                              RenderTransformOrigin="0.5,0.5">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
                       </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -300,7 +301,7 @@
             </DataTemplate>
             <Style x:Key="MainPrimaryButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
-              <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+              <Setter Property="Background" Value="{DynamicResource MainActionGradientBrush}" />
               <Setter Property="BorderBrush" Value="{DynamicResource MainActionBrush}" />
               <Setter Property="BorderThickness" Value="1" />
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
@@ -310,23 +311,24 @@
               <Setter Property="FocusVisualStyle" Value="{x:Null}" />
               <Setter Property="Template">
                 <Setter.Value>
-                  <!-- #217：主按钮使用调深暖金 MainActionFocusBrush；常驻 2px 透明环变色，
+                  <!-- #357：主按钮使用主行动色 MainActionFocusBrush；常驻 2px 透明环变色，
                        悬停/按压/焦点都不再改 BorderThickness，内容不因状态位移。 -->
                   <ControlTemplate TargetType="{x:Type Button}">
                     <Grid x:Name="InteractionSurface"
                           Background="Transparent"
                           focus:MotionBehavior.IsEnabled="True"
                           focus:DisabledStateBehavior.IsEnabled="True"
-                          focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverBrush"
+                          focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverGradientBrush"
                           focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                           focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="2"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -337,6 +339,14 @@
                                           VerticalAlignment="Center"
                                           RecognizesAccessKey="True" />
                       </Border>
+                      <Border x:Name="InnerHighlight"
+                              Margin="3,3,3,0"
+                              Height="1"
+                              VerticalAlignment="Top"
+                              BorderBrush="{DynamicResource MainActionInnerHighlightBrush}"
+                              BorderThickness="0,1,0,0"
+                              CornerRadius="{DynamicResource RadiusControl}"
+                              IsHitTestVisible="False" />
                     </Grid>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
@@ -353,6 +363,9 @@
                         </MultiTrigger.Conditions>
                         <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
                       </MultiTrigger>
+                      <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                        <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
+                      </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
                 </Setter.Value>
@@ -366,11 +379,11 @@
                 </Trigger>
               </Style.Triggers>
             </Style>
-            <!-- #217：「保存设置」使用 CardAlt + ControlBorder，保留既有尺寸和主次角色。 -->
+            <!-- #357：「保存设置」使用暖奶油软胶囊，保留既有尺寸和主次角色。 -->
             <Style x:Key="MainSecondarySolidButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-              <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
-              <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+              <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
               <Setter Property="BorderThickness" Value="1" />
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
               <Setter Property="Padding" Value="13,0" />
@@ -384,15 +397,17 @@
                           Background="Transparent"
                           focus:MotionBehavior.IsEnabled="True"
                           focus:DisabledStateBehavior.IsEnabled="True"
-                          focus:MotionBehavior.HoverBackgroundResourceKey="CardAltBrush"
-                          focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
+                          focus:MotionBehavior.HoverBackgroundResourceKey="SecondaryCapsuleHoverBrush"
+                          focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
+                          focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush">
                       <Border x:Name="FocusRing"
+                              Margin="-3"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
                       <Border x:Name="Surface"
-                              Margin="3"
+                              Margin="0"
                               Background="{TemplateBinding Background}"
                               BorderBrush="{TemplateBinding BorderBrush}"
                               BorderThickness="{TemplateBinding BorderThickness}"
@@ -575,6 +590,8 @@
                         <Path x:Name="Tick"
                               Width="11"
                               Height="8"
+                              RenderTransformOrigin="0.5,0.5"
+                              focus:CheckBoxTickMotion.IsEnabled="True"
                               Stroke="{DynamicResource MainActionTextBrush}"
                               StrokeThickness="2.2"
                               StrokeStartLineCap="Round"
@@ -643,6 +660,8 @@
                               Width="11"
                               Height="8"
                               Margin="0.5,0.5,0,0"
+                              RenderTransformOrigin="0.5,0.5"
+                              focus:CheckBoxTickMotion.IsEnabled="True"
                               Stretch="Uniform"
                               Stroke="{DynamicResource MainActionTextBrush}"
                               StrokeThickness="2"
@@ -679,7 +698,7 @@
             <Style TargetType="{x:Type TextBox}"
                    BasedOn="{StaticResource {x:Type TextBox}}">
               <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
-              <Setter Property="Padding" Value="13,0" />
+              <Setter Property="Padding" Value="12,0" />
             </Style>
             <Style TargetType="{x:Type ComboBox}"
                    BasedOn="{StaticResource {x:Type ComboBox}}">
@@ -710,22 +729,21 @@
                    BasedOn="{StaticResource {x:Type TextBox}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <!-- #151：输入面使用白纸面板色，与页面画布分开（§4 输入框底 PanelBrush）。 -->
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainCompactSelectionInput"
                    TargetType="{x:Type ComboBox}"
                    BasedOn="{StaticResource {x:Type ComboBox}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainCompactDateInput"
                    TargetType="{x:Type local:WpfUiDatePicker}"
                    BasedOn="{StaticResource {x:Type local:WpfUiDatePicker}}">
               <Setter Property="Height" Value="41" />
               <Setter Property="Padding" Value="12,0" />
-              <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+              <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
             </Style>
             <Style x:Key="MainReminderModeRadio" TargetType="{x:Type RadioButton}">
               <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -783,6 +801,43 @@
                             <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
                           </Setter.Value>
                         </Setter>
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True" />
+                          <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            <Style x:Key="MainNewTagColorRadio" TargetType="{x:Type RadioButton}">
+              <Setter Property="Width" Value="28" />
+              <Setter Property="Height" Value="28" />
+              <Setter Property="Cursor" Value="Hand" />
+              <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Grid Background="Transparent" focus:DisabledStateBehavior.IsEnabled="True">
+                      <Border x:Name="FocusRing" Margin="-3" BorderBrush="Transparent"
+                              BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusPill}" />
+                      <Border x:Name="SelectionRing" Margin="2" BorderBrush="Transparent" BorderThickness="2"
+                              CornerRadius="{DynamicResource RadiusPill}">
+                        <Border Width="18" Height="18" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" />
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
+                      </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
                       </Trigger>
                       <MultiTrigger>
                         <MultiTrigger.Conditions>
@@ -934,8 +989,8 @@
                 <RowDefinition Height="130" />
                 <RowDefinition Height="51" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="738" />
-                <RowDefinition Height="46" />
+                <RowDefinition Height="732" />
+                <RowDefinition Height="52" />
               </Grid.RowDefinitions>
 
               <!-- 顶部身份区：标题 + 副标题 + 窗口控制 -->
@@ -976,12 +1031,18 @@
                       </Path.Style>
                     </Path>
                     <Path x:Name="NotesTitleMotif"
-                          Width="33"
-                          Height="30"
+                          Width="24"
+                          Height="22"
                           Margin="10,0,0,4"
                           VerticalAlignment="Center"
+                          Stretch="Uniform"
                           Data="{StaticResource IconTitleHouseGeometry}"
-                          Fill="{DynamicResource InkBrush}"
+                          Fill="{DynamicResource PeachTintBrush}"
+                          Stroke="{DynamicResource IconAccentBrush}"
+                          StrokeThickness="2"
+                          StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
                           IsHitTestVisible="False">
                       <Path.Style>
                         <Style TargetType="{x:Type Path}">
@@ -1079,10 +1140,10 @@
                   <ColumnDefinition Width="12" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <!-- #337：50 高暖边槽保持 51 DIP 命令栏外部高度；1+2+44+2+1 对称留白，
-                     宿主仍为 183×44（99 + 2 + 82）。底层滑动胶囊不改同级页签布局。 -->
+                <!-- #362：216 DIP 槽容纳共享 14x14 前导图标，50 高暖边槽保持命令栏 51 DIP 总高；
+                     宿主 209x44（112 + 2 + 95），底层滑动胶囊仍不改同级页签布局。 -->
                 <Border Grid.Column="0"
-                        Width="190"
+                        Width="216"
                         Height="50"
                         Padding="3,2,2,2"
                         VerticalAlignment="Center"
@@ -1118,14 +1179,46 @@
                     </Canvas>
                     <StackPanel Panel.ZIndex="1" Orientation="Horizontal">
                       <ToggleButton x:Name="CountdownTab"
-                                    Width="99"
-                                    Content="倒计时"
-                                    Style="{StaticResource MainSegmentButton}" />
+                                    Width="112"
+                                    Style="{StaticResource MainSegmentButton}">
+                        <StackPanel Orientation="Horizontal">
+                          <Path Width="14"
+                                Height="14"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Data="{StaticResource IconClockGeometry}"
+                                Fill="Transparent"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}"
+                                StrokeThickness="1.6"
+                                StrokeLineJoin="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                IsHitTestVisible="False" />
+                          <TextBlock Text="倒计时" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </ToggleButton>
                       <ToggleButton x:Name="NotesTab"
-                                    Width="82"
+                                    Width="95"
                                     Margin="2,0,0,0"
-                                    Content="便签"
-                                    Style="{StaticResource MainNotesSegmentButton}" />
+                                    Style="{StaticResource MainNotesSegmentButton}">
+                        <StackPanel Orientation="Horizontal">
+                          <Path Width="14"
+                                Height="14"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Data="{StaticResource IconStickyNoteGeometry}"
+                                Fill="Transparent"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}"
+                                StrokeThickness="1.6"
+                                StrokeLineJoin="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeEndLineCap="Round"
+                                IsHitTestVisible="False" />
+                          <TextBlock Text="便签" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </ToggleButton>
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -1205,7 +1298,7 @@
               <Grid x:Name="MainWorkspaceZone" Grid.Row="3">
                 <Canvas x:Name="CountdownWorkspace"
                         Width="864"
-                        Height="738">
+                        Height="732">
                   <!-- 编辑卡顶边在日间态落在装饰带下沿（画布 DIP 292.6）之下，与便签页同样留约 7 DIP：
                        不透明编辑卡与列表底层不得盖住三只玩偶。高度由 UpdateCountdownListHeight 按装饰带占位重算。
                        #251：编辑卡到列表消费 §13.3 SpacingBlockGap（12），与便签页区块节奏一致；
@@ -1213,7 +1306,7 @@
                   <Grid x:Name="CountdownWorkspaceBody"
                         Margin="{local:SpacingThickness Left=28, Top=SpacingBlockGap, Right=29}"
                         Width="807"
-                        Height="726">
+                        Height="720">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
@@ -1345,7 +1438,7 @@
                                        TextWrapping="Wrap"
                                        Visibility="Collapsed" />
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19,0,0">
+                          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19.5,0,0">
                             <Button x:Name="SaveCountdownButton" Width="133" Height="41" MinHeight="41"
                                     Content="添加倒计时" Style="{StaticResource MainPrimaryButton}" />
                             <!-- 展开入口为矢量 V 形（与便签日期分组箭头同一画法，2px 圆头描边绑定按钮前景）：
@@ -1513,20 +1606,23 @@
                                   IsTabStop="True"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
-                      <Grid x:Name="CountdownListContent" MinHeight="187">
+                      <Grid x:Name="CountdownListContent" MinHeight="230">
                         <StackPanel x:Name="CountdownRows" />
                         <StackPanel x:Name="CountdownEmptyStateContent"
                                     VerticalAlignment="Center"
                                     HorizontalAlignment="Center"
                                     MaxWidth="386"
                                     Visibility="Collapsed">
-                          <Image x:Name="CountdownEmptyMascot"
-                                 Width="68"
-                                 Height="47"
-                                 HorizontalAlignment="Center"
-                                 Stretch="Uniform"
-                                 IsHitTestVisible="False"
-                                 Focusable="False" />
+                          <Grid Width="136" Height="136" HorizontalAlignment="Center"
+                                IsHitTestVisible="False" Focusable="False"
+                                Visibility="{Binding Visibility, ElementName=CountdownEmptyMascot}">
+                            <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
+                                     IsHitTestVisible="False" />
+                            <Image x:Name="CountdownEmptyMascot"
+                                   Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
+                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                   Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />
+                          </Grid>
                           <TextBlock x:Name="EmptyCountdownMessage"
                                      Margin="0,7,0,0"
                                      HorizontalAlignment="Center"
@@ -1653,7 +1749,6 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
                           </Grid.RowDefinitions>
                           <!-- #304：便签主字段标签与输入共用同一 Grid 列定义，正文列 Width="*" 在新增态与编辑态
                                吸收剩余宽度，日期标签随日期框同步对齐；「取消」继承 MainSecondaryButton 统一内边距。 -->
@@ -1670,20 +1765,11 @@
                               <ColumnDefinition Width="{local:SpacingGridLength SpacingUnit}" />
                               <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal">
-                              <Path Width="13"
-                                    Height="13"
-                                    Data="{StaticResource IconStickyNoteGeometry}"
-                                    Stroke="{DynamicResource IconAccentBrush}"
-                                    StrokeThickness="1.6"
-                                    StrokeLineJoin="Round"
-                                    VerticalAlignment="Center"
-                                    IsHitTestVisible="False" />
-                              <TextBlock x:Name="NoteTextLabel"
-                                         Margin="6,0,0,0"
-                                         Text="便签内容"
-                                         Style="{StaticResource MainCompactFieldLabel}" />
-                            </StackPanel>
+                            <TextBlock x:Name="NoteTextLabel"
+                                       Grid.Row="0"
+                                       Grid.Column="0"
+                                       Text="便签内容"
+                                       Style="{StaticResource MainCompactFieldLabel}" />
                             <TextBlock x:Name="NoteDateLabel"
                                        Grid.Row="0"
                                        Grid.Column="2"
@@ -1692,11 +1778,11 @@
                             <StackPanel Grid.Row="2" Grid.Column="0">
                               <Grid>
                                 <TextBox x:Name="NoteText"
-                                         MinHeight="50"
+                                         MinHeight="46"
                                          AcceptsReturn="True" TextWrapping="Wrap"
-                                         MaxHeight="50" VerticalScrollBarVisibility="Auto"
+                                         MaxHeight="46" VerticalScrollBarVisibility="Auto"
                                          MaxLength="140" />
-                                <TextBlock Margin="13,0,0,0"
+                                <TextBlock Margin="12,0,0,0"
                                            Height="21"
                                            HorizontalAlignment="Left"
                                            VerticalAlignment="Center"
@@ -1729,7 +1815,8 @@
                                      日期列由便签内容列让出宽度，保证「2031 年 12 月 31 日」完整可见。 -->
                                 <local:WpfUiDatePicker x:Name="NoteDate"
                                             Width="242"
-                                            MinHeight="50"
+                                            Height="41"
+                                            MinHeight="41"
                                             Padding="36,0,12,0" />
                                 <Path Width="15"
                                       Height="15"
@@ -1752,12 +1839,12 @@
                             <StackPanel Grid.Row="2" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top">
                               <Button x:Name="SaveNoteButton"
                                       Width="98"
-                                      Height="50"
+                                      Height="41"
                                       Padding="7,0"
                                       Content="添加"
                                       Style="{StaticResource MainPrimaryButton}" />
                               <Button x:Name="CancelNoteEdit"
-                                      Height="50"
+                                      Height="41"
                                       Margin="6,0,0,0"
                                       Content="取消"
                                       Visibility="Collapsed"
@@ -1771,46 +1858,13 @@
                               <ColumnDefinition Width="128" />
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Orientation="Horizontal">
-                              <Path Width="13"
-                                    Height="13"
-                                    Data="{StaticResource IconBellOutlineGeometry}"
-                                    Stroke="{DynamicResource IconAccentBrush}"
-                                    StrokeThickness="1.6"
-                                    StrokeStartLineCap="Round"
-                                    StrokeEndLineCap="Round"
-                                    StrokeLineJoin="Round"
-                                    VerticalAlignment="Center"
-                                    IsHitTestVisible="False" />
-                              <TextBlock x:Name="NoteReminderModeLabel"
-                                         Margin="6,0,0,0"
-                                         Text="提醒规则"
-                                         Style="{StaticResource MainCompactFieldLabel}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                              <Canvas Width="13"
-                                      Height="13"
-                                      ClipToBounds="True"
-                                      VerticalAlignment="Center"
-                                      IsHitTestVisible="False">
-                                <Path Canvas.Left="0.908"
-                                      Canvas.Top="0.908"
-                                      Width="14.74"
-                                      Height="14.74"
-                                      Stretch="Uniform"
-                                      Data="{StaticResource IconTagGeometry}"
-                                      Stroke="{DynamicResource IconAccentBrush}"
-                                      StrokeThickness="1.8"
-                                      StrokeLineJoin="Round"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      IsHitTestVisible="False" />
-                              </Canvas>
-                              <TextBlock x:Name="NoteTagsLabel"
-                                         Margin="6,0,0,0"
-                                         Text="标签"
-                                         Style="{StaticResource MainCompactFieldLabel}" />
-                            </StackPanel>
+                            <TextBlock x:Name="NoteReminderModeLabel"
+                                       Text="提醒规则"
+                                       Style="{StaticResource MainCompactFieldLabel}" />
+                            <TextBlock x:Name="NoteTagsLabel"
+                                       Grid.Column="2"
+                                       Text="标签"
+                                       Style="{StaticResource MainCompactFieldLabel}" />
                           </Grid>
                           <Grid Grid.Row="2" x:Name="MainNoteSecondaryInputs" Margin="0,2,0,0">
                             <Grid.ColumnDefinitions>
@@ -1822,24 +1876,45 @@
                             <Button x:Name="ManageNoteReminderRulesButton"
                                     Grid.Column="0"
                                     Width="150"
-                                    Height="51"
+                                    Height="41"
                                     Content="管理提醒规则"
-                                    Style="{StaticResource MainSecondaryButton}" />
+                                    Style="{StaticResource MainSecondaryButton}">
+                              <Button.ContentTemplate>
+                                <DataTemplate>
+                                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Width="14"
+                                          Height="14"
+                                          Margin="0,0,6,0"
+                                          Stretch="Fill"
+                                          VerticalAlignment="Center"
+                                          Data="{StaticResource IconBellOutlineGeometry}"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                          StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          IsHitTestVisible="False" />
+                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </Button.ContentTemplate>
+                            </Button>
                             <local:TagSelector x:Name="NoteTags"
                                                Grid.Column="2"
                                                Width="128"
-                                               Height="51" />
+                                               Height="41" />
+                            <TextBlock x:Name="NoteReminderRulesSummary"
+                                       Grid.Column="3"
+                                       HorizontalAlignment="Left"
+                                       VerticalAlignment="Center"
+                                       Margin="8,0,0,0"
+                                       FontSize="{DynamicResource TypeCaptionFontSize}"
+                                       Foreground="{DynamicResource MutedBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="不提醒" />
                           </Grid>
-                          <TextBlock x:Name="NoteReminderRulesSummary"
-                                     Grid.Row="3"
-                                     HorizontalAlignment="Left"
-                                     Margin="0,3,0,0"
-                                     FontSize="{DynamicResource TypeCaptionFontSize}"
-                                     Foreground="{DynamicResource MutedBrush}"
-                                     TextWrapping="Wrap"
-                                     Text="不提醒" />
                           <TextBlock x:Name="NoteMessage"
-                                     Grid.Row="4"
+                                     Grid.Row="3"
                                      Margin="0,2,0,0"
                                      FontSize="{DynamicResource TypeCaptionFontSize}"
                                      Foreground="{DynamicResource DangerBrush}"
@@ -1911,8 +1986,8 @@
                                   </Grid.ColumnDefinitions>
                                   <Border x:Name="ActiveNotesSegmentRail"
                                           Width="3"
-                                          Height="19"
-                                          Margin="7,0,0,0"
+                                          Height="12"
+                                          Margin="11,0,0,0"
                                           CornerRadius="1.5"
                                           VerticalAlignment="Center"
                                           Background="{DynamicResource PeachRailBrush}">
@@ -1996,8 +2071,8 @@
                                   </Grid.ColumnDefinitions>
                                   <Border x:Name="CompletedNotesSegmentRail"
                                           Width="3"
-                                          Height="19"
-                                          Margin="7,0,0,0"
+                                          Height="12"
+                                          Margin="11,0,0,0"
                                           CornerRadius="1.5"
                                           VerticalAlignment="Center"
                                           Background="{DynamicResource PeachRailBrush}">
@@ -2087,7 +2162,7 @@
                                      Width="163"
                                      MinHeight="36"
                                      MaxLength="140"
-                                     Padding="36,0,12,0" />
+                                     Padding="36,0,36,0" />
                             <!-- #154：输入框内搜索镜统一控件层描边语言（§4 单色描边、MutedBrush 1.6、
                                  圆头），与铅笔/日历字段图标同规格；不再是唯一的实心填充图标。 -->
                             <Path Width="15"
@@ -2101,6 +2176,32 @@
                                   StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round"
                                   IsHitTestVisible="False" />
+                            <Button x:Name="ClearNoteSearchButton"
+                                    Width="24"
+                                    Height="24"
+                                    MinWidth="0"
+                                    MinHeight="0"
+                                    Margin="0,0,6,0"
+                                    Padding="0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    BorderThickness="0"
+                                    Focusable="False"
+                                    KeyboardNavigation.IsTabStop="False"
+                                    Visibility="Collapsed"
+                                    Style="{StaticResource MainIconButton}"
+                                    AutomationProperties.Name="清除便签搜索"
+                                    ToolTip="清除便签搜索">
+                              <Path Width="10"
+                                    Height="10"
+                                    Stretch="Uniform"
+                                    Data="{StaticResource IconCloseGeometry}"
+                                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                    StrokeThickness="1.8"
+                                    StrokeStartLineCap="Round"
+                                    StrokeEndLineCap="Round"
+                                    IsHitTestVisible="False" />
+                            </Button>
                             <TextBlock Margin="36,0,0,0"
                                        Height="21"
                                        HorizontalAlignment="Left"
@@ -2124,18 +2225,67 @@
                         </StackPanel>
                       </Grid>
                       <!-- #237：批量操作栏随管理窗口等比收缩，按钮改用 MainSecondaryButton（说明字号、28/30 最小命中）。 -->
-                      <WrapPanel x:Name="NoteBatchActions" Grid.Row="1" Margin="15,6,15,0" Visibility="Collapsed">
-                        <TextBlock x:Name="SelectedNotesCount" VerticalAlignment="Center" Margin="0,0,9,0"
-                                   FontSize="{DynamicResource TypeCaptionFontSize}" Foreground="{DynamicResource InkBrush}"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <Button x:Name="CompleteSelectedNotesButton" Content="完成所选" Style="{StaticResource MainSecondaryButton}"
-                                Click="OnCompleteSelectedNotes" ToolTip="完成所选便签（Enter）" Margin="0,0,6,0" />
-                        <Button x:Name="DeleteSelectedNotesButton" Content="删除所选" Style="{StaticResource MainSecondaryButton}"
-                                Foreground="{DynamicResource DangerBrush}" Click="OnDeleteSelectedNotes"
-                                ToolTip="删除所选便签（Delete）" Margin="0,0,6,0" />
-                        <Button x:Name="ClearSelectedNotesButton" Content="取消选择" Style="{StaticResource MainSecondaryButton}"
-                                Click="OnClearSelectedNotes" ToolTip="取消选择（Esc）" />
-                      </WrapPanel>
+                      <Border x:Name="NoteBatchActionsBanner"
+                              Grid.Row="1"
+                              Margin="15,6,15,0"
+                              Padding="10,4"
+                              Visibility="Collapsed"
+                              Background="{DynamicResource PeachTintBrush}"
+                              BorderBrush="{DynamicResource PeachLineBrush}"
+                              BorderThickness="1"
+                              CornerRadius="{DynamicResource RadiusControl}">
+                        <Grid x:Name="NoteBatchActions">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <Ellipse x:Name="NoteBatchSelectionDot"
+                                   Width="6"
+                                   Height="6"
+                                   VerticalAlignment="Center"
+                                   Fill="{DynamicResource PeachRailBrush}"
+                                   IsHitTestVisible="False" />
+                          <TextBlock x:Name="SelectedNotesCount" Grid.Column="1" VerticalAlignment="Center" Margin="7,0,0,0"
+                                     FontSize="{DynamicResource TypeCaptionFontSize}" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}"
+                                     AutomationProperties.LiveSetting="Polite" />
+                          <Button x:Name="CompleteSelectedNotesButton" Grid.Column="3" Content="完成所选" Style="{StaticResource MainSecondaryButton}"
+                                  Click="OnCompleteSelectedNotes" ToolTip="完成所选便签（Enter）" Margin="0,0,6,0">
+                            <Button.ContentTemplate>
+                              <DataTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                  <Path Width="12" Height="12" Margin="0,0,5,0" Stretch="Uniform"
+                                        Data="{StaticResource IconCheckmarkGeometry}" Stroke="{DynamicResource SuccessBrush}"
+                                        StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                        StrokeLineJoin="Round" IsHitTestVisible="False" />
+                                  <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </DataTemplate>
+                            </Button.ContentTemplate>
+                          </Button>
+                          <Button x:Name="DeleteSelectedNotesButton" Grid.Column="4" Content="删除所选" Style="{StaticResource MainSecondaryButton}"
+                                  Foreground="{DynamicResource DangerBrush}" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
+                                  Click="OnDeleteSelectedNotes" ToolTip="删除所选便签（Delete）" Margin="0,0,6,0">
+                            <Button.ContentTemplate>
+                              <DataTemplate>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                  <Path Width="12" Height="12" Margin="0,0,5,0" Stretch="Uniform"
+                                        Data="{StaticResource IconTrashGeometry}"
+                                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                        StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                        StrokeLineJoin="Round" IsHitTestVisible="False" />
+                                  <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </DataTemplate>
+                            </Button.ContentTemplate>
+                          </Button>
+                          <Button x:Name="ClearSelectedNotesButton" Grid.Column="5" Content="取消选择" Style="{StaticResource MainSecondaryButton}"
+                                  Click="OnClearSelectedNotes" ToolTip="取消选择（Esc）" />
+                        </Grid>
+                      </Border>
                       <ScrollViewer x:Name="NotesListRegion" Grid.Row="2"
                                   FocusVisualStyle="{StaticResource MainKeyboardFocusVisual}"
                                   Focusable="True"
@@ -2152,8 +2302,12 @@
                           <RowDefinition Height="Auto" />
                           <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <StackPanel x:Name="ActiveNoteRows" Grid.Row="0" Margin="21,4,9,16" />
-                        <StackPanel x:Name="CompletedNoteRows" Grid.Row="1" Margin="21,4,9,16" Visibility="Collapsed" />
+                        <Border x:Name="ActiveNoteRowsReveal" Grid.Row="0" Margin="21,4,9,16">
+                          <StackPanel x:Name="ActiveNoteRows" />
+                        </Border>
+                        <Border x:Name="CompletedNoteRowsReveal" Grid.Row="1" Margin="21,4,9,16" Visibility="Collapsed">
+                          <StackPanel x:Name="CompletedNoteRows" />
+                        </Border>
                         <Grid x:Name="NotesEmptyStateContent"
                               Grid.Row="2"
                               Margin="{local:SpacingThickness Left=15, Right=15, Bottom=SpacingUnit}"
@@ -2161,13 +2315,16 @@
                           <StackPanel VerticalAlignment="Center"
                                       HorizontalAlignment="Center"
                                       MaxWidth="386">
-                            <Image x:Name="NotesEmptyMascot"
-                                   Width="68"
-                                   Height="47"
-                                   HorizontalAlignment="Center"
-                                   Stretch="Uniform"
-                                   IsHitTestVisible="False"
-                                   Focusable="False" />
+                            <Grid Width="136" Height="136" HorizontalAlignment="Center"
+                                  IsHitTestVisible="False" Focusable="False"
+                                  Visibility="{Binding Visibility, ElementName=NotesEmptyMascot}">
+                              <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
+                                       IsHitTestVisible="False" />
+                              <Image x:Name="NotesEmptyMascot"
+                                     Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
+                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                     Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />
+                            </Grid>
                             <TextBlock x:Name="EmptyNotesMessage"
                                        Margin="0,7,0,0"
                                        HorizontalAlignment="Center"
@@ -2343,9 +2500,14 @@
                             <TextBlock x:Name="WorkEndError" Margin="{local:SpacingThickness Top=SpacingUnit}" FontSize="{StaticResource TypeCaptionFontSize}"
                                        Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                           </StackPanel>
-                          <Button x:Name="SavePreferencesButton" Grid.Row="3" Grid.ColumnSpan="2" Width="104" Height="41"
-                                  MinHeight="41" Margin="0,18,0,0" HorizontalAlignment="Right" Content="保存设置"
-                                  Style="{StaticResource MainSecondarySolidButton}" />
+                          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,18,0,0"
+                                      Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelPreferencesButton" Width="76" Height="41" MinHeight="41"
+                                    Margin="{local:SpacingThickness Right=SpacingUnit}" Content="取消"
+                                    Style="{StaticResource MainSecondarySolidButton}" />
+                            <Button x:Name="SavePreferencesButton" Width="104" Height="41" MinHeight="41"
+                                    Content="保存设置" Style="{StaticResource MainPrimaryButton}" />
+                          </StackPanel>
                         </Grid>
                       </Border>
                     </Popup>
@@ -2408,11 +2570,17 @@
                       <local:WpfUiDatePicker x:Name="NoteDateFilter" Width="216" />
                       <Button x:Name="ClearNoteDateFilter"
                               Width="56"
+                              Height="40"
                               Margin="{local:SpacingThickness Left=SpacingUnit}"
                               Content="清除"
                               Style="{DynamicResource SecondaryButton}" />
                     </StackPanel>
                   </StackPanel>
+                  <Border x:Name="FilterResetSeparator"
+                          Height="1"
+                          Margin="0,9,0,0"
+                          Background="{DynamicResource PeachLineBrush}"
+                          IsHitTestVisible="False" />
                   <Button x:Name="ClearFilterButton"
                           Margin="0,9,0,0"
                           HorizontalAlignment="Right"
@@ -2463,6 +2631,23 @@
                               Content="新建"
                               Style="{DynamicResource PrimaryButton}" />
                     </Grid>
+                    <TextBlock Text="标签颜色" Margin="0,8,0,0"
+                               FontSize="{DynamicResource TypeCaptionFontSize}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource InkBrush}" />
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                      <RadioButton x:Name="NewTagColorWarmWhite" GroupName="NewTagPalette" Tag="TagBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagBrush}"
+                                   AutomationProperties.Name="暖白色" />
+                      <RadioButton x:Name="NewTagColorPeach" GroupName="NewTagPalette" Tag="PeachBadgeBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource PeachBadgeBrush}"
+                                   AutomationProperties.Name="蜜桃色" />
+                      <RadioButton x:Name="NewTagColorNoteYellow" GroupName="NewTagPalette" Tag="NoteBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource NoteBrush}"
+                                   AutomationProperties.Name="便签黄色" />
+                      <RadioButton x:Name="NewTagColorCoral" GroupName="NewTagPalette" Tag="ExpiredBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource ExpiredBrush}"
+                                   AutomationProperties.Name="珊瑚色" />
+                    </StackPanel>
                   </StackPanel>
                   <ScrollViewer Grid.Row="1" Margin="0,7,0,0" VerticalScrollBarVisibility="Auto">
                     <StackPanel x:Name="TagManagerRows" />

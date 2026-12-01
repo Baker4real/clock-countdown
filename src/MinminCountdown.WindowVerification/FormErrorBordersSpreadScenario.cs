@@ -693,7 +693,7 @@ internal static class FormErrorBordersSpreadScenario
         List<string> failures)
     {
         var root = (FrameworkElement)floating.Content;
-        var noteEntry = Required<Border>(floating, "FloatingNoteEntry");
+        var noteFields = Required<Border>(floating, "FloatingNoteFields");
         var notesButton = Required<ToggleButton>(floating, "FloatingNotesButton");
         var toggle = Required<Button>(floating, "FloatingAddNoteToggle");
         var noteText = Required<TextBox>(floating, "FloatingNoteText");
@@ -707,24 +707,24 @@ internal static class FormErrorBordersSpreadScenario
         Click(notesButton, floating);
         Click(toggle, floating);
 
-        // 1. 快速新增有效聚焦暖金边 + 零位移（输入控件相对滚动内容宿主 FloatingNoteEntry 测量，排除 ScrollViewer 自动滚入视口偏移）
+        // 1. 快速新增有效聚焦暖金边 + 零位移（输入控件相对滚动内容宿主 FloatingNoteFields 测量，排除 ScrollViewer 自动滚入视口偏移）
         noteText.Text = "有效悬浮便签";
         noteDate.SelectedDate = today;
         Keyboard.Focus(addButton);
         Settle(floating);
-        var restingFields = CaptureRects(noteEntry, noteText, noteDate);
+        var restingFields = CaptureRects(noteFields, noteText, noteDate);
         var restingAction = CaptureRects(root, addButton);
 
         Keyboard.Focus(noteText);
         Settle(floating);
         RequireInputBorder(floating, noteText, "MainActionFocusBrush", 2, "悬浮快速新增正文有效聚焦", failures);
-        RequireUnchangedRects(restingFields, CaptureRects(noteEntry, noteText, noteDate), "悬浮快速新增正文有效聚焦", failures);
+        RequireUnchangedRects(restingFields, CaptureRects(noteFields, noteText, noteDate), "悬浮快速新增正文有效聚焦", failures);
         RequireUnchangedRects(restingAction, CaptureRects(root, addButton), "悬浮快速新增正文有效聚焦动作栏", failures);
 
         Keyboard.Focus(noteDate);
         Settle(floating);
         RequireInputBorder(floating, noteDate, "MainActionFocusBrush", 2, "悬浮快速新增日期有效聚焦", failures);
-        RequireUnchangedRects(restingFields, CaptureRects(noteEntry, noteText, noteDate), "悬浮快速新增日期有效聚焦", failures);
+        RequireUnchangedRects(restingFields, CaptureRects(noteFields, noteText, noteDate), "悬浮快速新增日期有效聚焦", failures);
         RequireUnchangedRects(restingAction, CaptureRects(root, addButton), "悬浮快速新增日期有效聚焦动作栏", failures);
 
         // 2. 双字段同时出错提交：首个出错字段 FloatingNoteText 聚焦 2 DIP，FloatingNoteDate 无焦点 1 DIP
@@ -748,12 +748,12 @@ internal static class FormErrorBordersSpreadScenario
         capture?.Invoke(floating, root, "floating-quick-add-error");
 
         // 切焦观察 1/2 DIP 切换与零位移
-        var errorRects = CaptureRects(noteEntry, noteText, noteDate);
+        var errorRects = CaptureRects(noteFields, noteText, noteDate);
         Keyboard.Focus(noteDate);
         Settle(floating);
         RequireInputBorder(floating, noteText, "DangerBrush", 1, "悬浮快速新增正文切焦后无焦点", failures);
         RequireInputBorder(floating, noteDate, "DangerBrush", 2, "悬浮快速新增日期切焦后有焦点", failures);
-        RequireUnchangedRects(errorRects, CaptureRects(noteEntry, noteText, noteDate), "悬浮快速新增错态切焦", failures);
+        RequireUnchangedRects(errorRects, CaptureRects(noteFields, noteText, noteDate), "悬浮快速新增错态切焦", failures);
 
         // 修正正文仅清正文错误，保留日期错误；验证高对比度区分有效焦点与错误
         Keyboard.Focus(noteText);
@@ -1654,6 +1654,11 @@ internal static class FormErrorBordersSpreadScenario
         window.UpdateLayout();
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
+        if (window is FloatingWindow && window.FindName("FloatingNoteEntry") is FrameworkElement shell)
+        {
+            _ = WindowValidationInput.WaitUntil(window.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
+            window.UpdateLayout();
+        }
     }
 
     private static T Required<T>(FrameworkElement host, string name) where T : class =>

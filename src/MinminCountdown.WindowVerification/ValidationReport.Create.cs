@@ -370,8 +370,8 @@ internal static partial class ValidationReport
             ReferenceEquals(dateCalendar.Style, datePicker.CalendarStyle);
         var livePopupUnified =
             dateCalendar is not null &&
-            Equals(dateCalendar.Background, Application.Current.FindResource("CanvasBrush")) &&
-            Equals(dateCalendar.BorderBrush, Application.Current.FindResource("PeachLineBrush"));
+            Equals(dateCalendar.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
+            Equals(dateCalendar.BorderBrush, Application.Current.FindResource("OverlayBorderBrush"));
         var calendarMonthGridLaidOut = CalendarMonthGridLaidOut(dateCalendar);
         datePicker.IsDropDownOpen = false;
 
@@ -627,12 +627,15 @@ internal static partial class ValidationReport
         var notesStatusHeader = Required<Grid>(main, "NotesStatusHeader");
         var notesListRegion = Required<ScrollViewer>(main, "NotesListRegion");
         var activeNotesGrouped =
-            activeNoteRows.Parent is Panel noteSections &&
+            activeNoteRows.Parent is Border activeRowsHost &&
+            completedNoteRows.Parent is Border completedRowsHost &&
+            activeRowsHost.Parent is Panel noteSections &&
+            ReferenceEquals(completedRowsHost.Parent, noteSections) &&
             Required<Grid>(main, "NotesListToolbar").Children.Contains(notesStatusHeader) &&
             !notesListRegion.IsAncestorOf(notesStatusHeader) &&
-            noteSections.Children.IndexOf(activeNoteRows) == 0 &&
-            noteSections.Children.IndexOf(completedNoteRows) ==
-            noteSections.Children.IndexOf(activeNoteRows) + 1;
+            noteSections.Children.IndexOf(activeRowsHost) == 0 &&
+            noteSections.Children.IndexOf(completedRowsHost) ==
+            noteSections.Children.IndexOf(activeRowsHost) + 1;
         var expectedActiveDateOrder = workspaceSnapshot.VisibleNotes
             .Where(note => !note.IsCompleted)
             .Select(note => note.Date ?? "未设置日期")
@@ -930,8 +933,8 @@ internal static partial class ValidationReport
             ValidationExercises.ProbeFloatingNotesListBottomPadding(floating, desktopWorkspace);
         var noteCancelFitsEditorPanel =
             ValidationExercises.ProbeNoteCancelFitsEditorPanel(main);
-        var popupRightInsetIsEightFromCanvas =
-            ValidationExercises.ProbePopupRightInsetIsEightFromCanvas(main);
+        var popupRightAxesAligned =
+            ValidationExercises.ProbePopupRightAxes(main, theme);
         var filterPopupScrollsLongTagList =
             ValidationExercises.ProbeFilterPopupScrollsLongTagList(main, desktopWorkspace);
         var mainCheckboxHitCoversSlot =
@@ -1119,7 +1122,7 @@ internal static partial class ValidationReport
         main.ShowWorkspace(WorkspaceKind.Countdowns);
         if (!compactWasExpanded)
             Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        Required<Popup>(main, "PreferencesPopup").IsOpen = true;
+        preferencesPopup.IsOpen = true;
         PumpDispatcher();
         // 管理窗等比收缩（1165→864，×0.74）：宽度区间与 56→41 的高度窗随之换算；
         // 偏好字段的宽度下限是内容兜底，不随缩放。日期框例外（#237）：共享模板的 38 DIP 下拉列不缩，
@@ -1147,7 +1150,7 @@ internal static partial class ValidationReport
                 workStart,
                 workEnd
             }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
-        WindowValidationInput.ClosePopupForCleanup(Required<Popup>(main, "PreferencesPopup"));
+        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
         if (!compactWasExpanded)
             Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         main.ShowWorkspace(compactOriginalWorkspace);
@@ -1179,10 +1182,10 @@ internal static partial class ValidationReport
                 workStart,
                 workEnd
             }
-            // #151 保持白纸输入面；#217 输入控件使用可辨识的常态边界。
+            // #357 使用纯白输入槽与玫瑰陶土常态边。
             .All(control =>
-                ReferenceEquals(control.Background, Application.Current.FindResource("PanelBrush")) &&
-                ReferenceEquals(control.BorderBrush, Application.Current.FindResource("ControlBorderBrush")) &&
+                ReferenceEquals(control.Background, Application.Current.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(control.BorderBrush, Application.Current.FindResource("InputSlotBorderBrush")) &&
                 ReferenceEquals(control.Foreground, Application.Current.FindResource("InkBrush")));
         countdownDate.ApplyTemplate();
         // 内部横向留白 16→12、前导图标位 48→36（管理窗等比收缩；#328 截止时刻同步带时钟图标位 36）。
@@ -1366,7 +1369,7 @@ internal static partial class ValidationReport
                 floatingWindowScenarios.BottomCommand,
                 floatingWindowScenarios.BottomCommand.QuickAddTogglePass,
                 "悬浮窗＋添加便签默认收起、点击原地展开并按筛选标签初始化、再次点击收起、提交后收起、展开态切换钮降级次级收起（#149），" +
-                    "表单滚动后经收起或提交收起，再展开从表单顶部开始"),
+                    "表单滚动后经收起、提交或异常收尾，再展开都从表单顶部开始"),
             ["FloatingNoteOverflowMenuScenariosPass"] = Must(
                 floatingWindowScenarios.BottomCommand,
                 floatingWindowScenarios.BottomCommand.OverflowMenuPass,
@@ -1476,7 +1479,7 @@ internal static partial class ValidationReport
             ["FloatingNextReminderTextAlwaysCorrect"] = Must(
                 floatingNextReminderCache.DisplayedTextAlwaysCorrect,
                 "悬浮窗便签卡「下次提醒」文字在缓存命中与重算前后始终正确（#240）"),
-            ["FloatingDateStampPastelRotationMatches"] = Must(floatingWindowScenarios.BottomCommand, floatingWindowScenarios.BottomCommand.PastelIndexPass, "悬浮窗日期印记按列表顺序粉/蓝/绿轮换且卡底暖黄与白纸交替"),
+            ["FloatingDateStampPastelRotationMatches"] = Must(floatingWindowScenarios.BottomCommand, floatingWindowScenarios.BottomCommand.PastelIndexPass, "悬浮窗日期印记按列表顺序粉/蓝/绿轮换且卡底使用统一暖白矢量衬底（#359）"),
             ["FloatingNotesHandwrittenDecorationPass"] = Must(
                 floatingWindowScenarios.BottomCommand.HandwrittenDecorationLands,
                 "悬浮窗便签工作区右下手写体装饰落地且不可命中不可聚焦"),
@@ -1486,9 +1489,9 @@ internal static partial class ValidationReport
             ["NoteSearchSyncsFromSharedFilter"] = Must(mainUiPolish.NoteSearchSyncsFromSharedFilter, "主窗口搜索框回填共享筛选态"),
             ["FloatingEmptyStateTextIsolationBehavior"] = Must(floatingEmptyStateTextIsolationBehavior, "悬浮窗命中与遮挡门禁（#143）"),
             ["TagPopupFollowsDayTheme"] = Must(tagPopupFollowsDayTheme, "打开的标签弹层保持日间主题"),
-            ["WarmYellowPaletteMatchesLegacy"] = Must(warmYellowPaletteMatchesLegacy, "全局主题恢复旧版暖黄日间色"),
-            ["PrimaryButtonHoverTextContrast"] = Must(primaryButtonHoverTextContrast, "主操作按钮悬停时保持玫粉底白字的可读对比度"),
-            ["MainActionTextContrast"] = Must(mainActionTextContrast, "主窗口与悬浮窗主操作白字在默认、悬停与按下色上均达到 4.5:1 对比度（#199）"),
+            ["WarmYellowPaletteMatchesLegacy"] = Must(warmYellowPaletteMatchesLegacy, "全局主题恢复现役暖奶油与珊瑚玫瑰日间色"),
+            ["PrimaryButtonHoverTextContrast"] = Must(primaryButtonHoverTextContrast, "主操作按钮悬停渐变逐端点保持浅白文字可读性（#357）"),
+            ["MainActionTextContrast"] = Must(mainActionTextContrast, "主窗口与悬浮窗主操作浅白字在默认/悬停渐变端点与按下纯色上均达到 4.5:1 对比度（#357）"),
             ["MainActionPalette"] = new
             {
                 Default = Application.Current.FindResource("MainActionBrush")?.ToString() ?? string.Empty,
@@ -1502,8 +1505,8 @@ internal static partial class ValidationReport
             ["TagChipTextContrast"] = Must(tagChipTextContrast, "标签芯片在日间主题下保持暖墨文字的可读对比度"),
             ["ThemedInteractiveStates"] = Must(mainThemeTemplate && comboThemed && dateFamilyThemed, "主题化交互控件具备视觉状态反馈（#129 自 U1 迁移）"),
             ["ThemeTextContrast"] = Must(contrast, "暖色主题满足全部文字对比度对（#129 自 U1 迁移）"),
-            ["MainIdleTextInputBoundaryContrast"] = Must(mainIdleTextInputBoundaryContrast, "未聚焦的名称输入框真实边界对五种浅色表面及输入底色达到 3:1（#217）"),
-            ["IdleControlBoundariesVisible"] = Must(idleControlBoundaries.Values.All(value => value), "选择控件、输入和次级按钮的真实常态边界可见（#217）"),
+            ["MainIdleTextInputBoundaryContrast"] = Must(mainIdleTextInputBoundaryContrast, "未聚焦名称框的真实模板使用 InputSlotBrush 纯白槽、1 DIP InputSlotBorderBrush 玫瑰边及 ≥4.5:1 浓墨文字（#357）"),
+            ["IdleControlBoundariesVisible"] = Must(idleControlBoundaries.Values.All(value => value), "选择控件保留 ControlBorder 语义；输入与次级按钮真实常态边分别使用 InputSlotBorder/SecondaryCapsuleBorder 分层语义（#357）"),
             ["IdleControlBoundaryChecks"] = idleControlBoundaries,
             ["NoteCompletionUndoFeedback"] = Must(ValidationExercises.RunNoteCompletionUndoFeedback(), "#233 两窗真实完成、重新打开事务、失败回滚、唯一撤销槽及10秒到期行为"),
             ["NoteBatchKeyboardCompletion"] = Must(ValidationExercises.RunNoteBatchKeyboardCompletion(), "#235 键盘多选与原子完成，推进cursor并移除对应中心条目，失败整批保留"),
@@ -1554,7 +1557,7 @@ internal static partial class ValidationReport
             ["RuleEditorInlineDeleteUsesDangerButton"] = Must(ruleEditorInlineDeleteUsesDangerButton, "规则编辑器行内删除使用 DangerButton"),
             ["InlineActionContract"] = Must(inlineActionContract, "倒计时、便签、标签与规则行内动作共享 Content、可访问性、样式、危险语义、焦点与 ToolTip 契约（#257）"),
             ["TagManagerInlineActionBehavior"] = Must(tagManagerInlineActionBehavior, "标签管理真实保存落盘、删除取消/确认、记录保留与解除关联（#257）"),
-            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用现役暖白画布副本 #FFFDF3EB"),
+            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用 SecondaryCapsuleBrush 暖奶油软胶囊与共享 SecondaryButton，主按钮、默认/取消角色保持 #368 契约"),
             ["ReminderCenterTwoRowActionsLayout"] = Must(reminderCenterTwoRowActionsLayout, "提醒中心动作按 DESIGN 两行布局且按钮为图标加文字"),
             ["ReminderCenterEntryVisualIdentity"] = Must(reminderCenterEntryVisualIdentity, "提醒中心页面、卡片、相对时间徽章与来源图标符合 DESIGN，计划时间在卡片内且完整北京时间标记下一行不拆字（#250/#253）"),
             ["PopupAnimationIsInstant"] = Must(popupAnimationIsInstant, "五处生产弹层使用即时出现而不是系统淡入"),
@@ -1568,7 +1571,8 @@ internal static partial class ValidationReport
             ["FloatingDateStampStickyAtScrollBottom"] = floatingDateStampStickyAtScrollBottom,
             ["FloatingNotesListBottomPaddingMatches"] = floatingNotesListBottomPaddingMatches,
             ["NoteCancelFitsEditorPanel"] = Must(noteCancelFitsEditorPanel, "便签编辑取消按钮完全位于面板右缘内并与保存同高同行"),
-            ["PopupRightInsetIsEightFromCanvas"] = Must(popupRightInsetIsEightFromCanvas, "筛选、标签管理与标签选择弹层右缘距内容画布内缘 8px"),
+            // 保留既有报告字段名；#362 起筛选/标签管理对齐当前工作区可视右轴，标签选择仍内缩 8 DIP。
+            ["PopupRightInsetIsEightFromCanvas"] = Must(popupRightAxesAligned, "筛选/标签管理可视 Surface 对齐当前工作区命令栏右轴，共享标签选择弹层距内容画布内缘 8 DIP"),
             ["FilterPopupScrollsLongTagList"] = Must(filterPopupScrollsLongTagList, "筛选弹层长标签列表有最大高度并内部滚动"),
             ["MainCheckboxHitCoversSlot"] = Must(mainCheckboxHitCoversSlot, "主窗口便签复选框命中覆盖 38px 槽位（默认缩放后 ≥24 DIP）且保留 Tag=note.Id"),
             ["FloatingSearchSlotRightIs396"] = Must(floatingSearchSlotRightIs396, "悬浮搜索槽右缘对齐 x=396"),
@@ -1699,8 +1703,8 @@ internal static partial class ValidationReport
             ["MainPreferenceErrorsBelowFields"] = Must(countdownEditingGates.PreferenceErrorsAtSource, "月薪/上下班时间格式错误出现在对应字段下方（#151）"),
             ["MainPrimarySecondaryButtonRolesDistinct"] = Must(
                 countdownEditingGates.PrimarySecondaryRolesDistinct,
-                "倒计时页唯一实心主行动为＋添加倒计时，保存设置为CardAlt次级表面，便签＋添加仍为主按钮（#217）"),
-            ["MainInputSurfaceWhitePaper"] = Must(countdownEditingGates.InputSurfacesWhitePaper, "倒计时编辑输入面使用白纸面板色并与画布分开（#151）"),
+                "倒计时页唯一渐变主行动为＋添加倒计时，保存设置为暖奶油软胶囊，便签＋添加仍为主按钮（#357）"),
+            ["MainInputSurfaceWhitePaper"] = Must(countdownEditingGates.InputSurfacesWhitePaper, "倒计时编辑输入面使用 InputSlotBrush 纯白槽并与画布分开（#357）"),
             ["MainTextSelectionHighlightDistinct"] = Must(countdownEditingGates.SelectionHighlightDistinct, "文本选区高亮为独立语义色且选中后肉眼可辨（#151）"),
             ["MainStatusBarSurfaceErrorContrast"] = Must(countdownEditingGates.StatusBarErrorContrast, "状态栏消费状态条表面且错误字达信息文本对比（#151）"),
             ["MainReminderRadioSelectedContrast"] = Must(countdownEditingGates.ReminderRadioSelectedContrast, "提醒规则选中圆点与描边达非文本对比门槛（#151）"),
@@ -2513,7 +2517,7 @@ internal static partial class ValidationReport
         var crossInterfaceHitTesting =
             mainCheckboxHitCoversSlot &&
             floatingCheckboxHitCoversSlot &&
-            popupRightInsetIsEightFromCanvas &&
+            popupRightAxesAligned &&
             floatingReferenceExercise.ScrollBar.Gates.HitTargetUsable &&
             floatingDragInteraction.ExcludesInteractiveControls &&
             main.MainReferenceDecorationsAreNonInteractive &&

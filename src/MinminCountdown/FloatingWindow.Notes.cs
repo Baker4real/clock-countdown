@@ -72,6 +72,7 @@ public sealed partial class FloatingWindow
     internal sealed record FloatingDateStampStickyEntry(
         Border Card,
         Border StampBorder,
+        Border StampGuard,
         TranslateTransform Translate);
 
     private FrameworkElement BuildCalendarIndexNoteCard(NoteRecord note, DateTimeOffset nowUtc, int rowIndex)
@@ -173,6 +174,19 @@ public sealed partial class FloatingWindow
             body.Children.Add(reminderText);
         }
 
+        var tagChips = new WrapPanel();
+        SharedTagChip.Populate(
+            this,
+            tagChips,
+            _desktopWorkspace.Snapshot.Settings.Tags,
+            note.TagIds,
+            rowGap: 4);
+        if (tagChips.Children.Count > 0)
+        {
+            // #364：标签在正文/提醒摘要下方自然折行；无标签时不把空面板加入布局。
+            body.Children.Add(tagChips);
+        }
+
         body.Children.Add(noteError);
 
         var layout = new Grid
@@ -189,16 +203,32 @@ public sealed partial class FloatingWindow
 
         var overflowMenu = BuildNoteOverflowMenu(note);
         var dateStamp = CreateCalendarIndexDateStamp(note, rowIndex, out var stampTranslate);
+        // #365：护板底沿与日期条同步，盖住卡片顶距、圆角缝以及日期条下沿外 2 DIP。
+        // 使用合成后的不透明卡色，避免半透明护板自身仍透出正文残字。
+        var stampGuard = new SilentDecorativeBorder
+        {
+            Height = CalendarIndexCardVerticalInset + CalendarIndexDateStripHeight + 2,
+            Margin = new Thickness(0, 0, CalendarIndexBodyRightMargin, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            Focusable = false,
+            Background = CreateCalendarIndexStickyGuardBrush()
+        };
+        AutomationProperties.SetAutomationId(stampGuard, "FloatingNoteDateStampGuard");
         Grid.SetColumn(body, 1);
+        Grid.SetColumn(stampGuard, 1);
         Grid.SetColumn(dateStamp, 1);
-        Panel.SetZIndex(dateStamp, 1);
+        Panel.SetZIndex(stampGuard, 1);
+        Panel.SetZIndex(dateStamp, 2);
         Grid.SetColumn(overflowMenu, 2);
         layout.Children.Add(completion);
         layout.Children.Add(body);
         layout.Children.Add(overflowMenu);
+        layout.Children.Add(stampGuard);
         layout.Children.Add(dateStamp);
 
-        // DESIGN §10：便签卡底按条目在暖黄与白纸之间交替，形成条带节奏；卡间距消费 SpacingUnit。
+        // #359：统一半透明暖白矢量衬底；卡间距继续消费 SpacingUnit。
         var card = new Border
         {
             Child = layout,
@@ -206,15 +236,12 @@ public sealed partial class FloatingWindow
             MinHeight = 72,
             Margin = new Thickness(0, 0, 0, SpacingTokens.Resolve(this, SpacingTokens.Unit)),
             HorizontalAlignment = HorizontalAlignment.Left,
-            BorderThickness = new Thickness(1),
             ClipToBounds = true,
             SnapsToDevicePixels = true,
             UseLayoutRounding = true
         };
-        // #250：悬浮便签卡与主窗条目卡同用 §13.3 RadiusCard。
-        card.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+        ApplicationTheme.ApplyFloatingVectorCardSurface(card);
         NoteCompletionExit.SetCompletionIdentity(card, NoteCompletionExit.NoteIdentity(note.Id));
-        card.SetResourceReference(Border.BorderBrushProperty, theme.BorderBrushKey);
         card.PreviewKeyDown += (_, args) =>
         {
             if (args.Handled || args.Key != Key.Delete ||
@@ -224,14 +251,12 @@ public sealed partial class FloatingWindow
             args.Handled = true;
             RequestNoteDelete(note);
         };
-        card.SetResourceReference(
-            Border.BackgroundProperty,
-            rowIndex % 2 == 0 ? theme.NoteCardBrushKey : "NoteWhiteBrush");
 
         _noteDateStampStickyEntries.Add(
             new FloatingDateStampStickyEntry(
                 card,
                 dateStamp,
+                stampGuard,
                 stampTranslate));
 
         return card;
@@ -327,6 +352,9 @@ public sealed partial class FloatingWindow
             }
 
             entry.Translate.Y = stickyTop - naturalTop;
+            // 护板顶沿固定在卡片内容顶边；底沿跟随 sticky 日期条，合同覆盖 2 DIP，
+            // 另留 1 DIP 光栅化余量，避免 150% DPI 下半个物理像素行重新露出正文。
+            entry.StampGuard.Height = Math.Max(0, stickyTop + stampHeight + 3 - layoutOffsetTop);
         }
     }
 
@@ -470,6 +498,8 @@ public sealed partial class FloatingWindow
         AutomationProperties.SetAutomationId(editItem, "FloatingNoteOverflowMenuEdit");
         var deleteItem = new MenuItem { Header = "删除" };
         AutomationProperties.SetAutomationId(deleteItem, "FloatingNoteOverflowMenuDelete");
+        SharedMenuStyles.ApplyVectorIcon(editItem, menu, IconGeometries.Pencil);
+        SharedMenuStyles.ApplyVectorIcon(deleteItem, menu, IconGeometries.Trash);
         SharedMenuStyles.ApplyDangerItemStyle(deleteItem, menu);
 
         WireOverflowMenuItemSpaceActivation(editItem);
@@ -785,6 +815,20 @@ public sealed partial class FloatingWindow
         return dateStamp;
     }
 
+    private SolidColorBrush CreateCalendarIndexStickyGuardBrush()
+    {
+        var card = ((SolidColorBrush)FindResource("FloatingVectorCardBrush")).Color;
+        var backdrop = ((SolidColorBrush)FindResource("BackgroundBrush")).Color;
+        var alpha = card.A / 255d;
+        var opaqueCard = Color.FromRgb(
+            (byte)Math.Round(card.R * alpha + backdrop.R * (1 - alpha)),
+            (byte)Math.Round(card.G * alpha + backdrop.G * (1 - alpha)),
+            (byte)Math.Round(card.B * alpha + backdrop.B * (1 - alpha)));
+        var brush = new SolidColorBrush(opaqueCard);
+        brush.Freeze();
+        return brush;
+    }
+
     private static DateTime? CalendarIndexDate(NoteRecord note)
     {
         if (note.Date is not null &&
@@ -811,6 +855,7 @@ public sealed partial class FloatingWindow
             {
                 layout.Background = CreateCalendarIndexRuleBrush(lineBrush);
             }
+            entry.StampGuard.Background = CreateCalendarIndexStickyGuardBrush();
         }
     }
 

@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MinminCountdown.Core;
+using WpfPath = System.Windows.Shapes.Path;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
@@ -18,7 +19,7 @@ internal static class FloatingNoteSearchScenario
     private const string SharedFilterTerm = "管理窗共享词";
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
-    internal static void Run()
+    internal static void Run(ApplicationTheme theme)
     {
         var settingsPath = Path.Combine(
             Path.GetTempPath(),
@@ -45,10 +46,20 @@ internal static class FloatingNoteSearchScenario
             var searchButton = Required<Button>(floating, "FloatingSearchNotes");
             var hintTerm = Required<Button>(floating, "FloatingNoteSearchHintTerm");
             var hintClear = Required<Button>(floating, "FloatingNoteSearchHintClear");
+            var searchIcon = Required<WpfPath>(floating, "FloatingNoteSearchIcon");
+            var searchClear = Required<Button>(floating, "FloatingNoteSearchClear");
+            var placeholder = Required<TextBlock>(floating, "FloatingNoteSearchPlaceholder");
             var notesButton = Required<ToggleButton>(floating, "FloatingNotesButton");
             var countdownsButton = Required<ToggleButton>(floating, "FloatingCountdownsButton");
+            floating.ShowWorkspace(WorkspaceKind.Notes);
+            Settle(floating);
+            var activeSlot = Required<Border>(floating, "FloatingSearchNotesActiveSlot");
             var failures = new List<string>();
 
+            Check(failures, "底栏搜索 28 DIP 自动化槽有稳定 AutomationId",
+                activeSlot.Width == 28 && activeSlot.Height == 28 &&
+                string.Equals(AutomationProperties.GetAutomationId(activeSlot), "FloatingSearchNotesActiveSlot", StringComparison.Ordinal));
+            Check(failures, "无词收起时底栏搜索激活槽透明", IsTransparent(activeSlot.Background));
             Check(failures, "无词收起时不显示搜索槽", searchSlot.Visibility == Visibility.Collapsed);
             Check(failures, "无词收起时不显示输入行", inputRow.Visibility == Visibility.Collapsed);
             Check(failures, "无词收起时不显示提示条", hint.Visibility == Visibility.Collapsed);
@@ -63,12 +74,52 @@ internal static class FloatingNoteSearchScenario
                 () => WindowValidationInput.RaisePreviewKey(floating, Key.F, ModifierKeys.Control),
                 failures);
 
+            Check(failures, $"展开搜索显示 14x14 共享描边放大镜与占位提示（actual={searchIcon.ActualWidth:R}x{searchIcon.ActualHeight:R}, visible={searchIcon.IsVisible}, data={ReferenceEquals(searchIcon.Data, floating.FindResource("IconSearchGeometry"))}, stroke={searchIcon.Stroke is not null}, hit={searchIcon.IsHitTestVisible}, focusable={searchIcon.Focusable}, placeholder={placeholder.IsVisible}/{placeholder.Text}）",
+                searchIcon.IsVisible && Math.Abs(searchIcon.ActualWidth - 14) <= 0.01 && Math.Abs(searchIcon.ActualHeight - 14) <= 0.01 &&
+                ReferenceEquals(searchIcon.Data, floating.FindResource("IconSearchGeometry")) &&
+                searchIcon.Stroke is not null && !searchIcon.IsHitTestVisible && !searchIcon.Focusable &&
+                placeholder.IsVisible && placeholder.Text == "搜索便签");
+            Check(failures, "展开空搜索隐藏 28x28 清除钮且底栏显示蜜桃激活圆底",
+                searchClear.Visibility == Visibility.Collapsed &&
+                BrushMatches(activeSlot.Background, floating.FindResource("PeachTintBrush") as System.Windows.Media.Brush));
+
             search.Text = SearchTerm;
             Settle(floating);
             Check(
                 failures,
                 "搜索词写入共享工作区筛选",
                 string.Equals(workspace.Snapshot.Filter.NoteSearch, SearchTerm, StringComparison.Ordinal));
+            Check(failures, "非空搜索显示 28x28 清除钮及准确自动化名称",
+                searchClear.IsVisible && searchClear.ActualWidth == 28 && searchClear.ActualHeight == 28 &&
+                !searchClear.Focusable && !searchClear.IsTabStop &&
+                string.Equals(AutomationProperties.GetName(searchClear), "清空当前搜索词", StringComparison.Ordinal));
+            Keyboard.Focus(search);
+            PointerClick(searchClear);
+            Settle(floating);
+            Check(failures, "真实指针清空非空搜索后保持输入行展开、焦点与底栏激活态",
+                search.Text.Length == 0 && string.IsNullOrEmpty(workspace.Snapshot.Filter.NoteSearch) &&
+                inputRow.Visibility == Visibility.Visible && ReferenceEquals(Keyboard.FocusedElement, search) &&
+                searchClear.Visibility == Visibility.Collapsed &&
+                BrushMatches(activeSlot.Background, floating.FindResource("PeachTintBrush") as System.Windows.Media.Brush));
+
+            var longInlineTerm = new string('长', 140);
+            search.Text = longInlineTerm;
+            search.CaretIndex = search.Text.Length;
+            search.ApplyTemplate();
+            var contentHost = search.Template.FindName("PART_ContentHost", search) as ScrollViewer;
+            contentHost?.ScrollToRightEnd();
+            Settle(floating);
+            var contentBounds = contentHost is null ? Rect.Empty : Bounds(contentHost, search);
+            var clearBounds = Bounds(searchClear, search);
+            Check(failures, $"140 字无断行搜索词保留全文、可滚到尾字且不被 28x28 清除钮裁切遮碰（text={search.Text.Length}, filter={workspace.Snapshot.Filter.NoteSearch.Length}, extent={contentHost?.ExtentWidth:0.##}, viewport={contentHost?.ViewportWidth:0.##}, offset={contentHost?.HorizontalOffset:0.##}/{contentHost?.ScrollableWidth:0.##}, content={contentBounds}, clear={clearBounds}, padding={search.Padding}, focus={ReferenceEquals(Keyboard.FocusedElement, search)}）",
+                search.Text.Length == 140 &&
+                string.Equals(workspace.Snapshot.Filter.NoteSearch, longInlineTerm, StringComparison.Ordinal) &&
+                contentHost is not null && contentHost.ExtentWidth > contentHost.ViewportWidth &&
+                Math.Abs(contentHost.HorizontalOffset - contentHost.ScrollableWidth) <= 0.5 &&
+                search.Padding.Right >= 44 && clearBounds.Left - contentBounds.Right >= 7.5 &&
+                ReferenceEquals(Keyboard.FocusedElement, search));
+            search.Text = SearchTerm;
+            Settle(floating);
             Check(
                 failures,
                 "Esc 入口被处理",
@@ -91,6 +142,13 @@ internal static class FloatingNoteSearchScenario
                 failures,
                 "按钮入口仍写入共享筛选",
                 string.Equals(workspace.Snapshot.Filter.NoteSearch, SearchTerm, StringComparison.Ordinal));
+            Check(failures, "非空清除钮提供 Automation Invoke", WindowValidationInput.InvokeButton(searchClear));
+            Settle(floating);
+            Check(failures, "Automation 清空搜索仍保持焦点且不收起",
+                search.Text.Length == 0 && ReferenceEquals(Keyboard.FocusedElement, search) &&
+                inputRow.Visibility == Visibility.Visible);
+            search.Text = SearchTerm;
+            Settle(floating);
             Check(failures, "再次点击搜索按钮的收起入口可用", RaiseClick(searchButton));
             Settle(floating);
             CheckCollapsedWithTerm(failures, workspace, search, searchSlot, inputRow, hint, hintTerm, SearchTerm);
@@ -130,6 +188,22 @@ internal static class FloatingNoteSearchScenario
             workspace.ApplyFilter(workspace.Snapshot.Filter with { NoteSearch = SharedFilterTerm });
             Settle(floating);
             CheckCollapsedWithTerm(failures, workspace, search, searchSlot, inputRow, hint, hintTerm, SharedFilterTerm);
+            Check(failures, "收起且存在非空词时底栏搜索保持蜜桃激活",
+                BrushMatches(activeSlot.Background, floating.FindResource("PeachTintBrush") as System.Windows.Media.Brush));
+
+            RaiseClick(searchButton);
+            Settle(floating);
+            var longTerm = new string('长', 101);
+            search.Text = longTerm;
+            Settle(floating);
+            RaiseClick(searchButton);
+            Settle(floating);
+            var hintText = VisualDescendants<TextBlock>(hintTerm).FirstOrDefault();
+            Check(failures, "101 字非空提示按 310 DIP 上限省略且保留完整领域值与可访问名",
+                hintTerm.MaxWidth == 310 && hintTerm.ActualWidth <= 310.5 &&
+                hintText is not null && hintText.TextTrimming == TextTrimming.CharacterEllipsis &&
+                string.Equals(workspace.Snapshot.Filter.NoteSearch, longTerm, StringComparison.Ordinal) &&
+                string.Equals(AutomationProperties.GetName(hintTerm), $"展开搜索：{longTerm}", StringComparison.Ordinal));
             Check(
                 failures,
                 "提示条状态按 Esc 清空并收起",
@@ -198,7 +272,9 @@ internal static class FloatingNoteSearchScenario
                 WindowValidationInput.RaisePreviewKey(floating, Key.Escape));
             Settle(floating);
             CheckCleared(failures, workspace, search, searchSlot, inputRow, hint);
+            Check(failures, "最终清空收起后底栏搜索取消激活", IsTransparent(activeSlot.Background));
 
+            VerifyHeightRevealMotion(floating, theme, searchSlot, searchButton, failures);
             if (failures.Count > 0)
             {
                 throw new InvalidOperationException(string.Join("；", failures));
@@ -214,6 +290,91 @@ internal static class FloatingNoteSearchScenario
             DeleteSettingsFiles(settingsPath);
         }
     }
+
+    private static void VerifyHeightRevealMotion(
+        FloatingWindow floating,
+        ApplicationTheme theme,
+        Grid searchSlot,
+        Button searchButton,
+        ICollection<string> failures)
+    {
+        double target;
+        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+        {
+            theme.Apply();
+            RaiseClick(searchButton);
+            Settle(floating);
+            target = searchSlot.ActualHeight;
+            Check(failures, "reduced 搜索展开应立即 Auto/1 且无时钟",
+                target > 0 && double.IsNaN(searchSlot.Height) && searchSlot.Opacity == 1 && !searchSlot.HasAnimatedProperties);
+            RaiseClick(searchButton);
+            Settle(floating);
+            Check(failures, "reduced 搜索收起应立即 Collapsed 且无时钟",
+                searchSlot.Visibility == Visibility.Collapsed && !searchSlot.HasAnimatedProperties);
+        }
+
+        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+        {
+            theme.Apply();
+            PointerClick(searchButton);
+            var expanding = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300,
+                () => IsRevealMidframe(searchSlot, target));
+            Check(failures, "搜索指针展开缺少真实 Height+Opacity 中间帧", expanding.Completed);
+            PointerClick(searchButton);
+            var collapsing = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300,
+                () => IsRevealMidframe(searchSlot, target) && searchSlot.Visibility == Visibility.Visible);
+            Check(failures, "搜索中途收起未从当前高度与透明度反向", collapsing.Completed);
+            PointerClick(searchButton);
+            Check(failures, "搜索展开→收起→展开应服从最后输入并到 Auto/1",
+                WindowValidationInput.WaitUntil(floating.Dispatcher, () => IsExpandedFinal(searchSlot), 1000));
+            PointerClick(searchButton);
+            Check(failures, "搜索收起完成才 Collapsed 且清除时钟",
+                WindowValidationInput.WaitUntil(floating.Dispatcher,
+                    () => searchSlot.Visibility == Visibility.Collapsed && !searchSlot.HasAnimatedProperties, 1000));
+
+            floating.Activate();
+            WindowValidationInput.RaisePreviewKey(floating, Key.F, ModifierKeys.Control);
+            var immediate = false;
+            _ = WindowValidationInput.PumpRenderedFrames(floating.Dispatcher, 300, () =>
+            {
+                immediate = IsExpandedFinal(searchSlot);
+                return true;
+            });
+            Check(failures, "Ctrl+F 展开搜索必须首个真实帧即时且无时钟", immediate);
+            WindowValidationInput.RaisePreviewKey(floating, Key.Escape);
+            Settle(floating);
+        }
+
+        theme.Apply();
+    }
+
+    private static bool IsRevealMidframe(FrameworkElement host, double target) =>
+        host.Visibility == Visibility.Visible && host.HasAnimatedProperties &&
+        host.ActualHeight > 0 && host.ActualHeight < target && host.Opacity > 0 && host.Opacity < 1;
+
+    private static bool IsExpandedFinal(FrameworkElement host) =>
+        host.Visibility == Visibility.Visible && double.IsNaN(host.Height) && host.ActualHeight > 0 &&
+        host.Opacity == 1 && !host.HasAnimatedProperties;
+
+    private static void PointerClick(ButtonBase button)
+    {
+        button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
+        });
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+
+    private static Rect Bounds(FrameworkElement element, FrameworkElement relativeTo) =>
+        element.TransformToVisual(relativeTo).TransformBounds(
+            new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    private static bool BrushMatches(System.Windows.Media.Brush? actual, System.Windows.Media.Brush? expected) =>
+        actual is System.Windows.Media.SolidColorBrush left &&
+        expected is System.Windows.Media.SolidColorBrush right && left.Color == right.Color;
+
+    private static bool IsTransparent(System.Windows.Media.Brush? brush) =>
+        brush is System.Windows.Media.SolidColorBrush { Color.A: 0 };
 
     private static void ObserveEntry(
         FloatingWindow floating,
@@ -304,6 +465,14 @@ internal static class FloatingNoteSearchScenario
         WindowValidationInput.Pump(floating.Dispatcher);
         floating.UpdateLayout();
         WindowValidationInput.Pump(floating.Dispatcher);
+        if (floating.FindName("FloatingNoteSearchSlot") is FrameworkElement slot)
+        {
+            _ = WindowValidationInput.WaitUntil(
+                floating.Dispatcher,
+                () => !slot.HasAnimatedProperties,
+                1000);
+            floating.UpdateLayout();
+        }
     }
 
     private static void Check(ICollection<string> failures, string description, bool passed)

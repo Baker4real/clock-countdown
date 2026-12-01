@@ -60,6 +60,13 @@ internal static partial class ValidationReport
         Check("MainWorkbenchDensity", ValidationExercises.RunMainWorkbenchDensityPreflight);
         Check("FloatingScrollContextHint", ValidationExercises.RunFloatingScrollContextHintPreflight);
         Check("DisclosureArrowMotion", ValidationExercises.RunDisclosureArrowMotionBehavior);
+        Check("SegmentIndicatorRapidSwitch", ValidationExercises.RunSegmentIndicatorRapidSwitchBehavior);
+        Check("MainWindowIssue363Polish", () =>
+        {
+            var result = MainWindowIssue363PolishScenario.Run(theme, "#363 管理窗口便签编辑卡、搜索、短轨、批量横幅与分组动效");
+            if (!result.Passed) throw new InvalidOperationException(result.Explanation);
+            return true;
+        });
         Check("ReminderCenterEntryVisualIdentity", ValidationExercises.ProbeReminderCenterEntryVisualIdentity);
         Check("WindowUiFontFamily", () => RunWindowUiFontFamilyPreflight(assetRoot));
         if (Check("MainWindowWorkAreaFit", () => ValidationExercises.RunMainWindowWorkAreaFitBehavior(assetRoot)))
@@ -132,6 +139,19 @@ internal static partial class ValidationReport
                 {
                     throw new InvalidOperationException(
                         $"{window.GetType().Name}.FontFamily 未绑定 UiFontFamily（actual=\"{actual}\"）。");
+                }
+
+                if (window is SettingsRecoveryWindow or InstanceActivationFailureWindow)
+                {
+                    var buttons = LogicalDescendants<Button>(window).ToArray();
+                    var sharedStylesAligned = buttons.Length > 0 && buttons.All(button =>
+                        ReferenceEquals(button.Style, window.FindResource("PrimaryButton")) ||
+                        ReferenceEquals(button.Style, window.FindResource("SecondaryButton")));
+                    if (window.AllowsTransparency || window.Content is not Border || !sharedStylesAligned)
+                    {
+                        throw new InvalidOperationException(
+                            $"{window.GetType().Name} 未使用 #368 非透明窗铬与共享主次按钮样式。");
+                    }
                 }
             }
 

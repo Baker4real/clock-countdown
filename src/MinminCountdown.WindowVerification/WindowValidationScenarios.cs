@@ -1701,10 +1701,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 AutomationProperties.GetName(window.FilterButton),
                 "打开筛选",
                 StringComparison.Ordinal) &&
-            string.Equals(
-                window.StatusText.Text,
-                $"筛选结果：{window.RecordCountText.Text}",
-                StringComparison.Ordinal);
+            // #364：重置后无筛选、无搜索且无瞬时业务消息，底栏必须静默。
+            string.Equals(window.StatusText.Text, string.Empty, StringComparison.Ordinal);
     }
 
     private CountdownIncrementalRefreshProbe ProbeCountdownIncrementalRefresh()
@@ -2019,6 +2017,9 @@ internal sealed partial class MainWindowValidationScenariosRunner
             if (!workStartErrorBelowField)
                 Console.Error.WriteLine($"PREFERENCE_FIELD_DIAGNOSTIC workStart: popup={window.PreferencesPopup.IsOpen}; salaryError={window.MonthlySalaryError.Visibility}; visible={window.WorkStartError.IsVisible}; text={window.WorkStartError.Text}; focused={window.WorkStart.IsKeyboardFocusWithin}; current={Keyboard.FocusedElement}; errorY={window.WorkStartError.TranslatePoint(new Point(), window.CountdownPreferencesSurface).Y}; fieldBottom={window.WorkStart.TranslatePoint(new Point(0, window.WorkStart.ActualHeight), window.CountdownPreferencesSurface).Y}");
 
+            // 修正前先取样真实错误画刷；修正后的状态栏允许恢复静默/筛选摘要（#364）。
+            var statusErrorForeground = window.StatusText.Foreground;
+
             // —— 偏好字段修正后错误清除（不保存，避免写入偏好）。
             window.WorkStart.Text = "09:00";
             WindowValidationInput.Pump(window.Dispatcher);
@@ -2027,42 +2028,44 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
             // —— 主次按钮角色：倒计时页唯一实心主行动是「＋ 添加倒计时」；
             WindowValidationInput.ClosePopupForCleanup(window.PreferencesPopup);
-            // #217「保存设置」为 CardAlt 次级表面 + 主文字色 + 可辨识的常态边界。
-            var solidPrimaryButtons = ProbeVisualDescendants<Button>(window.CountdownWorkspaceBody)
-                .Where(button => ReferenceEquals(button.Background, window.FindResource("MainActionBrush")))
+            // #362「保存设置」升级为暖珊瑚玫瑰主行动；「取消」保留暖奶油软胶囊次级角色。
+            var primaryButtons = ProbeVisualDescendants<Button>(window.CountdownWorkspaceBody)
+                .Where(button => ReferenceEquals(button.Background, window.FindResource("MainActionGradientBrush")))
                 .ToArray();
             var primarySecondaryRolesDistinct =
-                solidPrimaryButtons.Length == 1 &&
-                ReferenceEquals(solidPrimaryButtons[0], window.SaveCountdownButton) &&
-                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("CardAltBrush")) &&
-                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("ControlBorderBrush")) &&
-                ReferenceEquals(window.SavePreferencesButton.Foreground, window.FindResource("InkBrush")) &&
+                primaryButtons.Length == 1 &&
+                ReferenceEquals(primaryButtons[0], window.SaveCountdownButton) &&
+                ReferenceEquals(window.SavePreferencesButton.Background, window.FindResource("MainActionGradientBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.BorderBrush, window.FindResource("MainActionBrush")) &&
+                ReferenceEquals(window.SavePreferencesButton.Foreground, window.FindResource("MainActionTextBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.Background, window.FindResource("SecondaryCapsuleBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.BorderBrush, window.FindResource("SecondaryCapsuleBorderBrush")) &&
+                ReferenceEquals(window.CancelPreferencesButton.Foreground, window.FindResource("InkBrush")) &&
                 ApplicationTheme.MeetsContrast(
-                    (Color)window.FindResource("CardAltColor"),
+                    (Color)window.FindResource("SecondaryCapsuleColor"),
                     (Color)window.FindResource("InkColor"),
-                    4.5) &&
-                ReferenceEquals(window.SaveNoteButton.Background, window.FindResource("MainActionBrush"));
+                    7) &&
+                ReferenceEquals(window.SaveNoteButton.Background, window.FindResource("MainActionGradientBrush"));
 
-            // —— 白纸输入面：主窗倒计时页输入控件表面为 PanelBrush，与画布色分开；
-            // #312 单框日期控件由外层 Surface 承接 PanelBrush，内部文本框与箭头按钮保持透明不遮挡。
+            // #357 输入控件由外层 Surface 承接纯白 InputSlotBrush，内部文本框与箭头按钮保持透明不遮挡。
             window.CountdownDate.ApplyTemplate();
             var dateSurface = window.CountdownDate.Template.FindName("Surface", window.CountdownDate) as Border;
             var dateTextBox = window.CountdownDate.Template.FindName("PART_TextBox", window.CountdownDate)
                 as System.Windows.Controls.Primitives.DatePickerTextBox;
             var dateButton = window.CountdownDate.Template.FindName("PART_Button", window.CountdownDate) as Button;
             var inputSurfacesWhitePaper =
-                ReferenceEquals(window.CountdownName.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.MonthlySalary.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.CountdownTime.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.DisplayPrecision.Background, window.FindResource("PanelBrush")) &&
-                ReferenceEquals(window.CountdownDate.Background, window.FindResource("PanelBrush")) &&
+                ReferenceEquals(window.CountdownName.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.MonthlySalary.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.CountdownTime.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.DisplayPrecision.Background, window.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(window.CountdownDate.Background, window.FindResource("InputSlotBrush")) &&
                 dateSurface is not null &&
-                ReferenceEquals(dateSurface.Background, window.FindResource("PanelBrush")) &&
+                ReferenceEquals(dateSurface.Background, window.FindResource("InputSlotBrush")) &&
                 dateTextBox is not null &&
                 dateTextBox.Background is SolidColorBrush { Color.A: 0 } &&
                 dateButton is not null &&
                 dateButton.Background is SolidColorBrush { Color.A: 0 } &&
-                !((Color)window.FindResource("PanelColor")).Equals((Color)window.FindResource("BackgroundColor"));
+                !((Color)window.FindResource("InputSlotColor")).Equals((Color)window.FindResource("BackgroundColor"));
 
             // —— 文本选区高亮：独立语义色（不得复用 PeachLine 结构线色）且 0.4 合成肉眼可辨。
             var selectionBrush = window.CountdownName.SelectionBrush;
@@ -2096,11 +2099,14 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 statusBarSurface is not null &&
                 ReferenceEquals(statusBarSurface.Background, window.FindResource("StatusBarBrush")) &&
                 ReferenceEquals(statusBarSurface.BorderBrush, window.FindResource("PeachLineBrush")) &&
-                ReferenceEquals(window.StatusText.Foreground, window.FindResource("DangerBrush")) &&
+                ReferenceEquals(statusErrorForeground, window.FindResource("DangerBrush")) &&
                 ApplicationTheme.MeetsContrast(
                     (Color)window.FindResource("StatusBarColor"),
                     (Color)window.FindResource("DangerColor"),
                     4.5);
+
+            if (!statusBarSurfaceErrorContrast)
+                Console.Error.WriteLine($"STATUS_BAR_ERROR_CONTRAST_DIAGNOSTIC: text='{window.StatusText.Text}'; foreground={window.StatusText.Foreground}; danger={window.FindResource("DangerBrush")}; surface={statusBarSurface?.Background}; border={statusBarSurface?.BorderBrush}");
 
             // —— 提醒规则选中圆点/描边：焦点·强调轨语义色 ActiveBrush，对编辑卡画布 ≥ 3:1。
             window.CountdownReminderNoRadio.ApplyTemplate();
@@ -4149,7 +4155,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         public void Dispose() => _window.LocationChanged -= OnLocationChanged;
     }
 
-    // #250：悬浮窗共享表面圆角取样——倒计时行底色与便签卡（Card）、「…」菜单弹层（Section）。
+    // #250/#359：主倒计时行底色仍为 Card；次倒计时与便签统一矢量卡独立取样，「…」菜单弹层为 Section。
     // 悬浮外壳、快速新增、滚动条、强调轨、徽章与数字色块按各自章节派生，不在取样范围。
     internal IReadOnlyList<SurfaceRadiusSample> SharedSurfaceRadiiForValidation()
     {
@@ -4163,7 +4169,13 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             {
                 if (root.Children.OfType<Border>().FirstOrDefault() is { } tint)
                 {
-                    samples.Add(new SurfaceRadiusSample("Card", "FloatingCountdownRowTint", tint.CornerRadius));
+                    var isVectorCard = BrushMatchesResource(
+                        tint.Background,
+                        window.TryFindResource("FloatingVectorCardBrush"));
+                    samples.Add(new SurfaceRadiusSample(
+                        isVectorCard ? "FloatingVectorCard" : "Card",
+                        isVectorCard ? "FloatingCountdownVectorCard" : "FloatingCountdownRowTint",
+                        tint.CornerRadius));
                 }
             }
 
@@ -4171,7 +4183,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             WindowValidationInput.Pump(window.Dispatcher);
             foreach (var card in window.FloatingRows.Children.OfType<Border>())
             {
-                samples.Add(new SurfaceRadiusSample("Card", "FloatingNoteCard", card.CornerRadius));
+                samples.Add(new SurfaceRadiusSample("FloatingVectorCard", "FloatingNoteCard", card.CornerRadius));
             }
 
             if (NoteOverflowTriggersForValidation().FirstOrDefault() is { } trigger)
@@ -4287,6 +4299,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             TraceAnchoringForValidation("after-keyboard-focus-probe");
             // 放在最后：设置按钮与“…”编辑会揭示管理窗口，避免扰动前面的聚焦类探针。
             var bottomCommand = ProbeBottomCommandScenarios();
+            bottomCommand = bottomCommand with
+            {
+                QuickAddReopensAtTop = bottomCommand.QuickAddReopensAtTop &&
+                    ProbeQuickAddExceptionCleanupReopensAtTop()
+            };
             TraceAnchoringForValidation("after-bottom-command-probe");
             var structure = ProbeStructureScenarios();
 
@@ -4325,7 +4342,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.FindName("FloatingManageReminderRules") is Button &&
                 window.FindName("FloatingReminderRulesSummary") is TextBlock,
             window.FloatingManageReminderRules.Visibility == Visibility.Visible &&
-                window.FloatingReminderRulesSummary.Visibility == Visibility.Visible,
+                window.FloatingReminderRulesSummary.Visibility == Visibility.Collapsed,
             window.FloatingManageReminderRules.Width <= 116,
             window.FindName("FloatingReminder") is null &&
                 window.FindName("FloatingReminderSchedule") is null &&
@@ -5229,10 +5246,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             .ToArray();
 
     /// <summary>
-    ///     #117 悬浮窗便签底部命令区与卡片新视觉探针：默认收起的“＋ 添加便签”、“设置”打开主窗口、
-    ///     “…”菜单编辑/删除、日期印记 pastel 轮换、卡底交替与手写体装饰。
+    ///     #117/#359 悬浮窗便签底部命令区与卡片视觉探针：默认收起的“＋ 添加便签”、“设置”打开主窗口、
+    ///     “…”菜单编辑/删除、日期印记 pastel 轮换、统一暖白矢量卡底与手写体装饰。
     /// </summary>
-    private FloatingBottomCommandScenarios ProbeBottomCommandScenarios()
+    private FloatingBottomCommandScenarios ProbeBottomCommandScenarios(
+        Action? afterQuickAddScrolledForValidation = null)
     {
         var originalWorkspace = _workspace;
         var originalFilter = Workspace.Snapshot.Filter;
@@ -5297,12 +5315,11 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     BrushMatchesResource(
                         FindNoteCardDateStamp(pair.card)?.Background,
                         window.TryFindResource(stampPaletteKeys[pair.index % stampPaletteKeys.Length])));
-            var cardSurfacesAlternate =
+            var cardSurfacesUseUnifiedVector =
                 cards.Count >= 3 &&
-                cards.Select((card, index) => (card, index)).All(pair =>
-                    ReferenceEquals(
-                        pair.card.Background,
-                        window.TryFindResource(pair.index % 2 == 0 ? FloatingThemePalette.Daylight.NoteCardBrushKey : "NoteWhiteBrush")));
+                cards.All(card => BrushMatchesResource(
+                    card.Background,
+                    window.TryFindResource("FloatingVectorCardBrush")));
 
             var tagResult = Workspace.Apply(new CreateTagChange(
                 $"悬浮探针-{Guid.NewGuid():N}"[..17],
@@ -5320,6 +5337,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 window.UpdateLayout();
                 window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 WindowValidationInput.Pump(window.Dispatcher);
+                WindowValidationInput.WaitUntil(window.Dispatcher,
+                    () => window.FloatingNoteEntry.IsVisible &&
+                          double.IsNaN(window.FloatingNoteEntry.Height) &&
+                          !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
                 window.UpdateLayout();
                 toggleExpandsWithFilterTags =
                     window.FloatingNoteEntry.IsVisible &&
@@ -5329,18 +5350,19 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     window.FloatingOpenSettings.IsVisible &&
                     window.FloatingOpenSettings.IsTabStop &&
                     ValidationBounds(window.FloatingNotesCommandScroller).Bottom <= window.ActualHeight + 0.5 &&
-                    ValidationBounds(window.FloatingNoteEntry).Top >=
-                        ValidationBounds(window.FloatingNotesCommandScroller).Top - 0.5 &&
-                    ValidationBounds(window.FloatingNoteEntry).Top <=
-                        ValidationBounds(window.FloatingNotesCommandScroller).Bottom + 0.5 &&
+                    Math.Abs(
+                        ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                        ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5 &&
                     window.FloatingTags.SelectedTagIds.SequenceEqual(
                         new[] { createdTag.Id },
                         StringComparer.Ordinal) &&
                     window.FloatingNoteText.IsEnabled &&
                     window.FloatingNoteDate.IsEnabled;
-
                 window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 WindowValidationInput.Pump(window.Dispatcher);
+                WindowValidationInput.WaitUntil(window.Dispatcher,
+                    () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                          !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
                 window.UpdateLayout();
                 toggleCollapses =
                     window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
@@ -5487,6 +5509,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 window.FloatingNotesCommandScroller.ScrollToBottom();
                 WindowValidationInput.Pump(window.Dispatcher);
                 window.UpdateLayout();
+                afterQuickAddScrolledForValidation?.Invoke();
                 var commandAreaBottom = ValidationBounds(window.FloatingNotesCommandArea).Bottom;
                 var scrolledBarBounds = ValidationBounds(window.FloatingNotesCommandBar);
                 var commandBarReachableAtBottom =
@@ -5501,12 +5524,15 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 WindowValidationInput.Pump(window.Dispatcher);
                 window.UpdateLayout();
                 var noteTextTop = ValidationBounds(window.FloatingNoteText).Top;
+                var fieldsTopAfterHome = ValidationBounds(
+                    (FrameworkElement)window.FindName("FloatingNoteFields")).Top;
                 var entryTopAfterHome = ValidationBounds(window.FloatingNoteEntry).Top;
                 var entryRestoredToTop =
                     window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
-                    Math.Abs(entryTopAfterHome - expandedScrollerBounds.Top) <= 0.5 &&
-                    noteTextTop >= expandedScrollerBounds.Top - 0.5 &&
-                    noteTextTop <= expandedScrollerBounds.Top + 24;
+                    Math.Abs(expandedScrollerBounds.Top - entryTopAfterHome - 25) <= 0.5 &&
+                    Math.Abs(fieldsTopAfterHome - expandedScrollerBounds.Top) <= 0.5 &&
+                    noteTextTop >= fieldsTopAfterHome - 0.5 &&
+                    noteTextTop <= fieldsTopAfterHome + 6;
 
                 window.SetQuickAddExpanded(false);
                 window.FloatingNoteText.Text = string.Empty;
@@ -5544,7 +5570,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 noteMenuProvidesEdit,
                 noteMenuDeleteConfirms,
                 pastelStampsRotate,
-                cardSurfacesAlternate,
+                cardSurfacesUseUnifiedVector,
                 handwrittenDecorationLands,
                 quickAddPlaceholderMirrorsManager,
                 quickAddToggleSecondaryWhenExpanded,
@@ -5554,6 +5580,13 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         }
         finally
         {
+            // 任何异常路径都先复位命令区请求偏移，再收起并清理后续状态；否则 _quickAddExpanded
+            // 仍为 true 时，下一次展开不会触发产品 opening 回顶，旧偏移会直接复现。
+            window.FloatingNotesCommandScroller.ScrollToHome();
+            window.SetQuickAddExpanded(false);
+            window.FloatingNoteText.Text = string.Empty;
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
             foreach (var id in createdNoteIds)
             {
                 Workspace.Apply(new DeleteNoteChange(id));
@@ -5574,6 +5607,54 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                 managerWindow.Activate();
                 WindowValidationInput.Pump(window.Dispatcher);
             }
+        }
+    }
+
+    // CODING_STANDARDS「验证探针收尾复原它改过的窗口状态」：不仅走正常收起路径，还在真实共享探针
+    // 滚到底后注入异常。外层 finally 必须先回顶再收起；随后再次展开长正文仍须从表单顶部开始。
+    private bool ProbeQuickAddExceptionCleanupReopensAtTop()
+    {
+        var originalWorkspace = _workspace;
+        var expected = new InvalidOperationException("快速新增共享探针异常收尾回归");
+        var observedExpectedException = false;
+        try
+        {
+            try
+            {
+                _ = ProbeBottomCommandScenarios(afterQuickAddScrolledForValidation: () => throw expected);
+            }
+            catch (InvalidOperationException exception) when (ReferenceEquals(exception, expected))
+            {
+                observedExpectedException = true;
+            }
+
+            var collapsedAfterException =
+                window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                window.FloatingNotesCommandScroller.VerticalOffset <= 0.5;
+
+            ShowWorkspace(WorkspaceKind.Notes);
+            window.SetQuickAddExpanded(true);
+            window.FloatingNoteText.Text = new string('敏', 60);
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+            var reopensAtTop =
+                observedExpectedException &&
+                window.FloatingNoteEntry.IsVisible &&
+                window.FloatingNotesCommandScroller.ScrollableHeight > 0.5 &&
+                window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
+                Math.Abs(
+                    ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                    ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5;
+            return collapsedAfterException && reopensAtTop;
+        }
+        finally
+        {
+            window.FloatingNotesCommandScroller.ScrollToHome();
+            window.SetQuickAddExpanded(false);
+            window.FloatingNoteText.Text = string.Empty;
+            ShowWorkspace(originalWorkspace);
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
         }
     }
 
@@ -5618,6 +5699,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
     {
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.IsVisible &&
+                  double.IsNaN(window.FloatingNoteEntry.Height) &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.FloatingNoteText.Text = textBeforeCollapse;
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
@@ -5630,11 +5715,18 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
         collapse();
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.UpdateLayout();
         var collapsed = window.FloatingNoteEntry.Visibility == Visibility.Collapsed;
 
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.IsVisible &&
+                  double.IsNaN(window.FloatingNoteEntry.Height) &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.FloatingNoteText.Text = textAfterReopen;
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
@@ -5642,11 +5734,16 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.FloatingNoteEntry.IsVisible &&
             window.FloatingNotesCommandScroller.ScrollableHeight > 0.5 &&
             window.FloatingNotesCommandScroller.VerticalOffset <= 0.5 &&
-            Math.Abs(ValidationBounds(window.FloatingNoteEntry).Top - ValidationBounds(window.FloatingNotesCommandScroller).Top) <= 0.5;
+            Math.Abs(
+                ValidationBounds(window.FloatingNotesCommandScroller).Top -
+                ValidationBounds(window.FloatingNoteEntry).Top - 25) <= 0.5;
 
         window.FloatingAddNoteToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         window.FloatingNoteText.Text = string.Empty;
         WindowValidationInput.Pump(window.Dispatcher);
+        WindowValidationInput.WaitUntil(window.Dispatcher,
+            () => window.FloatingNoteEntry.Visibility == Visibility.Collapsed &&
+                  !window.FloatingNoteEntry.HasAnimatedProperties, 1000);
         window.UpdateLayout();
         return scrolledDown && collapsed && reopenedAtTop;
     }
@@ -5769,7 +5866,6 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     WindowValidationInput.Pump(window.Dispatcher);
                 }
 
-                var expectedHighlight = (Application.Current.FindResource("MainActionBrush") as SolidColorBrush)?.Color;
                 var expectedText = (Application.Current.FindResource("MainActionTextBrush") as SolidColorBrush)?.Color;
                 for (var index = 0; index < items.Length; index++)
                 {
@@ -5790,10 +5886,12 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                         failures.Add($"「{item.Header}」挂了默认系统 FocusVisualStyle");
                     }
 
-                    if ((item.Background as SolidColorBrush)?.Color != expectedHighlight ||
+                    var expectedItemHighlight = (Application.Current.FindResource(
+                        index == items.Length - 1 ? "DangerBrush" : "MainActionBrush") as SolidColorBrush)?.Color;
+                    if ((item.Background as SolidColorBrush)?.Color != expectedItemHighlight ||
                         (item.Foreground as SolidColorBrush)?.Color != expectedText)
                     {
-                        failures.Add($"「{item.Header}」高亮色未使用共享主行动色");
+                        failures.Add($"「{item.Header}」高亮色未使用共享{(index == items.Length - 1 ? "危险" : "主行动")}色");
                     }
                 }
 
@@ -6601,7 +6699,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             checks["TagSelectorPopup"] =
                 tagPopupOpened &&
                 popupRoot is Border popupSurface &&
-                BorderUsesQuickAddSurface(popupSurface, "ControlBorderBrush") &&
+                BorderUsesQuickAddSurface(popupSurface, "OverlayBorderBrush") &&
                 popupSearch is not null &&
                 TextBoxUsesQuickAddTheme(popupSearch);
             checks["CheckBox"] = popupCheckBox is not null && CheckBoxUsesQuickAddTheme(popupCheckBox);
@@ -6860,10 +6958,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             }
         }
 
-        AddForEach("TextBox", textBoxes, "CanvasBrush", "InkBrush", "ControlBorderBrush", "ActiveBrush", "CardBrush");
-        AddForEach("DatePicker", datePickers, "CanvasBrush", "InkBrush", "ControlBorderBrush");
-        AddForEach("ComboBox", comboBoxes, "CanvasBrush", "InkBrush", "ControlBorderBrush");
-        AddForEach("TagSelector", [window.FloatingTags, window.FloatingTags.PopupTrigger], "CardAltBrush", "InkBrush", "ControlBorderBrush");
+        AddForEach("TextBox", textBoxes, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush", "ActiveBrush", "CardBrush");
+        AddForEach("DatePicker", datePickers, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
+        AddForEach("ComboBox", comboBoxes, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
+        AddForEach("TagSelector", [window.FloatingTags, window.FloatingTags.PopupTrigger], "CanvasBrush", "InkBrush", "ControlBorderBrush", "SecondaryCapsuleBrush", "SecondaryCapsuleBorderBrush");
 
         if (!checks["TagSelectorPopup"])
         {
@@ -6984,7 +7082,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         textBox.ApplyTemplate();
         var surfaceMatches = textBox.Style is not null &&
             textBox.Template is not null &&
-            Equals(textBox.Background, textBox.TryFindResource("CanvasBrush")) &&
+            Equals(textBox.Background, textBox.TryFindResource("InputSlotBrush")) &&
             Equals(
                 textBox.Foreground,
                 textBox.TryFindResource(
@@ -6992,8 +7090,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                     ReferenceEquals(textBox, window.FloatingNoteSearch)
                         ? "FloatingNoteInputTextBrush"
                         : "InkBrush")) &&
-            Equals(textBox.BorderBrush, textBox.TryFindResource("ControlBorderBrush")) &&
-            UsesQuickAddResources(textBox, "CanvasBrush", "InkBrush", "ControlBorderBrush");
+            Equals(textBox.BorderBrush, textBox.TryFindResource("InputSlotBorderBrush")) &&
+            UsesQuickAddResources(textBox, "InputSlotBrush", "InkBrush", "InputSlotBorderBrush");
         return surfaceMatches &&
             UsesQuickAddResources(textBox, "ActiveBrush", "CardBrush");
     }
@@ -7044,8 +7142,17 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
     private bool ControlUsesQuickAddSurface(Control control)
     {
-        var surfaceKey = control is Button ? "CardAltBrush" : "CanvasBrush";
-        var borderKey = control is System.Windows.Controls.Calendar ? "PeachLineBrush" : "ControlBorderBrush";
+        var input = control is TextBox or DatePicker or ComboBox;
+        var surfaceKey = control is Button
+            ? "SecondaryCapsuleBrush"
+            : control is System.Windows.Controls.Calendar
+                ? "OverlaySurfaceBrush"
+                : input ? "InputSlotBrush" : "CanvasBrush";
+        var borderKey = control is System.Windows.Controls.Calendar
+            ? "OverlayBorderBrush"
+            : control is Button
+                ? "SecondaryCapsuleBorderBrush"
+                : input ? "InputSlotBorderBrush" : "ControlBorderBrush";
         return control.Style is not null &&
             control.Template is not null &&
             Equals(control.Background, control.TryFindResource(surfaceKey)) &&
@@ -7054,10 +7161,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             UsesQuickAddResources(control, surfaceKey, "InkBrush", borderKey);
     }
 
-    private bool BorderUsesQuickAddSurface(Border border, string borderResourceKey = "PeachLineBrush") =>
-        Equals(border.Background, border.TryFindResource("CanvasBrush")) &&
+    private bool BorderUsesQuickAddSurface(Border border, string borderResourceKey = "OverlayBorderBrush") =>
+        Equals(border.Background, border.TryFindResource("OverlaySurfaceBrush")) &&
         Equals(border.BorderBrush, border.TryFindResource(borderResourceKey)) &&
-        UsesQuickAddResources(border, "CanvasBrush", borderResourceKey);
+        UsesQuickAddResources(border, "OverlaySurfaceBrush", borderResourceKey);
 
     private bool UsesQuickAddResources(FrameworkElement element, params string[] keys) =>
         keys.All(key =>
@@ -7354,7 +7461,7 @@ internal sealed record FloatingBottomCommandScenarios(
     bool NoteMenuProvidesEdit,
     bool NoteMenuDeleteConfirms,
     bool PastelStampsRotate,
-    bool CardSurfacesAlternate,
+    bool CardSurfacesUseUnifiedVector,
     bool HandwrittenDecorationLands,
     bool QuickAddPlaceholderMirrorsManager,
     bool QuickAddToggleSecondaryWhenExpanded,
@@ -7378,7 +7485,7 @@ internal sealed record FloatingBottomCommandScenarios(
 
     public bool PastelIndexPass =>
         PastelStampsRotate &&
-        CardSurfacesAlternate;
+        CardSurfacesUseUnifiedVector;
 
     public bool AllPassed =>
         DefaultCollapsedInNotes &&
@@ -7694,7 +7801,7 @@ internal sealed record FloatingQuickAddPaletteBindingValidation(
 
 internal static class FloatingQuickAddPaletteBindings
 {
-    private const string DayInputSurface = "FloatingDayNoteInputBrush";
+    private const string DayInputSurface = "PanelBrush";
     private const string DayInputText = "FloatingDayNoteInputTextBrush";
     private const string DayError = "FloatingDayErrorBrush";
     internal static IReadOnlyList<string> KnownResourceKeys { get; } =

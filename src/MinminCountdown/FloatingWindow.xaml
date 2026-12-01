@@ -168,12 +168,55 @@
             <TextBox x:Name="FloatingNoteSearch"
                      MaxLength="140"
                      MinHeight="36"
+                     Padding="32,0,44,0"
                      VerticalContentAlignment="Center"
-                     Background="{DynamicResource CanvasBrush}"
-                     BorderBrush="{DynamicResource ControlBorderBrush}"
+                     Background="{DynamicResource InputSlotBrush}"
+                     BorderBrush="{DynamicResource InputSlotBorderBrush}"
                      Foreground="{DynamicResource FloatingNoteInputTextBrush}" />
+            <Path x:Name="FloatingNoteSearchIcon"
+                  Width="14"
+                  Height="14"
+                  Margin="10,0,0,0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  Data="{StaticResource IconSearchGeometry}"
+                  Stroke="{DynamicResource FloatingMutedBrush}"
+                  StrokeThickness="1.6"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  Stretch="Uniform"
+                  IsHitTestVisible="False"
+                  Focusable="False" />
+            <Button x:Name="FloatingNoteSearchClear"
+                    Width="28"
+                    Height="28"
+                    MinWidth="0"
+                    MinHeight="0"
+                    Margin="0,0,8,0"
+                    Padding="0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    BorderThickness="0"
+                    Focusable="False"
+                    KeyboardNavigation.IsTabStop="False"
+                    Visibility="Collapsed"
+                    Style="{DynamicResource SecondaryButton}"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    AutomationProperties.Name="清空当前搜索词"
+                    ToolTip="清空当前搜索词">
+              <Path Width="10"
+                    Height="10"
+                    Stretch="Uniform"
+                    Data="{StaticResource IconCloseGeometry}"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                    StrokeThickness="1.8"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    IsHitTestVisible="False" />
+            </Button>
             <TextBlock x:Name="FloatingNoteSearchPlaceholder"
-                       Margin="8,6,8,0"
+                       Margin="32,0,44,0"
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource FloatingMutedBrush}"
                        FontSize="{DynamicResource TypeCaptionFontSize}"
@@ -190,6 +233,7 @@
             <Button x:Name="FloatingNoteSearchHintTerm"
                     HorizontalAlignment="Left"
                     HorizontalContentAlignment="Left"
+                    MaxWidth="310"
                     MinHeight="36"
                     Height="36"
                     Padding="8,0"
@@ -324,6 +368,7 @@
             <Grid Margin="12,10,0,29">
               <local:InteractiveStatusTextBlock x:Name="FloatingIncome"
                        FontSize="{DynamicResource TypeCaptionFontSize}"
+                       HorizontalAlignment="Left"
                        FocusVisualStyle="{x:Null}"
                        Typography.NumeralAlignment="Tabular"
                        Foreground="{DynamicResource FloatingMutedBrush}" />
@@ -369,8 +414,45 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
+          <Border x:Name="FloatingNoteEntry"
+                  Grid.Row="0"
+                  Width="319"
+                  HorizontalAlignment="Left"
+                  Margin="9,0,0,0"
+                  Background="{DynamicResource PanelBrush}"
+                  BorderBrush="{DynamicResource FloatingDayBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6"
+                  ClipToBounds="True"
+                  Visibility="Collapsed">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Border x:Name="FloatingQuickAddTopShell"
+                      Grid.Row="0"
+                      Height="24"
+                      Background="{DynamicResource PanelBrush}"
+                      BorderBrush="{DynamicResource PeachLineBrush}"
+                      BorderThickness="0,0,0,1"
+                      CornerRadius="6,6,0,0"
+                      IsHitTestVisible="False">
+                <Border x:Name="FloatingQuickAddShortMarker"
+                        Width="18"
+                        Height="3"
+                        Margin="12,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        CornerRadius="1.5"
+                        Background="{DynamicResource FloatingHeaderDangerBrush}"
+                        IsHitTestVisible="False" />
+              </Border>
           <ScrollViewer x:Name="FloatingNotesCommandScroller"
-                        Grid.Row="0"
+                        Grid.Row="1"
+                        MaxHeight="88"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled"
                         Focusable="False">
@@ -454,23 +536,9 @@
               </Setter>
             </Style>
           </ScrollViewer.Resources>
-          <Border x:Name="FloatingNoteEntry"
-                  Width="319"
-                  HorizontalAlignment="Left"
-                  Margin="9,0,0,0"
-                  Padding="10,6,10,6"
-                  Background="{DynamicResource FloatingDayNoteInputBrush}"
-                  BorderBrush="{DynamicResource FloatingDayBorderBrush}"
-                  BorderThickness="1,1,1,0"
-                  CornerRadius="6,6,0,0"
-                  Visibility="Collapsed">
+          <Border x:Name="FloatingNoteFields"
+                  Padding="2,6,2,6">
             <StackPanel>
-              <Border Width="18"
-                      Height="3"
-                      Margin="2,-2,0,4"
-                      HorizontalAlignment="Left"
-                      Background="{DynamicResource FloatingHeaderDangerBrush}"
-                      IsHitTestVisible="False" />
               <Grid>
                 <TextBox x:Name="FloatingNoteText"
                          MaxHeight="88"
@@ -481,7 +549,7 @@
                          VerticalScrollBarVisibility="Auto" />
                 <!-- #149：快速新增正文占位文与管理窗口便签内容占位一致（DESIGN §4 占位文表）。 -->
                 <TextBlock x:Name="FloatingNoteTextPlaceholder"
-                           Margin="8,6,8,0"
+                           Margin="12,6,12,0"
                            VerticalAlignment="Top"
                            FontSize="{DynamicResource TypeCaptionFontSize}"
                            Foreground="{DynamicResource FloatingMutedBrush}"
@@ -516,8 +584,27 @@
                         Grid.Column="1"
                         Width="116"
                         Margin="{local:SpacingThickness Left=SpacingUnit}"
-                        Content="提醒规则"
-                        Style="{DynamicResource SecondaryButton}" />
+                        Style="{DynamicResource SecondaryButton}">
+                  <StackPanel Orientation="Horizontal"
+                              VerticalAlignment="Center">
+                    <Path Width="14"
+                          Height="14"
+                          Margin="0,0,5,0"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Data="{StaticResource IconBellOutlineGeometry}"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          IsHitTestVisible="False" />
+                    <TextBlock x:Name="FloatingManageReminderRulesText"
+                               FontSize="{DynamicResource TypeCaptionFontSize}"
+                               Text="提醒规则"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </Grid>
               <TextBlock x:Name="FloatingNoteDateError"
                          FontSize="{DynamicResource TypeCaptionFontSize}"
@@ -530,7 +617,8 @@
                          Margin="2,5,2,0"
                          Foreground="{DynamicResource FloatingNoteInputTextBrush}"
                          Text="不提醒"
-                         TextWrapping="Wrap" />
+                         TextWrapping="Wrap"
+                         Visibility="Collapsed" />
               <TextBlock x:Name="FloatingReminderMessage"
                          FontSize="{DynamicResource TypeCaptionFontSize}"
                          Margin="2,3,2,0"
@@ -546,17 +634,17 @@
             </StackPanel>
           </Border>
           </ScrollViewer>
+          <Border x:Name="FloatingQuickAddFooterDivider"
+                  Grid.Row="2"
+                  Height="1"
+                  Background="{DynamicResource PeachLineBrush}"
+                  IsHitTestVisible="False" />
           <Border x:Name="FloatingNoteActionRow"
-                  Grid.Row="1"
-                  Width="319"
-                  HorizontalAlignment="Left"
-                  Margin="9,0,0,0"
-                  Padding="10,4,10,4"
-                  Background="{DynamicResource FloatingDayNoteInputBrush}"
-                  BorderBrush="{DynamicResource FloatingDayBorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="0,0,6,6"
-                  Visibility="Collapsed">
+                  Grid.Row="3"
+                  Padding="10,1,10,1"
+                  Background="{DynamicResource PanelBrush}"
+                  BorderThickness="0"
+                  CornerRadius="0,0,6,6">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -569,6 +657,8 @@
                       Margin="{local:SpacingThickness Left=SpacingUnit}"
                       Content="添加"
                       Style="{DynamicResource PrimaryButton}" />
+            </Grid>
+          </Border>
             </Grid>
           </Border>
           <Grid x:Name="FloatingNotesCommandBar"
@@ -619,24 +709,33 @@
                       FocusVisualStyle="{x:Null}"
                       Style="{DynamicResource SecondaryButton}"
                       ToolTip="搜索便签">
-                <Grid Width="16" Height="16">
-                  <Ellipse Width="9"
-                           Height="9"
-                           Margin="1,1,0,0"
-                           HorizontalAlignment="Left"
-                           VerticalAlignment="Top"
-                           Fill="Transparent"
-                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                           StrokeThickness="1.6" />
-                  <Line X1="8.2"
-                        Y1="8.2"
-                        X2="14.5"
-                        Y2="14.5"
-                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                        StrokeThickness="1.6"
-                        StrokeStartLineCap="Round"
-                        StrokeEndLineCap="Round" />
-                </Grid>
+                <Border x:Name="FloatingSearchNotesActiveSlot"
+                        Width="28"
+                        Height="28"
+                        CornerRadius="14"
+                        Background="Transparent"
+                        IsHitTestVisible="False"
+                        Focusable="False"
+                        AutomationProperties.AutomationId="FloatingSearchNotesActiveSlot">
+                  <Grid Width="16" Height="16">
+                    <Ellipse Width="9"
+                             Height="9"
+                             Margin="1,1,0,0"
+                             HorizontalAlignment="Left"
+                             VerticalAlignment="Top"
+                             Fill="Transparent"
+                             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                             StrokeThickness="1.6" />
+                    <Line X1="8.2"
+                          Y1="8.2"
+                          X2="14.5"
+                          Y2="14.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                          StrokeThickness="1.6"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" />
+                  </Grid>
+                </Border>
               </Button>
               <Button x:Name="FloatingOpenSettings"
                       MinHeight="38"

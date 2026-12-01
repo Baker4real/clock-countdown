@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -20,6 +21,11 @@ internal sealed class ApplicationTheme : IDisposable
         Token("BackgroundColor", "BackgroundBrush", "#FFFDF0E4", SystemColorRole.Window),
         Token("CardColor", "CardBrush", "#FFFEFCFB", SystemColorRole.Window),
         Token("PanelColor", "PanelBrush", "#FFFFFDFC", SystemColorRole.Window),
+        // #360：浮层独立暖瓷 Surface、细边、弥散阴影与未选中 hover；高对比由 Surface 样式去阴影。
+        Token("OverlaySurfaceColor", "OverlaySurfaceBrush", "#FFFFFFFE", SystemColorRole.Window),
+        Token("OverlayBorderColor", "OverlayBorderBrush", "#FFE6CBC0", SystemColorRole.WindowText),
+        Token("OverlayShadowColor", "OverlayShadowBrush", "#1E3B190D", SystemColorRole.WindowText),
+        Token("OverlayHoverColor", "OverlayHoverBrush", "#FFFCEAE3", SystemColorRole.Control),
         Token("CardAltColor", "CardAltBrush", "#FFFEF9F5", SystemColorRole.Window),
         Token("StatusBarColor", "StatusBarBrush", "#FFFDFAF8", SystemColorRole.Window),
         Token("NoteColor", "NoteBrush", "#FFFEF5DC", SystemColorRole.Window),
@@ -37,33 +43,56 @@ internal sealed class ApplicationTheme : IDisposable
         Token("ActiveHoverColor", "ActiveHoverBrush", "#FFB84A36", SystemColorRole.Highlight),
         // #151：文本选区高亮独立语义色（不得复用 1px 结构线色）。
         Token("SelectionColor", "SelectionBrush", "#FFD4526A", SystemColorRole.Highlight),
-        // #199：主窗口与悬浮窗统一使用深玫粉主行动；Danger 保留砖红。
-        Token("MainActionColor", "MainActionBrush", "#FFC23E68", SystemColorRole.Highlight),
-        Token("MainActionHoverColor", "MainActionHoverBrush", "#FFB0355D", SystemColorRole.Highlight),
-        Token("MainActionPressedColor", "MainActionPressedBrush", "#FF9B2D50", SystemColorRole.Highlight),
-        Token("MainActionFocusColor", "MainActionFocusBrush", "#FFA87324", SystemColorRole.Highlight),
-        Token("MainActionTextColor", "MainActionTextBrush", "#FFFDFC", SystemColorRole.HighlightText),
-        // 历史珊瑚语义色；#217 次级按钮使用 CardAlt + ControlBorder。
+        // #357（用户 2026-11-27 改定）：纯色语义供菜单、勾选和日历等消费；按钮表面另用冻结纵向渐变。
+        Token("MainActionColor", "MainActionBrush", "#FFC33957", SystemColorRole.Highlight),
+        Token("MainActionTopColor", "MainActionTopBrush", "#FFBD405C", SystemColorRole.Highlight),
+        Token("MainActionHoverColor", "MainActionHoverBrush", "#FFB82E4C", SystemColorRole.Highlight),
+        Token("MainActionHoverTopColor", "MainActionHoverTopBrush", "#FFC23A58", SystemColorRole.Highlight),
+        Token("MainActionPressedColor", "MainActionPressedBrush", "#FFA62642", SystemColorRole.Highlight),
+        Token("MainActionFocusColor", "MainActionFocusBrush", "#FFC33957", SystemColorRole.Highlight),
+        Token("MainActionTextColor", "MainActionTextBrush", "#FFFDFB", SystemColorRole.HighlightText),
+        Token("MainActionInnerHighlightColor", "MainActionInnerHighlightBrush", "#38FFFFFF", SystemColorRole.HighlightText),
+        // 历史珊瑚语义色保留给既有调用；#357 次级按钮与输入槽使用独立分层语义。
         Token("CoralActionColor", "CoralActionBrush", "#FFD68481", SystemColorRole.Window),
         Token("PeachLineColor", "PeachLineBrush", "#FFF6DFD3", SystemColorRole.WindowText),
         Token("ControlBorderColor", "ControlBorderBrush", "#FFA87866", SystemColorRole.WindowText),
+        Token("WhisperBorderColor", "WhisperBorderBrush", "#FFF2DCD0", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleColor", "SecondaryCapsuleBrush", "#FFF9EAE1", SystemColorRole.Window),
+        Token("SecondaryCapsuleBorderColor", "SecondaryCapsuleBorderBrush", "#FFEBCAC0", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleHoverColor", "SecondaryCapsuleHoverBrush", "#FFFCEEE7", SystemColorRole.Window),
+        Token("SecondaryCapsuleHoverBorderColor", "SecondaryCapsuleHoverBorderBrush", "#FFCFA090", SystemColorRole.Highlight),
+        Token("SecondaryCapsulePressedColor", "SecondaryCapsulePressedBrush", "#FFF6D6C8", SystemColorRole.Window),
+        Token("InputSlotColor", "InputSlotBrush", "#FFFFFFFF", SystemColorRole.Window),
+        Token("InputSlotBorderColor", "InputSlotBorderBrush", "#FFC99686", SystemColorRole.WindowText),
+        Token("InputSlotInsetColor", "InputSlotInsetBrush", "#0A3B190D", SystemColorRole.WindowText),
+        Token("InputSlotHoverBorderColor", "InputSlotHoverBorderBrush", "#FFB07868", SystemColorRole.Highlight),
         Token("DangerColor", "DangerBrush", "#FFB74C39", SystemColorRole.WindowText),
+        Token("InlineActionEditColor", "InlineActionEditBrush", "#FF7A4B3A", SystemColorRole.WindowText),
+        Token("InlineActionDangerColor", "InlineActionDangerBrush", "#FFA6243C", SystemColorRole.WindowText),
         Token("SuccessColor", "SuccessBrush", "#FF266B5E", SystemColorRole.Highlight),
+        Token("StatusSuccessColor", "StatusSuccessBrush", "#FF2F6B4F", SystemColorRole.WindowText),
         Token("TagColor", "TagBrush", "#FFF7E8", SystemColorRole.Control),
-        Token("TagChipTextColor", "TagChipTextBrush", "#FF3B190D", SystemColorRole.ControlText),
+        Token("TagChipTextColor", "TagChipTextBrush", "#FF3B190D", SystemColorRole.WindowText),
+        Token("TagChipBorderColor", "TagChipBorderBrush", "#FFD89B7C", SystemColorRole.WindowText),
         Token("ExpiredColor", "ExpiredBrush", "#FFF9DFDB", SystemColorRole.Window),
         Token("SegmentSelectedColor", "SegmentSelectedBrush", "#FFFEEFE1", SystemColorRole.Highlight),
         Token("SegmentSelectedForegroundColor", "SegmentSelectedForegroundBrush", "#FF3B190D", SystemColorRole.HighlightText),
         Token("WorkspacePanelColor", "WorkspacePanelBrush", "#00FFFDFC", SystemColorRole.Window),
         Token("WorkspacePanelLineColor", "WorkspacePanelLineBrush", "#00F6DFD3", SystemColorRole.WindowText),
+        Token("FloatingVectorCardColor", "FloatingVectorCardBrush", "#EBFFFDFB", SystemColorRole.Window),
 
         // 强调与控件
         Token("PrimaryCountdownNumberColor", "PrimaryCountdownNumberBrush", "#FFC0102F", SystemColorRole.WindowText),
         Token("PinkTintColor", "PinkTintBrush", "#FFFEDDDE", SystemColorRole.Window),
-        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#FFC23E68", SystemColorRole.Highlight),
+        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#FFC33957", SystemColorRole.Highlight),
         Token("PinkBadgeColor", "PinkBadgeBrush", "#FFFD97A1", SystemColorRole.Window),
         Token("PinkBlockColor", "PinkBlockBrush", "#FEE0E4", SystemColorRole.Window),
         Token("PinkTintSoftColor", "PinkTintSoftBrush", "#FEF0F1", SystemColorRole.Window),
+        Token("MainPrimaryCountdownTopColor", "MainPrimaryCountdownTopBrush", "#FFFFF9FA", SystemColorRole.Window),
+        Token("MainPrimaryCountdownBottomColor", "MainPrimaryCountdownBottomBrush", "#FFFDF1F4", SystemColorRole.Window),
+        Token("MainPrimaryCountdownAccentColor", "MainPrimaryCountdownAccentBrush", "#FFD65F74", SystemColorRole.Highlight),
+        Token("EmptyStateHaloColor", "EmptyStateHaloBrush", "#FFFDF8F0", SystemColorRole.Window),
+        Token("CompletedNoteStrikeColor", "CompletedNoteStrikeBrush", "#807A4B3A", SystemColorRole.WindowText),
         Token("SecondaryBlockColor", "SecondaryBlockBrush", "#FAF0EA", SystemColorRole.Window),
         Token("PeachTintColor", "PeachTintBrush", "#FEEFE1", SystemColorRole.Window),
         Token("PeachRailColor", "PeachRailBrush", "#CD623E", SystemColorRole.Highlight),
@@ -97,10 +126,13 @@ internal sealed class ApplicationTheme : IDisposable
 
         // 悬浮窗组件原色
         Token("FloatingDayPrimaryCountdownAccentColor", "FloatingDayPrimaryCountdownAccentBrush", "#EE2B46", SystemColorRole.Highlight),
+        // #366：下班系统卡的暖金奶油微光；高对比下整层隐藏，仅保留系统 Window 底。
+        Token("WorkdayCompletionGlowTopColor", "WorkdayCompletionGlowTopBrush", "#FFFFFBF0", SystemColorRole.Window),
+        Token("WorkdayCompletionGlowBottomColor", "WorkdayCompletionGlowBottomBrush", "#FFFEF4DC", SystemColorRole.Window),
         Token("FloatingDayPlushGlowColor", "FloatingDayPlushGlowBrush", "#B9794E", SystemColorRole.Window)
     ];
 
-    // 主题画刷一律是冻结的 SolidColorBrush：配色变化时整枚替换资源条目，不就地改色。
+    // Tokens 与组件别名生成冻结 SolidColorBrush；主按钮的独立渐变资源也只整枚替换，不就地改色。
     // 就地改色会让 WPF 渲染线程遍历共享画刷的监听者，曾因悬空监听者以 0xC0000409 崩溃。
     // 窗口内的 DynamicResource 自动重取；复制了画刷实例的局部字典与窗口树外的托盘菜单
     // 由各自登记的 PaletteChanged 处理按应用资源重取。
@@ -161,6 +193,12 @@ internal sealed class ApplicationTheme : IDisposable
 
     internal static Color DayColorFor(string brushKey) => Tokens.First(token => token.BrushKey == brushKey).Color;
 
+    internal static string DayHexFor(string brushKey)
+    {
+        var color = DayColorFor(brushKey);
+        return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+    }
+
     internal static HighContrastPreferenceScope OverrideHighContrastForValidation(bool enabled)
     {
         EnsureMotionValidationContext();
@@ -211,6 +249,9 @@ internal sealed class ApplicationTheme : IDisposable
         try
         {
             WritePalette(resources, static token => token.Color);
+            WriteMainActionGradients(resources, highContrast: false);
+            WriteIssue364Resources(resources, highContrast: false);
+            WriteIssue366Resources(resources);
         }
         finally
         {
@@ -232,6 +273,9 @@ internal sealed class ApplicationTheme : IDisposable
             SetBrush(_resources, "SystemContrastDisabledTextBrush", systemColors.GrayText);
             SetBrush(_resources, "SystemContrastControlBrush", systemColors.Control);
             WritePalette(_resources, token => highContrast ? SystemColorFor(token.SystemRole, systemColors) : token.Color);
+            WriteMainActionGradients(_resources, highContrast);
+            WriteIssue364Resources(_resources, highContrast);
+            WriteIssue366Resources(_resources);
             ApplyMotionTokens();
         }
         finally
@@ -258,6 +302,90 @@ internal sealed class ApplicationTheme : IDisposable
         }
     }
 
+    private static void WriteMainActionGradients(ResourceDictionary resources, bool highContrast)
+    {
+        if (highContrast)
+        {
+            // 与纯色语义共享同一冻结系统画刷，真实模板中的 DynamicResource 会立即收敛为实心 Highlight。
+            resources["MainActionGradientBrush"] = resources["MainActionBrush"];
+            resources["MainActionHoverGradientBrush"] = resources["MainActionHoverBrush"];
+            return;
+        }
+
+        SetVerticalGradient(resources, "MainActionGradientBrush", "MainActionTopColor", "MainActionColor");
+        SetVerticalGradient(resources, "MainActionHoverGradientBrush", "MainActionHoverTopColor", "MainActionHoverColor");
+    }
+
+    private static void WriteIssue366Resources(ResourceDictionary resources)
+    {
+        // #366：收尾卡专属层级保留直接验收的 24/15/13 DIP，固定时刻守住父票 13 DIP 下限。
+        resources["WorkdayCompletionTitleFontSize"] = 24d;
+        resources["WorkdayCompletionBadgeFontSize"] = 15d;
+        resources["WorkdayCompletionTimeFontSize"] = 13d;
+    }
+
+    private static void WriteIssue364Resources(ResourceDictionary resources, bool highContrast)
+    {
+        if (highContrast)
+        {
+            resources["MainPrimaryCountdownGradientBrush"] = resources["CardBrush"];
+        }
+        else
+        {
+            SetVerticalGradient(
+                resources,
+                "MainPrimaryCountdownGradientBrush",
+                "MainPrimaryCountdownTopColor",
+                "MainPrimaryCountdownBottomColor");
+        }
+
+        // #364：所有已完成便签共享同一枚冻结 1 DIP 删除线；主题切换整枚替换，不在渲染线程改色。
+        var pen = new Pen((Brush)resources["CompletedNoteStrikeBrush"], 1)
+        {
+            StartLineCap = PenLineCap.Flat,
+            EndLineCap = PenLineCap.Flat
+        };
+        pen.Freeze();
+        var decoration = new TextDecoration
+        {
+            Location = TextDecorationLocation.Strikethrough,
+            Pen = pen,
+            PenThicknessUnit = TextDecorationUnit.Pixel,
+            PenOffset = 0,
+            PenOffsetUnit = TextDecorationUnit.Pixel
+        };
+        var decorations = new TextDecorationCollection { decoration };
+        decorations.Freeze();
+        resources["CompletedNoteStrikeDecoration"] = decorations;
+    }
+
+    private static void SetVerticalGradient(
+        ResourceDictionary resources,
+        string key,
+        string topColorKey,
+        string bottomColorKey)
+    {
+        var top = (Color)resources[topColorKey];
+        var bottom = (Color)resources[bottomColorKey];
+        if (resources[key] is LinearGradientBrush { IsFrozen: true } current &&
+            current.StartPoint == new Point(0, 0) && current.EndPoint == new Point(0, 1) &&
+            current.GradientStops.Count == 2 &&
+            current.GradientStops[0].Offset == 0 && current.GradientStops[0].Color == top &&
+            current.GradientStops[1].Offset == 1 && current.GradientStops[1].Color == bottom)
+        {
+            return;
+        }
+
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+            GradientStops = [new GradientStop(top, 0), new GradientStop(bottom, 1)]
+        };
+        brush.Freeze();
+        resources[key] = brush;
+    }
+
     private static void SetBrush(ResourceDictionary resources, string key, Color color)
     {
         if (resources[key] is SolidColorBrush { IsFrozen: true } current && current.Color == color) return;
@@ -275,6 +403,23 @@ internal sealed class ApplicationTheme : IDisposable
         trigger.Setters.Add(new Setter(property, new DynamicResourceExtension(contrastKey)));
         style.Triggers.Add(trigger);
         surface.Style = style;
+    }
+
+    internal static void ApplyFloatingVectorCardSurface(System.Windows.Controls.Border surface)
+    {
+        var style = new Style(typeof(System.Windows.Controls.Border), surface.Style);
+        style.Setters.Add(new Setter(
+            System.Windows.Controls.Border.BackgroundProperty,
+            new DynamicResourceExtension("FloatingVectorCardBrush")));
+        style.Setters.Add(new Setter(
+            System.Windows.Controls.Border.BorderBrushProperty,
+            new DynamicResourceExtension("WhisperBorderBrush")));
+        style.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(12)));
+        var contrast = new Trigger { Property = IsSystemContrastProperty, Value = true };
+        contrast.Setters.Add(new Setter(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(0)));
+        style.Triggers.Add(contrast);
+        surface.Style = style;
+        surface.BorderThickness = new Thickness(1);
     }
 
     private static Color SystemColorFor(SystemColorRole role, SystemContrastPalette palette) => role switch
@@ -334,8 +479,18 @@ internal sealed class ApplicationTheme : IDisposable
             enabled ? MotionTokens.PopupExitDuration : TimeSpan.Zero);
         _resources["MotionIndicatorDuration"] = new Duration(
             enabled ? MotionTokens.IndicatorDuration : TimeSpan.Zero);
+        _resources["MotionRevealExpandDuration"] = new Duration(
+            enabled ? MotionTokens.RevealExpandDuration : TimeSpan.Zero);
+        _resources["MotionRevealCollapseDuration"] = new Duration(
+            enabled ? MotionTokens.RevealCollapseDuration : TimeSpan.Zero);
+        _resources["MotionWorkspaceEnterDuration"] = new Duration(
+            enabled ? MotionTokens.WorkspaceEnterDuration : TimeSpan.Zero);
+        _resources["MotionCheckTickDuration"] = new Duration(
+            enabled ? MotionTokens.CheckTickDuration : TimeSpan.Zero);
         _resources["MotionNoteCompletionExitDuration"] = new Duration(
             enabled ? MotionTokens.NoteCompletionExitDuration : TimeSpan.Zero);
+        _resources["MotionStatusSuccessFadeDuration"] = new Duration(
+            enabled ? MotionTokens.StatusSuccessFadeDuration : TimeSpan.Zero);
         _resources["MotionEaseOut"] = MotionTokens.CreateEaseOut();
         _resources["MotionCubicEaseOut"] = new CubicEase
         {
@@ -345,9 +500,14 @@ internal sealed class ApplicationTheme : IDisposable
 
     internal static bool MeetsContrast(Brush background, Brush foreground, double minimum)
     {
-        return background is SolidColorBrush backgroundBrush &&
-            foreground is SolidColorBrush foregroundBrush &&
-            MeetsContrast(backgroundBrush.Color, foregroundBrush.Color, minimum);
+        if (foreground is not SolidColorBrush foregroundBrush) return false;
+        return background switch
+        {
+            SolidColorBrush backgroundBrush => MeetsContrast(backgroundBrush.Color, foregroundBrush.Color, minimum),
+            LinearGradientBrush gradient => gradient.GradientStops.Count > 0 &&
+                gradient.GradientStops.All(stop => MeetsContrast(stop.Color, foregroundBrush.Color, minimum)),
+            _ => false
+        };
     }
 
     internal static bool MeetsContrast(Color first, Color second, double minimum)
@@ -463,7 +623,12 @@ internal static class MotionTokens
     internal static readonly TimeSpan PopupEnterDuration = TimeSpan.FromMilliseconds(140);
     internal static readonly TimeSpan PopupExitDuration = TimeSpan.FromMilliseconds(90);
     internal static readonly TimeSpan IndicatorDuration = TimeSpan.FromMilliseconds(160);
+    internal static readonly TimeSpan RevealExpandDuration = TimeSpan.FromMilliseconds(180);
+    internal static readonly TimeSpan RevealCollapseDuration = TimeSpan.FromMilliseconds(130);
+    internal static readonly TimeSpan WorkspaceEnterDuration = TimeSpan.FromMilliseconds(110);
+    internal static readonly TimeSpan CheckTickDuration = TimeSpan.FromMilliseconds(100);
     internal static readonly TimeSpan NoteCompletionExitDuration = TimeSpan.FromMilliseconds(160);
+    internal static readonly TimeSpan StatusSuccessFadeDuration = TimeSpan.FromMilliseconds(200);
 
     internal static PowerEase CreateEaseOut() => new()
     {

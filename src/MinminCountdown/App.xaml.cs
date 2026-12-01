@@ -2,11 +2,49 @@ using System.Text;
 using System.Text.Json;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
 namespace MinminCountdown;
+
+// TextBoxBase copies Padding to PART_ContentHost after every template application.
+// The shared template consumes that value once as Margin; clear the copied host value
+// after the current template/layout pass, including controls first shown while collapsed.
+internal static class TextBoxContentHostPaddingPolicy
+{
+    public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
+        "IsEnabled",
+        typeof(bool),
+        typeof(TextBoxContentHostPaddingPolicy),
+        new FrameworkPropertyMetadata(false, OnIsEnabledChanged));
+
+    public static void SetIsEnabled(DependencyObject target, bool value) =>
+        target.SetValue(IsEnabledProperty, value);
+
+    public static bool GetIsEnabled(DependencyObject target) =>
+        (bool)target.GetValue(IsEnabledProperty);
+
+    private static void OnIsEnabledChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
+    {
+        if (target is not ScrollViewer host || args.NewValue is not true) return;
+        ScheduleClear(host);
+        host.Loaded += (_, _) => ScheduleClear(host);
+        host.LayoutUpdated += (_, _) =>
+        {
+            if (host.Padding != default) ScheduleClear(host);
+        };
+    }
+
+    private static void ScheduleClear(ScrollViewer host)
+    {
+        host.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+        {
+            if (host.Padding != default) host.Padding = default;
+        }));
+    }
+}
 
 public sealed partial class App : Application
 {
@@ -1454,7 +1492,7 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
                 new ConfirmationDialog(
                     center,
                     "完成便签",
-                    $"确定完成“{noteSource.Note.Text}”吗？完成将清除该便签在提醒中心的全部条目。",
+                    ConfirmationCopy.Complete(noteSource.Note.Text),
                     confirmText: "确认完成",
                     confirmStyleKey: "SecondaryButton").ShowDialog() != true)
             {

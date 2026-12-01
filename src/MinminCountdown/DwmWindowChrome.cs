@@ -37,6 +37,24 @@ internal static class DwmWindowChrome
         RoundedCornersFallback: "ReminderRulesEditorWindowDwmRoundedCornersFallback",
         BorderColorFallback: "ReminderRulesEditorWindowDwmBorderColorFallback");
 
+    internal static readonly DwmWindowChromeEvents ConfirmationDialogEvents = new(
+        Applied: "ConfirmationDialogDwmRoundedCornersApplied",
+        ShadowFallback: "ConfirmationDialogDwmShadowFallback",
+        RoundedCornersFallback: "ConfirmationDialogDwmRoundedCornersFallback",
+        BorderColorFallback: "ConfirmationDialogDwmBorderColorFallback");
+
+    internal static readonly DwmWindowChromeEvents SettingsRecoveryEvents = new(
+        Applied: "SettingsRecoveryWindowDwmRoundedCornersApplied",
+        ShadowFallback: "SettingsRecoveryWindowDwmShadowFallback",
+        RoundedCornersFallback: "SettingsRecoveryWindowDwmRoundedCornersFallback",
+        BorderColorFallback: "SettingsRecoveryWindowDwmBorderColorFallback");
+
+    internal static readonly DwmWindowChromeEvents InstanceActivationFailureEvents = new(
+        Applied: "InstanceActivationFailureWindowDwmRoundedCornersApplied",
+        ShadowFallback: "InstanceActivationFailureWindowDwmShadowFallback",
+        RoundedCornersFallback: "InstanceActivationFailureWindowDwmRoundedCornersFallback",
+        BorderColorFallback: "InstanceActivationFailureWindowDwmBorderColorFallback");
+
     internal static void ConfigureOpaqueBorderlessChrome(Window window)
     {
         window.AllowsTransparency = false;
@@ -55,8 +73,25 @@ internal static class DwmWindowChrome
 
     internal static DwmWindowChromeResult ApplyMainWindow(
         Window window,
-        DiagnosticLogger logger) =>
-        ApplyFrame(window, MainWindowEvents, logger, NativeDwmWindowChromeHost.Instance);
+        DiagnosticLogger logger,
+        IDwmWindowChromeHost? host = null)
+    {
+        var resolvedHost = host ?? NativeDwmWindowChromeHost.Instance;
+        var result = ApplyFrame(window, MainWindowEvents, logger, resolvedHost);
+        if (result == DwmWindowChromeResult.Applied)
+        {
+            // #360：管理窗只补原生暖粉边框请求；失败保留既有 DWM 圆角/投影，不打开整窗透明。
+            TryApplyBorderColor(
+                window,
+                "PeachLineColor",
+                "PeachLineBrush",
+                MainWindowEvents,
+                logger,
+                resolvedHost);
+        }
+
+        return result;
+    }
 
     internal static void AttachSecondaryWindow(
         Window window,
@@ -65,11 +100,11 @@ internal static class DwmWindowChrome
         string borderBrushResourceKey,
         DwmWindowChromeEvents events,
         DiagnosticLogger? logger = null,
-        IDwmWindowChromeHost? host = null)
+        IDwmWindowChromeHost? host = null,
+        double fallbackCornerRadius = 0)
     {
-        shellSurface.CornerRadius = new CornerRadius(0);
         shellSurface.SetResourceReference(Border.BorderBrushProperty, borderBrushResourceKey);
-        ApplyContentBorderFallback(shellSurface);
+        ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
 
         var resolvedHost = host ?? NativeDwmWindowChromeHost.Instance;
         var chromeResult = DwmWindowChromeResult.NotAttempted;
@@ -93,12 +128,13 @@ internal static class DwmWindowChrome
                     ResolveLogger(),
                     resolvedHost))
             {
+                shellSurface.CornerRadius = new CornerRadius(0);
                 shellSurface.BorderThickness = new Thickness(0);
                 shellSurface.Padding = new Thickness(1);
             }
             else
             {
-                ApplyContentBorderFallback(shellSurface);
+                ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
             }
         }
 
@@ -113,7 +149,7 @@ internal static class DwmWindowChrome
             }
             else
             {
-                ApplyContentBorderFallback(shellSurface);
+                ApplyContentBorderFallback(shellSurface, fallbackCornerRadius);
             }
         };
 
@@ -258,8 +294,9 @@ internal static class DwmWindowChrome
         return null;
     }
 
-    private static void ApplyContentBorderFallback(Border shellSurface)
+    private static void ApplyContentBorderFallback(Border shellSurface, double cornerRadius)
     {
+        shellSurface.CornerRadius = new CornerRadius(cornerRadius);
         shellSurface.BorderThickness = new Thickness(1);
         shellSurface.Padding = new Thickness(0);
     }

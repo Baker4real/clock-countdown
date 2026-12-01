@@ -39,13 +39,13 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "次日卡片正文：验证蓝色 pastel 轮换与白纸卡底交替。",
+                "次日卡片正文：验证蓝色 pastel 轮换与统一暖白矢量卡底。",
                 new DateTime(2030, 7, 14),
                 Array.Empty<string>(),
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "第三张卡片正文：验证绿色 pastel 轮换与暖黄卡底交替。",
+                "第三张卡片正文：验证绿色 pastel 轮换与统一暖白矢量卡底。",
                 new DateTime(2030, 7, 13),
                 Array.Empty<string>(),
                 floating.Dispatcher);
@@ -77,8 +77,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             // 1. 卡片总体几何、安全区与 3 列布局（36 / 245 / 36）。
             var expectedRadiusChip = (CornerRadius)Application.Current.FindResource("RadiusChip");
-            var expectedNoteBg = (SolidColorBrush)Application.Current.FindResource("NoteBrush");
-            var expectedWhiteBg = (SolidColorBrush)Application.Current.FindResource("NoteWhiteBrush");
+            var expectedCardBg = (SolidColorBrush)Application.Current.FindResource("FloatingVectorCardBrush");
             var stampBgKeys = new[] { "StampPinkBrush", "StampBlueBrush", "StampGreenBrush" };
             var stampFgKeys = new[] { "StampPinkTextBrush", "StampBlueTextBrush", "StampGreenTextBrush" };
 
@@ -91,8 +90,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                     card.ActualHeight >= 71.5 &&
                     cardBounds.Right <= 396.5);
 
-                var expectedCardBg = index % 2 == 0 ? expectedNoteBg : expectedWhiteBg;
-                Check(failures, $"卡#{index + 1} 底色按暖黄/白纸交替",
+                Check(failures, $"卡#{index + 1} 使用统一半透明暖白矢量衬底",
                     BrushColorEquals(card.Background, expectedCardBg.Color));
 
                 var layout = card.Child as Grid;
@@ -111,7 +109,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 var completion = layout.Children.OfType<CheckBox>().SingleOrDefault(box => Grid.GetColumn(box) == 0);
                 var body = layout.Children.OfType<StackPanel>().SingleOrDefault(panel => Grid.GetColumn(panel) == 1);
                 var overflow = layout.Children.OfType<Button>().SingleOrDefault(button => Grid.GetColumn(button) == 2);
-                var dateStamp = layout.Children.OfType<Border>().SingleOrDefault(border => Grid.GetColumn(border) == 1);
+                var dateStamp = layout.Children.OfType<Border>().SingleOrDefault(FloatingWindow.IsNoteCardDateStamp);
 
                 if (completion is null || body is null || overflow is null || dateStamp is null)
                 {
@@ -188,7 +186,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             if (mondayCard.Child is Grid mondayLayout &&
                 mondayLayout.Children.OfType<CheckBox>().SingleOrDefault(b => Grid.GetColumn(b) == 0) is { } mondayCheck &&
                 mondayLayout.Children.OfType<Button>().SingleOrDefault(b => Grid.GetColumn(b) == 2) is { } mondayOverflow &&
-                mondayLayout.Children.OfType<Border>().SingleOrDefault(b => Grid.GetColumn(b) == 1) is { } mondayStamp)
+                mondayLayout.Children.OfType<Border>().SingleOrDefault(FloatingWindow.IsNoteCardDateStamp) is { } mondayStamp)
             {
                 var checkLeftHit = mondayLayout.InputHitTest(new Point(2, 12)) as DependencyObject;
                 var checkRightHit = mondayLayout.InputHitTest(new Point(34, 12)) as DependencyObject;
@@ -351,18 +349,20 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             // 4. 滚动上下文提示（OpacityMask）随顶部/中段/底部溢出正确切换。
             scroller.ScrollToTop();
             Settle(floating);
+            WindowValidationInput.WaitUntil(floating.Dispatcher, () => MaskGradient(presenter!.OpacityMask) is not null, 1800);
             Check(failures, "顶部溢出时滚动呈现器启用渐隐 OpacityMask",
-                presenter!.OpacityMask is LinearGradientBrush);
+                MaskGradient(presenter!.OpacityMask) is not null);
 
             // 5. 向下滚动使长卡顶部滚出视口：上缘日期条在可见条带内粘性置顶，不覆盖命令栏/勾选/…/邻卡。
             var stickyScrollOffset = Math.Min(scroller.ScrollableHeight, 48);
             scroller.ScrollToVerticalOffset(stickyScrollOffset);
             Settle(floating);
+            WindowValidationInput.WaitUntil(floating.Dispatcher, () => MaskGradient(presenter.OpacityMask) is not null, 1800);
             Check(failures, "中段溢出时滚动呈现器保持渐隐 OpacityMask",
-                presenter.OpacityMask is LinearGradientBrush);
+                MaskGradient(presenter.OpacityMask) is not null);
 
             var firstCardInScroller = Bounds(firstCard, scroller);
-            var firstStamp = firstLayout.Children.OfType<Border>().Single(border => Grid.GetColumn(border) == 1);
+            var firstStamp = firstLayout.Children.OfType<Border>().Single(FloatingWindow.IsNoteCardDateStamp);
             var firstCheck = firstLayout.Children.OfType<CheckBox>().Single(box => Grid.GetColumn(box) == 0);
             var firstOverflow = firstLayout.Children.OfType<Button>().Single(button => Grid.GetColumn(button) == 2);
             var firstStampInScroller = Bounds(firstStamp, scroller);
@@ -387,8 +387,9 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             scroller.ScrollToBottom();
             Settle(floating);
+            WindowValidationInput.WaitUntil(floating.Dispatcher, () => MaskGradient(presenter.OpacityMask) is not null, 1800);
             Check(failures, "滚到底部时滚动呈现器仍显示上方溢出渐隐 OpacityMask",
-                presenter.OpacityMask is LinearGradientBrush);
+                MaskGradient(presenter.OpacityMask) is not null);
 
             // 6. 展开搜索（视口变矮、底部命令栏不动），在缩小视口下验证粘性日期条不遮搜索槽/命令栏/…菜单。
             scroller.ScrollToTop();
@@ -411,7 +412,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             var searchFirstCard = FindCardForNote(rows, fiveTagNoteId);
             var searchFirstLayout = (Grid)searchFirstCard.Child;
-            var searchFirstStamp = searchFirstLayout.Children.OfType<Border>().Single(border => Grid.GetColumn(border) == 1);
+            var searchFirstStamp = searchFirstLayout.Children.OfType<Border>().Single(FloatingWindow.IsNoteCardDateStamp);
             var searchFirstCheck = searchFirstLayout.Children.OfType<CheckBox>().Single(box => Grid.GetColumn(box) == 0);
             var searchFirstOverflow = searchFirstLayout.Children.OfType<Button>().Single(button => Grid.GetColumn(button) == 2);
 
@@ -458,7 +459,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             var restoredCard = FindCardForNote(rows, fiveTagNoteId);
             var restoredLayout = (Grid)restoredCard.Child;
-            var restoredStamp = restoredLayout.Children.OfType<Border>().Single(border => Grid.GetColumn(border) == 1);
+            var restoredStamp = restoredLayout.Children.OfType<Border>().Single(FloatingWindow.IsNoteCardDateStamp);
             var restoredBody = restoredLayout.Children.OfType<StackPanel>().Single(panel => Grid.GetColumn(panel) == 1);
             var restoredBodyText = restoredBody.Children.OfType<TextBlock>().First();
             var restoredGap = VisualTreeHelper.GetOffset(restoredBody).Y -
@@ -515,7 +516,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             return string.Empty;
         }
 
-        var stamp = layout.Children.OfType<Border>().SingleOrDefault(border => Grid.GetColumn(border) == 1);
+        var stamp = layout.Children.OfType<Border>().SingleOrDefault(FloatingWindow.IsNoteCardDateStamp);
         return (stamp?.Child as TextBlock)?.Text ?? string.Empty;
     }
 
@@ -588,6 +589,18 @@ internal static class FloatingNoteBodyWidthOptionBScenario
     {
         var intersection = Rect.Intersect(a, b);
         return !intersection.IsEmpty && intersection.Width > 0.5 && intersection.Height > 0.5;
+    }
+
+    private static LinearGradientBrush? MaskGradient(Brush? brush)
+    {
+        if (brush is LinearGradientBrush gradient)
+        {
+            return gradient;
+        }
+
+        return brush is DrawingBrush { Drawing: DrawingGroup group }
+            ? group.Children.OfType<GeometryDrawing>().Select(drawing => drawing.Brush).OfType<LinearGradientBrush>().FirstOrDefault()
+            : null;
     }
 
     private static bool BrushColorEquals(Brush? actual, Color expected) =>

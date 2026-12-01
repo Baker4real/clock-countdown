@@ -1078,17 +1078,20 @@ internal static partial class ValidationExercises
                 Array.Empty<string>(), Array.Empty<ReminderRule>());
             main.LoadNoteIntoEditor(note);
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(main.FindName("NoteEditorTitle") is TextBlock { Text: "编辑便签", IsVisible: true },
+            var editorTitle = (TextBlock)main.FindName("NoteEditorTitle");
+            Must(editorTitle is { Text: "编辑便签", IsVisible: true },
                 "#227：编辑态必须显示编辑便签标题。");
             ((Button)main.FindName("CancelNoteEdit")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(!((FrameworkElement)main.FindName("NoteEditorTitle")).IsVisible,
+            Must(!editorTitle.IsVisible,
                 "#227：取消编辑后不能继续显示编辑便签标题。");
             var summary = (FrameworkElement)main.FindName("NoteReminderRulesSummary");
             var field = (FrameworkElement)main.FindName("ManageNoteReminderRulesButton");
-            Must(Math.Abs(summary.TransformToAncestor(main).Transform(new Point()).X -
-                 field.TransformToAncestor(main).Transform(new Point()).X) <= 1,
-                "#227：规则摘要应与字段列左对齐。");
+            Must(ReferenceEquals(summary.Parent, main.FindName("MainNoteSecondaryInputs")) &&
+                 Grid.GetColumn(summary) == 3 &&
+                 summary.TransformToAncestor(main).Transform(new Point()).X >
+                 field.TransformToAncestor(main).Transform(new Point(field.ActualWidth, 0)).X,
+                "#363：规则摘要应与管理提醒按钮同行，位于其右侧第四列而非独占下一行。");
             Keyboard.Focus((UIElement)main.FindName("NotesTab"));
             Must(WindowValidationInput.RaisePreviewKey((UIElement)main.FindName("NotesTab"), Key.F, ModifierKeys.Control) &&
                  search.IsKeyboardFocusWithin, "#227：Ctrl+F仍聚焦移动后的搜索便签。");
@@ -1144,7 +1147,7 @@ internal static partial class ValidationExercises
                          summaries.Length == 1 && summaries.All(text => text.IsVisible && text.FontSize <= body.FontSize),
                         "#227/#237：便签正文使用管理窗降一档后的 caption 阶梯，提醒摘要不得大于正文。");
                     var delete = buttons.Single(button => Equals(button.Content, "删除"));
-                    Must(delete.Foreground is SolidColorBrush foreground && foreground.Color == (Color)main.FindResource("DangerColor") &&
+                    Must(delete.Foreground is SolidColorBrush foreground && foreground.Color == (Color)main.FindResource("InlineActionDangerColor") &&
                          delete.BorderBrush is SolidColorBrush borderBrush && borderBrush.Color.A == 0 &&
                          VisualDescendants<System.Windows.Shapes.Path>(delete).Any(icon => icon.IsVisible),
                         "#227：便签删除应为无红边框的危险色文字图标。");
@@ -1320,13 +1323,14 @@ internal static partial class ValidationExercises
             salary.Text = "invalid";
             save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
+            var statusText = (TextBlock)main.FindName("StatusText");
             Must(((TextBlock)main.FindName("MonthlySalaryError")).IsVisible && salary.IsKeyboardFocusWithin &&
-                 ((TextBlock)main.FindName("StatusText")).Text == "月薪格式无效。",
+                 statusText.Text == "月薪格式无效。",
                 "#221：设置字段错误必须在弹层中可见且镜像状态栏。");
             salary.Text = "12345";
             save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            Must(((TextBlock)main.FindName("StatusText")).Text == "设置已保存" &&
+            Must(statusText.Text == "设置已保存" &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Preferences.MonthlySalary == 12345,
                 "#221：设置保存应持久化并显示设置已保存。");
             WindowValidationInput.ClosePopupForCleanup(popup);
@@ -1393,6 +1397,9 @@ internal static partial class ValidationExercises
             var time = (TextBox)main.FindName("CountdownTime");
             var toggle = (Button)main.FindName("CountdownEditorExpandButton");
             var rows = (Panel)main.FindName("CountdownRows");
+            var cancelEdit = (Button)main.FindName("CancelCountdownEdit");
+            var saveCountdown = (Button)main.FindName("SaveCountdownButton");
+            var countdownMessage = (TextBlock)main.FindName("CountdownMessage");
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible, "#221/#328：展开新增应显示截止时刻、标签及提醒规则。");
@@ -1408,9 +1415,9 @@ internal static partial class ValidationExercises
             edit.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && ((TextBlock)main.FindName("CountdownEditorTitle")).Text == "编辑倒计时" &&
-                 ((Button)main.FindName("CancelCountdownEdit")).IsVisible,
+                 cancelEdit.IsVisible,
                 "#221：编辑现有倒计时应自动展开并显示编辑标题和取消。");
-            ((Button)main.FindName("CancelCountdownEdit")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            cancelEdit.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(!time.IsVisible && name.Text.Length == 0 && main.EditingCountdownId is null,
                 "#221：取消编辑返回折叠新增，不写入或删除记录。");
@@ -1420,11 +1427,11 @@ internal static partial class ValidationExercises
             name.Text = "无效时间草稿";
             time.Text = "25:00:00";
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            ((Button)main.FindName("SaveCountdownButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            saveCountdown.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && time.IsKeyboardFocusWithin && name.Text == "无效时间草稿" &&
-                 ((TextBlock)main.FindName("CountdownMessage")).IsVisible &&
-                 !string.IsNullOrEmpty(((TextBlock)main.FindName("CountdownMessage")).Text) &&
+                 countdownMessage.IsVisible &&
+                 !string.IsNullOrEmpty(countdownMessage.Text) &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Countdowns.Count == 1,
                 "#221：收起后的非法时间草稿提交必须重新展开并聚焦无效时间，保留草稿且不写入。");
             time.Text = "07:08:09";
@@ -1447,7 +1454,7 @@ internal static partial class ValidationExercises
                 }
                 finally { editor.Close(); }
             }));
-            ((Button)main.FindName("SaveCountdownButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            saveCountdown.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(time.IsVisible && reminderErrorFocused && name.Text == "无效时间草稿" &&
                  DesktopWorkspace.Load(path).Snapshot.Settings.Countdowns.Count == 1,
@@ -1632,6 +1639,13 @@ internal static partial class ValidationExercises
             yield break;
         }
 
+        // #364 主角卡在业务 Grid 外只加轨道承载层；继续测量原业务 Grid，不跳过既有几何规则。
+        if (VisualDescendants<System.Windows.Shapes.Rectangle>(layout)
+            .Any(track => AutomationProperties.GetAutomationId(track) == "MainPrimaryCountdownAccentTrack"))
+        {
+            layout = layout.Children.OfType<Grid>().Single();
+        }
+
         var texts = VisualDescendants<TextBlock>(card).ToArray();
         var title = texts.SingleOrDefault(text => text.Uid == "CountdownRowTitleText");
         var deadline = texts.SingleOrDefault(text => text.Uid == "CountdownRowDeadlineText");
@@ -1752,9 +1766,12 @@ internal static partial class ValidationExercises
             yield return $"{label}：标签芯片超出 148 DIP 上限或被挤压";
         }
 
-        if (!ReferenceEquals(card.Background, main.FindResource(isExpired ? "ExpiredBrush" : "CardBrush")))
+        var expectedCardResource = isExpired
+            ? "ExpiredBrush"
+            : isPrimary ? "MainPrimaryCountdownGradientBrush" : "CardBrush";
+        if (!ReferenceEquals(card.Background, main.FindResource(expectedCardResource)))
         {
-            yield return $"{label}：{(isExpired ? "到期行须用 ExpiredBrush" : "未到期行须用 CardBrush")}";
+            yield return $"{label}：须使用 {expectedCardResource}（首条未到期樱花渐变，到期项不套用）";
         }
 
         if (isExpired
@@ -1766,19 +1783,19 @@ internal static partial class ValidationExercises
             yield return $"{label}：{(isPrimary ? "主项" : "次项")}{(isExpired ? "到期" : "分格")}表达不符";
         }
 
-        var dangerColor = (Color)main.FindResource("DangerColor");
+        var dangerColor = (Color)main.FindResource("InlineActionDangerColor");
         if (delete.Foreground is not SolidColorBrush { Color: var deleteColor } || deleteColor != dangerColor ||
             delete.BorderBrush is not SolidColorBrush { Color.A: 0 } ||
             !VisualDescendants<System.Windows.Shapes.Path>(delete).Any(icon =>
-                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("DangerBrush"))))
+                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InlineActionDangerBrush"))))
         {
-            yield return $"{label}：删除须为危险色文字加垃圾桶图标且无红框";
+            yield return $"{label}：删除须为危险砖红文字加垃圾桶图标且常态透明零框";
         }
 
         if (!VisualDescendants<System.Windows.Shapes.Path>(edit).Any(icon =>
-                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InkBrush"))))
+                icon.IsVisible && ReferenceEquals(icon.Stroke, main.FindResource("InlineActionEditBrush"))))
         {
-            yield return $"{label}：编辑须为 InkBrush 铅笔图标加文字";
+            yield return $"{label}：编辑须为暖灰棕铅笔图标加文字";
         }
 
         var baselines = new List<double>();
@@ -1830,7 +1847,7 @@ internal static partial class ValidationExercises
     private static string RowActionSignature(FrameworkElement scope, Button button)
     {
         string Role(object? brush) =>
-            new[] { "InkBrush", "BodyBrush", "MutedBrush", "DangerBrush" }
+            new[] { "InkBrush", "BodyBrush", "MutedBrush", "DangerBrush", "InlineActionEditBrush", "InlineActionDangerBrush" }
                 .FirstOrDefault(key => ReferenceEquals(brush, scope.TryFindResource(key))) ??
             (brush is SolidColorBrush solid ? solid.Color.ToString(CultureInfo.InvariantCulture) : "无");
         var icon = VisualDescendants<System.Windows.Shapes.Path>(button).SingleOrDefault(path => path.IsVisible);
@@ -2967,7 +2984,8 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             Must(VisualDescendants<TextBlock>(floating).Any(text => text.IsVisible && text.Text == "下次提醒：7 月 8 日 09:02"),
                 "#225 浮窗便签下次提醒应使用带中文空格的截止时刻格式。");
-            Must(VisualDescendants<TextBlock>(center).Any(text => text.IsVisible && text.Text == "计划：2038 年 7 月 8 日 09:02\n（北京时间）") &&
+            Must(VisualDescendants<TextBlock>(center).Any(text => text.IsVisible && text.Text == "计划：2038 年 7 月 8 日 09:02") &&
+                VisualDescendants<TextBlock>(center).Any(text => text.IsVisible && text.Text == "（北京时间）") &&
                 VisualDescendants<FrameworkElement>(center).Any(element =>
                     AutomationProperties.GetName(element).Contains("计划 2038 年 7 月 8 日 09:02 北京时间", StringComparison.Ordinal)),
                 "#225 提醒中心可见计划与可访问名应使用同一完整北京时间。");

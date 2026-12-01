@@ -277,7 +277,7 @@ internal static partial class ValidationReport
         var beforeGeneration = window.FloatingRowsRebuildGenerationForValidation;
         At(end);
         Require(HasCompletion() && rows.Children[0] is Border &&
-            Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ￥169.54") &&
+            Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
             encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
@@ -294,9 +294,14 @@ internal static partial class ValidationReport
         var due = workspace.GetDueReminderOccurrences(end);
         Require(due.Count == 1 && due[0].Source is NoteReminderSource { Id: "reference-note-1" },
             "下班系统行不能增加提醒 occurrence。");
-        Require(Descendants<TextBlock>(card).All(text => text.FontSize >= 12 && SingleLineTextFits(text)) &&
-            BoundsIn(Descendants<TextBlock>(card).First(), root).Right <= 396,
-            "收尾标题与金额必须使用可读字号并保留正文安全区。");
+        var completionTexts = Descendants<TextBlock>(card).ToArray();
+        var textFailures = completionTexts
+            .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
+            .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
+            .ToArray();
+        var titleRight = BoundsIn(completionTexts.First(), root).Right;
+        Require(textFailures.Length == 0 && titleRight <= 396,
+            $"收尾标题与金额必须使用可读字号并保留正文安全区。titleRight={titleRight:0.###}；{string.Join(" | ", textFailures)}");
         var generation = window.FloatingRowsRebuildGenerationForValidation;
         At(end.AddSeconds(1));
         Require(ReferenceEquals(rows.Children[0], card) &&
@@ -306,7 +311,7 @@ internal static partial class ValidationReport
         ClearCaptureKeyboardFocus(root);
         var capture = VisualReferenceBaseline.Floating.ActualCapture("floating-workday-complete-day",
             EncodePng(ScaleToFrame(CaptureVisual(root), 520, 390)),
-            "Countdowns", string.Empty, "下班啦，今日已赚 ￥169.54", 0, 0, "下班啦", "七月倒计时");
+            "Countdowns", string.Empty, "下班啦，今日已赚 ¥169.54", 0, 0, "下班啦", "七月倒计时");
         ToggleCompletionIncome();
         At(end.AddHours(1));
         Require(Descendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
@@ -364,7 +369,7 @@ internal static partial class ValidationReport
         Require(HasCompletion(), "后续真实工作日到点应产生当天收尾。");
         At(end.AddDays(2).AddHours(6));
         Require(!HasCompletion() && Descendants<TextBlock>(rows).Any(text => text.Text == "距离下班") &&
-            income.Text == "今日已赚 ￥0.00", "下一工作日零点必须显示新日倒计时及归零金额。");
+            income.Text == "今日已赚 ¥0.00", "下一工作日零点必须显示新日倒计时及归零金额。");
         At(end.AddYears(1));
         Require(!HasCompletion(), "日历不覆盖的年份不能使用旧年收尾事实。");
         Require(SettingsContract.SerializeCanonical(workspace.Snapshot.Settings) == savedSettings &&
@@ -414,14 +419,14 @@ internal static partial class ValidationReport
         }
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-        Require(income.Text == "今日已赚 ￥41.13", "未在金额上按下的释放不应切换金额。");
+        Require(income.Text == "今日已赚 ¥41.13", "未在金额上按下的释放不应切换金额。");
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
         income.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
             { RoutedEvent = UIElement.MouseLeaveEvent });
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-        Require(income.Text == "今日已赚 ￥41.13", "按下后移出金额区域不应触发切换。");
+        Require(income.Text == "今日已赚 ¥41.13", "按下后移出金额区域不应触发切换。");
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
         income.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
@@ -469,7 +474,7 @@ internal static partial class ValidationReport
             restarted.Show();
             restarted.UpdateTime(clock.UtcNow);
             PumpDispatcher();
-            Require(restarted.IncomeText == "今日已赚 ￥59.97", "新实例未恢复显示当前金额。");
+            Require(restarted.IncomeText == "今日已赚 ¥59.97", "新实例未恢复显示当前金额。");
         }
         finally { restarted?.Close(); }
 
@@ -478,7 +483,7 @@ internal static partial class ValidationReport
             peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "金额入口缺少键盘或 Invoke 语义。");
         ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
         PumpDispatcher();
-        Require(income.Text == "今日已赚 ￥59.97", "Invoke 后未显示最新金额。");
+        Require(income.Text == "今日已赚 ¥59.97", "Invoke 后未显示最新金额。");
         WindowValidationInput.RaiseKey(income, Key.Enter);
         RequireHidden();
         var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single();
@@ -498,7 +503,7 @@ internal static partial class ValidationReport
         WindowValidationInput.RaiseKey(income, Key.Space);
         clock.UtcNow = originalTime;
         window.UpdateTime(originalTime);
-        Require(income.Text == "今日已赚 ￥41.13", "空格切换后没有恢复显示。");
+        Require(income.Text == "今日已赚 ¥41.13", "空格切换后没有恢复显示。");
         Require(File.ReadAllBytes(settingsPath).SequenceEqual(savedBytes), "运行期遮罩状态进入设置文件。");
         // Restore the original reference composition after advancing the fixture clock.
         window.ShowWorkspace(WorkspaceKind.Notes);
@@ -551,12 +556,15 @@ internal static partial class ValidationReport
             throw new InvalidOperationException($"#229 主项四字标题或截止行徽章不符合合同：title={titleBounds}; deadline={deadlineBounds}; badge={badgeBounds}");
     }
 
-    private static bool SingleLineTextFits(TextBlock text)
+    private static bool SingleLineTextFits(TextBlock text) =>
+        MeasureRequiredTextWidth(text) <= text.ActualWidth;
+
+    private static double MeasureRequiredTextWidth(TextBlock text)
     {
         var formatted = new FormattedText(text.Text, CultureInfo.CurrentCulture, text.FlowDirection,
             new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
             text.FontSize, text.Foreground, VisualTreeHelper.GetDpi(text).PixelsPerDip);
-        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing) <= text.ActualWidth;
+        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
     }
 
     private static bool WorkdayCountdownUsesPrimaryVisual(
@@ -601,7 +609,8 @@ internal static partial class ValidationReport
             .Where(name => name.StartsWith("主要倒计时 ", StringComparison.Ordinal))
             .ToArray();
         var pinkTintSoft = ResourceBrush(window, "PinkTintSoftBrush");
-        var cardAlt = ResourceBrush(window, "CardAltBrush");
+        var vectorCard = ResourceBrush(window, "FloatingVectorCardBrush");
+        var whisperBorder = ResourceBrush(window, "WhisperBorderBrush");
         var accent = ResourceBrush(window, "FloatingDayPrimaryCountdownAccentBrush");
         var pinkBlock = ResourceBrush(window, "PinkBlockBrush");
         var secondaryBlock = ResourceBrush(window, "SecondaryBlockBrush");
@@ -635,7 +644,7 @@ internal static partial class ValidationReport
             Math.Abs(primaryRoot.MinHeight - 68) <= 0.01 &&
             Math.Abs(secondaryRoot.MinHeight - 39) <= 0.01 &&
             primaryDecorations.Length == 3 &&
-            secondaryDecorations.Length == 2 &&
+            secondaryDecorations.Length == 1 &&
             Math.Abs(primaryDecorations[0].Margin.Right - 54) <= 0.01 &&
             Math.Abs(primaryDecorations[0].Opacity - 0.8) <= 0.01 &&
             Math.Abs(primaryDecorations[0].CornerRadius.TopLeft - 8) <= 0.01 &&
@@ -646,9 +655,15 @@ internal static partial class ValidationReport
             !primaryDecorations[1].IsHitTestVisible &&
             ReferenceEquals(primaryDecorations[1].Background, accent) &&
             Math.Abs(primaryDecorations[2].Opacity - 0.78) <= 0.01 &&
-            Math.Abs(secondaryDecorations[0].Opacity - 0.72) <= 0.01 &&
-            ReferenceEquals(secondaryDecorations[0].Background, cardAlt) &&
-            Math.Abs(secondaryDecorations[1].Opacity - 0.48) <= 0.01 &&
+            vectorCard is not null &&
+            whisperBorder is not null &&
+            Math.Abs(secondaryDecorations[0].Margin.Right - 54) <= 0.01 &&
+            Math.Abs(secondaryDecorations[0].Opacity - 1.0) <= 0.01 &&
+            secondaryDecorations[0].CornerRadius == new CornerRadius(12) &&
+            secondaryDecorations[0].BorderThickness == new Thickness(1) &&
+            !secondaryDecorations[0].IsHitTestVisible &&
+            ReferenceEquals(secondaryDecorations[0].Background, vectorCard) &&
+            ReferenceEquals(secondaryDecorations[0].BorderBrush, whisperBorder) &&
             primaryTitle is not null &&
             Math.Abs(primaryTitle.FontSize - 16) <= 0.01 &&
             primaryTitle.FontWeight == FontWeights.SemiBold &&
@@ -931,13 +946,25 @@ internal static partial class ValidationReport
             WindowValidationInput.Pump(menu.Dispatcher);
             var items = new[] { openManager, restore, resetPosition, exit };
             foreach (var item in items) item.ApplyTemplate();
-            if (!ReferenceEquals(menu.Background, Application.Current.FindResource("CanvasBrush")) ||
-                !ReferenceEquals(menu.BorderBrush, Application.Current.FindResource("ControlBorderBrush")) ||
+            var menuSurface = Descendants<Border>(menu).FirstOrDefault();
+            var separator = menu.Items[3] as Separator;
+            if (!ReferenceEquals(menu.Background, Application.Current.FindResource("OverlaySurfaceBrush")) ||
+                !ReferenceEquals(menu.BorderBrush, Application.Current.FindResource("OverlayBorderBrush")) ||
+                menuSurface is null ||
+                menuSurface.Margin != new Thickness(10, 6, 10, 14) ||
+                menuSurface.CornerRadius != (CornerRadius)Application.Current.FindResource("RadiusOverlay") ||
+                menuSurface.Effect is not System.Windows.Media.Effects.DropShadowEffect ||
+                separator is null || separator.Focusable || KeyboardNavigation.GetIsTabStop(separator) ||
                 !items.All(item => item.FontSize == (double)Application.Current.FindResource("TypeBodyFontSize") &&
                     item.FontFamily.Source == ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source &&
-                    ReferenceEquals(item.Foreground, Application.Current.FindResource("InkBrush"))))
+                    item.Background is SolidColorBrush rest && rest.Color.A == 0 &&
+                    item.BorderThickness == new Thickness(0) &&
+                    item.Margin == new Thickness(0, 1, 0, 1) &&
+                    item.Padding == new Thickness(12, 8, 12, 8)) ||
+                !items.Take(3).All(item => ReferenceEquals(item.Foreground, Application.Current.FindResource("InkBrush"))) ||
+                !ReferenceEquals(exit.Foreground, Application.Current.FindResource("DangerBrush")))
             {
-                throw new InvalidOperationException("#232 托盘实际菜单未使用主题文字、背景、边界和字号 token。" +
+                throw new InvalidOperationException("#360 托盘实际菜单未使用暖瓷 Surface、圆角、分隔线、透明零框与危险退出 token。" +
                     $" background={menu.Background}; border={menu.BorderBrush}; items=" +
                     string.Join("|", items.Select(item => $"{item.Header}:highlight={item.IsHighlighted},font={item.FontFamily.Source},size={item.FontSize},foreground={item.Foreground}")));
             }
@@ -960,6 +987,16 @@ internal static partial class ValidationReport
                 !ReferenceEquals(openManager.Foreground, Application.Current.FindResource("MainActionTextBrush")))
                 throw new InvalidOperationException("#232 托盘真实键盘高亮未使用主行动配色。" +
                     $" open={menu.IsOpen}; focused={Keyboard.FocusedElement}; enabled={openManager.IsEnabled}; visible={openManager.IsVisible}; focusable={openManager.Focusable}; highlighted={openManager.IsHighlighted}; background={openManager.Background}; foreground={openManager.Foreground}");
+
+            Keyboard.Focus(exit);
+            WindowValidationInput.Pump(menu.Dispatcher);
+            if (!exit.IsKeyboardFocused || !exit.IsHighlighted ||
+                !ReferenceEquals(exit.Background, Application.Current.FindResource("DangerBrush")) ||
+                !ReferenceEquals(exit.Foreground, Application.Current.FindResource("MainActionTextBrush")) ||
+                !ApplicationTheme.MeetsContrast(exit.Background, exit.Foreground, 4.5))
+                throw new InvalidOperationException("#360 托盘退出危险高亮不是砖红+浅白，或文字对比度低于 4.5:1。");
+            Keyboard.Focus(openManager);
+            WindowValidationInput.Pump(menu.Dispatcher);
 
             static bool ColorIs(Brush brush, Color color) => brush is SolidColorBrush solid && solid.Color == color;
             var dayCanvas = ((SolidColorBrush)menu.Background).Color;

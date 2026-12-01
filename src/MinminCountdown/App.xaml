@@ -43,6 +43,29 @@
     <CornerRadius x:Key="RadiusChip">5</CornerRadius>
     <CornerRadius x:Key="RadiusThumb">4</CornerRadius>
 
+    <!-- #360：可视 Surface 自身外围保留透明安全槽；Effect 只挂在可视 Border，系统高对比去阴影。 -->
+    <Thickness x:Key="OverlaySafetySlotThickness">10,6,10,14</Thickness>
+    <DropShadowEffect x:Key="OverlayDiffuseShadow"
+                      x:Shared="False"
+                      Color="{DynamicResource OverlayShadowColor}"
+                      BlurRadius="20"
+                      ShadowDepth="6"
+                      Direction="270"
+                      Opacity="1" />
+    <Style x:Key="OverlaySurfaceStyle" TargetType="{x:Type Border}">
+      <Setter Property="focus:ApplicationTheme.IsSystemContrast" Value="{DynamicResource SystemContrastEnabled}" />
+      <Setter Property="Background" Value="{DynamicResource OverlaySurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource OverlayBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusOverlay}" />
+      <Setter Property="Effect" Value="{DynamicResource OverlayDiffuseShadow}" />
+      <Style.Triggers>
+        <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+          <Setter Property="Effect" Value="{x:Null}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- #194：动效 token。ApplicationTheme.Apply 将这些时长按系统
          ClientAreaAnimation 开关收敛为原值或零；动效只消费这些资源。 -->
     <Duration x:Key="MotionHoverDuration">0:0:0.120</Duration>
@@ -50,6 +73,10 @@
     <Duration x:Key="MotionPopupEnterDuration">0:0:0.140</Duration>
     <Duration x:Key="MotionPopupExitDuration">0:0:0.090</Duration>
     <Duration x:Key="MotionIndicatorDuration">0:0:0.160</Duration>
+    <Duration x:Key="MotionRevealExpandDuration">0:0:0.180</Duration>
+    <Duration x:Key="MotionRevealCollapseDuration">0:0:0.130</Duration>
+    <Duration x:Key="MotionWorkspaceEnterDuration">0:0:0.110</Duration>
+    <Duration x:Key="MotionCheckTickDuration">0:0:0.100</Duration>
     <PowerEase x:Key="MotionEaseOut" EasingMode="EaseOut" Power="4" />
     <CubicEase x:Key="MotionCubicEaseOut" EasingMode="EaseOut" />
 
@@ -113,8 +140,8 @@
 
     <Style TargetType="{x:Type Button}">
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="13,0" />
       <Setter Property="MinWidth" Value="40" />
@@ -129,14 +156,18 @@
             <Grid x:Name="InteractionSurface"
                   Background="Transparent"
                   focus:MotionBehavior.IsEnabled="True"
-                  focus:DisabledStateBehavior.IsEnabled="True">
+                  focus:DisabledStateBehavior.IsEnabled="True"
+                  focus:MotionBehavior.HoverBackgroundResourceKey="SecondaryCapsuleHoverBrush"
+                  focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
+                  focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -172,7 +203,7 @@
            TargetType="{x:Type Button}"
            BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
-      <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MainActionGradientBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource MainActionBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Template">
@@ -182,16 +213,17 @@
                   Background="Transparent"
                   focus:MotionBehavior.IsEnabled="True"
                   focus:DisabledStateBehavior.IsEnabled="True"
-                  focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverBrush"
+                  focus:MotionBehavior.HoverBackgroundResourceKey="MainActionHoverGradientBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                   focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -202,6 +234,14 @@
                                   VerticalAlignment="Center"
                                   RecognizesAccessKey="True" />
               </Border>
+              <Border x:Name="InnerHighlight"
+                      Margin="3,3,3,0"
+                      Height="1"
+                      VerticalAlignment="Top"
+                      BorderBrush="{DynamicResource MainActionInnerHighlightBrush}"
+                      BorderThickness="0,1,0,0"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      IsHitTestVisible="False" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
@@ -217,6 +257,9 @@
                 </MultiTrigger.Conditions>
                 <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
               </MultiTrigger>
+              <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -226,7 +269,8 @@
     <Style x:Key="SecondaryButton"
            TargetType="{x:Type Button}"
            BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
     </Style>
 
     <Style x:Key="FloatingAccentButton"
@@ -248,12 +292,13 @@
                   focus:MotionBehavior.HoverBackgroundResourceKey="PinkAccentStrongBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusPill}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -335,12 +380,13 @@
                   focus:MotionBehavior.HoverBackgroundResourceKey="FloatingHeaderHoverBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush">
               <Border x:Name="FocusRing"
+                      Margin="-3"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
                       CornerRadius="{DynamicResource RadiusControl}" />
               <Border x:Name="Surface"
-                      Margin="{DynamicResource FocusBorderThickness}"
+                      Margin="0"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}"
@@ -505,8 +551,8 @@
 
     <Style TargetType="{x:Type TextBox}">
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InputSlotBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="11,0" />
       <Setter Property="MinHeight" Value="40" />
@@ -528,15 +574,27 @@
                       CornerRadius="{DynamicResource RadiusControl}" />
               <!-- #303：内容槽固定保留 1 DIP 边框位，Surface 在 1/2 DIP 焦点与错误边之间切换时不挤动布局或内容。 -->
               <Border x:Name="ContentSlot" BorderThickness="1" BorderBrush="Transparent">
-                <ScrollViewer x:Name="PART_ContentHost"
-                              Margin="{TemplateBinding Padding}"
-                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                <!-- #358：ContentSlot 1 DIP + TextBoxView 2 DIP 是固定内部原点；左右等量补偿保留内容宽度和右缘，
+                     使首字符实测位置恰为控件声明的 Padding，而不是再悬空 3 DIP。 -->
+                <Border x:Name="TextOriginCompensation" Margin="-3,0,3,0">
+                  <ScrollViewer x:Name="PART_ContentHost"
+                                Margin="{TemplateBinding Padding}"
+                                Padding="0"
+                                focus:TextBoxContentHostPaddingPolicy.IsEnabled="True"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Border>
               </Border>
+              <Border x:Name="InputSlotTopInset"
+                      Height="1"
+                      Margin="1,1,1,0"
+                      VerticalAlignment="Top"
+                      Background="{DynamicResource InputSlotInsetBrush}"
+                      IsHitTestVisible="False" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
-                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource InputSlotBrush}" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource InputSlotHoverBorderBrush}" />
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
@@ -593,6 +651,8 @@
                 <Path x:Name="Tick"
                       Width="10"
                       Height="7.5"
+                      RenderTransformOrigin="0.5,0.5"
+                      focus:CheckBoxTickMotion.IsEnabled="True"
                       Stretch="Uniform"
                       Stroke="{DynamicResource MainActionTextBrush}"
                       StrokeThickness="2"
@@ -725,8 +785,11 @@
               <ContentPresenter />
             </Border>
             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
+              </Trigger>
               <Trigger Property="IsHighlighted" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
               </Trigger>
               <Trigger Property="IsSelected" Value="True">
                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SegmentSelectedBrush}" />
@@ -743,8 +806,8 @@
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="ContextMenu" Value="{x:Null}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InputSlotBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="10,0,0,0" />
       <Setter Property="MinHeight" Value="40" />
@@ -811,8 +874,16 @@
                   </ToggleButton>
                 </Grid>
               </Border>
+              <Border x:Name="InputSlotTopInset"
+                      Height="1"
+                      Margin="1,1,1,0"
+                      VerticalAlignment="Top"
+                      Background="{DynamicResource InputSlotInsetBrush}"
+                      IsHitTestVisible="False" />
               <focus:MotionPopup x:Name="PART_Popup"
                      Placement="Bottom"
+                     HorizontalOffset="-10"
+                     VerticalOffset="-1"
                      AllowsTransparency="True"
                      Focusable="False"
                      focus:PopupMotionBehavior.IsEnabled="True"
@@ -820,12 +891,9 @@
                      IsOpen="{TemplateBinding IsDropDownOpen}">
                 <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
                         MaxHeight="260"
-                        Margin="0,5,0,0"
+                        Margin="{DynamicResource OverlaySafetySlotThickness}"
                         Padding="5"
-                        Background="{DynamicResource CanvasBrush}"
-                        BorderBrush="{DynamicResource PeachLineBrush}"
-                        BorderThickness="1"
-                        CornerRadius="{DynamicResource RadiusOverlay}">
+                        Style="{DynamicResource OverlaySurfaceStyle}">
                   <ScrollViewer VerticalScrollBarVisibility="Auto"
                                 HorizontalScrollBarVisibility="Disabled">
                     <ItemsPresenter />
@@ -835,8 +903,8 @@
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
-                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource InputSlotBrush}" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource InputSlotHoverBorderBrush}" />
               </Trigger>
               <Trigger Property="IsDropDownOpen" Value="True">
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
@@ -880,6 +948,8 @@
           <ControlTemplate TargetType="{x:Type primitives:DatePickerTextBox}">
             <ScrollViewer x:Name="PART_ContentHost"
                           Margin="{TemplateBinding Padding}"
+                          Padding="0"
+                          focus:TextBoxContentHostPaddingPolicy.IsEnabled="True"
                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                           Focusable="False"
                           HorizontalScrollBarVisibility="Hidden"
@@ -894,8 +964,8 @@
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="ContextMenu" Value="{x:Null}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputSlotBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InputSlotBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Padding" Value="11,0" />
       <Setter Property="CalendarStyle" Value="{DynamicResource {x:Type Calendar}}" />
@@ -980,8 +1050,16 @@
                   </ui:Button>
                 </Grid>
               </Border>
+              <Border x:Name="InputSlotTopInset"
+                      Height="1"
+                      Margin="1,1,1,0"
+                      VerticalAlignment="Top"
+                      Background="{DynamicResource InputSlotInsetBrush}"
+                      IsHitTestVisible="False" />
               <focus:MotionPopup x:Name="PART_Popup"
                      Placement="Bottom"
+                     HorizontalOffset="-10"
+                     VerticalOffset="-1"
                      StaysOpen="False"
                      AllowsTransparency="True"
                      Focusable="False"
@@ -989,7 +1067,7 @@
                      PopupAnimation="None"
                      IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
                 <Calendar x:Name="PART_Calendar"
-                          Margin="0,5,0,0"
+                          Margin="{DynamicResource OverlaySafetySlotThickness}"
                           Style="{TemplateBinding CalendarStyle}"
                           CalendarItemStyle="{StaticResource {x:Type primitives:CalendarItem}}"
                           CalendarDayButtonStyle="{StaticResource {x:Type primitives:CalendarDayButton}}"
@@ -999,8 +1077,8 @@
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
-                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource InputSlotBrush}" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource InputSlotHoverBorderBrush}" />
               </Trigger>
               <Trigger Property="IsDropDownOpen" Value="True">
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
@@ -1043,9 +1121,9 @@
            BasedOn="{StaticResource {x:Type DatePicker}}" />
 
     <Style TargetType="{x:Type Calendar}">
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+      <Setter Property="Background" Value="{DynamicResource OverlaySurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource PeachLineBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource OverlayBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CalendarItemStyle" Value="{DynamicResource {x:Type primitives:CalendarItem}}" />
       <Setter Property="CalendarDayButtonStyle" Value="{DynamicResource {x:Type primitives:CalendarDayButton}}" />
@@ -1056,10 +1134,10 @@
             <Grid x:Name="PART_Root">
               <Border x:Name="Surface"
                       Padding="6"
+                      Style="{DynamicResource OverlaySurfaceStyle}"
                       Background="{TemplateBinding Background}"
                       BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}"
-                      CornerRadius="{DynamicResource RadiusOverlay}">
+                      BorderThickness="{TemplateBinding BorderThickness}">
                 <primitives:CalendarItem x:Name="PART_CalendarItem"
                                          Style="{TemplateBinding CalendarItemStyle}" />
               </Border>
@@ -1084,7 +1162,7 @@
                            Text="{Binding}" />
               </DataTemplate>
             </ControlTemplate.Resources>
-            <Grid x:Name="PART_Root" Background="{DynamicResource CanvasBrush}">
+            <Grid x:Name="PART_Root" Background="{DynamicResource OverlaySurfaceBrush}">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -1210,7 +1288,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
               </Trigger>
               <Trigger Property="IsToday" Value="True">
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
@@ -1262,7 +1340,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardBrush}" />
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
               </Trigger>
               <Trigger Property="HasSelectedDays" Value="True">
                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource MainActionBrush}" />

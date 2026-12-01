@@ -301,7 +301,7 @@ internal static class SpacingTokenWiringScenario
             // 碰巧同值但不同义的字面量不得随 token 变化
             CheckValue("Floating.FloatingAddNoteToggle.Padding.Left(excluded)", Required<Control>(floating, "FloatingAddNoteToggle").Padding.Left, 14, failures);
             CheckValue("Floating.FloatingHeaderSurface.Padding.Top(excluded)", Required<Border>(floating, "FloatingHeaderSurface").Padding.Top, 8, failures);
-            CheckValue("Floating.FloatingNoteEntry.Padding.Left(excluded)", Required<Border>(floating, "FloatingNoteEntry").Padding.Left, 10, failures);
+            CheckValue("Floating.FloatingNoteFields.Padding.Left(excluded)", Required<Border>(floating, "FloatingNoteFields").Padding.Left, 2, failures);
             CheckValue("Floating.FloatingOpenSettings.Padding.Left(excluded)", Required<Control>(floating, "FloatingOpenSettings").Padding.Left, 12, failures);
         }
         finally
@@ -447,7 +447,8 @@ internal static class SpacingTokenWiringScenario
         var trigger = selector.Children.OfType<Button>().Single();
         var triggerText = ((StackPanel)trigger.Content).Children.OfType<TextBlock>().Single();
 
-        CheckValue("TagSelector.Surface.Margin.Top", surface.Margin.Top, ProbeUnit, failures);
+        // #360：Surface 外围是独立透明阴影安全槽，不再复用 SpacingUnit。
+        CheckValue("TagSelector.Surface.Margin.Top(#360 safety slot)", surface.Margin.Top, 6, failures);
         CheckValue("TagSelector.Search.Margin.Bottom", search.Margin.Bottom, ProbeUnit, failures);
         CheckValue("TagSelector.Create.Margin.Top", create.Margin.Top, ProbeUnit, failures);
         // 碰巧同值但不同义

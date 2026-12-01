@@ -139,6 +139,18 @@ internal static class WindowSmokeScenario
                     var heading = Matches<TextBlock>(dialog, "ConfirmationHeading").Single();
                     var body = Matches<TextBlock>(dialog, "ConfirmationBody").Single();
                     var scroller = Matches<ScrollViewer>(dialog, "ConfirmationBodyScroller").Single();
+                    var semanticIcon = Matches<Border>(dialog, "ConfirmationSemanticIcon").Single();
+                    var expectedIconBrush = Application.Current.FindResource(
+                        string.Equals(scenario.ConfirmStyleKey, "DangerButton", StringComparison.Ordinal)
+                            ? "DangerBrush"
+                            : "MainActionBrush");
+                    if (body.LineHeight != 24 ||
+                        !semanticIcon.IsVisible ||
+                        !Equals(semanticIcon.Background, expectedIconBrush) ||
+                        System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(semanticIcon) is not null)
+                    {
+                        throw new InvalidOperationException($"确认框「{scenario.Title}」语义圆标或 24 DIP 正文行高不符。");
+                    }
                     if (!contentRoot.IsVisible || !heading.IsVisible || !body.IsVisible || !scroller.IsVisible || !confirm.IsVisible)
                     {
                         throw new InvalidOperationException($"确认框「{scenario.Title}」的既有自动化元素不可见。");
@@ -326,7 +338,8 @@ internal static class WindowSmokeScenario
                     {
                         throw new InvalidOperationException("切换系统对比度后新开确认框重建了 WPF-UI 资源字典。");
                     }
-                    if (!ColorIs(contrastFirst.Background, paletteA.Window) ||
+                    if (Matches<Border>(contrastFirst, "ConfirmationSemanticIcon").Single().Visibility != Visibility.Collapsed ||
+                        !ColorIs(contrastFirst.Background, paletteA.Window) ||
                         !ColorIs(contrastFirst.Foreground, paletteA.WindowText) ||
                         !ColorIs(contrastFirst.BodyText.Foreground, paletteA.WindowText) ||
                         !ColorIs(contrastFirst.Resources["MessageBoxBackground"] as Brush, paletteA.Window) ||
@@ -346,7 +359,8 @@ internal static class WindowSmokeScenario
                     scope.ChangeColors(paletteB);
                     WindowValidationInput.Pump(owner.Dispatcher);
                     contrastFirst.UpdateLayout();
-                    if (!ColorIs(contrastFirst.Background, paletteB.Window) ||
+                    if (Matches<Border>(contrastFirst, "ConfirmationSemanticIcon").Single().Visibility != Visibility.Collapsed ||
+                        !ColorIs(contrastFirst.Background, paletteB.Window) ||
                         !ColorIs(contrastFirst.Foreground, paletteB.WindowText) ||
                         !ColorIs(contrastFirst.BodyText.Foreground, paletteB.WindowText) ||
                         !ColorIs(FindFooterSeparator(contrastFirst).BorderBrush, paletteB.WindowText))
@@ -385,6 +399,7 @@ internal static class WindowSmokeScenario
                 restored = new ConfirmationDialog(owner, "完成便签", "恢复暖粉日间后新开的确认框。", "确认完成", "SecondaryButton");
                 var restoredCancel = ShowAndFind<Button>(restored, "ConfirmationCancelButton");
                 if (!ReferenceEquals(firstResources, restored.Resources) ||
+                    !Matches<Border>(restored, "ConfirmationSemanticIcon").Single().IsVisible ||
                     !ColorIs(restored.Background, ApplicationTheme.DayColorFor("BackgroundBrush")) ||
                     !ColorIs(restored.Foreground, ApplicationTheme.DayColorFor("InkBrush")) ||
                     !ColorIs(restored.Resources["MessageBoxBackground"] as Brush, ApplicationTheme.DayColorFor("BackgroundBrush")) ||

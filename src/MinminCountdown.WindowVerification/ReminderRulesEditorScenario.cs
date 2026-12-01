@@ -1,9 +1,12 @@
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
@@ -51,6 +54,236 @@ internal static class ReminderRulesEditorScenario
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
     }
+
+    // #367：由集成 owner 注册为 ReminderRulesEditorHeaderCardsPlaceholdersAndUnits。
+    internal static (bool Passed, string Explanation) RunIssue367HeaderCardsPlaceholdersAndUnits(string meaning)
+    {
+        var failures = new List<string>();
+        var captureEvidence = CreateEvidenceWriter();
+        CheckIssue367HeaderEmptyStateAndCards(failures, captureEvidence);
+        CheckIssue367PlaceholdersAndUnits(failures);
+        CheckIssue367CloseDiscardsDraft(failures);
+        return failures.Count == 0
+            ? (true, meaning)
+            : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
+    }
+
+    private static void CheckIssue367HeaderEmptyStateAndCards(
+        List<string> failures,
+        Action<Window, string>? captureEvidence)
+    {
+        using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
+            new MonitorWorkArea(SupportedMonitors[0].WorkArea, SupportedMonitors[0].Dpi, SupportedMonitors[0].Dpi));
+        var editor = CreateOffscreenEditor(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc));
+        try
+        {
+            ShowAndSettle(editor);
+            var close = FindByAutomationId<Button>(editor, "CloseReminderRulesEditorButton");
+            CheckIssue367(
+                close.ActualWidth == 36 && close.ActualHeight == 36 && close.IsVisible &&
+                AutomationProperties.GetName(close) == "关闭提醒规则编辑器" &&
+                ReferenceEquals(close.Command, FindByAutomationId<Button>(editor, "CancelReminderRulesButton").Command),
+                "头部关闭钮不是 36 x 36、可访问名不符，或未复用底部取消的 CancelDraftCommand。",
+                failures);
+            CheckIssue367(SecondaryWindowChrome.IsInteractiveDragSource(close, editor.DragHeader),
+                "头部拖拽未排除关闭按钮命中。",
+                failures);
+            var style = GetWindowLong(new WindowInteropHelper(editor).Handle, -16);
+            CheckIssue367((style & 0x00030000) == 0,
+                $"规则编辑器仍带最小化或最大化窗口样式：0x{style:X8}。",
+                failures);
+
+            var countBadge = FindByAutomationId<Border>(editor, "ReminderRulesCountBadge");
+            CheckIssue367(countBadge.Child == FindByAutomationId<TextBlock>(editor, "ReminderRulesCount") &&
+                countBadge.CornerRadius == new CornerRadius(9) &&
+                ReferenceEquals(countBadge.Background, Application.Current.FindResource("PinkTintSoftBrush")),
+                "0 / 8 条计数未收入胶囊。",
+                failures);
+            var empty = FindByAutomationId<Border>(editor, "ReminderRulesEmptyState");
+            var emptyIcon = FindByAutomationId<System.Windows.Shapes.Path>(editor, "ReminderRulesEmptyStateIcon");
+            var guide = FindByAutomationId<TextBlock>(editor, "ReminderRulesEmptyStateGuide");
+            CheckIssue367(empty.Padding == new Thickness(14) && empty.BorderThickness == new Thickness(1) &&
+                empty.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
+                ReferenceEquals(empty.Background, Application.Current.FindResource("PanelBrush")) &&
+                emptyIcon.Width == 14 && emptyIcon.Height == 14 &&
+                guide.IsVisible && !string.IsNullOrWhiteSpace(guide.Text) &&
+                VisualDescendants<TextBlock>(empty).Count(text => text.IsVisible) >= 2,
+                "无规则空态缺少暖白浅卡、14 DIP 图标或双行引导。",
+                failures);
+
+            var formCard = FindByAutomationId<Border>(editor, "ReminderRuleFormCard");
+            var save = FindByAutomationId<Button>(editor, "SaveReminderRuleButton");
+            var cancelEdit = FindByAutomationId<Button>(editor, "CancelReminderRuleEditButton");
+            var accept = FindByAutomationId<Button>(editor, "AcceptReminderRulesButton");
+            CheckIssue367(formCard.Padding == new Thickness(14) && formCard.BorderThickness == new Thickness(1) &&
+                formCard.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
+                ReferenceEquals(formCard.Background, Application.Current.FindResource("PanelBrush")) &&
+                VisualDescendants<Button>(formCard).Contains(save) &&
+                VisualDescendants<Button>(formCard).Contains(cancelEdit) &&
+                !VisualDescendants<Button>(formCard).Contains(accept),
+                "表单与添加/保存/取消编辑未收入同一暖白卡，或窗口级完成被错误收入卡内。",
+                failures);
+            captureEvidence?.Invoke(editor, "issue367-rules-empty-and-form-card");
+
+            InvokeButton(editor, save);
+            SettleWindow(editor);
+            var noteBrush = Application.Current.FindResource("NoteBrush");
+            var ruleCard = VisualDescendants<Border>(editor).FirstOrDefault(border =>
+                ReferenceEquals(border.Background, noteBrush) && border.Child is Grid);
+            CheckIssue367(ruleCard is not null && ruleCard.Padding == new Thickness(14) &&
+                ruleCard.BorderThickness == new Thickness(1) &&
+                ruleCard.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay"),
+                "已有规则行未使用 1 DIP 边、14 padding、12 圆角卡片。",
+                failures);
+        }
+        finally
+        {
+            CloseWindow(editor);
+        }
+    }
+
+    private static void CheckIssue367PlaceholdersAndUnits(List<string> failures)
+    {
+        var editor = CreateOffscreenEditor(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc));
+        try
+        {
+            ShowAndSettle(editor);
+            FindByAutomationId<ComboBox>(editor, "ReminderRuleMode").SelectedIndex = 1;
+            FindByAutomationId<ComboBox>(editor, "ReminderRuleInterval").SelectedIndex = 3;
+            SettleWindow(editor);
+            AssertIssue367UnitRow(
+                FindByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval"),
+                FindByAutomationId<TextBlock>(editor, "ReminderRuleCustomIntervalUnit"),
+                "分钟",
+                "自定义固定间隔",
+                failures);
+
+            FindByAutomationId<ComboBox>(editor, "ReminderRuleMode").SelectedIndex = 2;
+            var frequency = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency");
+            var calendarInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
+            var calendarUnit = FindByAutomationId<TextBlock>(editor, "ReminderRuleCalendarIntervalUnit");
+            foreach (var (index, unit) in new[] { (0, "天"), (1, "周"), (2, "个月"), (3, "年") })
+            {
+                frequency.SelectedIndex = index;
+                SettleWindow(editor);
+                AssertIssue367UnitRow(calendarInterval, calendarUnit, unit, $"日历周期 {unit}", failures);
+            }
+
+            var month = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarMonth");
+            var day = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarDay");
+            var monthPlaceholder = FindByAutomationId<SilentTextBlock>(editor, "ReminderRuleCalendarMonthPlaceholder");
+            var dayPlaceholder = FindByAutomationId<SilentTextBlock>(editor, "ReminderRuleCalendarDayPlaceholder");
+            month.SelectedIndex = -1;
+            day.SelectedIndex = -1;
+            SettleWindow(editor);
+            CheckIssue367(monthPlaceholder.IsVisible && dayPlaceholder.IsVisible &&
+                monthPlaceholder.Text == "选择月份" && dayPlaceholder.Text == "选择日期" &&
+                !monthPlaceholder.IsHitTestVisible && !dayPlaceholder.IsHitTestVisible,
+                "按年重复未选月日时未显示静默占位。",
+                failures);
+            CheckIssue367(
+                ReadIssue367GlyphSize(month, "ReminderRuleCalendarMonthDropDownGlyph") == new Size(13, 13) &&
+                ReadIssue367GlyphSize(day, "ReminderRuleCalendarDayDropDownGlyph") == new Size(13, 13),
+                "月日下拉 glyph 不是 13 x 13 DIP。",
+                failures);
+            month.SelectedIndex = 2;
+            day.SelectedIndex = 4;
+            SettleWindow(editor);
+            CheckIssue367(!monthPlaceholder.IsVisible && !dayPlaceholder.IsVisible,
+                "选择月日后仍有占位遗留。",
+                failures);
+            month.SelectedIndex = -1;
+            day.SelectedIndex = -1;
+            SettleWindow(editor);
+            CheckIssue367(monthPlaceholder.IsVisible && dayPlaceholder.IsVisible,
+                "清空月日选择后占位未恢复。",
+                failures);
+        }
+        finally
+        {
+            CloseWindow(editor);
+        }
+
+        var relativeEditor = CreateOffscreenEditor(
+            Array.Empty<ReminderRule>(),
+            new FixedClock(FixtureUtc),
+            countdownTargetUtc: FixtureUtc.AddYears(2));
+        try
+        {
+            ShowAndSettle(relativeEditor);
+            FindByAutomationId<ComboBox>(relativeEditor, "ReminderRuleMode").SelectedIndex = 2;
+            SettleWindow(relativeEditor);
+            AssertIssue367UnitRow(
+                FindByAutomationId<TextBox>(relativeEditor, "ReminderRuleRelativeOffsetMinutes"),
+                FindByAutomationId<TextBlock>(relativeEditor, "ReminderRuleRelativeOffsetUnit"),
+                "分钟",
+                "倒计时提前分钟",
+                failures);
+        }
+        finally
+        {
+            CloseWindow(relativeEditor);
+        }
+    }
+
+    private static void CheckIssue367CloseDiscardsDraft(List<string> failures)
+    {
+        var due = FixtureUtc.AddHours(3);
+        ReminderRule[] initial = [new AbsoluteOnceReminderRule("issue367-close-preserve", due)];
+        var result = RunModal(
+            initial,
+            new FixedClock(FixtureUtc),
+            null,
+            editor =>
+            {
+                InvokeButton(editor, VisualDescendants<Button>(editor).First(button =>
+                    string.Equals(button.Content as string, "删除", StringComparison.Ordinal)));
+                InvokeButton(editor, FindByAutomationId<Button>(editor, "CloseReminderRulesEditorButton"));
+            });
+        CheckIssue367(result.DialogResult == false && result.Rules.Count == 1 && result.Rules[0].Id == initial[0].Id,
+            "头部关闭未与底部取消/Esc 一样放弃草稿并保留调用方规则。",
+            failures);
+    }
+
+    private static void AssertIssue367UnitRow(
+        TextBox input,
+        TextBlock unit,
+        string expectedText,
+        string label,
+        List<string> failures)
+    {
+        if (input.Parent is not Grid row || !ReferenceEquals(unit.Parent, row))
+        {
+            failures.Add($"{label}：输入框与单位不在同一行 Grid。");
+            return;
+        }
+        var inputBounds = Bounds(input, row);
+        var unitBounds = Bounds(unit, row);
+        CheckIssue367(unit.Text == expectedText && unit.IsVisible &&
+            unit.VerticalAlignment == VerticalAlignment.Center &&
+            unitBounds.Left >= inputBounds.Right + 7.5 &&
+            Math.Abs((inputBounds.Top + inputBounds.Height / 2) - (unitBounds.Top + unitBounds.Height / 2)) <= 1,
+            $"{label}：单位应为右侧同行垂直居中的「{expectedText}」，实际为「{unit.Text}」，input={inputBounds}，unit={unitBounds}。",
+            failures);
+    }
+
+    private static Size ReadIssue367GlyphSize(ComboBox comboBox, string automationId)
+    {
+        var glyph = VisualDescendants<System.Windows.Shapes.Path>(comboBox).FirstOrDefault(path =>
+            string.Equals(AutomationProperties.GetAutomationId(path), automationId, StringComparison.Ordinal));
+        return glyph is null ? new Size(-1, -1) : new Size(glyph.Width, glyph.Height);
+    }
+
+    private static void CheckIssue367(bool condition, string message, List<string> failures)
+    {
+        if (!condition)
+        {
+            failures.Add(message);
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowLong(IntPtr windowHandle, int index);
 
     private static void CheckSinglePrimaryAction(
         List<string> failures,
@@ -101,9 +334,9 @@ internal static class ReminderRulesEditorScenario
     {
         var primaryStyle = (Style)Application.Current.FindResource("PrimaryButton");
         var secondaryStyle = (Style)Application.Current.FindResource("SecondaryButton");
-        var mainActionBrush = (Brush)Application.Current.FindResource("MainActionBrush");
-        var cardAltBrush = (Brush)Application.Current.FindResource("CardAltBrush");
-        var controlBorderBrush = (Brush)Application.Current.FindResource("ControlBorderBrush");
+        var mainActionBrush = (Brush)Application.Current.FindResource("MainActionGradientBrush");
+        var secondaryBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBrush");
+        var secondaryBorderBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBorderBrush");
 
         var visibleButtons = VisualDescendants<Button>(editor)
             .Where(button => button.IsVisible)
@@ -118,7 +351,7 @@ internal static class ReminderRulesEditorScenario
                 ReferenceEquals(button.Style, primaryStyle) ||
                 (checkDayBrushes &&
                  button.Template?.FindName("Surface", button) is Border surface &&
-                 BrushColorEquals(surface.Background, mainActionBrush)))
+                 ReferenceEquals(surface.Background, mainActionBrush)))
             .ToArray();
         if (solidPrimaryButtons.Length != 1)
         {
@@ -162,8 +395,8 @@ internal static class ReminderRulesEditorScenario
         if (checkDayBrushes)
         {
             if (saveButton.Template?.FindName("Surface", saveButton) is not Border saveSurface ||
-                !BrushColorEquals(saveSurface.Background, cardAltBrush) ||
-                !BrushColorEquals(saveSurface.BorderBrush, controlBorderBrush))
+                !BrushColorEquals(saveSurface.Background, secondaryBrush) ||
+                !BrushColorEquals(saveSurface.BorderBrush, secondaryBorderBrush))
             {
                 failures.Add($"{stateLabel}：表单提交按钮渲染底色/边框未符合次级按钮样式");
             }
@@ -348,10 +581,11 @@ internal static class ReminderRulesEditorScenario
                 captureEvidence: captureEvidence,
                 afterInitialCheck: editor =>
                 {
-                    if (editor.ActualHeight <= zeroHeight + 10 || editor.ActualHeight >= 560)
+                    // #367：双行空态浅卡与单规则行高度可以相近；2 条相对 1 条的增长仍必须可观察。
+                    if (editor.ActualHeight < zeroHeight - 10 || editor.ActualHeight >= 560)
                     {
                         failures.Add(
-                            $"1032-1条：初始高度未随 1 条内容合理增长（zero={zeroHeight:0.##}, one={editor.ActualHeight:0.##}）");
+                            $"1032-1条：初始高度未随内容合理收紧（zero={zeroHeight:0.##}, one={editor.ActualHeight:0.##}）");
                     }
 
                     // 用户手动拉高少规则窗口时，列表与表单之间仍不出现大块空白，底部动作与缩放手柄仍可达。
@@ -503,11 +737,8 @@ internal static class ReminderRulesEditorScenario
         List<string> failures)
     {
         var scroller = FindRulesScroller(editor);
-        var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
-        var formRow = mode.Parent as Grid
-            ?? throw new InvalidOperationException("规则类型控件未位于表单行 Grid。");
-        var form = formRow.Parent as Grid
-            ?? throw new InvalidOperationException("规则表单行未位于表单 Grid。");
+        var formCard = VisualDescendants<Border>(editor).Single(border =>
+            string.Equals(AutomationProperties.GetAutomationId(border), "ReminderRuleFormCard", StringComparison.Ordinal));
 
         var hasScroll = scroller.ScrollableHeight > 0.5;
         if (expectScroll && !hasScroll)
@@ -547,7 +778,7 @@ internal static class ReminderRulesEditorScenario
             listVisualBottom = Bounds(lastVisibleChild, editor).Bottom;
         }
 
-        var formTop = Bounds(form, editor).Top;
+        var formTop = Bounds(formCard, editor).Top;
         var gap = formTop - listVisualBottom;
         if (gap < -0.5 || gap > blockGap + 1.0)
         {
@@ -570,7 +801,7 @@ internal static class ReminderRulesEditorScenario
                 $"{scenarioLabel}：窗口越出工作区（window={editor.Left:0.##},{editor.Top:0.##},{editor.ActualWidth:0.##}×{editor.ActualHeight:0.##}; workArea={workArea}）"));
         }
 
-        foreach (var automationId in new[] { "SaveReminderRuleButton", "AcceptReminderRulesButton", "CancelReminderRulesButton" })
+        foreach (var automationId in new[] { "CloseReminderRulesEditorButton", "SaveReminderRuleButton", "AcceptReminderRulesButton", "CancelReminderRulesButton" })
         {
             var button = FindByAutomationId<Button>(editor, automationId);
             if (!IsReachable(editor, button))

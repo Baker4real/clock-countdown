@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
 
@@ -9,22 +10,22 @@ namespace MinminCountdown;
 
 internal sealed class SettingsRecoveryWindow : Window
 {
-    // #150：静态刷是现役主题色板的副本（Canvas #FDF3EB / Ink #3B190D / Muted #82665F /
-    // MainAction #C23E68 / MainActionText #FFFDFC / PeachLine #F6DFD3），
-    // 允许在主题尚未 Apply 时渲染；探针把它们与活体主题 token 逐值核对。
-    private static readonly SolidColorBrush CanvasBrush = new(Color.FromRgb(0xFD, 0xF3, 0xEB));
-    private static readonly SolidColorBrush InkBrush = new(Color.FromRgb(0x3B, 0x19, 0x0D));
-    private static readonly SolidColorBrush MutedBrush = new(Color.FromRgb(0x82, 0x66, 0x5F));
-    private static readonly SolidColorBrush BodyBrush = new(Color.FromRgb(0x6B, 0x4A, 0x3C));
-    private static readonly SolidColorBrush MainActionBrush = new(Color.FromRgb(0xC2, 0x3E, 0x68));
-    private static readonly SolidColorBrush MainActionTextBrush = new(Color.FromRgb(0xFF, 0xFD, 0xFC));
-    private static readonly SolidColorBrush ShellLineBrush = new(Color.FromRgb(0xF6, 0xDF, 0xD3));
-
     private SettingsRecoveryDecision _decision = SettingsRecoveryDecision.Exit;
+    private Border _dragHeader = null!;
+    private int _nativeWindowDragRequestCount;
+    private int _nativeWindowDragCompletionCount;
 
     internal SettingsRecoveryDecision DecisionForValidation => _decision;
 
     private SettingsRecoveryWindow(string message, bool canRecover)
+        : this(message, canRecover, dwmChromeHost: null)
+    {
+    }
+
+    private SettingsRecoveryWindow(
+        string message,
+        bool canRecover,
+        IDwmWindowChromeHost? dwmChromeHost)
     {
         Title = "设置恢复";
         Width = 520;
@@ -33,28 +34,25 @@ internal sealed class SettingsRecoveryWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        // #150：与提醒中心同一套无边框暖粉壳（圆角 + 1px 暖边），不掉回系统默认窗口铬。
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        Foreground = InkBrush;
+        // #368：主题前窗口也复用共享语义资源；DWM 不可用时保留唯一圆角内容暖边。
+        StartupDialogPresentation.PrepareWindow(this);
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
 
         var heading = new TextBlock
         {
             Text = "设置恢复",
-            FontWeight = FontWeights.SemiBold,
-            Foreground = InkBrush
+            FontWeight = FontWeights.SemiBold
         };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         var messageText = new TextBlock
         {
             Text = message,
             Margin = new Thickness(0, 14, 0, 22),
             LineHeight = 25,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = BodyBrush
+            TextWrapping = TextWrapping.Wrap
         };
+        messageText.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush");
         messageText.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowBodyFontSize");
 
         var commands = new StackPanel
@@ -64,7 +62,7 @@ internal sealed class SettingsRecoveryWindow : Window
         };
         if (canRecover)
         {
-            var recover = CreateButton("恢复备份并继续", isPrimary: true);
+            var recover = CreateButton(this, "恢复备份并继续", isPrimary: true);
             recover.IsDefault = true;
             recover.Click += (_, _) =>
             {
@@ -76,7 +74,7 @@ internal sealed class SettingsRecoveryWindow : Window
             commands.Children.Add(recover);
         }
 
-        var exit = CreateButton(canRecover ? "不改设置，退出" : "退出", isPrimary: false);
+        var exit = CreateButton(this, canRecover ? "不改设置，退出" : "退出", isPrimary: false);
         exit.IsCancel = true;
         if (!canRecover)
         {
@@ -96,10 +94,18 @@ internal sealed class SettingsRecoveryWindow : Window
         };
         AutomationProperties.SetAutomationId(body, "SettingsRecoveryContentRoot");
         body.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");
-        body.Children.Add(heading);
+        _dragHeader = StartupDialogPresentation.CreateDragHeader(
+            heading,
+            "SettingsRecoveryDragHeader");
+        _dragHeader.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
+        body.Children.Add(_dragHeader);
         body.Children.Add(messageText);
         body.Children.Add(commands);
-        Content = CreateWarmShell(body);
+        Content = StartupDialogPresentation.AttachShell(
+            this,
+            body,
+            DwmWindowChrome.SettingsRecoveryEvents,
+            dwmChromeHost);
     }
 
     public static SettingsRecoveryDecision Choose(SettingsRecoveryPrompt prompt)
@@ -114,40 +120,37 @@ internal sealed class SettingsRecoveryWindow : Window
     internal static SettingsRecoveryWindow CreateForValidation(string message, bool canRecover) =>
         new(message, canRecover);
 
+    internal static SettingsRecoveryWindow CreateForValidation(
+        string message,
+        bool canRecover,
+        IDwmWindowChromeHost? dwmChromeHost) =>
+        new(message, canRecover, dwmChromeHost);
+
+    internal Border DragHeaderForValidation => _dragHeader;
+
+    internal int NativeWindowDragRequestCountForValidation => _nativeWindowDragRequestCount;
+
+    internal int NativeWindowDragCompletionCountForValidation => _nativeWindowDragCompletionCount;
+
     public static void ShowFailure(string message)
     {
         var window = new SettingsRecoveryWindow(message, canRecover: false);
         window.ShowDialog();
     }
 
-    private static Border CreateWarmShell(StackPanel body) =>
-        new()
-        {
-            Child = body,
-            Background = CanvasBrush,
-            BorderBrush = ShellLineBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8)
-        };
-
-    private static Button CreateButton(string text, bool isPrimary)
+    private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
     {
-        var button = new Button
-        {
-            Content = text,
-            MinWidth = 112,
-            Height = 44,
-            Margin = new Thickness(10, 0, 0, 0),
-            Padding = new Thickness(16, 0, 16, 0),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = isPrimary ? MainActionTextBrush : InkBrush,
-            Background = isPrimary ? MainActionBrush : CanvasBrush,
-            BorderBrush = isPrimary ? MainActionBrush : MutedBrush,
-            BorderThickness = new Thickness(1)
-        };
-        button.SetResourceReference(Control.FontSizeProperty, "SecondaryWindowMinorFontSize");
-        return button;
+        SecondaryWindowChrome.DragFromHeader(
+            this,
+            eventArgs,
+            _dragHeader,
+            () => { },
+            ref _nativeWindowDragRequestCount,
+            ref _nativeWindowDragCompletionCount);
     }
+
+    private static Button CreateButton(Window window, string text, bool isPrimary) =>
+        StartupDialogPresentation.CreateButton(window, text, isPrimary);
 }
 
 internal sealed class InstanceActivationFailureWindow : Window
@@ -157,14 +160,16 @@ internal sealed class InstanceActivationFailureWindow : Window
     internal const string PromptMessage = "请先从任务栏或系统托盘打开已有窗口，或关闭此提示后重试。若仍无响应，请先保存其他工作，再正常重启电脑。";
     internal const string DismissButtonText = "知道了";
 
-    private static readonly SolidColorBrush CanvasBrush = new(Color.FromRgb(0xFD, 0xF3, 0xEB));
-    private static readonly SolidColorBrush InkBrush = new(Color.FromRgb(0x3B, 0x19, 0x0D));
-    private static readonly SolidColorBrush MutedBrush = new(Color.FromRgb(0x82, 0x66, 0x5F));
-    private static readonly SolidColorBrush MainActionBrush = new(Color.FromRgb(0xC2, 0x3E, 0x68));
-    private static readonly SolidColorBrush MainActionTextBrush = new(Color.FromRgb(0xFF, 0xFD, 0xFC));
-    private static readonly SolidColorBrush ShellLineBrush = new(Color.FromRgb(0xF6, 0xDF, 0xD3));
+    private Border _dragHeader = null!;
+    private int _nativeWindowDragRequestCount;
+    private int _nativeWindowDragCompletionCount;
 
     private InstanceActivationFailureWindow()
+        : this(dwmChromeHost: null)
+    {
+    }
+
+    private InstanceActivationFailureWindow(IDwmWindowChromeHost? dwmChromeHost)
     {
         Title = PromptTitle;
         Width = 520;
@@ -173,28 +178,25 @@ internal sealed class InstanceActivationFailureWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        // #150：与提醒中心同一套无边框暖粉壳（圆角 + 1px 暖边），不掉回系统默认窗口铬。
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        Foreground = InkBrush;
+        // #368：主题前窗口也复用共享语义资源；DWM 不可用时保留唯一圆角内容暖边。
+        StartupDialogPresentation.PrepareWindow(this);
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
 
         var heading = new TextBlock
         {
             Text = PromptHeading,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = InkBrush
+            FontWeight = FontWeights.SemiBold
         };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         var messageText = new TextBlock
         {
             Text = PromptMessage,
             Margin = new Thickness(0, 14, 0, 22),
             LineHeight = 25,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = MutedBrush
+            TextWrapping = TextWrapping.Wrap
         };
+        messageText.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush");
         messageText.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowBodyFontSize");
 
         var commands = new StackPanel
@@ -202,22 +204,12 @@ internal sealed class InstanceActivationFailureWindow : Window
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        var dismiss = new Button
-        {
-            Content = DismissButtonText,
-            MinWidth = 112,
-            Height = 44,
-            Margin = new Thickness(10, 0, 0, 0),
-            Padding = new Thickness(16, 0, 16, 0),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = MainActionTextBrush,
-            Background = MainActionBrush,
-            BorderBrush = MainActionBrush,
-            BorderThickness = new Thickness(1),
-            IsDefault = true,
-            IsCancel = true
-        };
-        dismiss.SetResourceReference(Control.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        var dismiss = StartupDialogPresentation.CreateButton(
+            this,
+            DismissButtonText,
+            isPrimary: true);
+        dismiss.IsDefault = true;
+        dismiss.IsCancel = true;
         dismiss.Click += (_, _) => Close();
         AutomationProperties.SetName(dismiss, DismissButtonText);
         commands.Children.Add(dismiss);
@@ -227,22 +219,114 @@ internal sealed class InstanceActivationFailureWindow : Window
         };
         AutomationProperties.SetAutomationId(body, "ActivationFailureContentRoot");
         body.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");
-        body.Children.Add(heading);
+        _dragHeader = StartupDialogPresentation.CreateDragHeader(
+            heading,
+            "ActivationFailureDragHeader");
+        _dragHeader.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
+        body.Children.Add(_dragHeader);
         body.Children.Add(messageText);
         body.Children.Add(commands);
-        Content = new Border
-        {
-            Child = body,
-            Background = CanvasBrush,
-            BorderBrush = ShellLineBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8)
-        };
+        Content = StartupDialogPresentation.AttachShell(
+            this,
+            body,
+            DwmWindowChrome.InstanceActivationFailureEvents,
+            dwmChromeHost);
     }
 
     public static void ShowPrompt() => new InstanceActivationFailureWindow().ShowDialog();
 
     internal static InstanceActivationFailureWindow CreateForValidation() => new();
+
+    internal static InstanceActivationFailureWindow CreateForValidation(
+        IDwmWindowChromeHost? dwmChromeHost) => new(dwmChromeHost);
+
+    internal Border DragHeaderForValidation => _dragHeader;
+
+    internal int NativeWindowDragRequestCountForValidation => _nativeWindowDragRequestCount;
+
+    internal int NativeWindowDragCompletionCountForValidation => _nativeWindowDragCompletionCount;
+
+    private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs eventArgs)
+    {
+        SecondaryWindowChrome.DragFromHeader(
+            this,
+            eventArgs,
+            _dragHeader,
+            () => { },
+            ref _nativeWindowDragRequestCount,
+            ref _nativeWindowDragCompletionCount);
+    }
+}
+
+internal static class StartupDialogPresentation
+{
+    internal static void PrepareWindow(Window window)
+    {
+        EnsurePalette();
+        window.SetResourceReference(Window.BackgroundProperty, "CanvasBrush");
+        window.SetResourceReference(Window.ForegroundProperty, "InkBrush");
+        DwmWindowChrome.ConfigureOpaqueBorderlessChrome(window);
+    }
+
+    internal static Border AttachShell(
+        Window window,
+        StackPanel body,
+        DwmWindowChromeEvents events,
+        IDwmWindowChromeHost? dwmChromeHost)
+    {
+        var shell = new Border { Child = body };
+        shell.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+        DwmWindowChrome.AttachSecondaryWindow(
+            window,
+            shell,
+            "PeachLineColor",
+            "PeachLineBrush",
+            events,
+            host: dwmChromeHost,
+            fallbackCornerRadius: 8);
+        return shell;
+    }
+
+    internal static Button CreateButton(Window window, string text, bool isPrimary)
+    {
+        var button = new Button
+        {
+            Content = text,
+            MinWidth = 112,
+            Height = 44,
+            Margin = new Thickness(10, 0, 0, 0),
+            Padding = new Thickness(16, 0, 16, 0),
+            FontWeight = FontWeights.SemiBold,
+            Style = (Style)window.FindResource(isPrimary ? "PrimaryButton" : "SecondaryButton")
+        };
+        button.SetResourceReference(Control.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        return button;
+    }
+
+    internal static Border CreateDragHeader(TextBlock heading, string automationId)
+    {
+        var header = new Border
+        {
+            Child = heading,
+            Background = Brushes.Transparent,
+            Cursor = Cursors.SizeAll
+        };
+        AutomationProperties.SetAutomationId(header, automationId);
+        return header;
+    }
+
+    private static void EnsurePalette()
+    {
+        // App 已先写日间色板；若系统高对比在 ApplicationTheme.Apply 之前就需要启动窗，
+        // 用既有主题映射补齐同一批语义资源，而不是恢复一套静态高对比色板。
+        if (Application.Current is { } application &&
+            ApplicationTheme.HighContrastEnabled &&
+            application.TryFindResource("SystemContrastEnabled") is not true)
+        {
+            using var startupTheme = new ApplicationTheme(application.Resources);
+            startupTheme.Apply();
+        }
+    }
 }
 
 internal static class SettingsRecoveryFailurePresentation

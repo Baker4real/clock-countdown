@@ -217,12 +217,12 @@ internal static class TrayMenuFactory
         var exitItem = new MenuItem { Header = "退出" };
         var menu = new ContextMenu();
         SharedMenuStyles.Apply(menu);
-        // #309：共享默认可供后续原生菜单消费弹层圆角；托盘保留本票要求的现役直角实拍。
-        menu.Resources["RadiusOverlay"] = new CornerRadius(0);
-        menu.Resources["RadiusControl"] = new CornerRadius(0);
+        SharedMenuStyles.ApplyDangerItemStyle(exitItem, menu);
         menu.Items.Add(openManagerItem);
         menu.Items.Add(restoreItem);
         menu.Items.Add(resetPositionItem);
+        // #360：退出属于危险项，前置共享分隔线；不再覆盖托盘专属直角。
+        menu.Items.Add(new Separator());
         menu.Items.Add(exitItem);
         openManagerItem.Click += (_, _) => openManager();
         restoreItem.Click += (_, _) => restore();

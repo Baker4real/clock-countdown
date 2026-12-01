@@ -14,7 +14,7 @@ $checks = [Collections.Generic.List[object]]::new()
 # Invalid candidate input must fail before desktop or WPF initialization. These
 # process-contract checks intentionally never authorize a windowed execution.
 function Test-RejectedCandidate {
-    param([string] $Name, [string] $CandidatePath, [string] $Hash, [string] $ExpectedCode)
+    param([string] $Name, [string] $CandidatePath, [string] $Hash, [string] $ExpectedCode, [string] $ExpectedMessage = '')
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh.exe -CommandType Application | Select-Object -First 1 -ExpandProperty Source))
     $process.StartInfo.UseShellExecute = $false
@@ -46,6 +46,9 @@ function Test-RejectedCandidate {
             -not [string]::IsNullOrWhiteSpace($errorText)) {
             throw "Unexpected rejection contract for $Name."
         }
+        if ($ExpectedMessage -and -not (@($report.Failures) -join "`n").Contains($ExpectedMessage)) {
+            throw "Rejection $Name did not include the actionable message: $ExpectedMessage"
+        }
         $checks.Add([pscustomobject]@{ Name=$Name; Passed=$true; FailureCode=$report.FailureCode })
     }
     catch { $checks.Add([pscustomobject]@{ Name=$Name; Passed=$false; Error=$_.Exception.Message }) }
@@ -56,6 +59,7 @@ $syntheticDll = Join-Path $syntheticPath 'MinminCountdown.dll'
 [void][IO.Directory]::CreateDirectory($syntheticPath)
 try {
     [IO.File]::WriteAllText($syntheticDll, 'synthetic candidate')
+    Test-RejectedCandidate -Name 'file-instead-of-directory' -CandidatePath $syntheticDll -Hash ('0' * 64) -ExpectedCode 'CandidatePathNotDirectory' -ExpectedMessage 'AppPath must be a directory containing MinminCountdown.dll; received a file path.'
     Test-RejectedCandidate -Name 'wrong-dll-hash' -CandidatePath $syntheticPath -Hash ('0' * 64) -ExpectedCode 'CandidateHashMismatch'
 }
 finally {

@@ -22,6 +22,15 @@ intent: 按 issue 类型定义必需检查、可选检查和明确的免测理�
 
 关闭时只依据本票的必需检查逐项对账。父 issue 的汇总只能引用子票记录，不能把父票状态或本地构建结果提升为子票证据。
 
+## 组合验收与父票两段回写
+
+每条记录只选一个主 `taskType`。`requiredChecks` 只能包含该类型的 `requiredChecks + optionalChecks`；`n/aChecks` 不能提升。同一票同时具有视觉、发布或文档事实时，主类型的必需检查仍须逐项 `processed`，其他事实写入 `summary` 和对应的 `notApplicable.reason`：说明“不是此记录类型的必需项”，同时如实记录实际检查与证据路径。类型不适用不等于未执行，不能写与事实相反的免测理由。
+
+关闭父 Spec 时使用两段事务：
+
+1. 子票文件的顶层写 `parentIssue`，`issues` 只含子票，父票不能同时作为数组元素。第一段逐票评论、回读并关闭，最后只写父票汇总，父票保持 OPEN。
+2. 独立父票文件不写 `parentIssue`，`issues` 只含父票及其独立验收证据。第一段全部完成后，再对这份文件执行第二次 `-Apply -CloseSatisfied`，写入父票详细验收并关闭。
+
 ## 记录文件
 
 `-RecordPath` 指向一份 UTF-8 JSON：顶层 `issues` 数组每票一条记录，可选的 `parentIssue` 指定父票（也可用 `-ParentIssue`）。回写脚本会先用 `tools/Test-IssueAcceptance.ps1` 校验记录。下面这份最小示例能通过校验和预演，替换票号、类型和证据即可：
@@ -64,5 +73,11 @@ pwsh -NoLogo -NoProfile -File ./tools/Invoke-IssueWriteback.ps1 -RecordPath <rec
 GET 默认最多尝试 3 次，可用 `-GetAttempts`（1–5）和 `-GetRetryDelaySeconds`（0–30）调整；POST 和 PATCH 不自动重试。中断后使用原记录、原仓库及关闭选项，指定 `-ResumeFrom <旧输出目录>` 和新的 `-OutputDirectory <新输出目录>`。恢复会核对整批正文 SHA、票号、父票和目标状态，重新回读已有评论 ID，仅对未发送票创建评论。旧目录保持原样。
 
 若 POST 结果未知且没有评论 ID，恢复会停止，须先独立核对 GitHub，不能直接重发。恢复不是重新生成已发评论；记录内容改变时应作为新的验收回写处理。
+
+| 中断现场 | 独立核对后允许的动作 |
+| --- | --- |
+| `comment-pending`，没有评论 ID | 查询该票全部评论并比较预期正文 SHA。没有匹配评论时保存回执，再把旧结果标为 `skipped`、保留原错误，使用 `-ResumeFrom`；已存在匹配评论时只登记该真实评论 ID 后恢复。任何不确定都停止。 |
+| `close-pending`，已有评论 ID | 先回读评论和 issue 状态，再用原记录 `-ResumeFrom`。恢复只补状态 PATCH，不重复 POST；若 PATCH 实际已成功，只回读确认。 |
+| 任一评论或状态读回不符 | 不改写证据、不跳过该票；保留 ledger，修正记录后作为新的回写批次处理。 |
 
 无网络回归 `tools/Test-IssueWriteback.ps1` 已接入 Tooling，覆盖首行格式与旧插值负控制、GET 有限重试、子票和父票恢复、结果未知时阻止重复 POST，以及旧证据保护。

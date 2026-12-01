@@ -59,3 +59,9 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 1. 先用 `git diff --stat`、`--name-status` 和上表符号索引确定改动面，再一次只读一个文件或一个符号的 hunk；完整 diff 需要追溯时保存到本轮证据目录，模型只读当前判断所需片段。
 2. 不把多个超长文件放进同一条 `git diff` 输出后依赖工具截断。结果被截断时缩小文件/行范围重读，原证据仍在完整 diff 或 transcript，不通过提高无关输出预算重复注入。
 3. 评审结论逐文件记录精确行号；跨文件调用面用 CodeGraph 或 scoped grep 补齐，不能因单个 hunk 未显示就推断没有消费者。
+
+## 5. 套件日志与编排状态读取
+
+- `logs/suite-runs/<run>-run.json` 与 `-summary.json` 是阶段状态的权威回执；先读它们，再看阶段日志。launcher 文本编码与失败摘要按 README「本机验证」处理，不把 `invalid UTF-8 text` 或乱码路径当成阶段失败证据。
+- 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。
+- 大型 policy/门禁 JSON 先保存原始输出，再只投影 `ok`、候选 SHA、失败列表与在途计数。历史 terminal 明细可能很大，不把整份数组重复注入上下文。

@@ -23,6 +23,10 @@ $resolver = $null
 try {
     if ($ExpectedDllSha256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'ExpectedDllSha256 must contain 64 hexadecimal characters.' }
     $report.FailureCode = 'CandidateMissing'
+    if (Test-Path -LiteralPath $AppPath -PathType Leaf) {
+        $report.FailureCode = 'CandidatePathNotDirectory'
+        throw 'AppPath must be a directory containing MinminCountdown.dll; received a file path.'
+    }
     $dll = Join-Path $AppPath 'MinminCountdown.dll'
     if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) { throw 'Candidate MinminCountdown.dll was not found.' }
     $dll = (Resolve-Path -LiteralPath $dll).Path

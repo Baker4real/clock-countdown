@@ -767,6 +767,12 @@ public static class MotionValidationContractHarness
 
     private static void Pump() => Call("WindowValidationInput", "Pump", _application.Dispatcher);
 
+    // Headless CI software composition mixes 64 Hz VBlank-predicted RenderingTime
+    // ticks (+15.625 ms) with forced PostRender QPC ticks that can trail the
+    // preceding predicted tick by 1-3 ms (CI 46791557391, 46806630359).
+    private static bool AdvancesRenderingClock(double? previousMilliseconds, double candidateMilliseconds) =>
+        previousMilliseconds == null || candidateMilliseconds > previousMilliseconds.Value;
+
     // Rendering is raised after TimeManager.Tick and layout. A synchronous
     // RenderTargetBitmap capture is not an animation-clock tick source.
     private static MotionSamplingWindow SampleRendering(Visual visual, string phase,
@@ -804,7 +810,7 @@ public static class MotionValidationContractHarness
             }
             var rendered = (RenderingEventArgs)args;
             var time = rendered.RenderingTime.TotalMilliseconds;
-            if (sampling.LastRenderingTimeMilliseconds == time) return;
+            if (!AdvancesRenderingClock(sampling.LastRenderingTimeMilliseconds, time)) return;
             sampling.FirstRenderingTimeMilliseconds ??= time;
             sampling.LastRenderingTimeMilliseconds = time;
             sampling.FrameCount++;
@@ -1115,7 +1121,7 @@ public static class MotionValidationContractHarness
         foreach (var callback in sampling.CallbackTimes)
         {
             if (callback.EnteredMilliseconds > DeadlineMilliseconds) break;
-            if (callback.RenderingTimeMilliseconds == rendering) continue;
+            if (!AdvancesRenderingClock(rendering, callback.RenderingTimeMilliseconds)) continue;
             var enteredGap = callback.EnteredMilliseconds - entered;
             longest = Math.Max(longest, enteredGap);
             if (++frames > 2 || (frames == 2 && enteredGap > SecondFrameStaleClockWallCeilingMilliseconds))
@@ -3004,6 +3010,18 @@ public static class MotionValidationContractHarness
                 Enumerable.Range(0, 18),
                 tick => tick == 0 ? 0.10 : 28.19 + 15.625 * (tick - 1),
                 tick => tick == 0 ? 8020.26 : 8064.26 + 15.625 * (tick - 1)))?.Kind == "sampling-gap",
+            // CI 46791557391-1 / 46806630359: out-of-band QPC callback trailing a
+            // 15.625 ms VBlank-predicted tick (7500.4995 -> 7497.6867 -> 7516.1245)
+            // must not be sampled as a forward frame or distort frame-gap accounting.
+            ["non-advancing-frame-clock-skipped"] =
+                AdvancesRenderingClock(null, 7500.4995) &&
+                !AdvancesRenderingClock(7500.4995, 7500.4995) &&
+                !AdvancesRenderingClock(7500.4995, 7497.6867) &&
+                AdvancesRenderingClock(7500.4995, 7516.1245) &&
+                SamplingGap(SyntheticWindow(
+                    Enumerable.Range(0, 20),
+                    tick => tick == 4 ? 62.4107 : 0.25 + 15.6 * tick,
+                    tick => tick == 4 ? 7497.6867 : 7453.6245 + 15.625 * (tick > 4 ? tick - 1 : tick))) == null,
             ["optional-parameter-reflection-defaults"] =
                 Equals(Invoke(typeof(MotionValidationContractHarness), null, "OptionalReflectionProbe", 7), "7:default-tag:True") &&
                 Equals(Invoke(typeof(MotionValidationContractHarness), null, "OptionalReflectionProbe", 7, "custom"), "7:custom:True") &&

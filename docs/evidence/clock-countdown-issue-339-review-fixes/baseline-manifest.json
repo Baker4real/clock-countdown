@@ -15,14 +15,14 @@
   "run_artifact_validation_report_sha256": "B188328AA5870FD4C7D1605758B845B16CB98B33CEA0D22CD58839D3569713F1",
   "current_source_bindings": {
     "main-window": {
-      "manifest": "assets/ui-references/main-window/864x1000/2026-11-29-v95/manifest.json",
-      "manifest_sha256": "A66EA802D3B546B276EFEC5EEAC55B17306D71D3B929221DDDC3176A733B43FE",
-      "aggregate_sha256": "277D55190A1C5A19F7A61B81B163DC10B81BA30AA60B0463A80B626C31F86BBE"
+      "manifest": "assets/ui-references/main-window/864x1000/2026-12-02-v96/manifest.json",
+      "manifest_sha256": "3383BD0CD0B44A33BDF5B7E6A5460D652AF88893C1FCBA6E78524B39052DCE68",
+      "aggregate_sha256": "CB70BC94E5EAB7425610C31E522422EED88114167EC1D392CEE76F4FBC58C7A5"
     },
     "floating-window": {
-      "manifest": "assets/ui-references/floating-window/520x390/2026-11-29-v95/manifest.json",
-      "manifest_sha256": "9DD702CF91AD049DB4398E8EE4BC08403A04E0E85C137A9A853E8EF023E86A49",
-      "aggregate_sha256": "82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454"
+      "manifest": "assets/ui-references/floating-window/520x390/2026-12-02-v96/manifest.json",
+      "manifest_sha256": "059BABE9195836DD10CDBCA94DEF6A96A2B7D49282A818B3B74559F3E045CC8D",
+      "aggregate_sha256": "CC6DC4DB687EC5D08C1A7436CD59E9B6221C8A309EEDB9F923BCD9BF20C87FAD"
     }
   },
   "frames": {

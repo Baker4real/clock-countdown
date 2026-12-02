@@ -43,7 +43,8 @@ internal static class IconGeometryAndVectorIconsScenario
         "IconSearchGeometry",
         "IconTrashGeometry",
         "IconExternalLinkGeometry",
-        "IconOverflowDotsGeometry"
+        "IconOverflowDotsGeometry",
+        "IconSparkleGeometry"
     ];
 
     internal static (bool Passed, string Explanation) RunSharedGeometries(string meaning)

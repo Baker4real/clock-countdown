@@ -74,9 +74,47 @@ exit 1
     $rejectionCode=$LASTEXITCODE
     $PSNativeCommandUseErrorActionPreference=$prior
     Check ($rejectionCode -ne 0 -and ($rejection -join ' ') -match 'Closeout preflight failed.*unregistered-clean-root' -and -not (Test-Path -LiteralPath (Join-Path $fixture 'logs'))) 'unregistered-clean-root-rejected-before-long-stages'
+
+    # 验证入口前置门禁：过期 app/published-payload.json 提交号与工作树 UTF-8 BOM 漂移在启动长阶段前即被拦截。
+    $gitFixture=Join-Path $fixture 'git-preflight'
+    [void][IO.Directory]::CreateDirectory((Join-Path $gitFixture 'tools'))
+    [void][IO.Directory]::CreateDirectory((Join-Path $gitFixture 'app'))
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Invoke-CountdownSuiteLowImpact.ps1') -Destination (Join-Path $gitFixture 'tools')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Countdown.SuiteStages.psm1') -Destination (Join-Path $gitFixture 'tools')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-CountdownUtf8BomDrift.ps1') -Destination (Join-Path $gitFixture 'tools')
+    & git -C $gitFixture init --quiet | Out-Null
+    & git -C $gitFixture config user.name 'Test' | Out-Null
+    & git -C $gitFixture config user.email 'test@example.invalid' | Out-Null
+    $utf8NoBom=[Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $gitFixture 'script.ps1'), "Write-Output 'ok'`n", $utf8NoBom)
+    & git -C $gitFixture add script.ps1 | Out-Null
+    & git -C $gitFixture commit --quiet -m 'c1' | Out-Null
+    $firstHead=(@(& git -C $gitFixture rev-parse --verify HEAD) -join '').Trim()
+    [IO.File]::WriteAllText((Join-Path $gitFixture 'app\published-payload.json'), (@{schemaVersion=1;commit="$firstHead-dirty"} | ConvertTo-Json -Compress), $utf8NoBom)
+    Check (Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('Core')).Valid 'entry-preflight-accepts-matching-clean-and-dirty-payload-commit'
+    [IO.File]::WriteAllText((Join-Path $gitFixture 'doc.md'), "next`n", $utf8NoBom)
+    & git -C $gitFixture add doc.md | Out-Null
+    & git -C $gitFixture commit --quiet -m 'c2' | Out-Null
+    $staleCheck=Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('Core')
+    Check (-not $staleCheck.Valid -and ($staleCheck.Failures -join ';') -match 'published-payload\.json') 'entry-preflight-rejects-stale-payload-commit-without-build-stage'
+    Check (Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('IncrementalBuild','Core')).Valid 'entry-preflight-skips-stale-payload-when-build-stage-included'
+    $prior=$PSNativeCommandUseErrorActionPreference
+    $PSNativeCommandUseErrorActionPreference=$false
+    $staleCli=@(& $pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $gitFixture 'tools\Invoke-CountdownSuiteLowImpact.ps1') -Stage Core 2>&1)
+    $staleCliCode=$LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference=$prior
+    Check ($staleCliCode -ne 0 -and ($staleCli -join ' ') -match 'Suite preflight failed.*published-payload\.json' -and -not (Test-Path -LiteralPath (Join-Path $gitFixture 'logs'))) 'stale-payload-cli-rejected-before-long-stages'
+    $secondHead=(@(& git -C $gitFixture rev-parse --verify HEAD) -join '').Trim()
+    [IO.File]::WriteAllText((Join-Path $gitFixture 'app\published-payload.json'), (@{schemaVersion=1;commit=$secondHead} | ConvertTo-Json -Compress), $utf8NoBom)
+    [IO.File]::WriteAllBytes((Join-Path $gitFixture 'script.ps1'), ([byte[]]@(0xEF,0xBB,0xBF) + $utf8NoBom.GetBytes("Write-Output 'bom'`n")))
+    $bomCheck=Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('Tooling')
+    Check (-not $bomCheck.Valid -and ($bomCheck.Failures -join ';') -match 'UTF-8 BOM') 'entry-preflight-rejects-worktree-utf8-bom-before-long-stages'
 } finally {
     $absolute=[IO.Path]::GetFullPath($fixture)
     if (-not $absolute.StartsWith((Join-Path ([IO.Path]::GetTempPath()) 'countdown-suite-completion-'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected suite fixture cleanup path.' }
+    foreach ($item in @(Get-ChildItem -LiteralPath $absolute -Recurse -Force -ErrorAction SilentlyContinue)) {
+        $item.Attributes = [IO.FileAttributes]::Normal
+    }
     [IO.Directory]::Delete($absolute,$true)
 }
 [pscustomobject]@{Valid=$true;Checks=@($checks)} | ConvertTo-Json -Compress

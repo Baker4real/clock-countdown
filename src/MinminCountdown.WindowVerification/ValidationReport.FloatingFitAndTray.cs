@@ -294,7 +294,7 @@ internal static partial class ValidationReport
         var due = workspace.GetDueReminderOccurrences(end);
         Require(due.Count == 1 && due[0].Source is NoteReminderSource { Id: "reference-note-1" },
             "下班系统行不能增加提醒 occurrence。");
-        var completionTexts = Descendants<TextBlock>(card).ToArray();
+        var completionTexts = Descendants<TextBlock>(card).Where(text => text.IsVisible).ToArray();
         var textFailures = completionTexts
             .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
             .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
@@ -354,9 +354,11 @@ internal static partial class ValidationReport
             "零薪资夹具失败。");
         At(end);
         Require(HasCompletion() &&
-            !Descendants<TextBlock>(rows).Any(text => text.Text.Contains("今日已赚", StringComparison.Ordinal)) &&
-            !Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single().IsInvokable,
-            "零薪资收尾不能伪造金额或暴露遮罩按钮。");
+            !Descendants<TextBlock>(rows).Any(text =>
+                text.Text.Contains("今日已赚", StringComparison.Ordinal) ||
+                string.Equals(text.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal)) &&
+            Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single() is { IsInvokable: false, IsVisible: false },
+            "零薪资收尾不能伪造金额、重复鼓励文案或暴露遮罩按钮。");
         Require(workspace.Apply(new SavePreferencesChange(preferences.DisplayPrecision, preferences.MonthlySalary,
             preferences.WorkStart, preferences.WorkEnd)).Succeeded, "薪资恢复夹具失败。");
         At(end.AddHours(6).AddSeconds(-1));

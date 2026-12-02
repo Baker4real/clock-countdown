@@ -382,7 +382,7 @@ internal static class FloatingWorkdayCompletionScenario
                 }
             }
 
-            // 10. 月薪为零：收尾卡显示鼓励文案，不伪造金额，也不暴露金额遮罩按钮。
+            // 10. 月薪为零：收尾卡折叠金额槽，不复读底栏鼓励文案、不伪造金额，也不暴露金额遮罩按钮。
             Apply(
                 workspace,
                 new SavePreferencesChange(
@@ -396,23 +396,22 @@ internal static class FloatingWorkdayCompletionScenario
             var zeroSalarySubtext = zeroSalaryCard is null
                 ? null
                 : VisualDescendants<InteractiveStatusTextBlock>(zeroSalaryCard).SingleOrDefault();
-            var zeroSalaryRing = zeroSalarySubtext?.Parent is Grid zeroHost
-                ? zeroHost.Children.OfType<Border>().SingleOrDefault()
-                : null;
+            var zeroSalaryHost = zeroSalarySubtext?.Parent as Grid;
+            var zeroSalaryRing = zeroSalaryHost?.Children.OfType<Border>().SingleOrDefault();
             var zeroSalaryPeer = zeroSalarySubtext is null
                 ? null
                 : UIElementAutomationPeer.CreatePeerForElement(zeroSalarySubtext);
             Check(
                 failures,
-                "月薪为零时收尾卡显示鼓励文案、不伪造金额且不暴露金额遮罩按钮",
+                "月薪为零时收尾卡折叠金额行、不复读底栏鼓励文案、不伪造金额且不暴露金额遮罩按钮",
                 HasCompletionCard() &&
                 zeroSalarySubtext is not null &&
+                zeroSalaryHost is not null &&
                 zeroSalaryRing is not null &&
-                string.Equals(
-                    zeroSalarySubtext.Text,
-                    FloatingBottomStatus.CountdownEncouragementText,
-                    StringComparison.Ordinal) &&
+                zeroSalaryHost.Visibility == Visibility.Collapsed &&
+                string.IsNullOrEmpty(zeroSalarySubtext.Text) &&
                 !VisualDescendants<TextBlock>(rows).Any(block =>
+                    string.Equals(block.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal) ||
                     block.Text.Contains("今日已赚", StringComparison.Ordinal) ||
                     block.Text.Contains("¥", StringComparison.Ordinal) ||
                     block.Text.Contains("¥••••", StringComparison.Ordinal)) &&
@@ -426,7 +425,7 @@ internal static class FloatingWorkdayCompletionScenario
                 zeroSalaryPeer.GetAutomationControlType() == AutomationControlType.Text &&
                 zeroSalaryPeer.GetPattern(PatternInterface.Invoke) is null &&
                 IsTransparent(zeroSalaryRing.BorderBrush));
-            if (zeroSalarySubtext is not null)
+            if (zeroSalarySubtext is not null && zeroSalaryHost is not null)
             {
                 RaiseMouse(zeroSalarySubtext, UIElement.MouseLeftButtonDownEvent);
                 RaiseMouse(zeroSalarySubtext, UIElement.MouseLeftButtonUpEvent);
@@ -435,11 +434,9 @@ internal static class FloatingWorkdayCompletionScenario
                 Settle(floating);
                 Check(
                     failures,
-                    "月薪为零时点击或按键收尾卡鼓励文案不会触发假遮罩切换",
-                    string.Equals(
-                        zeroSalarySubtext.Text,
-                        FloatingBottomStatus.CountdownEncouragementText,
-                        StringComparison.Ordinal));
+                    "月薪为零时点击或按键已折叠的金额元素不会触发假遮罩切换",
+                    zeroSalaryHost.Visibility == Visibility.Collapsed &&
+                    string.IsNullOrEmpty(zeroSalarySubtext.Text));
             }
 
             CheckBottomIsEncouragementWithoutAmount(

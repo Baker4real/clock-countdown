@@ -76,6 +76,10 @@ if ($Closeout) {
     $closeoutPreflight = ($preflightOutput -join [Environment]::NewLine) | ConvertFrom-Json
     if ($preflightExit -ne 0 -or -not $closeoutPreflight.Valid) { throw ('Closeout preflight failed: ' + ($closeoutPreflight.Failures -join '; ')) }
 }
+$entryPreflight = Test-CountdownSuiteEntryPreflight -RepositoryRoot (Join-Path $PSScriptRoot '..') -Stage $Stage
+if (-not $entryPreflight.Valid) {
+    throw ('Suite preflight failed: ' + ($entryPreflight.Failures -join ' | '))
+}
 Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteIsolation.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteRun.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteBackgroundLoad.psm1') -Force

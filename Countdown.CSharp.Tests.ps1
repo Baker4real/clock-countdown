@@ -2601,7 +2601,7 @@ exit 23
         MainNotesSlidingPillGeometryBordersAndContrast = '便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；两段无 #707070 冷灰边，保留 #363 的 3×12/左距 11/圆角 1.5 暖橙短轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338'
         MainNotesSlidingPillDynamicCountGeometry = '新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）'
         MainWindowEmptyStateAffordanceAndHighContrastRibbonCollapse = '管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304/#357）'
-        FloatingWorkdayCompletionBottomNoDuplicateAndCardMask = '下班收尾期间悬浮窗底部改为鼓励语并退出自动化树、不含金额文字；收尾卡内金额支持指针、键盘回车/空格与自动化 Invoke 切换遮罩且遮罩态子树与 ToolTip 不泄密、焦点环规范且状态不持久化；月薪为零显示鼓励文案不伪造金额或遮罩按钮，下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变（#317）'
+        FloatingWorkdayCompletionBottomNoDuplicateAndCardMask = '下班收尾期间悬浮窗底部改为鼓励语并退出自动化树、不含金额文字；收尾卡内金额支持指针、键盘回车/空格与自动化 Invoke 切换遮罩且遮罩态子树与 ToolTip 不泄密、焦点环规范且状态不持久化；月薪为零时折叠金额行、不复读底栏鼓励文案且不伪造金额或遮罩按钮，下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变（#317）'
         ReminderRulesEditorFixedIntervalNumericInput = '规则编辑器固定间隔支持上下键与滚轮在 1 到 1440 整数范围内增减、超出范围或非法输入当场提示且错误文案不变；ViewModel 属性为可空数值且对外保存、脏态与预览行为不变（#330）'
         ReminderRulesEditorFixedIntervalVisualAndIsolationContract = '规则编辑器固定间隔输入满足单层焦点描边、暖金焦点与危险错误边框（不挤布局）、对比度基线、系统对比度主题、可见标签 LabeledBy 关系，且 WPF-UI 资源不进入应用级资源、其他窗口外观不受影响（#330）'
         OverlaySurfaceBordersMeetContrastWithoutShadow = '筛选、标签管理、显示设置与标签选择四个业务弹层（含主窗两处与浮窗一处标签选择器）及共享下拉/日历均有左右 10、上 6、下 14 DIP 透明安全槽，真实可视 Surface 为 #FFFFFE 配 1 DIP #E6CBC0 和 #1E3B190D/20/6/270° 暖棕弥散阴影，外槽尺寸比 Surface 增加 20×20 DIP；系统高对比开启与换色时去阴影并映射 Window/WindowText 1 DIP 硬边，关闭后完整恢复（#360；沿用原事实 ID）'
@@ -2638,7 +2638,7 @@ exit 23
         MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
         MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364'
         FloatingStickyDateStripAndSharedScrollContextHint = '16 张长便签在中段与底端真实滚动时，同卡底护板覆盖日期条下沿外 2 DIP 且不漏残字，sticky 日期条 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）'
-        FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 矢量火花，固定下班时刻保留第二行右对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
+        FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

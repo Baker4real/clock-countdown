@@ -1458,6 +1458,8 @@ internal static class VerificationSuite
         Equal("2032 年 1 月 1 日 00:00", DateDisplay.FullMoment(beforeMidnight.AddSeconds(1).ToOffset(TimeSpan.FromHours(-5))), "输入偏移不改变北京时间");
         Equal("12 月 31 日 23:59", DateDisplay.Deadline(beforeMidnight), "截止跨年前一分钟");
         Equal("1 月 1 日 00:00", DateDisplay.Deadline(beforeMidnight.AddSeconds(1)), "截止跨年午夜");
+        Equal("12 月 31 日", DateDisplay.MonthDay(beforeMidnight), "月日短日期跨年前一秒");
+        Equal("1 月 1 日", DateDisplay.MonthDay(beforeMidnight.AddSeconds(1)), "月日短日期跨年午夜");
     }
 
     private static void VerifyVisibleNoteGroups()

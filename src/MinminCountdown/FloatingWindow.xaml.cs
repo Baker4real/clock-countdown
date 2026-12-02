@@ -264,7 +264,7 @@ public sealed partial class FloatingWindow : Window
         _workspace = workspace;
         FloatingCountdownsButton.IsChecked = workspace == WorkspaceKind.Countdowns;
         FloatingNotesButton.IsChecked = workspace == WorkspaceKind.Notes;
-        FloatingTitle.Text = workspace == WorkspaceKind.Countdowns ? "倒计时" : "待办便签";
+        UpdateHeaderDateTitle(_desktopWorkspace.Snapshot.UtcNow);
         FloatingBodyScroller.Margin = workspace == WorkspaceKind.Notes
             ? new Thickness(0, 0, 76, 0)
             : new Thickness(0);
@@ -490,6 +490,7 @@ public sealed partial class FloatingWindow : Window
         FloatingHeaderSurface.BorderBrush = contrast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
         FloatingRows.Margin = new Thickness(9, 13, 10, 0);
         SetRasterTranslation(FloatingTitle, -1, -1);
+        SetRasterTranslation(FloatingHeaderSegmentTrack, 0, 1);
         SetRasterTranslation(FloatingCountdownsButton, 0, 1);
         SetRasterTranslation(FloatingNotesButton, 0, 1);
         SetRasterTranslation(OpenManagerButton, -1, -1);
@@ -674,7 +675,10 @@ public sealed partial class FloatingWindow : Window
         var surface = control.Template?.FindName("Surface", control) as Border;
         var background = surface?.Background is SolidColorBrush solidColorBrush && solidColorBrush.Color.A > 0
             ? solidColorBrush
-            : FloatingHeaderSurface.Background;
+            : (ReferenceEquals(control, FloatingCountdownsButton) || ReferenceEquals(control, FloatingNotesButton)) &&
+              FloatingHeaderSegmentTrack.Background is SolidColorBrush trackBrush && trackBrush.Color.A > 0
+                ? trackBrush
+                : FloatingHeaderSurface.Background;
         return ApplicationTheme.MeetsContrast(background, control.Foreground, 4.5);
     }
 
@@ -960,6 +964,7 @@ public sealed partial class FloatingWindow : Window
         }
 
         FloatingRowsRenderPassCountForValidation++;
+        UpdateHeaderDateTitle(nowUtc);
         var previouslyRenderedWorkspace = _renderedWorkspace;
         _workspaceScrollOffsets[previouslyRenderedWorkspace] = FloatingBodyScroller.VerticalOffset;
         var workspace = _workspace;
@@ -1279,6 +1284,15 @@ public sealed partial class FloatingWindow : Window
             hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
     }
 
+    private void UpdateHeaderDateTitle(DateTimeOffset nowUtc)
+    {
+        var nextTitle = DateDisplay.MonthDay(nowUtc);
+        if (!string.Equals(FloatingTitle.Text, nextTitle, StringComparison.Ordinal))
+        {
+            FloatingTitle.Text = nextTitle;
+        }
+    }
+
     private static void ApplyWorkdayCompletionIncome(
         InteractiveStatusTextBlock target,
         FloatingBottomStatusPresentation presentation)
@@ -1286,19 +1300,25 @@ public sealed partial class FloatingWindow : Window
         var previousInvokable = target.IsInvokable;
         var previousText = target.Text;
         var previousName = AutomationProperties.GetName(target);
+        var showsEarnings = presentation.Kind == FloatingBottomStatusKind.Earnings;
+        var nextText = showsEarnings ? presentation.Text : string.Empty;
 
-        target.IsInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
-        target.Text = presentation.Text;
-        if (presentation.Kind == FloatingBottomStatusKind.Earnings)
+        target.IsInvokable = showsEarnings;
+        target.Text = nextText;
+        if (showsEarnings)
         {
-            FloatingBottomStatus.ApplyStableEarningsWidth(target, presentation.Text);
+            FloatingBottomStatus.ApplyStableEarningsWidth(target, nextText);
         }
         else
         {
             target.MinWidth = 0;
         }
-        AutomationProperties.SetName(target, presentation.Text);
-        target.IsHitTestVisible = target.IsInvokable;
+        AutomationProperties.SetName(target, nextText);
+        target.IsHitTestVisible = showsEarnings;
+        if (target.Parent is FrameworkElement host)
+        {
+            host.Visibility = showsEarnings ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         if (target.IsInvokable != previousInvokable ||
             !string.Equals(target.Text, previousText, StringComparison.Ordinal) ||

@@ -292,8 +292,11 @@ internal static partial class ValidationExercises
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
             floating.ShowWorkspace(WorkspaceKind.Notes);
             WindowValidationInput.Pump(floating.Dispatcher);
-            Must((floating.FindName("FloatingTitle") as TextBlock)?.Text == "待办便签",
-                "悬浮便签工作区标题仍暗示只展示今日记录。");
+            var headerTitle = (floating.FindName("FloatingTitle") as TextBlock)?.Text;
+            Must(headerTitle == DateDisplay.MonthDay(workspace.Snapshot.UtcNow) &&
+                    !headerTitle.Contains("便签", StringComparison.Ordinal) &&
+                    !headerTitle.Contains("倒计时", StringComparison.Ordinal),
+                "悬浮工作区标题应显示北京时间月日锚点且不与分段胶囊文字重复。");
             foreach (var note in notes)
             {
                 Must(workspace.Apply(new DeleteNoteChange(note.Id)).Succeeded, "便签默认空态夹具删除失败。");

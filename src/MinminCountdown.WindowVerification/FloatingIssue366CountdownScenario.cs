@@ -124,11 +124,11 @@ internal static class FloatingIssue366CountdownScenario
         var time = VisualDescendants<TextBlock>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionTime");
         var spark = VisualDescendants<WpfPath>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionSpark");
         var glow = VisualDescendants<Border>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionGlow");
-        Check(failures, "下班卡内容左右各 30 DIP，标题 24、徽章 15、固定下班时刻 13",
+        Check(failures, "下班卡内容左右各 30 DIP，标题 24、徽章 15、固定下班时刻与休息副文案 13",
             content is not null && content.Margin.Left == 30 && content.Margin.Right == 30 &&
             title is not null && title.FontSize == 24 && title.FontWeight == FontWeights.SemiBold &&
             badgeText?.FontSize == 15 && time?.FontSize == 13 &&
-            time.Text == "今天 18:00 已下班");
+            time.Text == "今天 18:00 已下班 · 好好休息一下吧");
         Check(failures, "蜜桃徽章在标题右侧同占首行高且不可命中/聚焦",
             badge is not null && badgeText is not null && title is not null &&
             badge.Parent is Grid titleRow && ReferenceEquals(title.Parent, titleRow) &&
@@ -137,15 +137,18 @@ internal static class FloatingIssue366CountdownScenario
             Math.Abs(badge.ActualHeight - titleRow.ActualHeight) <= 0.5 &&
             Bounds(badge, card).Left >= Bounds(title, card).Right + 7.5 &&
             !badge.IsHitTestVisible && !badge.Focusable && !badgeText.IsHitTestVisible);
-        Check(failures, "固定下班时刻保留第二行右对齐且三行内容结构不变",
+        Check(failures, "下班时刻副文案沿左阅读轴对齐且三行内容结构保持完整",
             time?.Parent is Grid timeRow && Grid.GetRow(timeRow) == 1 &&
-            time.HorizontalAlignment == HorizontalAlignment.Right && content?.RowDefinitions.Count == 3);
-        Check(failures, "徽章包含真实 10x10 矢量火花而非字体图标",
+            time.HorizontalAlignment == HorizontalAlignment.Left && content?.RowDefinitions.Count == 3);
+        Check(failures, "徽章包含真实 10x10 共享凹弧四芒星矢量而非旋转加号或字体图标",
             spark is not null && spark.ActualWidth == 10 && spark.ActualHeight == 10 &&
-            spark.Data is not null && spark.Stroke is not null && !spark.IsHitTestVisible);
-        Check(failures, "标题与徽章均保留在角色安全区内",
-            title is not null && badge is not null &&
-            Bounds(title, floating).Right <= 396.5 && Bounds(badge, floating).Right <= 396.5);
+            ReferenceEquals(spark.Data, IconGeometries.Resolve(IconGeometries.Sparkle)) &&
+            spark.Fill is not null && spark.Stroke is not null &&
+            spark.RenderTransform == Transform.Identity && !spark.IsHitTestVisible);
+        Check(failures, "标题、徽章与副文案均保留在角色安全区内",
+            title is not null && badge is not null && time is not null &&
+            Bounds(title, floating).Right <= 396.5 && Bounds(badge, floating).Right <= 396.5 &&
+            Bounds(time, floating).Right <= 396.5);
         Check(failures, "微光使用指定暖金奶油渐变且不可命中",
             glow?.Background is LinearGradientBrush gradient &&
             gradient.GradientStops.Select(stop => stop.Color).SequenceEqual(

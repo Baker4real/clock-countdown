@@ -540,7 +540,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 标题栏中间命令固定为房子（打开管理窗口）：以 AI 便签稿为准；AI 倒计时稿中画出的最大化方块为误画，不采用。
 
-首次显示必须让倒计时导航处于选中态并与实际工作区一致；之后每次切换始终恰有一个工作区选中。工作区、标题、输入区和正文必须通过同一切换入口同步，不保留第二套初始化状态。
+首次显示必须让倒计时导航处于选中态并与实际工作区一致；之后每次切换始终恰有一个工作区选中。分段切换器外包不可命中的内凹暖白胶囊槽（`FloatingHeaderSegmentTrack`，`CardAltBrush` 底 + 1 DIP `WhisperBorderBrush` 柔边），左侧拖拽手柄标题（`FloatingTitle`）统一显示当前北京时间月日（`DateDisplay.MonthDay`，`M 月 d 日`，`TypeBodyFontSize` 16 DIP SemiBold 表格数字），不复读“倒计时”或“便签”页签名；工作区、日期标题、输入区和正文必须通过同一切换入口同步，不保留第二套初始化状态。
 
 默认贴齐工作区右下并留 `12 DIP` 边距；用户拖动后保留手动位置，重锚定时只夹入工作区。搜索击键、筛选和内容 `Refresh` 不得改 `Left`/`Top`。只在 `SizeChanged`、`Loaded`、窗口变为可见、以及拖拽结束后重锚定。#156 起另有两个非拖动复位入口：托盘菜单「复位窗口位置」与悬浮窗内 `Ctrl+R`，共用「隐藏先恢复、正常态、夹回工作区」实现；复位不是托盘切换，不受其守卫约束。
 
@@ -549,7 +549,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 - #226：由标签、无标签或倒计时状态筛选导致空列表时，显示“没有匹配的倒计时。”及“清除筛选”；点击只清除这些倒计时约束，保留便签专属搜索、状态、日期条件和标签匹配模式。没有倒计时筛选时不显示此动作。
 - 列表第一项始终是唯一主项，使用 `PinkTintSoftBrush` 底、`FloatingDayPrimaryCountdownAccentBrush` 粉红窄强调轨和 §4 的数字色块分格；“距离下班”在无筛选约束时存在则固定排在首行并完整继承主项的字体、强调色、色块和效果，筛选激活时不参与悬浮窗列表，**距离下班与下班收尾均不存在时，第一个普通倒计时仍是唯一视觉主项**。主项标题下方的截止行只显示 `M 月 d 日 HH:mm`（数字与「月」「日」之间留空格、表格数字），不追加“北京时间”标签；无论列表是否出现滚动条，截止时间都必须完整显示。主项标题最多两行；主项同行右侧可显示一枚粉色心形装饰，属装饰层。
 - #229：`超期待！` 徽章与截止日期同行，规则见 §4；截止行跨主项可用正文宽度，剩余时间仍是固定 `194 DIP` 右对齐列。
-- #236/#317/#366：真实工作日到达设置的下班时刻后，直到北京时间次日零点，主项替换成“下班啦”收尾卡；使用 `WorkdayCompletionGlowTopBrush → WorkdayCompletionGlowBottomBrush` 暖金奶油微光，保留 `54 DIP` 角色安全区，标题右侧点缀不可命中的「辛苦啦 ♡」蜜桃胶囊与 10 × 10 DIP 矢量火花。当前排版为标题 24、徽章 15、时刻 13 DIP（固定时刻不得低于父票 13 DIP 字号底线）；系统对比度隐藏渐变和徽章。不显示倒计时分格、截止日期或编辑/提醒操作。后续用户倒计时仍按原顺序作次项；收尾不计用户数量，任意筛选激活或日历未就绪时退出。收尾卡显示期间（倒计时工作区无筛选且日历覆盖当年），悬浮窗底部状态改为既有的手写体鼓励文案（`FloatingEncouragement`）并按 #316 鼓励语规则退出自动化树，不再重复显示金额；隐私遮罩入口保留在收尾卡内的金额上，与非收尾时段及便签页底栏共用 #229 运行期遮罩（支持指针点击及移出取消、键盘 Tab/Enter/空格与自动化 Invoke，键盘聚焦显示 `2 DIP` `ActiveBrush` 暖边、鼠标点击不残留焦点环，遮罩态整个自动化子树与 ToolTip 不含未遮罩金额，状态不持久化）。月薪为零时收尾卡显示鼓励文案、不伪造金额且不暴露金额遮罩按钮。跨下班和午夜重新建立系统展示；收尾期间 tick 保留行实例。正式浮窗 inventory 新增 `floating-workday-complete-day` 场景，原四帧保留。
+- #236/#317/#366：真实工作日到达设置的下班时刻后，直到北京时间次日零点，主项替换成“下班啦”收尾卡；使用 `WorkdayCompletionGlowTopBrush → WorkdayCompletionGlowBottomBrush` 暖金奶油微光与 1 DIP `WhisperBorderBrush` 柔边，保留 `54 DIP` 角色安全区，标题右侧点缀不可命中的「辛苦啦 ♡」蜜桃胶囊（1 DIP `SecondaryCapsuleBorderBrush` 暖边）与 10 × 10 DIP 共享凹弧四芒星矢量（`IconSparkleGeometry`）。当前排版为标题 24、徽章 15、左对齐副文案「今天 HH:mm 已下班 · 好好休息一下吧」13 DIP（不得低于父票 13 DIP 字号底线）；系统对比度隐藏渐变和徽章。不显示倒计时分格、截止日期或编辑/提醒操作。后续用户倒计时仍按原顺序作次项；收尾不计用户数量，任意筛选激活或日历未就绪时退出。收尾卡显示期间（倒计时工作区无筛选且日历覆盖当年），悬浮窗底部状态改为既有的手写体鼓励文案（`FloatingEncouragement`）并按 #316 鼓励语规则退出自动化树，不再重复显示金额；隐私遮罩入口保留在收尾卡内的金额上，与非收尾时段及便签页底栏共用 #229 运行期遮罩（支持指针点击及移出取消、键盘 Tab/Enter/空格与自动化 Invoke，键盘聚焦显示 `2 DIP` `ActiveBrush` 暖边、鼠标点击不残留焦点环，遮罩态整个自动化子树与 ToolTip 不含未遮罩金额，状态不持久化）。月薪为零时收尾卡折叠金额行，不复读底栏鼓励文案、不伪造金额且不暴露金额遮罩按钮，使「加油！美好的事情正在靠近 ~」唯一呈现在底栏手写装饰行。跨下班和午夜重新建立系统展示；收尾期间 tick 保留行实例。正式浮窗 inventory 新增 `floating-workday-complete-day` 场景，原四帧保留。
 - 后续项目采用 `FloatingVectorCardBrush` 半透明暖白矢量衬底（12 DIP 圆角 + 1 DIP `WhisperBorderBrush`），左缘加 2.5 × 20 DIP、55% 不透明度的暖棕短导轨；数字仍用 `SecondaryBlockBrush`，不重复卡片阴影，标题单行省略，194 DIP 剩余时间列和角色安全区不变。
 - 主项与次项的剩余时间都使用固定 `194px` 列右对齐，必须单行显示且不得省略。
 - 动态内容右侧至少保留 `54px` 角色安全区，装饰背景、强调轨和规则线都不参与命中测试。
@@ -563,7 +563,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 ### 便签：pastel 分格索引
 
-- #226：标题为“待办便签”，无筛选空态为“还没有待办便签。”，不暗示只展示今日记录。浮窗与管理窗共享领域排序：未完成先于已完成，每个状态内日期从新到旧、同日按添加顺序从新到旧、无日期最后；浮窗只展示其中未完成的便签，不为历史日期引入逾期语义。
+- #226：无筛选空态为“还没有待办便签。”，顶栏左侧显示北京时间月日锚点而不复读页签名，不暗示只展示今日记录。浮窗与管理窗共享领域排序：未完成先于已完成，每个状态内日期从新到旧、同日按添加顺序从新到旧、无日期最后；浮窗只展示其中未完成的便签，不为历史日期引入逾期语义。
 - 每条便签是固定宽度 `319px` 的规则线纸面（#335 方案 B：`319 = 2px 左右边框 + 36px 复选框槽位 + 245px 正文列 + 36px「…」列`，正文列右侧留 `8px` 间距，可用文字宽 `237 DIP`，较原右侧 `48px` 印记列方案拓宽 `48 DIP`）。卡片必须完整收在滚动内容视口内；卡片、日期条和滚动热区最右都不得超过 `x=396`。
 - 正文列上缘放置 `18px` 高、宽 `237 DIP`（右留 `8px`）的单行圆角日期条（`RadiusChip` 5 DIP、与下方正文静止间距 `4 DIP`、左右内边距 `7px` + `1px` 边框形成 `8px` 左文字缩进），按条目 pastel 轮换：粉（`StampPinkBrush` 底、`StampPinkTextBrush` 文字）→ 蓝（`StampBlueBrush` / `StampBlueTextBrush`）→ 绿（`StampGreenBrush` / `StampGreenTextBrush`），按列表顺序循环；日间边框同色融于 pastel 圆角条，系统对比度主题开启时映射到 `ControlBorderBrush`（`WindowText`）。日期条以 `TypeCaptionFontSize`（13 DIP）、Regular、表格数字、左对齐单行省略显示 `M 月 d 日 · 周X`（如 `7 月 15 日 · 周一`），无日期历史便签完整显示 `无日期`。长卡顶部滚出视口时，单行日期条按卡片布局位置（不含完成补位的过渡位移，#243）在卡片可见条带内粘性置顶并夹紧在卡片底内边距之前，始终不覆盖搜索槽、底部命令区、复选框、`…` 菜单或相邻卡片；未滚出顶部的卡片位移归零并保持 `4 DIP` 静止间距；日期条继续不可点击、不可聚焦（#149/#335）。
 - 粘性防漏与遮罩解耦（#365）：`FloatingNoteDateStampGuard` 与日期条同步位移，使用合成后的不透明同卡底色，铺满正文列并覆盖卡片内顶沿至日期条下沿外 2 DIP，不可命中/聚焦，封堵圆角外侧残字。顶部存在粘性日期条时，18 DIP 上缘渐隐只作用于日期条底沿以下的滚动正文，日期条自身始终 100% 不透明；到顶/到底、无真实溢出或系统高对比时相应渐隐立即移除，关闭高对比后按真实溢出恢复。
@@ -625,12 +625,12 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 多文件发布下 `executable.sha256` 只绑定实际生成基线的 apphost `window-verification/MinminCountdown.WindowVerification.exe`，钉不住 runner 内嵌的 `MinminCountdown.dll`；GeometryPreflight 另行显式绑定并证明候选 `$AppPath` 产品 DLL。像素语义以本版 PNG 为准，不改该弱绑定算法，也不把 runner 哈希混入产品 payload aggregate。主窗口与本节共用这一条口径，不再各写一套。
 
-现役五帧与场景对应（v95 基线 `assets/ui-references/floating-window/520x390/2026-11-29-v95/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
+现役五帧与场景对应（v96 基线 `assets/ui-references/floating-window/520x390/2026-12-02-v96/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
 
 | 帧 | 证明的场景 |
 | --- | --- |
 | `floating-countdowns-day` | 倒计时工作区：距离下班主项 + 一条次级倒计时、数字色块分格、`超期待！` 徽章、次级矢量卡与短导轨、角色安全区、底部已赚/鼓励文案 |
-| `floating-workday-complete-day` | 下班收尾：暖金微光、「辛苦啦 ♡」徽章与矢量火花、后续次级矢量卡及底部鼓励语 |
+| `floating-workday-complete-day` | 下班收尾：暖金微光与柔边、「辛苦啦 ♡」徽章与凹弧四芒星、左对齐收工副文案、后续次级矢量卡及底部鼓励语 |
 | `long-notes-day-top` | 长便签列表顶部：pastel 上缘单行日期条、319px 矢量卡（36/245/36 列，正文可用 237 DIP）、共享标签芯片、正文 13/18 与提醒 13/17、`…` 菜单 |
 | `long-notes-day-bottom` | 长便签列表中/底部：粘性日期条护板无残字、日期条 100% 不透明未被渐隐洗白、外层滚动可达、底部命令区与 `设置` 常驻 |
 | `notes-search-expanded-day` | 便签搜索展开态：14 × 14 图标、32 DIP 文字起点、非空 28 × 28 清除按钮、激活底栏、搜索槽右缘 x=396、`＋ 添加便签` 位置不动 |
@@ -742,13 +742,15 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 历史状态（2026-11-29，#369 / Spec #356 收口，v94）：当时统一现役版本经官方 `Set-CountdownBaselineVersion.ps1` 只递增一次到 **2026-11-29-v94**。CleanR2R Build `20261129T131454069-8f600bb3` 退出 0；BaselineGenerate `20261129T132027244-22d4876f` 在 150% / 144 DPI 下退出 0，严格生成后自检通过，产出主窗 9 帧、悬浮窗 5 帧及双 manifest。主窗 `sourceBinding.aggregateSha256` 为 `A33AB17228C3B1E8C1366E55DAFB46AED2F62468078DCC17251ACED8386D8676`，悬浮窗为 `FCF8EA82D8828A9F3982F5AA39F96BDCDEE5CA008CFBA4122F03878FD9C7266B`；双 manifest 绑定同一实际 runner EXE `CA9E0A1BF81F625ED97551DFBE925C353ACEA831EFE0A6CE595A9A204F8759E2`，manifest 文件 SHA-256 分别为 `0514F73EF49CC76E1D704FC54AFADE768FF8F61371473036C4BAE08D007CBEF1`、`6DE2C76B1276DA024B86B3B5F2689B5D00FD9709F243793411E98339A6D7195C`。官方 `Compare-CountdownVisualBaseline.ps1 -From 2026-11-25-v93 -To 2026-11-29-v94 -FromCommit HEAD` 使用固定集成 SHA `0b66685a9b6393a50dad187b27c8dbbfaa5c05da` 的 v93 blob：主窗 9/9 状态指纹一致，悬浮窗 5 帧保留 1 个一致指纹并真实记录 4 个已批准状态变化；没有声称 14 帧逐字节相同。共同 v93 只由首轮成功生成器移除，失败候选不覆盖、不冒充正式版。人工逐张打开最终 14/14 帧并全部 processed；其中初版 Stress 长标题挤残「最近期待」的红测促成徽章移到截止辅助带，最终完整长标题、完整徽章、剩余时间和双幽灵动作均不重叠。独立 CSharp 曾只让 `notes-search-expanded-day` 以 max=237、MAE=3.403825、RMSE=23.744434、changed=24251 延后，证明点击展开的中间动画不能作为可复现基线；捕获现用同一 `HeightRevealMotion` 的 `immediate:true` 收敛完成态，用户触发的产品动画不变。#363 紧凑便签编辑卡对应的 Notes-Day 精确边更新为 `314/315/348/350/365/366/371/372/377/378`，Countdown-Day、delta≥30、标签禁区、下半装饰和负控制不变。可复核证据为 `issue-369/baseline-review/frames.json`、`compare-v93-v94.txt`、`single-border-measurements.json` 与 rejected 初始候选隔离回执。
 
-当前状态（2026-11-29，Spec #356 双轴评审修复，v95）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-11-29-v95**。CleanR2R Build `20261129T173727338-088ae79f` 退出 0；BaselineGenerate `20261129T173937263-e9ebc122` 在 150% / 144 DPI 下退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `277D55190A1C5A19F7A61B81B163DC10B81BA30AA60B0463A80B626C31F86BBE`，悬浮窗为 `82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454`；双 manifest 绑定同一实际 runner EXE `04EC457500C9718A253F5A4920367233BD821284C507E4A62CA20FA2B3B91DD6`，manifest 文件 SHA-256 分别为 `A66EA802D3B546B276EFEC5EEAC55B17306D71D3B929221DDDC3176A733B43FE`、`9DD702CF91AD049DB4398E8EE4BC08403A04E0E85C137A9A853E8EF023E86A49`。官方比对以固定提交 `32c96bffe50a83783ea6aaf42cc85f384e4d6483` 的 v94 blob 为旧版：主窗 7/9、悬浮 3/5 PNG 逐字节一致，14/14 状态指纹一致；仅主角代表/Stress、下班收尾和搜索放大镜发生批准变化。v94 已在生成前完整保存到仓库外，生成器只移除双窗共同的上一版。最终 14/14 帧均逐张人工打开并 processed；完整 30 字标题旁的「最近期待」不压剩余时间，「辛苦啦 ♡」在标题右侧、固定时刻为 13 DIP，sticky 两帧与 v94 字节一致且护板未改。证据见 `review-fixes/baseline-review/frames.json`、`compare-v94-v95.txt` 与 `old-v94/preservation-receipt.json`。独立 CSharp `20261129T180353954-b2123818` 退出 0（551 秒），74 条事实进度为 74 START / 74 END、0 ERROR。
+历史状态（2026-11-29，Spec #356 双轴评审修复，v95）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-11-29-v95**。CleanR2R Build `20261129T173727338-088ae79f` 退出 0；BaselineGenerate `20261129T173937263-e9ebc122` 在 150% / 144 DPI 下退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `277D55190A1C5A19F7A61B81B163DC10B81BA30AA60B0463A80B626C31F86BBE`，悬浮窗为 `82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454`；双 manifest 绑定同一实际 runner EXE `04EC457500C9718A253F5A4920367233BD821284C507E4A62CA20FA2B3B91DD6`，manifest 文件 SHA-256 分别为 `A66EA802D3B546B276EFEC5EEAC55B17306D71D3B929221DDDC3176A733B43FE`、`9DD702CF91AD049DB4398E8EE4BC08403A04E0E85C137A9A853E8EF023E86A49`。官方比对以固定提交 `32c96bffe50a83783ea6aaf42cc85f384e4d6483` 的 v94 blob 为旧版：主窗 7/9、悬浮 3/5 PNG 逐字节一致，14/14 状态指纹一致；仅主角代表/Stress、下班收尾和搜索放大镜发生批准变化。v94 已在生成前完整保存到仓库外，生成器只移除双窗共同的上一版。最终 14/14 帧均逐张人工打开并 processed；完整 30 字标题旁的「最近期待」不压剩余时间，「辛苦啦 ♡」在标题右侧、固定时刻为 13 DIP，sticky 两帧与 v94 字节一致且护板未改。证据见 `review-fixes/baseline-review/frames.json`、`compare-v94-v95.txt` 与 `old-v94/preservation-receipt.json`。独立 CSharp `20261129T180353954-b2123818` 退出 0（551 秒），74 条事实进度为 74 START / 74 END、0 ERROR。
 
-1. #189 的 WPF 改版使用纯日间 **v95** 真实渲染系列，版本目录为 `2026-11-29-v95`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+当前状态（2026-12-02，悬浮窗顶栏与下班收尾去重重设计，v96）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-12-02-v96**。CleanR2R Build `20261202T094433123-51640420`、GeometryPreflight `20261202T095739756-090dfe29` 与 BaselineGenerate `20261202T095851171-880c2984` 在 150% / 144 DPI 下均退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `CB70BC94E5EAB7425610C31E522422EED88114167EC1D392CEE76F4FBC58C7A5`（仅共享 `DateDisplay.cs`、`App.xaml`、`UiControls.cs` 新增定义），悬浮窗为 `CC6DC4DB687EC5D08C1A7436CD59E9B6221C8A309EEDB9F923BCD9BF20C87FAD`；双 manifest 绑定同一实际 runner EXE `C30182085C3F7AD0DD617C3A8DCEA8AAD26FBF5B6AA7F7128227D33CEAD235B6`，候选产品 DLL SHA-256 为 `AB64A75346D7ABA8974D80900CC6010D3935685A728C2E8D395F26ADE859C1D9`，manifest 文件 SHA-256 分别为 `3383BD0CD0B44A33BDF5B7E6A5460D652AF88893C1FCBA6E78524B39052DCE68`、`059BABE9195836DD10CDBCA94DEF6A96A2B7D49282A818B3B74559F3E045CC8D`。经 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-11-29-v95 -To 2026-12-02-v96`（旧版提交 `08de504a49692488d767f38f1871421e5b7e8ae5`）逐帧核对：主窗 9/9 PNG 与状态指纹逐字节一致（零像素漂移）；悬浮窗 5/5 状态指纹一致，其中 `floating-countdowns-day`（5118 px）与便签 3 帧（各 5693 px）差异严格限定在顶栏 `x 79–339, y 85–124`（北京时间月日锚点 + 内凹 `Toggle Group` 胶囊槽，消除「倒计时 + 倒计时」/「待办便签 + 便签」复读），`floating-workday-complete-day`（10900 px，差异行 `85–124` 与 `148–238`）同步体现凹弧四芒星 `✦` 徽章、左对齐收工副文案与暖白柔边层次，且月薪为零时折叠卡内金额行以消除与底栏鼓励语复读。生成器按 #268 自动移除双窗共同上一版 v95 目录，悬浮 5 帧均逐张打开复核无玩偶压字或边界溢出；独立五阶段回归 `20261202T102600608-72e78304`（Core / CSharp 含全部 74 条窗口事实 / SourceValidation / InstallValidate / Tooling）全部退出 0。
 
-2. v95 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-11-29-v95/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
-3. v95 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
-4. #268 起工作树只保留现役版本（当前 v95）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v95，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
+1. #189 的 WPF 改版使用纯日间 **v96** 真实渲染系列，版本目录为 `2026-12-02-v96`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+
+2. v96 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-02-v96/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
+3. v96 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
+4. #268 起工作树只保留现役版本（当前 v96）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v96，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
 5. 旧设置中的 `Auto` / `Night` 偏好一律按日间解释，不报错、不丢数据、不回写强制修改。
 
 ## 12. 假设与已裁决项
@@ -794,7 +796,7 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `TypeDisplayFontSize` | 32 | 30–34 | 管理窗口页面主标题层（#237 由 44 降至 32） |
 | `TypeH1FontSize` | 26 | 24–28 | 区块/章节标题层；管理窗口降档后暂无界面节点消费 |
 | `TypeH2FontSize` | 20 | 18–22 | 管理窗口区块标题；紧凑标题层 |
-| `TypeBodyFontSize` | 16 | 15–17 | 管理窗口列表条目、输入内容与便签日期组头 |
+| `TypeBodyFontSize` | 16 | 15–17 | 管理窗口列表条目、输入内容与便签日期组头；悬浮窗顶栏北京时间月日标题与工作区分段文字 |
 | `TypeCaptionFontSize` | 13 | 12–14 | 管理窗口字段标签（SemiBold）、便签正文、「下次提醒」摘要、倒计时截止辅助行、便签批量操作栏、错误行与装饰；悬浮窗紧凑正文、徽章和日期辅助信息 |
 
 - 阶梯值由 #197 固定（display 由 #237 随管理窗口等比收缩由 44 调为 32），主窗口和悬浮窗都按 1:1 DIP 消费；三类窗口都只能从这五个 token 取常态字号，长数值只允许在既有可读下限内收缩。#208 移除了主窗口的整窗 Viewbox，字号和命中区不再乘缩放系数。

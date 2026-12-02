@@ -30,4 +30,86 @@ function Resolve-CountdownSuiteMaxParallel {
     return $RequestedMaxParallel
 }
 
-Export-ModuleMember -Function Get-CountdownRequiredSuiteStage, Resolve-CountdownSuiteMaxParallel
+function Test-CountdownSuiteEntryPreflight {
+    <#
+    .SYNOPSIS
+        低影响套件启动前的毫秒级前置门禁：拦截工作树 UTF-8 BOM 漂移与过期的 app/published-payload.json 提交号，
+        避免在 5–10 分钟的长阶段尾声才暴露机械错误。
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [Parameter(Mandatory)] [string[]] $Stage
+    )
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+    $gitMarker = Join-Path $RepositoryRoot '.git'
+    if (-not (Test-Path -LiteralPath $gitMarker)) {
+        return [pscustomobject]@{ Valid = $true; Failures = @() }
+    }
+
+    $bomScript = Join-Path $RepositoryRoot 'tools\Test-CountdownUtf8BomDrift.ps1'
+    if (Test-Path -LiteralPath $bomScript -PathType Leaf) {
+        $pwshExe = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        $priorPref = $PSNativeCommandUseErrorActionPreference
+        $PSNativeCommandUseErrorActionPreference = $false
+        try {
+            [void] (& git -C $RepositoryRoot rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' 2>$null)
+            $hasOriginMain = ($LASTEXITCODE -eq 0)
+            $bomArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $bomScript, '-RepositoryRoot', $RepositoryRoot, '-Json')
+            if (-not $hasOriginMain) { $bomArgs += @('-BaseCommit', 'HEAD') }
+            $bomRaw = @(& $pwshExe @bomArgs 2>&1 | ForEach-Object { "$_" })
+            $bomExit = $LASTEXITCODE
+        }
+        finally {
+            $PSNativeCommandUseErrorActionPreference = $priorPref
+        }
+        $bomReport = try { ($bomRaw -join "`n") | ConvertFrom-Json -Depth 8 -ErrorAction Stop } catch { $null }
+        if ($bomExit -ne 0 -or $null -eq $bomReport -or -not [bool] $bomReport.Valid) {
+            $detail = if ($null -ne $bomReport -and $bomReport.Failures) {
+                @($bomReport.Failures) -join '; '
+            }
+            else {
+                ($bomRaw -join ' ').Trim()
+            }
+            $failures.Add("UTF-8 BOM 漂移（常见于编辑工具向无 BOM 文件补写 EF BB BF）：$detail")
+        }
+    }
+
+    $needsBuiltPayload = ('Core' -in $Stage -or 'InstallValidate' -in $Stage) -and
+        ('Build' -notin $Stage -and 'IncrementalBuild' -notin $Stage)
+    if ($needsBuiltPayload) {
+        $payloadPath = Join-Path $RepositoryRoot 'app\published-payload.json'
+        if (Test-Path -LiteralPath $payloadPath -PathType Leaf) {
+            $priorPref = $PSNativeCommandUseErrorActionPreference
+            $PSNativeCommandUseErrorActionPreference = $false
+            try {
+                $headOut = @(& git -C $RepositoryRoot rev-parse --verify HEAD 2>$null)
+                $headExit = $LASTEXITCODE
+            }
+            finally {
+                $PSNativeCommandUseErrorActionPreference = $priorPref
+            }
+            if ($headExit -eq 0 -and $headOut.Count -eq 1) {
+                $head = ([string] $headOut[0]).Trim()
+                $payload = try {
+                    [System.IO.File]::ReadAllText($payloadPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+                }
+                catch {
+                    $null
+                }
+                $recorded = if ($null -ne $payload -and $payload.PSObject.Properties['commit']) { [string] $payload.commit } else { '' }
+                if (-not ($recorded -match "^$([regex]::Escape($head))(-dirty)?$")) {
+                    $failures.Add("app/published-payload.json 记录提交 '$recorded' 与当前 HEAD '$head' 不一致（常见于并行提交或构建后追加提交）；请先运行 -Stage IncrementalBuild 或 -Stage Build 对齐载荷清单")
+                }
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        Valid = ($failures.Count -eq 0)
+        Failures = @($failures)
+    }
+}
+
+Export-ModuleMember -Function Get-CountdownRequiredSuiteStage, Resolve-CountdownSuiteMaxParallel, Test-CountdownSuiteEntryPreflight

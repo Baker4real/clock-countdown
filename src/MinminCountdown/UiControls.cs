@@ -2800,6 +2800,7 @@ internal static class IconGeometries
     public const string Trash = "IconTrashGeometry";
     public const string ExternalLink = "IconExternalLinkGeometry";
     public const string OverflowDots = "IconOverflowDotsGeometry";
+    public const string Sparkle = "IconSparkleGeometry";
 
     public static Geometry Resolve(FrameworkElement element, string resourceKey) =>
         element.TryFindResource(resourceKey) is Geometry elementGeometry

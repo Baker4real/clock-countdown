@@ -10,6 +10,9 @@ public static class DateDisplay
 
     public static string FullDate(DateOnly date) => date.ToString(FullDateFormat, CultureInfo.InvariantCulture);
 
+    public static string MonthDay(DateTimeOffset instant) =>
+        ChinaStandardTime.ToBeijingTime(instant).ToString("M 月 d 日", CultureInfo.InvariantCulture);
+
     public static string Deadline(DateTimeOffset instant) =>
         ChinaStandardTime.ToBeijingTime(instant).ToString("M 月 d 日 HH:mm", CultureInfo.InvariantCulture);
 

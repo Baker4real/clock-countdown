@@ -70,6 +70,7 @@ public sealed partial class FloatingWindow
             MinHeight = 24,
             Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(9, 2, 9, 2),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             VerticalAlignment = VerticalAlignment.Stretch,
             IsHitTestVisible = false,
@@ -77,22 +78,21 @@ public sealed partial class FloatingWindow
             Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible
         };
         badge.SetResourceReference(Border.BackgroundProperty, "PeachBadgeBrush");
+        badge.SetResourceReference(Border.BorderBrushProperty, "SecondaryCapsuleBorderBrush");
         var badgeContent = new StackPanel { Orientation = Orientation.Horizontal, IsHitTestVisible = false };
         var spark = new System.Windows.Shapes.Path
         {
             Name = "FloatingWorkdayCompletionSpark",
             Width = 10,
             Height = 10,
-            Data = IconGeometries.Resolve(this, IconGeometries.Plus),
+            Data = IconGeometries.Resolve(this, IconGeometries.Sparkle),
             Stretch = Stretch.Uniform,
-            StrokeThickness = 1.2,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            RenderTransformOrigin = new Point(0.5, 0.5),
-            RenderTransform = new RotateTransform(45),
+            StrokeThickness = 1.0,
+            StrokeLineJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
+        spark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "PeachRailBrush");
         spark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PeachRailBrush");
         var badgeText = new SilentTextBlock
         {
@@ -113,12 +113,13 @@ public sealed partial class FloatingWindow
         var time = new TextBlock
         {
             Name = "FloatingWorkdayCompletionTime",
-            Text = $"今天 {CountdownFormatting.FormatWorkTime(_desktopWorkspace.Snapshot.Settings.Preferences.WorkEnd)} 已下班",
+            Text = $"今天 {CountdownFormatting.FormatWorkTime(_desktopWorkspace.Snapshot.Settings.Preferences.WorkEnd)} 已下班 · 好好休息一下吧",
             FontSize = (double)FindResource("WorkdayCompletionTimeFontSize"),
-            HorizontalAlignment = HorizontalAlignment.Right,
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap
         };
+        Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular);
         time.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
         time.MinWidth = MeasureText(
             time.Text,
@@ -228,10 +229,12 @@ public sealed partial class FloatingWindow
                 {
                     Name = "FloatingWorkdayCompletionGlow",
                     Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
+                    BorderThickness = new Thickness(1),
                     IsHitTestVisible = false,
                     Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible,
                     Background = CreateWorkdayCompletionGlow()
                 };
+                glow.SetResourceReference(Border.BorderBrushProperty, "WhisperBorderBrush");
                 glow.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
                 _workdayCompletionGlow = glow;
                 root.Children.Add(glow);

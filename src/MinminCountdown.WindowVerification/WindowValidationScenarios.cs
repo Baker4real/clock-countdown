@@ -4487,8 +4487,9 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.FloatingNotesButton.IsChecked == (workspace == WorkspaceKind.Notes) &&
             string.Equals(
                 window.FloatingTitle.Text,
-                workspace == WorkspaceKind.Countdowns ? "倒计时" : "待办便签",
+                DateDisplay.MonthDay(snapshot.UtcNow),
                 StringComparison.Ordinal) &&
+            window.FloatingHeaderSegmentTrack is { IsVisible: true, IsHitTestVisible: false } &&
             window.FloatingNotesCommandArea.Visibility == (workspace == WorkspaceKind.Notes
                 ? Visibility.Visible
                 : Visibility.Collapsed) &&

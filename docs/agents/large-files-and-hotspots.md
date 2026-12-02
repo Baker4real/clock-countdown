@@ -7,7 +7,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 # 大文件索引与并行热点
 
-本仓库没有 `tests/` 目录：产品与独立验证 C# 源码在 `src/`，工具与自检在 `tools/`，核心与窗口套件 PowerShell 脚本在仓库根（用 `rg <模式> . --max-depth 1 -g 'Countdown*.ps*'` 检索；全仓搜索务必加 `-g '!logs/**' -g '!assets/**'` 避免扫入日志与参考图）。
+本仓库没有 `tests/` 目录：产品与独立验证 C# 源码在 `src/`，工具与自检在 `tools/`，核心与窗口套件 PowerShell 脚本在仓库根（用 `rg <模式> . --max-depth 1 -g 'Countdown*.ps*'` 检索；全仓搜索务必加 `-g '!logs/**' -g '!assets/**'` 避免扫入日志与参考图；跨 `src/MinminCountdown.WindowVerification` 搜索多个高频符号前先加 `-c` 看各文件命中数，避免超 10 KB 截断）。
 
 本仓库有若干超长源码、XAML 与测试文件，直接多轮分段盲读会快速消耗上下文，并行分支同时改动同一热点文件也会制造重复冲突。按以下约定处理：
 
@@ -21,7 +21,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/MainWindow.xaml.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/MainWindow.xaml.cs` |
 | `src/MinminCountdown/App.xaml` | `rg -n 'x:Key="|TargetType=' src/MinminCountdown/App.xaml` |
 | `src/MinminCountdown/ApplicationTheme.cs` | `rg -n 'Token\(|ComponentAliases|WriteMainActionGradients' src/MinminCountdown/ApplicationTheme.cs` |
-| `src/MinminCountdown/UiControls.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+|readonly\s+)?(class|enum|struct)\s+|^\s*(public|internal)\s+' src/MinminCountdown/UiControls.cs` |
+| `src/MinminCountdown/UiControls.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+|readonly\s+)?(class|enum|struct)\s+|^\s*(public|internal)\s+' src/MinminCountdown/UiControls.cs`（同文件末尾合放 `IconGeometries` 与 `SpacingTokens`，无独立 `IconGeometries.cs`） |
 | `src/MinminCountdown/ReminderWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderWindow.cs` |
 | `src/MinminCountdown/ReminderRulesEditorWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderRulesEditorWindow.cs` |
 | `src/MinminCountdown/FloatingWindow.Notes.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.Notes.cs` |
@@ -32,7 +32,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `Countdown.CSharp.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|WindowVerification|#' Countdown.CSharp.Tests.ps1` |
 | `tools/PopupValidationContract.cs` | `rg -n '^\s*(public|private|internal)\s+(static\s+)?' tools/PopupValidationContract.cs` |
 | `Countdown.Core.Tests.ReleaseContract.ps1` | `rg -n '^#\s|Assert-' Countdown.Core.Tests.ReleaseContract.ps1` |
-| `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节） |
+| `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节；直达 §11 现役基线锚点用 `rg -n '^当前状态|^1\. #189' DESIGN.md`，避开前段长篇历史重拍叙述触发单次字节上限截断） |
 
 ## 2. 并行波次串行化 4 个合并热点文件
 
@@ -74,5 +74,6 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 ## 5. 套件日志与编排状态读取
 
 - `logs/suite-runs/<run>-run.json` 与 `-summary.json` 是阶段状态的权威回执；先读它们，再看阶段日志。launcher 文本编码与失败摘要按 README「本机验证」处理，不把 `invalid UTF-8 text` 或乱码路径当成阶段失败证据。
+- 构建与基线清单文件名区分：构建输出目录 `app/` 的载荷与构建提交清单固定为 `app/published-payload.json`（无 `app/payload-manifest.json`）；部署 ZIP 内全包清单为 `package-manifest.json`；双窗口视觉基线清单为 `assets/ui-references/*/*/<Version>/manifest.json`。
 - 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。
 - 大型 policy/门禁 JSON 先保存原始输出，再只投影 `ok`、候选 SHA、失败列表与在途计数。历史 terminal 明细可能很大，不把整份数组重复注入上下文。

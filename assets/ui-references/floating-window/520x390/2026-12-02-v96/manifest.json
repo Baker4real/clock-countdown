@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-11-29-v95",
+  "baselineVersion": "2026-12-02-v96",
   "captureKind": "actual-wpf-floating-window",
   "canvas": {
     "width": 520,
@@ -9,7 +9,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454",
+    "aggregateSha256": "CC6DC4DB687EC5D08C1A7436CD59E9B6221C8A309EEDB9F923BCD9BF20C87FAD",
     "files": [
       {
         "path": "assets/floating-plush/component-day-card-blank.png",
@@ -41,7 +41,7 @@
       },
       {
         "path": "src/MinminCountdown.Core/DateDisplay.cs",
-        "sha256": "90A6F503407D27140E4DA96A724D165171273EA18CD95F7AA3F9815B2E7B2DC3"
+        "sha256": "3BC5FE54FB160068D9335271BC1202EE4A9700E9128242D3F35AE44C7957E820"
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
@@ -65,7 +65,7 @@
       },
       {
         "path": "src/MinminCountdown/App.xaml",
-        "sha256": "A38BECDC5C1C5B00CFC0AE229504E7EA54497986D71FA610C72DDB31C330BA76"
+        "sha256": "79AC97D1CE17250EF78906BEE8C34785D5B66AAD0CCB948769F491B037734B90"
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
@@ -81,7 +81,7 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Countdowns.cs",
-        "sha256": "20ED5B98E0560C1E6F530BB2CEDC97007215F3B0C6071F0CD1EDC8D0CB17B34B"
+        "sha256": "F26B3A786DDDC47602D07BFB03E5B23F16A208769DC3CA5E66D96D86E8B8C793"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Notes.cs",
@@ -93,11 +93,11 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml",
-        "sha256": "BD980DBCA8EF3504AC68DCA00E1AC47C41C5F416EE446D358FB642E559F1C4CB"
+        "sha256": "2D57E0F5E408BEB09215E559F2E83EB6F27834D5B21DD09C8178058ABA8944D0"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml.cs",
-        "sha256": "0A6EA4BEB42F81CD80A51CE89F224C9182B900BB155D8EBAA942136BC7A476F0"
+        "sha256": "129ADF1069B8730E6253BEB33628EBB99846CAAAF857559C47BA1D70E746CD95"
       },
       {
         "path": "src/MinminCountdown/HolidayCalendar.cs",
@@ -125,13 +125,13 @@
       },
       {
         "path": "src/MinminCountdown/UiControls.cs",
-        "sha256": "624875810EF4BF2CB12DA6B54F9BC7BD883DB1C3AB173CC16738596434C7BA60"
+        "sha256": "93E55FFD5548B279DC014FBE9202856A26EC4872EF1B41E63F21E4547962B77C"
       }
     ]
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "04EC457500C9718A253F5A4920367233BD821284C507E4A62CA20FA2B3B91DD6",
+    "sha256": "C30182085C3F7AD0DD617C3A8DCEA8AAD26FBF5B6AA7F7128227D33CEAD235B6",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -164,10 +164,10 @@
       "scenario": "floating-countdowns-baseline",
       "theme": "Day",
       "state": "Baseline",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/floating-countdowns-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-02-v96/floating-countdowns-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "B8891A1481CD90C4DA14726D5EF63FBF50CBB29A753E38582C70EE7DC6F52B57",
+      "pngSha256": "BB9BF68EFB35FE18B9055260F2267E2B3D99F0499377FE0B87310F2B7085CDD9",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "B5DECF9D636E640D8DF8CD975F24C2E5BE307724EC69352FBDFDE3C3C432E343",
@@ -186,8 +186,8 @@
         "minimum": 0,
         "maximum": 255,
         "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 50221,
-        "opaquePixelCount": 152579
+        "nonOpaquePixelCount": 49986,
+        "opaquePixelCount": 152814
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
@@ -210,10 +210,10 @@
       "scenario": "floating-workday-complete",
       "theme": "Day",
       "state": "Complete",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/floating-workday-complete-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-02-v96/floating-workday-complete-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "5729B17659C24C22E1B5051F7CE0CCBCE2257422615E1F5E1B0C08572FAA4EE9",
+      "pngSha256": "7B40A4D843C52426D7CAF42BA6BE06EF147925A7BB8667423041CC0392F47D06",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "393AB52B4F7AA096BC450F9566BE48B012856EA7C8F9A5F1923D07B74E93D773",
@@ -232,8 +232,8 @@
         "minimum": 0,
         "maximum": 255,
         "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 50221,
-        "opaquePixelCount": 152579
+        "nonOpaquePixelCount": 49986,
+        "opaquePixelCount": 152814
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
@@ -256,10 +256,10 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Top",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/long-notes-day-top.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-02-v96/long-notes-day-top.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "4CA867FB61B5BDB9E7BF63DADF0F3192D4A204A6ECB34046729116DD87F5901C",
+      "pngSha256": "06C0DFEDDF89F023F86B9CE84934C39B88D31C5C3BAEA97D0FB53200A5E524A4",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "D01DEAFBDB9E8D287BD384B1B54E2E1A49FF7B8F89A3426C685DF891DCB4EFB4",
@@ -278,8 +278,8 @@
         "minimum": 0,
         "maximum": 255,
         "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 50443,
-        "opaquePixelCount": 152357
+        "nonOpaquePixelCount": 49986,
+        "opaquePixelCount": 152814
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
@@ -302,10 +302,10 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Bottom",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/long-notes-day-bottom.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-02-v96/long-notes-day-bottom.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "8AD7A7401127475D4155AF6245260CAD2761962694058A5D01868367B9C0246C",
+      "pngSha256": "7CC8B557A6948EDBE1BCB8960CFCDC32171F5A6B3600EC6FBF224E0C978B217D",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "B70CECA2C3438C4F89662399708014C3C5AC95C5CD42B9EBD53DE657348A3016",
@@ -324,8 +324,8 @@
         "minimum": 0,
         "maximum": 255,
         "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 50443,
-        "opaquePixelCount": 152357
+        "nonOpaquePixelCount": 49986,
+        "opaquePixelCount": 152814
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
@@ -348,10 +348,10 @@
       "scenario": "notes-search-expanded",
       "theme": "Day",
       "state": "Expanded",
-      "path": "assets/ui-references/floating-window/520x390/2026-11-29-v95/notes-search-expanded-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-02-v96/notes-search-expanded-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "049CDBE48A15993F4A70BB8C444CDF022C327C351A4925BD04AA31B496C1476B",
+      "pngSha256": "43C4638EF6B8B2A2E77B28739FBA62CF1A5F096064960F189577779D45ECF623",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "047B98E934A58F87DBBE2DF0E9DB59BD8381E6025E4872AB835253E22BC583B0",
@@ -370,8 +370,8 @@
         "minimum": 0,
         "maximum": 255,
         "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 50443,
-        "opaquePixelCount": 152357
+        "nonOpaquePixelCount": 49986,
+        "opaquePixelCount": 152814
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",

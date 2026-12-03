@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MinminCountdown.Core;
@@ -121,11 +122,18 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     internal void UpdateTime(DateTimeOffset nowUtc)
     {
         var elapsed = nowUtc.ToUniversalTime() - Item.Key.ScheduledUtc.ToUniversalTime();
-        RelativeTimeText = elapsed.TotalSeconds < 60
+        if (elapsed < TimeSpan.Zero)
+        {
+            elapsed = TimeSpan.Zero;
+        }
+
+        RelativeTimeText = elapsed < TimeSpan.FromMinutes(1)
             ? "刚刚"
-            : elapsed.TotalHours < 1
-                ? $"已过 {Math.Floor(elapsed.TotalMinutes):0} 分钟"
-                : $"已过 {Math.Floor(elapsed.TotalHours):0} 小时";
+            : elapsed < TimeSpan.FromHours(1)
+                ? string.Create(CultureInfo.InvariantCulture, $"已过 {elapsed.Ticks / TimeSpan.TicksPerMinute} 分钟")
+                : elapsed < TimeSpan.FromDays(1)
+                    ? string.Create(CultureInfo.InvariantCulture, $"已过 {elapsed.Ticks / TimeSpan.TicksPerHour} 小时")
+                    : string.Create(CultureInfo.InvariantCulture, $"已过 {elapsed.Ticks / TimeSpan.TicksPerDay} 天");
     }
 
     public bool CanComplete => _canComplete;

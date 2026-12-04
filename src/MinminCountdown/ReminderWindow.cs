@@ -34,6 +34,7 @@ internal sealed class ReminderCenterWindow : Window
     private readonly ReminderCenterViewModel _viewModel;
     private readonly Border _dragHeader;
     private readonly Style _headerMinimizeButtonStyle;
+    private readonly Style _secondaryActionButtonStyle;
     private readonly Style _snoozeButtonStyle;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private bool _contentRendered;
@@ -71,6 +72,11 @@ internal sealed class ReminderCenterWindow : Window
         _headerMinimizeButtonStyle = CreateGhostButtonStyle(
             "BodyBrush",
             "SecondaryCapsuleHoverBrush",
+            "SecondaryCapsuleHoverBorderBrush",
+            "SecondaryCapsulePressedBrush");
+        _secondaryActionButtonStyle = CreateGhostButtonStyle(
+            "InlineActionEditBrush",
+            "OverlayHoverBrush",
             "SecondaryCapsuleHoverBorderBrush",
             "SecondaryCapsulePressedBrush");
         _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
@@ -431,7 +437,7 @@ internal sealed class ReminderCenterWindow : Window
         {
             Text = item.Source.DisplayText,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 7, 0, 0),
+            Margin = new Thickness(0, 5, 0, 0),
             LineHeight = CollapsedTitleLineHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             MaxHeight = CollapsedTitleMaxHeight,
@@ -550,7 +556,7 @@ internal sealed class ReminderCenterWindow : Window
         AutomationProperties.SetAutomationId(scheduledTimeZone, "ReminderEntryScheduledTimeZone");
         var scheduleFlow = new WrapPanel
         {
-            Margin = new Thickness(0, 6, ScheduleFlowTrailingReserve, 0)
+            Margin = new Thickness(0, 5, ScheduleFlowTrailingReserve, 0)
         };
         AutomationProperties.SetAutomationId(scheduleFlow, "ReminderEntryScheduleFlow");
         scheduleFlow.Children.Add(scheduledMoment);
@@ -589,9 +595,10 @@ internal sealed class ReminderCenterWindow : Window
             new Button
             {
                 Content = CreateIconTextContent(CreateCheckCircleIcon("MainActionTextBrush"), "知道了"),
-                MinWidth = 82,
+                MinWidth = 84,
+                MinHeight = 34,
                 Margin = new Thickness(0, 0, unitSpacing, 0),
-                Padding = new Thickness(8, 0, 8, 0),
+                Padding = new Thickness(10, 0, 10, 0),
                 Style = (Style)FindResource("PrimaryButton")
             },
             $"知道了：{item.Source.DisplayText}");
@@ -605,13 +612,14 @@ internal sealed class ReminderCenterWindow : Window
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.AcknowledgeCommand),
             viewModel);
-        // #320/#372：时长选择与「稍后提醒」合并为单一菜单按钮，常态绑定 CardAltBrush 清透浅暖瓷与柔和陶土边，
+        // #320/#372/#374：时长选择与「稍后提醒」合并为 34 DIP 紧凑单一菜单按钮，常态绑定 CardAltBrush 清透浅暖瓷与柔和陶土边，
         // 悬停与按压继续复用共享次级胶囊平滑过渡；预设档位一次选择即稍后，自定义输入在首次选择「自定义」时才懒创建。
         var snooze = UiAccessibility.Name(
             new Button
             {
                 Content = CreateMenuButtonContent(CreateBellIcon("InkBrush"), "稍后提醒"),
                 MinWidth = 108,
+                MinHeight = 34,
                 Padding = new Thickness(10, 0, 10, 0),
                 Style = _snoozeButtonStyle
             },
@@ -623,14 +631,19 @@ internal sealed class ReminderCenterWindow : Window
             nameof(ReminderCenterEntryViewModel.IsSnoozeEnabled),
             viewModel);
         var customSnoozeSlot = new Border();
+        // #374：第二行延伸动作层统一降噪为 30 DIP 轻量幽灵图标文字按钮（常态透明零外框、InlineActionEditBrush 图文）。
         var complete = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateCheckCircleIcon("InkBrush"), "完成便签"),
-                MinWidth = 96,
-                Padding = new Thickness(11, 0, 11, 0)
+                Content = CreateIconTextContent(CreateCheckCircleIcon(strokeKey: null, size: 14), "完成便签"),
+                MinWidth = 0,
+                MinHeight = 30,
+                Padding = new Thickness(8, 0, 8, 0),
+                Cursor = Cursors.Hand,
+                Style = _secondaryActionButtonStyle
             },
             $"完成便签：{item.Source.DisplayText}");
+        KeyboardFocusPolicy.Apply(complete);
         BindEntry(
             complete,
             Button.IsEnabledProperty,
@@ -644,14 +657,18 @@ internal sealed class ReminderCenterWindow : Window
         var openSource = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateExternalLinkIcon("InkBrush"), "打开来源"),
-                MinWidth = 96,
-                Padding = new Thickness(11, 0, 11, 0)
+                Content = CreateIconTextContent(CreateExternalLinkIcon(), "打开来源"),
+                MinWidth = 0,
+                MinHeight = 30,
+                Padding = new Thickness(8, 0, 8, 0),
+                Cursor = Cursors.Hand,
+                Style = _secondaryActionButtonStyle
             },
             $"打开{(isCountdown ? "倒计时" : "便签")}来源：{item.Source.DisplayText}");
+        KeyboardFocusPolicy.Apply(openSource);
         var primaryActions = new WrapPanel
         {
-            Margin = new Thickness(0, 10, 0, 0)
+            Margin = new Thickness(0, 8, 0, 0)
         };
         AutomationProperties.SetAutomationId(primaryActions, "ReminderEntryActionsPrimaryRow");
         primaryActions.Children.Add(acknowledge);
@@ -1709,34 +1726,54 @@ internal sealed class ReminderCenterWindow : Window
         return path;
     }
 
-    private static FrameworkElement CreateCheckCircleIcon(string strokeKey)
+    private static FrameworkElement CreateCheckCircleIcon(string? strokeKey, double size = 15)
     {
+        var strokeThickness = size <= 14 ? 1.6 : 1.7;
         var circle = new Ellipse
         {
-            Width = 15,
-            Height = 15,
-            StrokeThickness = 1.7
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = strokeThickness
         };
-        circle.SetResourceReference(Shape.StrokeProperty, strokeKey);
+        BindOrSetStroke(circle, strokeKey);
         var tick = new Path
         {
-            Width = 8.2,
-            Height = 6.9,
+            Width = size <= 14 ? 7.6 : 8.2,
+            Height = size <= 14 ? 6.4 : 6.9,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Data = IconGeometries.Resolve(IconGeometries.Checkmark),
-            StrokeThickness = 1.7,
+            StrokeThickness = strokeThickness,
             StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round
         };
-        tick.SetResourceReference(Shape.StrokeProperty, strokeKey);
+        BindOrSetStroke(tick, strokeKey);
         return new Grid
         {
-            Width = 15,
-            Height = 15,
+            Width = size,
+            Height = size,
             Children = { circle, tick }
         };
+    }
+
+    private static void BindOrSetStroke(Shape shape, string? strokeKey)
+    {
+        if (strokeKey is not null)
+        {
+            shape.SetResourceReference(Shape.StrokeProperty, strokeKey);
+            return;
+        }
+
+        BindingOperations.SetBinding(
+            shape,
+            Shape.StrokeProperty,
+            new Binding(nameof(Control.Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+            });
     }
 
     private static FrameworkElement CreateBellIcon(string fillKey)
@@ -1785,7 +1822,7 @@ internal sealed class ReminderCenterWindow : Window
         return clock;
     }
 
-    private static FrameworkElement CreateExternalLinkIcon(string strokeKey)
+    private static FrameworkElement CreateExternalLinkIcon(string? strokeKey = null)
     {
         var path = new Path
         {
@@ -1798,7 +1835,7 @@ internal sealed class ReminderCenterWindow : Window
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round
         };
-        path.SetResourceReference(Shape.StrokeProperty, strokeKey);
+        BindOrSetStroke(path, strokeKey);
         return path;
     }
 

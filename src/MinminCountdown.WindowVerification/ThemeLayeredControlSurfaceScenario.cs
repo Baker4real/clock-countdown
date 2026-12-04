@@ -744,6 +744,90 @@ internal static class ThemeLayeredControlSurfaceScenario
         {
             failures.Add("顶栏收起幽灵按钮移开后未恢复全透明。");
         }
+
+        // #374：第一行 34 DIP 紧凑主次按钮与第二行 30 DIP 轻量幽灵延伸按钮（常态透明零外框、InlineActionEditBrush 图文对比度 >= 4.5:1、悬停 OverlayHoverBrush+细暖边、按压 0.97 微缩放）。
+        var noteAck = VisualDescendants<Button>(noteRow)
+            .Single(button => AutomationProperties.GetName(button).StartsWith("知道了：", StringComparison.Ordinal));
+        VerifyPrimary(center, noteAck, "提醒中心知道了主按钮", failures);
+        if (Math.Abs(noteAck.MinHeight - 34) > 0.01 || Math.Abs(noteAck.MinWidth - 84) > 0.01 ||
+            noteAck.Padding != new Thickness(10, 0, 10, 0) ||
+            Math.Abs(snooze.MinHeight - 34) > 0.01 || Math.Abs(snooze.MinWidth - 108) > 0.01 ||
+            snooze.Padding != new Thickness(10, 0, 10, 0))
+        {
+            failures.Add($"提醒中心第一行按钮紧凑尺寸不符：ack=({noteAck.MinWidth},{noteAck.MinHeight},{noteAck.Padding})，snooze=({snooze.MinWidth},{snooze.MinHeight},{snooze.Padding})。");
+        }
+
+        var noteComplete = VisualDescendants<Button>(noteRow)
+            .Single(button => AutomationProperties.GetName(button).StartsWith("完成便签：", StringComparison.Ordinal));
+        var noteOpenSource = VisualDescendants<Button>(noteRow)
+            .Single(button => AutomationProperties.GetName(button).StartsWith("打开便签来源：", StringComparison.Ordinal));
+        var countdownOpenSource = VisualDescendants<Button>(countdownRow)
+            .Single(button => AutomationProperties.GetName(button).StartsWith("打开倒计时来源：", StringComparison.Ordinal));
+        var inlineEdit = ExpectedBrush("InlineActionEditBrush", "#7A4B3A");
+        var overlayHover = ExpectedBrush("OverlayHoverBrush", "#FCEAE3");
+        var hoverBorder = ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090");
+        var pressedFill = ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8");
+        foreach (var (ghost, ghostName) in new[]
+                 {
+                     (noteComplete, "便签完成便签幽灵按钮"),
+                     (noteOpenSource, "便签打开来源幽灵按钮"),
+                     (countdownOpenSource, "倒计时打开来源幽灵按钮")
+                 })
+        {
+            ghost.ApplyTemplate();
+            center.UpdateLayout();
+            if (ghost.Template?.FindName("Surface", ghost) is not Border ghostSurface ||
+                ghost.Template.FindName("InteractionSurface", ghost) is not FrameworkElement ghostInteraction)
+            {
+                failures.Add($"{ghostName} 缺少真实 Surface/InteractionSurface。");
+                continue;
+            }
+            if (Math.Abs(ghost.MinHeight - 30) > 0.01 || Math.Abs(ghost.MinWidth) > 0.01 ||
+                ghost.Padding != new Thickness(8, 0, 8, 0) ||
+                ghost.BorderThickness != new Thickness(0) ||
+                ghostSurface.Background is not SolidColorBrush { Color.A: 0 } ||
+                ghostSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
+            {
+                failures.Add($"{ghostName} 未满足 MinHeight=30、MinWidth=0、Padding=8,0 与常态全透明零外框。");
+            }
+            RequireSameBrush(ghost.Foreground, inlineEdit, $"{ghostName} 深暖棕图文前景", failures);
+            foreach (var shape in VisualDescendants<System.Windows.Shapes.Shape>(ghost))
+            {
+                RequireSameBrush(shape.Stroke, inlineEdit, $"{ghostName} 图标描边", failures);
+            }
+            if (ghost.Foreground is SolidColorBrush ghostFg &&
+                pageSurface.Background is SolidColorBrush pageBgBrush &&
+                noteRow.Background is SolidColorBrush cardBgBrush &&
+                overlayHover is SolidColorBrush hoverBgBrush)
+            {
+                if (ContrastRatio(cardBgBrush.Color, ghostFg.Color) < 4.5 ||
+                    ContrastRatio(pageBgBrush.Color, ghostFg.Color) < 4.5 ||
+                    ContrastRatio(hoverBgBrush.Color, ghostFg.Color) < 4.5)
+                {
+                    failures.Add($"{ghostName} 在卡片/窗底/蜜桃悬停底上的对比度低于 4.5:1。");
+                }
+            }
+
+            SetButtonInput(center, ghostInteraction, isMouseOver: true, isPressed: false);
+            RequireSameBrush(ghostSurface.Background, overlayHover, $"{ghostName} 悬停柔和蜜桃浅底", failures);
+            RequireSameBrush(ghostSurface.BorderBrush, hoverBorder, $"{ghostName} 悬停 1 DIP 细暖边", failures);
+            SetButtonInput(center, ghostInteraction, isMouseOver: true, isPressed: true);
+            RequireSameBrush(ghostSurface.Background, pressedFill, $"{ghostName} 按压填充", failures);
+            if (ghostSurface.RenderTransform is not ScaleTransform ghostScale ||
+                Math.Abs(ghostScale.ScaleX - 0.97) > 0.001 ||
+                Math.Abs(ghostScale.ScaleY - 0.97) > 0.001)
+            {
+                failures.Add($"{ghostName} 按压未执行 0.97 微缩放。");
+            }
+            MotionBehavior.ClearInputForValidation(ghostInteraction);
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
+            if (ghostSurface.Background is not SolidColorBrush { Color.A: 0 } ||
+                ghostSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
+            {
+                failures.Add($"{ghostName} 移开后未恢复全透明背景与边框。");
+            }
+        }
     }
 
     private static void VerifyPrimary(Window host, Button button, string label, ICollection<string> failures)

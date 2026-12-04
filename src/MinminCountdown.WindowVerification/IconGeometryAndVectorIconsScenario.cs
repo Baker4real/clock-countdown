@@ -797,9 +797,12 @@ internal static class IconGeometryAndVectorIconsScenario
 
             var ackButton = VisualDescendants<Button>(reminder)
                 .FirstOrDefault(button => AutomationProperties.GetName(button).StartsWith("知道了：", StringComparison.Ordinal));
+            var completeButton = VisualDescendants<Button>(reminder)
+                .FirstOrDefault(button => AutomationProperties.GetName(button).StartsWith("完成便签：", StringComparison.Ordinal));
             var openSourceButton = VisualDescendants<Button>(reminder)
                 .FirstOrDefault(button => AutomationProperties.GetName(button).StartsWith("打开", StringComparison.Ordinal));
             CheckShared(failures, "Reminder.AcknowledgeCheckmark", ackButton is null ? null : FirstPath(ackButton), expected["IconCheckmarkGeometry"]);
+            CheckShared(failures, "Reminder.CompleteCheckmark", completeButton is null ? null : FirstPath(completeButton), expected["IconCheckmarkGeometry"]);
             CheckShared(failures, "Reminder.OpenSourceExternalLink", openSourceButton is null ? null : FirstPath(openSourceButton), expected["IconExternalLinkGeometry"]);
 
             // 10. Every visible Path across all three windows has a frozen Data geometry

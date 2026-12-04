@@ -1899,7 +1899,7 @@ internal static partial class ValidationReport
             ["ReminderCenterAcknowledgeAllBackoffRetryCompletesBatch"] = Must(reminderCenterAcknowledgeAll.BackoffRetryCompletesBatch, "提醒中心验证门禁"),
             ["ReminderCenterRepresentativeCaptureRendered"] = Must(
                 reminderCenterRepresentativeCapture.Rendered,
-                "提醒中心代表态真实帧渲染出白底页面、暖黄卡、待处理徽章、主行动按钮与便签来源图标"),
+                "提醒中心代表态真实帧渲染出暖奶油页面、清透暖瓷卡、待处理徽章、主行动按钮与便签来源图标（#372）"),
             ["ReminderCenterRepresentativeCapture"] = reminderCenterRepresentativeCapture,
             ["ValidateOnlySettingsIsolationBehavior"] = Must(validateOnlySettingsIsolation, "validate-only 强制使用显式非根 settings 路径且不改变生产默认路径"),
             ["LazyManagerLifecycleBehavior"] = lazyManagerLifecycle,

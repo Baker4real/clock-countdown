@@ -31,6 +31,7 @@ internal sealed class ReminderCenterWindow : Window
     private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterEntry> _entries = new();
     private readonly ReminderCenterViewModel _viewModel;
     private readonly Border _dragHeader;
+    private readonly Style _snoozeButtonStyle;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private bool _contentRendered;
     private bool _coordinatorCloseRequested;
@@ -64,6 +65,7 @@ internal sealed class ReminderCenterWindow : Window
         // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 暖边。
         SetResourceReference(BackgroundProperty, "ReminderPageBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
+        _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒中心");
@@ -341,13 +343,13 @@ internal sealed class ReminderCenterWindow : Window
         {
             Width = 40,
             Height = 40,
-            CornerRadius = new CornerRadius(10),
             Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Top,
             Child = isCountdown
                 ? CreateClockIcon("PinkAccentStrongBrush", 17)
                 : CreateNoteIcon("WarningAccentBrush")
         };
+        sourceIcon.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
         if (isCountdown)
         {
             sourceIcon.BorderThickness = new Thickness(1);
@@ -559,7 +561,7 @@ internal sealed class ReminderCenterWindow : Window
             Height = 1,
             Margin = new Thickness(0, blockGap, 0, 0)
         };
-        divider.SetResourceReference(Border.BackgroundProperty, "NoteLineBrush");
+        divider.SetResourceReference(Border.BackgroundProperty, "WhisperBorderBrush");
 
         var acknowledge = UiAccessibility.Name(
             new Button
@@ -581,14 +583,15 @@ internal sealed class ReminderCenterWindow : Window
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.AcknowledgeCommand),
             viewModel);
-        // #320：时长选择与「稍后提醒」合并为单一菜单按钮，套用共享暖粉菜单样式，
-        // 预设档位一次选择即稍后；自定义输入在首次选择「自定义」时才懒创建。
+        // #320/#372：时长选择与「稍后提醒」合并为单一菜单按钮，常态绑定 CardAltBrush 清透浅暖瓷与柔和陶土边，
+        // 悬停与按压继续复用共享次级胶囊平滑过渡；预设档位一次选择即稍后，自定义输入在首次选择「自定义」时才懒创建。
         var snooze = UiAccessibility.Name(
             new Button
             {
                 Content = CreateMenuButtonContent(CreateBellIcon("InkBrush"), "稍后提醒"),
                 MinWidth = 108,
-                Padding = new Thickness(10, 0, 10, 0)
+                Padding = new Thickness(10, 0, 10, 0),
+                Style = _snoozeButtonStyle
             },
             $"稍后提醒：{item.Source.DisplayText}");
         AutomationProperties.SetAutomationId(snooze, "ReminderEntrySnoozeButton");
@@ -669,9 +672,9 @@ internal sealed class ReminderCenterWindow : Window
             BorderThickness = new Thickness(1),
             DataContext = viewModel
         };
-        row.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+        row.SetResourceReference(Border.CornerRadiusProperty, "RadiusOverlay");
         row.SetResourceReference(Border.BackgroundProperty, "ReminderCardBrush");
-        row.SetResourceReference(Border.BorderBrushProperty, "NoteLineBrush");
+        row.SetResourceReference(Border.BorderBrushProperty, "WhisperBorderBrush");
         UiAccessibility.Name(
             row,
             $"{(item.Source.Kind == ReminderSourceKind.Countdown ? "倒计时" : "便签")}提醒：{item.Source.DisplayText}；计划 {DateDisplay.FullMoment(item.Key.ScheduledUtc)} 北京时间");
@@ -1543,6 +1546,18 @@ internal sealed class ReminderCenterWindow : Window
         var panel = CreateIconTextContent(icon, text);
         panel.Children.Add(CreateDropdownChevronIcon("InkBrush"));
         return panel;
+    }
+
+    private static Style CreateSnoozeButtonStyle(Style baseStyle)
+    {
+        var style = new Style(typeof(Button), baseStyle);
+        style.Setters.Add(new Setter(
+            Control.BackgroundProperty,
+            new DynamicResourceExtension("CardAltBrush")));
+        style.Setters.Add(new Setter(
+            Control.BorderBrushProperty,
+            new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
+        return style;
     }
 
     private static FrameworkElement CreateDropdownChevronIcon(string strokeKey)

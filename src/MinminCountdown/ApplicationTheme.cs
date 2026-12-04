@@ -103,8 +103,8 @@ internal sealed class ApplicationTheme : IDisposable
         // 便签与提醒
         Token("WarningAccentColor", "WarningAccentBrush", "#FFAD4A10", SystemColorRole.WindowText),
         Token("WarningTintColor", "WarningTintBrush", "#FDEDD8", SystemColorRole.Window),
-        Token("ReminderCardColor", "ReminderCardBrush", "#FEF9E8", SystemColorRole.Window),
-        Token("ReminderPageColor", "ReminderPageBrush", "#FEFEFE", SystemColorRole.Window),
+        Token("ReminderCardColor", "ReminderCardBrush", "#FFFFFDFA", SystemColorRole.Window),
+        Token("ReminderPageColor", "ReminderPageBrush", "#FFFDF6EF", SystemColorRole.Window),
         Token("SourceNoteIconColor", "SourceNoteIconBrush", "#FED67F", SystemColorRole.Window),
         Token("DecoTextColor", "DecoTextBrush", "#D9B7B1", SystemColorRole.WindowText),
         Token("DecoTextSoftColor", "DecoTextSoftBrush", "#E5AE9C", SystemColorRole.WindowText),

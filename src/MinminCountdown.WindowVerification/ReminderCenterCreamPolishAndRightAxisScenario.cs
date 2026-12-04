@@ -13,7 +13,7 @@ namespace MinminCountdown.WindowVerification;
 
 // #370/#375：提醒中心奶油暖瓷层级、顶栏计数胶囊与幽灵收起、同心圆角、次级延伸幽灵动作、
 // 首屏双卡容量，以及外置窄轨纵向滚动槽与无溢出/多条溢出全状态垂直右轴锁定的端到端验收场景。
-internal static class ReminderCenterCreamPolishAndRightAxisScenario
+internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
 {
     private static readonly DateTimeOffset BaseUtc = new(2038, 7, 10, 9, 0, 0, TimeSpan.Zero);
 

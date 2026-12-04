@@ -36,9 +36,9 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `BackgroundBrush` | 悬浮窗外壳奶油底；主窗口倒计时编辑区与设置区的不透明底层（§4「倒计时紧凑输入」） |
 | `CardBrush` | 主窗口区块卡表面（新增倒计时、新增便签、显示设置、状态区） |
 | `PanelBrush` | 内嵌输入面、白纸便签卡 |
-| `CardAltBrush` | 次级区块表面与普通静态浅槽底；次级按钮改用独立 `SecondaryCapsule*` 角色 |
+| `CardAltBrush` | 次级区块表面与普通静态浅槽底（含提醒中心第一行「稍后提醒」常态清透浅暖瓷面）；次级按钮改用独立 `SecondaryCapsule*` 角色 |
 | `OverlaySurfaceBrush` / `OverlayBorderBrush` / `OverlayShadowBrush` | 四大业务弹层、下拉、日历与共享菜单的纯暖瓷表面、1 DIP 暖瓷细边及弥散暖阴影；透明安全槽为左右 10、上 6、下 14 DIP |
-| `OverlayHoverBrush` | 下拉选项与日历天、月、年未选中悬停的暖蜜桃浅底 |
+| `OverlayHoverBrush` | 下拉选项、日历天/月/年未选中悬停，以及提醒中心第二行幽灵延伸动作悬停/聚焦的暖蜜桃浅底 |
 | `FloatingVectorCardBrush` | 悬浮倒计时次项与便签卡的半透明暖白矢量衬底，12 DIP 圆角配 1 DIP `WhisperBorderBrush` |
 | `MainPrimaryCountdownTopBrush` / `MainPrimaryCountdownBottomBrush` / `MainPrimaryCountdownAccentBrush` | 首条未到期倒计时主角卡的樱花渐变端点与 3.5 DIP 珊瑚强调轨；已到期项不套用 |
 | `EmptyStateHaloBrush` / `CompletedNoteStrikeBrush` | 双工作区空态 136 DIP 奶油光晕、已完成便签 1 DIP 半透明细删除线 |
@@ -54,7 +54,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `MutedBrush` | 辅助文字、占位文、单位字、时间戳、数量；#198 调深以满足暖色背景上的文字对比 |
 | `PeachLineBrush` | 1px 结构边界、区块分隔线 |
 | `ControlBorderBrush` | 既存复选框、单选圈、筛选芯片与滚动条的高辨识边界角色（系统对比度下映射 `WindowText`）；不再作为次级按钮、文本输入槽或业务弹层的统一深泥棕边墙 |
-| `WhisperBorderBrush` | 三级边界第一级：静态轻卡、分段槽、共享矢量卡与轻量分隔的容器柔边 |
+| `WhisperBorderBrush` | 三级边界第一级：静态轻卡、分段槽、共享矢量卡、提醒中心条目卡外框及中部水平分隔线的容器柔边 |
 | `SecondaryCapsuleBrush` / `SecondaryCapsuleBorderBrush` | 三级边界第二级：次级软胶囊常态填充与轻柔暖边 |
 | `SecondaryCapsuleHoverBrush` / `SecondaryCapsuleHoverBorderBrush` | 次级软胶囊悬停升亮填充与温润陶土边；`SecondaryCapsulePressedBrush` 为按压填充 |
 | `InputSlotBrush` / `InputSlotBorderBrush` / `InputSlotInsetBrush` | 三级边界第三级：纯白输入内槽、玫瑰陶土细边与顶缘 1 DIP 微内凹层 |
@@ -104,14 +104,14 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `DangerBrush` | 删除文字与图标、字段错误文字与出错字段边框（#303）；砖红仅保留给危险操作与错误提示，与玫粉主行动和暖珊瑚焦点区分 |
 | `SuccessBrush` | 完成/成功语义 |
 | `StatusSuccessBrush` | 管理窗口真实操作成功的温润森绿文字；停留 3 秒后经 200ms 淡出，悬停/焦点暂停，错误常驻 |
-| `InlineActionEditBrush` / `InlineActionDangerBrush` | 管理行「编辑 / 删除」双幽灵动作的常态暖灰棕与危险砖红图文；常态透明零外框，hover/focus 才浮现各自胶囊 |
+| `InlineActionEditBrush` / `InlineActionDangerBrush` | 管理行「编辑 / 删除」双幽灵动作及提醒中心第二行「完成便签 / 打开来源」幽灵延伸动作的常态暖灰棕与危险砖红图文；常态透明零外框，hover/focus 才浮现各自胶囊 |
 | `ExpiredBrush` | 已到期倒计时弱化底 |
 | `TagBrush` | 默认标签芯片底（无持久化颜色时） |
 | `TagChipTextBrush` | 标签芯片文字 |
 | `WarningAccentBrush` | 提醒中心发生项相对时间文字与矢量时钟图标（#223） |
 | `WarningTintBrush` | 提醒中心发生项相对时间徽章底（#223） |
-| `ReminderCardBrush` | 提醒中心条目卡暖黄底 |
-| `ReminderPageBrush` | 提醒中心页面白底 |
+| `ReminderCardBrush` | 提醒中心条目卡清透暖瓷白底（`#FFFFFDFA`），配 1 DIP `WhisperBorderBrush` 容器柔边（#372） |
+| `ReminderPageBrush` | 提醒中心页面温润暖奶油底（`#FFFDF6EF`），无边框原生窗铬外缘继续请求 1 DIP `PeachLineColor` / `PeachLineBrush` 暖边（#372） |
 | `SourceNoteIconBrush` | 提醒中心便签来源图标底；倒计时来源图标用 `PinkTintSoftBrush` 底加粉边 |
 | `DecoTextBrush` | 主窗口手写体装饰文案、角落文案（装饰类，§13.5） |
 | `DecoTextSoftBrush` | 悬浮窗手写体装饰文案（装饰类，§13.5） |
@@ -221,21 +221,21 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 ### 提醒中心两行按钮布局
 
-提醒中心每条目的操作区固定为两行（#320：默认宽度 `460 DIP` 与最小宽度 `400 DIP` 下均恰为两行，互不重叠、不被裁切）：
+提醒中心每条目的操作区固定为两行（#320/#374：默认宽度 `460 DIP` 与最小宽度 `400 DIP` 下均恰为两行，互不重叠、不被裁切）：
 
-- 第一行：`知道了`（主行动，实心 `MainActionBrush` 底、白字、左侧白圈对勾图标）、`稍后提醒`（次要菜单按钮，左侧铃铛图标、右侧矢量下拉箭头）。
-- 第二行：`完成便签`（仅便签来源，左侧圆圈对勾图标）、`打开来源`（左侧外链图标）。
-- 第二行保持固有宽度并与第一行、标题、计划时间及自定义稍后表单共用左对齐阅读轴（#367 改定旧 #150 居中规则）；按钮不拉伸填满整行，倒计时来源只有 `打开来源` 时同样靠左。
+- 第一行（核心处置层，上外边距 `8 DIP`）：`知道了`（主行动 `PrimaryButton`，`MainActionGradientBrush` 暖珊瑚玫瑰微渐变底、浅白文字、左侧 `15 × 15 DIP` 白圈对勾图标，`MinHeight = 34`、`MinWidth = 84`、水平内边距 `10 DIP`）、`稍后提醒`（单一菜单触发按钮，常态绑定 `CardAltBrush` 清透浅暖瓷底与 `SecondaryCapsuleBorderBrush` 柔和陶土细边、悬停与按压继续复用共享次级胶囊平滑过渡，左侧 `14 × 14 DIP` 铃铛图标、右侧矢量下拉箭头，`MinHeight = 34`、`MinWidth = 108`、水平内边距 `10 DIP`，#372/#374）。
+- 第二行（次级延伸层，上外边距消费 `SpacingUnit` `8 DIP`）：`完成便签`（仅便签来源，左侧 `14 × 14 DIP` 等比圆圈对勾图标）、`打开来源`（左侧 `14 × 14 DIP` 等比外链图标），统一采用轻量幽灵图标文字按钮（`MinHeight = 30`、`MinWidth = 0`、水平内边距 `8 DIP`，常态全透明背景与零外框，图文前景绑定 `InlineActionEditBrush` `#FF7A4B3A`；指针悬停经 `120ms` ease-out 浮现 `OverlayHoverBrush` `#FFFCEAE3` 暖蜜桃浅底与 `1 DIP` `SecondaryCapsuleHoverBorderBrush` 暖边，按压执行 `0.97` 微缩放，键盘聚焦点亮单层 `2 DIP` `ActiveBrush` 焦点环与暖蜜桃胶囊，禁用态走 `0.45` 降透与系统对比度禁用文字映射，系统对比度开启时映射系统窗口色与 `1 DIP` 边框，#374）。
+- 共同左轴精确保持（#367 改定旧 #150 居中规则，#373/#374 延续）：来源类别文字、条目正文标题、长标题展开按钮、无前导重复时钟图标的原计划时间流式容器（`ReminderEntryScheduleFlow`）、送达错误行、第一行、第二行及自定义稍后表单共享同一纯文本左对齐阅读轴（偏差不超过 `0.5 DIP`）；第二行按钮保持固有宽度不拉伸填满整行，倒计时来源只有 `打开来源` 时同样紧贴该左轴。
 - 两行只包含该来源实际存在的动作；所有按钮图标化：图标在左、文字在右，图标与文字间距约 `8 DIP`。
 - `稍后提醒` 菜单按钮挂载 `MotionContextMenu`，经 `SharedMenuStyles.Apply`（#309/#360）套用纯暖瓷表面、透明安全槽、弥散阴影与无框菜单项，并由 `PopupMotionBehavior` 执行 140/90ms 锚定微缩放；自动化角色为 `Menu` 与 `MenuItem`，菜单固定五项：`10 分钟后`、`30 分钟后`、`1 小时后`、`明天 09:00` 与 `自定义`，「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 分隔线。方向键、Enter、Esc 可用，按 Esc 关闭菜单并把焦点归还 `稍后提醒` 菜单按钮。
 - 选前四项预设档位只需一次选择即立即按该档位稍后；条目初始不预先创建自定义时间输入控件，首次选择 `自定义` 时才懒创建并展开日期、可键入时间（`HH:mm`，#329 复用 `TimeInputBehavior` 支持直接键入与上下键步进）与次级「确认稍后」按钮，再次选择复用同一批控件；自定义稍后时间仍必须严格晚于当前北京时间，无效格式或非未来时间的错误紧邻自定义输入下方显示，按 #303/#313 为出错的日期与/或时间字段挂接 `InputErrorState.HasError`（出错无焦点 1 DIP `DangerBrush`、出错有焦点 2 DIP `DangerBrush`、有效有焦点 2 DIP `MainActionFocusBrush`，零布局位移）、同步各出错字段的 `AutomationProperties.HelpText`（修正即清）并在提交失败时聚焦首个出错字段（失焦校验不抢焦）。送达确认前与失败重试期间禁用处置（含 `稍后提醒` 菜单按钮与自定义确认），`打开来源` 始终可用。由独立窗口验证项目产出 `ReminderCenterTwoRowLayoutAndLazyCustomSnooze`、`ReminderCenterSnoozeMenuBehaviorAndDomainSemantics`（#320）、`ReminderCenterCustomSnoozeTypeableTimeInput`（#329）与 `SecondaryWindowsFormErrorBordersSpread`（#313）验证事实。
-- 头部右上为 `全部知道了` 与 `收起` 两个次要按钮（`收起` 在最右端）：`全部知道了` 左侧铃铛图标，语义是对当前全部条目批量执行 `知道了`（见 §5）；`收起` 左侧横线图标，点击把窗口最小化到任务栏，有条目时仍拒绝直接关闭（#215）。
+- 顶栏计数胶囊与收起降权（#215/#373）：左侧保留 `26 DIP`（`SecondaryWindowTitleFontSize`）SemiBold `提醒中心` 主标题，右侧紧跟待处理数量圆角计数胶囊（`AutomationId = ReminderCenterCountBadge`，左外边距 `10 DIP`、内边距 `9,2 DIP`、圆角 `9 DIP`，`PinkTintSoftBrush` 柔粉浅底配 `1 DIP` `PeachLineBrush` 暖边；内部数量文字消费 `SecondaryWindowMinorFontSize` `13 DIP` SemiBold、`InkBrush` 前景、表格数字对齐与单行不换行，绑定 `CountText` 与 `AccessibleCountText`，系统对比度映射系统窗口色与边框）。右侧动作组为紧凑次级胶囊 `全部知道了`（`SecondaryButton`，左侧 `14 × 14 DIP` 铃铛图标，`MinHeight = 34`、水平内边距 `11 DIP`，对当前全部条目批量执行 `知道了`，见 §5）与最右端窗口级轻量幽灵图标文字按钮 `收起`（`AutomationId = ReminderCenterMinimizeToTaskbar`，可访问名「收起提醒中心到任务栏」，`MinHeight = 34`、`MinWidth = 0`、水平内边距 `8 DIP`、左外边距消费 `SpacingUnit` `8 DIP`；左侧 `13 × 13 DIP` 横线矢量图标配「收起」可见文案，常态全透明零外框与 `BodyBrush` 图文，指针悬停或键盘聚焦平滑浮现 `SecondaryCapsuleHoverBrush` 暖胶囊底与 `1 DIP` `SecondaryCapsuleHoverBorderBrush` 暖边并点亮外层单层 `2 DIP` `ActiveBrush` 焦点环，点击把窗口最小化到任务栏）。`460 DIP` 默认宽度与 `400 DIP` 最小宽度下顶栏各元素互不重叠、不裁切文字，顶栏空白处拖拽避开两枚按钮命中区，有条目时仍拒绝直接关闭（#215）。
 - 提醒中心出现时不激活、不抢焦点、不持续置顶；窗口显示在任务栏，窗口标题随条目数显示为 `提醒中心（N 条）`；窗口可见但未激活时新提醒到达会闪烁任务栏按钮（#215）。
 - 条目正文（便签正文或倒计时名称）作为 H2 标题，消费 `SecondaryWindowSectionFontSize`（20）与 SemiBold、`LineHeight = 28`（`BlockLineHeight`）；来源类别降为 `SecondaryWindowMinorFontSize`（13）与 Regular，整行可访问名继续包含来源类别与完整正文（#223、#321）。
 - 长标题两行截断与展开（#321）：条目正文不超过两行时不截断、不渲染展开入口；超过两行时收起态以 `MaxHeight = 56`（两行）加省略号（`TextTrimming.CharacterEllipsis`）收尾，并在标题下方呈现紧凑次级按钮「展开全文」（`SecondaryButton`、`SecondaryWindowMinorFontSize` 13），避免长便签把动作按钮挤出视口。点击或键盘 Space / Enter 切换全文完整可见与再收起（文案在「展开全文」与「收起」之间切换），同一按钮原位保留、Tab 可达并维持单层常驻焦点环；可访问名同步说明当前展开/收起状态与完整对象（「展开标题（当前收起）：…」/「收起标题（当前展开）：…」），整行可访问名始终保留完整正文。送达失败禁用处置时仍保留该展开入口可用；标题字号（20）与字重（SemiBold）不变，相对时间原位更新不改变展开状态、焦点与滚动位置。由独立窗口验证项目产出 `ReminderCenterLongTitleDisclosure` 验证事实。
-- 条目右侧显示发生项距原计划 UTC 的相对时间：不足一分钟为 `刚刚`，不足一小时为 `已过 N 分钟`，之后为 `已过 N 小时`，N 向下取整。复用既有时钟原位更新文字，保留同一条目、ViewModel、焦点和滚动位置，不重新确认送达；失败信息继续独立可见。徽章底 `WarningTintBrush`，矢量时钟与文字用 `WarningAccentBrush`，实际文字对比度至少 4.5:1；全窗口字重只用 Regular/SemiBold（#223）。
-- 条目左侧为来源图标方块：40 × 40 DIP 容器带 1 DIP 暖边；便签文档图标显式 18 × 18 DIP 等比居中，倒计时使用粉底时钟图标，打开来源外链图标为 14 × 14 DIP。图标块不可点击且是纯装饰（#150），不携带独立可访问名，来源名称留在整行可访问名与行内来源标签上。
-- 条目只有一层卡片（`ReminderCardBrush` 底 + 1px 暖边），不再嵌套外层容器。
+- 跨天相对时间四档进位与原计划时间去重（#223/#367/#371/#373）：条目右上角相对时间胶囊徽标（`ReminderEntryPendingBadge`，保留 `13 × 13 DIP` 矢量时钟图标、`WarningTintBrush` 底与 `WarningAccentBrush` 图文，实际文字对比度至少 `4.5:1`）对负偏移先夹取为零，不足 `60` 秒为 `刚刚`，满 `60` 秒且不足 `60` 分钟为 `已过 N 分钟`（`1..59`），满 `60` 分钟且不足 `24` 小时为 `已过 N 小时`（`1..23`），满 `24` 小时及以上按整天向下取整显示 `已过 N 天`（N 均向下取整）。复用既有时钟原位更新可见文字与无障碍名称，保留同一条目容器、ViewModel、长标题展开状态、自定义稍后草稿、焦点和滚动位置，不重新确认送达；失败信息继续独立可见。下方原计划时间行移除重复的第二枚前导时钟图标，直接以 `WrapPanel`（`ReminderEntryScheduleFlow`，上外边距 `5 DIP`、右预留 `44 DIP`）左对齐排布「`计划：yyyy 年 M 月 d 日 HH:mm`」与「`（北京时间）`」两个不可拆字原子文本段（统一消费 `SecondaryWindowMinorFontSize` `13 DIP` 与 `MutedBrush`），在 `460 DIP` 默认宽度同行显示、缩窄至 `400 DIP` 最小宽度放不下时将「`（北京时间）`」整段换入次行左对齐；全窗口字重只用 Regular/SemiBold。
+- 同心圆角、清透暖瓷卡片与单屏双卡容量（#150/#372/#374）：提醒中心窗口底色采用温润暖奶油 `ReminderPageBrush`（`#FFFDF6EF`），条目只有一层清透暖瓷白卡片（`ReminderCardBrush` `#FFFFFDFA` 底 + `1 DIP` `WhisperBorderBrush` 容器柔边，不再嵌套外层容器），外层卡片圆角绑定区块表面令牌 `RadiusOverlay`（`12 DIP`）；左上角 `40 × 40 DIP` 来源图标方块（`ReminderEntrySourceIcon`）圆角由字面量 `10 DIP` 收正为卡片令牌 `RadiusCard`（`8 DIP`），建立外 `12` 内 `8` 的同心圆角秩序（便签来源保持 `SourceNoteIconBrush` 暖黄底配 `1 DIP` `NoteLineBrush` 暖边及居中 `18 × 18 DIP` 等比文档图标，倒计时来源保持 `PinkTintSoftBrush` 柔粉底配 `1 DIP` `PinkAccentStrongBrush` 粉边及 `17 × 17 DIP` 时钟图标；图标块不可点击且是纯装饰，不携带独立可访问名，来源名称留在整行可访问名与行内来源标签上）。卡片内边距继续绑定 `SpacingCardPadding`（`14 DIP`）、卡间下外边距绑定 `SpacingUnit`（`8 DIP`）、中部 `1 DIP` `WhisperBorderBrush` 柔边水平分隔线上外边距绑定 `SpacingBlockGap`（`12 DIP`）、送达错误行与第二行动作组上外边距绑定 `SpacingUnit`（`8 DIP`），标题与原计划时间上外边距收紧为 `5 DIP`、第一行动作上外边距为 `8 DIP`；标准单行标题便签来源卡片总高度不超过 `202 DIP`，默认 `460 × 520 DIP` 窗口首屏完整呈现至少两张标准提醒卡并自然露出第三张卡片顶缘。
+- 外置窄轨纵向滚动槽与全状态垂直右轴锁定（#375）：根内容网格（`ReminderCenterContentRoot`）维持四边 `14 DIP` 安全边距，顶栏右外缘距窗口右边界 `14 DIP`；下方滚动视口（`ScrollViewer`）右外边距设为 `-12 DIP` 向右伸入窗口右侧安全带，使 `PART_VerticalScrollBar` 的 `10 DIP` 命中轨落在卡片右外缘之外（距窗口右边界 `2 DIP`）。滚动视口按 `ComputedVerticalScrollBarVisibility` 动态同步内部条目宿主右外边距——纵向滚动条折叠时为 `12 DIP`，可见占去 `10 DIP` 轨道列宽时切换为 `2 DIP`（`2 + 10 = 12 DIP`），确保单条无溢出与十条以上溢出两种状态下，`460 DIP` 与 `400 DIP` 宽度中的条目卡片右外缘始终停在距窗口右边界 `14 DIP` 处，与顶栏最右端「收起」按钮右外缘偏差不超过 `0.5 DIP`。纵向滚动条局部前景在日间静止态绑定温润浅陶土色 `SecondaryCapsuleHoverBorderBrush`（`#FFCFA090`），`4 DIP` 静止细滑块与卡片右边框保持约 `8 DIP` 呼吸间隙、绝不粘连或重叠；指针悬停 `10 DIP` 命中轨或拖拽滑块时展开至 `10 DIP`（仍保 `2 DIP` 间隙）并点亮 `ActiveBrush`，系统对比度开启时静止态映射 `ControlBorderBrush`（`WindowText`）、展开/拖拽映射 `ActiveBrush`（`Highlight`）；共享 `ScrollContextHint` 边缘渐隐继续绑定滚动视口且不遮挡顶栏。由独立窗口验证项目产出 `ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock` 验证事实。
 - 提醒中心保持无关闭按钮；有条目时拒绝直接关闭，Esc 不关闭有条目的中心，只把焦点移到首条目的 `知道了`（`知道了` 被失败态禁用时落到始终可用的 `打开来源`，#150）。窗口级不再拦截 Enter 执行焦点条目的命令，按钮键盘激活交给控件原生行为——Enter/空格只作用于当前聚焦按钮自身（#215）。
 
 ### 日期披露
@@ -275,7 +275,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 ### 提醒中心的条目与处置
 
-提醒中心是单一滚动列表，不再嵌套外层卡片。每项稳定显示“便签”或“倒计时”来源、来源正文/名称和原计划北京时间（#367：完整时刻与「（北京时间）」是两个不可拆字的原子文本段，由 WrapPanel 在默认 460 DIP 自然同行、最小 400 DIP 放不下时把时区整段换到下一行，不再写死换行；`ReminderCenterEntryVisualIdentity` 与 `ReminderCenterLeftAxisFlowAndMotionMenu` 共同守住两档宽度和共同左轴）；两类都提供“知道了 / 稍后提醒 / 打开来源”，只有便签提供“完成便签”，**任何条目都不提供删除**。稍后提醒由第一行的“稍后提醒”菜单按钮承载共享暖粉原生菜单（10、30、60 分钟、明天 09:00 与自定义），选预设档位一次选择即完成稍后；仅首次选择“自定义”时懒创建并展开日期、可键入 `HH:mm` 时间框（#329）与确认按钮，自定义时间仍必须晚于当前北京时间，无效格式或非未来时间的错误紧邻这些输入控件下方。真实渲染和送达写盘完成前禁用处置，失败信息在条目内可见，但**打开来源始终可用**；Tab 导航必须覆盖该来源实际存在的动作和自定义控件，不能因失败态或长正文跳出当前条目。正文与来源标签均使用主文字 token（`InkBrush`），正文为 H2 半粗标题，来源为 caption 常规标签（#223）。提醒中心与规则编辑器可从窗口头部拖动；提醒中心首次显示贴齐工作区右上，之后保留手动位置。
+提醒中心是温润暖奶油窗底（`ReminderPageBrush`）上的单一滚动列表，每项只有一层 `12 DIP`（`RadiusOverlay`）清透暖瓷白卡片（`ReminderCardBrush` 底 + `1 DIP` `WhisperBorderBrush` 柔边，配左上角 `8 DIP` `RadiusCard` 的 `40 × 40 DIP` 来源图标同心方块），不再嵌套外层卡片，并通过外置窄轨纵向滚动槽保持无溢出与多条溢出全状态的卡片右外缘与顶栏「收起」按钮垂直右轴锁定（#372/#375）。每项稳定显示“便签”或“倒计时”来源、来源正文/名称和无前导重复时钟图标的原计划北京时间（#367/#373：完整时刻与「（北京时间）」是两个不可拆字的原子文本段，由 `WrapPanel` 在默认 `460 DIP` 自然同行、最小 `400 DIP` 放不下时把时区整段换到下一行并保持共同左轴；`ReminderCenterEntryVisualIdentity`、`ReminderCenterLeftAxisFlowAndMotionMenu` 与 `ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock` 共同守住两档宽度、左右双轴与四档进位相对时间）；两类都在第一行 `34 DIP` 核心处置层提供“知道了 / 稍后提醒”、在第二行 `30 DIP` 轻量幽灵延伸层提供“打开来源”，只有便签在第二行额外提供幽灵“完成便签”，**任何条目都不提供删除**。稍后提醒由第一行的“稍后提醒”菜单按钮承载共享暖粉原生菜单（10、30、60 分钟、明天 09:00 与自定义），选预设档位一次选择即完成稍后；仅首次选择“自定义”时懒创建并展开日期、可键入 `HH:mm` 时间框（#329）与确认按钮，自定义时间仍必须晚于当前北京时间，无效格式或非未来时间的错误紧邻这些输入控件下方。真实渲染和送达写盘完成前禁用处置，失败信息在条目内可见，但**打开来源始终可用**；Tab 导航必须覆盖该来源实际存在的动作和自定义控件，不能因失败态或长正文跳出当前条目。正文与来源标签均使用主文字 token（`InkBrush`），正文为 H2 半粗标题，来源为 caption 常规标签（#223）。提醒中心与规则编辑器可从窗口头部拖动；提醒中心首次显示贴齐工作区右上，之后保留手动位置。
 
 “全部知道了”以单次事务批量写入处置 key，领域语义与逐条“知道了”一致：任一条失败则整体保留原条目，按既有退避节奏继续用单次事务重试原批次中仍活动的发生项；后续新到达的提醒不进入原失败批次，已失效的发生项不复活，不新增持久化状态字段（#223）。
 
@@ -482,7 +482,7 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 
 - 不把“收起未完成”或“展开 2026-07-31”写进可见标题。
 - 不把状态和日期合成一个折叠开关。
-- 不恢复默认 WPF 控件外观，不扩大悬浮窗 520 x 390 外壳、不移动三只角色锚点；视觉基线只由 #369 官方流程统一换版（见 §10、§11）。
+- 不恢复默认 WPF 控件外观，不扩大悬浮窗 520 x 390 外壳、不移动三只角色锚点；视觉基线只由收口票（如 #369 / #376）经官方隔离流程统一换版（见 §10、§11）。
 - 不引入夜间色板、自动/夜间模式或主题切换入口。
 - 不使用大面积阴影、冷蓝荧光或霓虹描边；pastel 粉/蓝/绿/紫只用于小型分格与芯片。
 
@@ -625,7 +625,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 多文件发布下 `executable.sha256` 只绑定实际生成基线的 apphost `window-verification/MinminCountdown.WindowVerification.exe`，钉不住 runner 内嵌的 `MinminCountdown.dll`；GeometryPreflight 另行显式绑定并证明候选 `$AppPath` 产品 DLL。像素语义以本版 PNG 为准，不改该弱绑定算法，也不把 runner 哈希混入产品 payload aggregate。主窗口与本节共用这一条口径，不再各写一套。
 
-现役五帧与场景对应（v96 基线 `assets/ui-references/floating-window/520x390/2026-12-02-v96/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
+现役五帧与场景对应（v97 基线 `assets/ui-references/floating-window/520x390/2026-12-04-v97/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
 
 | 帧 | 证明的场景 |
 | --- | --- |
@@ -643,7 +643,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 主窗口便签页：头部同倒计时页（标题保持同一水平位置，标题后带小屋装饰，#304）；标签栏激活段为 `便签`，右侧显示 `N 个待办`（命令栏右缘对齐便签内容区，#304）；装饰带（含手写体 `今天也要加油呀！♡`，系统对比度开启时占位收起不留空白）；新增/编辑便签区块（对称 18 DIP 左右留白；正文列吸收剩余宽度、便签日期 `242 DIP`、`＋ 添加`或`保存`、编辑态显示`编辑便签`与同次级按钮内边距的`取消`，#304；次行提醒规则、标签）；状态列表区块（顶部固定工具条：左侧并排分段控件 `未完成 N` / `已完成 N`、右侧搜索便签（#251）；日期分组标题、便签卡与 `编辑` / `删除`）；底部状态条（#227）。
 
-提醒中心：窗口标题 `提醒中心（N 条）`（显示在任务栏，#215）与头部 `提醒中心` 标题、`N 条` 计数；`全部知道了` 与 `收起` 按钮；条目卡（来源图标块、来源标签 `便签` 或 `倒计时`、来源正文或名称、`计划：YYYY年M月d日 HH:mm（北京时间）`、发生项相对时间徽章、分隔线、两行按钮）。
+提醒中心：窗口标题 `提醒中心（N 条）`（显示在任务栏，#215）与头部 `提醒中心` 标题、`N 条` 暖粉圆角计数胶囊（`ReminderCenterCountBadge`）；紧凑次级胶囊 `全部知道了` 与轻量幽灵 `收起` 按钮；暖奶油窗底与外置窄轨纵向滚动列表内的 `12 DIP` 清透暖瓷条目卡（`8 DIP` 来源图标块、来源标签 `便签` 或 `倒计时`、H2 来源正文或名称及超两行展开入口、无前导重复时钟图标的 `计划：YYYY 年 M 月 d 日 HH:mm（北京时间）`、四档向下取整相对时间胶囊徽章、`1 DIP` 容器柔边分隔线、`34 DIP` 主处置行与 `30 DIP` 轻量幽灵延伸行，#370）。
 
 ### 方向参考图身份
 
@@ -744,13 +744,15 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 历史状态（2026-11-29，Spec #356 双轴评审修复，v95）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-11-29-v95**。CleanR2R Build `20261129T173727338-088ae79f` 退出 0；BaselineGenerate `20261129T173937263-e9ebc122` 在 150% / 144 DPI 下退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `277D55190A1C5A19F7A61B81B163DC10B81BA30AA60B0463A80B626C31F86BBE`，悬浮窗为 `82205D65F2F23B02A0424C980FD445AFBF6A4E2FE64D6DBADA6B4E250B88E454`；双 manifest 绑定同一实际 runner EXE `04EC457500C9718A253F5A4920367233BD821284C507E4A62CA20FA2B3B91DD6`，manifest 文件 SHA-256 分别为 `A66EA802D3B546B276EFEC5EEAC55B17306D71D3B929221DDDC3176A733B43FE`、`9DD702CF91AD049DB4398E8EE4BC08403A04E0E85C137A9A853E8EF023E86A49`。官方比对以固定提交 `32c96bffe50a83783ea6aaf42cc85f384e4d6483` 的 v94 blob 为旧版：主窗 7/9、悬浮 3/5 PNG 逐字节一致，14/14 状态指纹一致；仅主角代表/Stress、下班收尾和搜索放大镜发生批准变化。v94 已在生成前完整保存到仓库外，生成器只移除双窗共同的上一版。最终 14/14 帧均逐张人工打开并 processed；完整 30 字标题旁的「最近期待」不压剩余时间，「辛苦啦 ♡」在标题右侧、固定时刻为 13 DIP，sticky 两帧与 v94 字节一致且护板未改。证据见 `review-fixes/baseline-review/frames.json`、`compare-v94-v95.txt` 与 `old-v94/preservation-receipt.json`。独立 CSharp `20261129T180353954-b2123818` 退出 0（551 秒），74 条事实进度为 74 START / 74 END、0 ERROR。
 
-当前状态（2026-12-02，悬浮窗顶栏与下班收尾去重重设计，v96）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-12-02-v96**。CleanR2R Build `20261202T094433123-51640420`、GeometryPreflight `20261202T095739756-090dfe29` 与 BaselineGenerate `20261202T095851171-880c2984` 在 150% / 144 DPI 下均退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `CB70BC94E5EAB7425610C31E522422EED88114167EC1D392CEE76F4FBC58C7A5`（仅共享 `DateDisplay.cs`、`App.xaml`、`UiControls.cs` 新增定义），悬浮窗为 `CC6DC4DB687EC5D08C1A7436CD59E9B6221C8A309EEDB9F923BCD9BF20C87FAD`；双 manifest 绑定同一实际 runner EXE `C30182085C3F7AD0DD617C3A8DCEA8AAD26FBF5B6AA7F7128227D33CEAD235B6`，候选产品 DLL SHA-256 为 `AB64A75346D7ABA8974D80900CC6010D3935685A728C2E8D395F26ADE859C1D9`，manifest 文件 SHA-256 分别为 `3383BD0CD0B44A33BDF5B7E6A5460D652AF88893C1FCBA6E78524B39052DCE68`、`059BABE9195836DD10CDBCA94DEF6A96A2B7D49282A818B3B74559F3E045CC8D`。经 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-11-29-v95 -To 2026-12-02-v96`（旧版提交 `08de504a49692488d767f38f1871421e5b7e8ae5`）逐帧核对：主窗 9/9 PNG 与状态指纹逐字节一致（零像素漂移）；悬浮窗 5/5 状态指纹一致，其中 `floating-countdowns-day`（5118 px）与便签 3 帧（各 5693 px）差异严格限定在顶栏 `x 79–339, y 85–124`（北京时间月日锚点 + 内凹 `Toggle Group` 胶囊槽，消除「倒计时 + 倒计时」/「待办便签 + 便签」复读），`floating-workday-complete-day`（10900 px，差异行 `85–124` 与 `148–238`）同步体现凹弧四芒星 `✦` 徽章、左对齐收工副文案与暖白柔边层次，且月薪为零时折叠卡内金额行以消除与底栏鼓励语复读。生成器按 #268 自动移除双窗共同上一版 v95 目录，悬浮 5 帧均逐张打开复核无玩偶压字或边界溢出；独立五阶段回归 `20261202T102600608-72e78304`（Core / CSharp 含全部 74 条窗口事实 / SourceValidation / InstallValidate / Tooling）全部退出 0。
+历史状态（2026-12-02，悬浮窗顶栏与下班收尾去重重设计，v96）：官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-12-02-v96**。CleanR2R Build `20261202T094433123-51640420`、GeometryPreflight `20261202T095739756-090dfe29` 与 BaselineGenerate `20261202T095851171-880c2984` 在 150% / 144 DPI 下均退出 0，严格生成后自检通过。主窗 `sourceBinding.aggregateSha256` 为 `CB70BC94E5EAB7425610C31E522422EED88114167EC1D392CEE76F4FBC58C7A5`（仅共享 `DateDisplay.cs`、`App.xaml`、`UiControls.cs` 新增定义），悬浮窗为 `CC6DC4DB687EC5D08C1A7436CD59E9B6221C8A309EEDB9F923BCD9BF20C87FAD`；双 manifest 绑定同一实际 runner EXE `C30182085C3F7AD0DD617C3A8DCEA8AAD26FBF5B6AA7F7128227D33CEAD235B6`，候选产品 DLL SHA-256 为 `AB64A75346D7ABA8974D80900CC6010D3935685A728C2E8D395F26ADE859C1D9`，manifest 文件 SHA-256 分别为 `3383BD0CD0B44A33BDF5B7E6A5460D652AF88893C1FCBA6E78524B39052DCE68`、`059BABE9195836DD10CDBCA94DEF6A96A2B7D49282A818B3B74559F3E045CC8D`。经 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-11-29-v95 -To 2026-12-02-v96`（旧版提交 `08de504a49692488d767f38f1871421e5b7e8ae5`）逐帧核对：主窗 9/9 PNG 与状态指纹逐字节一致（零像素漂移）；悬浮窗 5/5 状态指纹一致，其中 `floating-countdowns-day`（5118 px）与便签 3 帧（各 5693 px）差异严格限定在顶栏 `x 79–339, y 85–124`（北京时间月日锚点 + 内凹 `Toggle Group` 胶囊槽，消除「倒计时 + 倒计时」/「待办便签 + 便签」复读），`floating-workday-complete-day`（10900 px，差异行 `85–124` 与 `148–238`）同步体现凹弧四芒星 `✦` 徽章、左对齐收工副文案与暖白柔边层次，且月薪为零时折叠卡内金额行以消除与底栏鼓励语复读。生成器按 #268 自动移除双窗共同上一版 v95 目录，悬浮 5 帧均逐张打开复核无玩偶压字或边界溢出；独立五阶段回归 `20261202T102600608-72e78304`（Core / CSharp 含全部 74 条窗口事实 / SourceValidation / InstallValidate / Tooling）全部退出 0。
 
-1. #189 的 WPF 改版使用纯日间 **v96** 真实渲染系列，版本目录为 `2026-12-02-v96`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+当前状态（2026-12-04，PRD #370 提醒中心奶油暖瓷层级与交互降噪收口，#376 / v97）：#371–#375 完成提醒中心四档按天进位相对时间、温润暖奶油窗底（`#FFFDF6EF`）与清透暖瓷白卡片（`#FFFFFDFA`）及 `12` / `8 DIP` 同心圆角、顶栏计数胶囊与 `34 DIP` 幽灵「收起」按钮、两行操作区 `34 DIP` 主处置层与 `30 DIP` 幽灵延伸层加 `460 × 520 DIP` 首屏双卡容量、外置窄轨纵向滚动槽与无溢出及十条以上溢出全状态垂直右轴锁定（注册第 75 条独立窗口事实 `ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock`，并将新增提醒中心模板探针拆入 `ReminderCenterCreamPolishAndRightAxisScenario` 场景分部以守住 `ValidationExercises` 按名取控件 `204` 上限）。因共享 `ApplicationTheme.cs`（`ReminderPageColor` / `ReminderCardColor` 更新）与 `MotionBehavior.cs` 位于双窗 `sourceBinding` 内，经官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-12-04-v97**（首轮未合入候选在拆分场景分部前移存外部临时目录，正式版只递增一次）。CleanR2R Build `20261204T170542841-d06fb649` 与 BaselineGenerate `20261204T171123823-8f72b935`（同产品 DLL 经 GeometryPreflight `20261204T164636077-82ddd707` 验证）在 150% / 144 DPI 下均退出 0，严格生成后自检通过。管理窗口 `sourceBinding.aggregateSha256` 更新为 `7E4877DCD6746D01AD40AA0DF625D6B8C65E3AB6DA2829000CA165C05C28D830`（25 项，仅 `ApplicationTheme.cs` 与 `MotionBehavior.cs` 变化），悬浮窗更新为 `E3032C20919171A51CF2401388E6B49409C2532AE9D8CC763B364527204E00FD`（29 项，同样仅上述两文件变化）；双 manifest 绑定同一实际 runner EXE `D852A4DD78BF079438C11C1CD2169EF61CC7D0AA3DE8251ED1AC978B6B0643B1`，候选产品 DLL SHA-256 为 `D203BBAAD2179364ACC71A03029FFF704AABFC755855406E3E430F29529B84F9`（`PayloadAggregateSha256` `D20E80CFDE123709CED4367303FDCC3DA70625561E71E2DE3532F892C3F05D9E`），manifest 文件 SHA-256 分别为 `41C577A46712F02A21FCD5D184741CF89C8CABD7DFA3BF7875D4FE8A83444AF9`、`5F541044737D67368A448C670022BD45C68B607173FFFC126108DAF8E855B9D9`。经 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-02-v96 -To 2026-12-04-v97`（旧版提交 `9eba127234defa6a33aae7af02ce81af68af317e`）逐帧核对：管理窗口 9/9 与悬浮窗 5/5 共 14/14 帧 PNG 与状态指纹全部逐字节一致（零像素漂移、零非预期退化）；生成器按 #268 自动移除双窗共同上一版 v96 目录，独立五阶段回归 `20261204T172653659-c64b13b2`（Build / Core / CSharp 含全部 75 条窗口事实 `75 START / 75 END / 0 ERROR` / SourceValidation / InstallValidate）及 ValidationHarness / Tooling `20261204T171825109-bab1e2f1` 全部退出 0。
 
-2. v96 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-02-v96/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
-3. v96 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
-4. #268 起工作树只保留现役版本（当前 v96）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v96，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
+1. #189 的 WPF 改版使用纯日间 **v97** 真实渲染系列，版本目录为 `2026-12-04-v97`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+
+2. v97 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-04-v97/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
+3. v97 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
+4. #268 起工作树只保留现役版本（当前 v97）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v97，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
 5. 旧设置中的 `Auto` / `Night` 偏好一律按日间解释，不报错、不丢数据、不回写强制修改。
 
 ## 12. 假设与已裁决项
@@ -812,16 +814,16 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `SpacingBlockGap` | 12 | 区块间纵向节奏（§5：管理窗工作区顶距与编辑卡-列表槽、便签日期章节间距、悬浮便签列表底距、规则编辑器区块间距、提醒卡片内容-动作分隔距） |
 | `SpacingCardPadding` | 14 | Level 2 条目卡片内边距（§4/§6：管理窗便签卡、提醒中心条目卡） |
 | `RadiusPill` | 19 | 全圆角胶囊（短边 38 的一半） |
-| `RadiusOverlay` | 12 | 区块表面（管理窗口编辑区、列表区、状态栏）与 Popup / 下拉 / 日历浮层、悬浮便签 `…` 菜单 |
+| `RadiusOverlay` | 12 | 区块表面（管理窗口编辑区、列表区、状态栏）、提醒中心条目卡（#372）与 Popup / 下拉 / 日历浮层、悬浮便签 `…` 菜单 |
 | `RadiusControl` | 9 | 按钮及其焦点环、输入框、分段控件、页签与状态分段容器、单选焦点环 |
-| `RadiusCard` | 8 | 卡片圆角（§5 卡片刻度）：倒计时与便签条目卡、悬浮倒计时行底、提醒卡、规则行，及确认框的窗口外壳（提醒中心与规则编辑器外壳自 #324 起改由 DWM 原生圆角承担，内容根 Border 保持直角 0） |
+| `RadiusCard` | 8 | 卡片圆角（§5 卡片刻度）：倒计时与便签条目卡、悬浮倒计时行底、提醒中心 40 × 40 来源图标方块（#372 同心圆角内层）、规则行，及确认框的窗口外壳（提醒中心条目外层卡自 #372 起升至 `RadiusOverlay` 12；提醒中心与规则编辑器外壳自 #324 起改由 DWM 原生圆角承担，内容根 Border 保持直角 0） |
 | `RadiusChip` | 5 | 复选框（含置顶开关与便签完成勾选）、标签芯片、悬浮便签上缘日期条（#335）、日历日、小芯片、ToolTip |
 | `RadiusThumb` | 4 | 滚动条 thumb |
 | `FocusBorderThickness` | 2 | 键盘焦点/按压边粗细（`Thickness` 资源，可直接绑定 `BorderThickness`） |
 
 间距 token 以 `sys:Double` 网格值在 `App.xaml` 声明，全应用共享单一真源（#311）：XAML 中经 `SpacingThickness` / `SpacingGridLength` 标记扩展直接引用（不再在 XAML 另写副本字面量），C# 经 `SpacingTokens.Resolve` / `FindResource` 读取；缺失 token 失败闭锁。四个 token 均有真实生产消费方（主窗口、悬浮窗、提醒中心、规则编辑器与共享 `TagSelector`），由独立窗口验证事实 `SpacingTokensWiredAcrossWindows` 通过临时覆写资源并检验实际控件属性变化守住。只在「数值相等且语义一致」的位置改用 token；碰巧同值但语义不同的字面量（图标/箭头矢量尺寸、圆角、10 DIP 滚动条命中轨、控件自身内边距/图文间距、光学微调偏移、悬浮窗 raster 贴图拟合边距、水平列槽与预主题静态恢复窗边距）保持字面量，不强行绑定间距 token。焦点语义沿用 §6：文本框、下拉框、日期框的键盘焦点用 `MainActionFocusBrush`；其他常规非输入控件用 `ActiveBrush`，主操作按钮、浮窗选中胶囊与已勾选置顶继续用 `MainActionFocusBrush`；不得引入默认系统蓝。圆角与焦点资源主要由 App.xaml 的控件模板消费，其他固定布局尺寸仍按对应章节定义，不宣称所有几何均已 token 化（#232）。
 
-#250：区块表面、条目卡、输入与按钮、芯片的圆角只消费上表 token，不另写近义值。归并前的原值：管理窗口倒计时编辑区与工作区底（12）、便签编辑区外层（30）、便签编辑与列表表面（12）、显示设置浮层（12）、筛选与标签管理浮层（9）、标签选择浮层（8）、悬浮便签 `…` 菜单（12）归入 `RadiusOverlay`；管理窗口倒计时条目卡（13）、悬浮次倒计时行底（6），以及原先写字面 8 的便签卡、悬浮主行底与便签卡、提醒卡、规则行和三个次级窗口外壳归入 `RadiusCard`；管理窗口主行动与实心次级按钮的焦点环和表面（12/10、12/9）、便签日期组头按钮（5/3）、页签容器（10）、状态分段容器（13）、提醒方式单选焦点环归入 `RadiusControl`；置顶开关（6）、便签完成勾选（4）、标签芯片（7）归入 `RadiusChip`。以下圆角由自身几何或其他章节合同决定，不算近义 token，本次不动：底层滑动胶囊、其他激活胶囊、命令胶囊与圆形帮助按钮取短边一半（§4，含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块与提醒来源图标取短边约 1/4（§4，来源图标 40 → 10）；徽章胶囊（提醒相对时间 9、悬浮行数徽章 8）；强调轨 1.5；滚动条 thumb；`ComboBoxItem` 7 与下拉/日期框箭头区 `0,9,9,0`（#312）；悬浮窗外壳 28 / 24 / 16 与快速新增区 6px（§10 外壳与快速新增合同）；主窗装饰带 `22,22,0,0` 与玩偶托座 13；焦点装饰层 `MainKeyboardFocusVisual` 6 与悬浮收入焦点环 8；设置恢复与激活失败窗是主题加载前的静态副本（§7），仍写 8；提醒中心与规则编辑器外壳自 #324 起改为不透明无边框窗口并交由 DWM 绘制系统圆角与投影，内容根 `Border` 保持直角 0 以避免回退时出现死角。验证事实 `SharedSurfaceRadiiFollowTokens`（`GeometryPreflight` 的 `SharedSurfaceRadii`）在主窗、悬浮窗、提醒中心与规则编辑器的真实模板上按区块、卡片、次级窗口外壳（0）、控件、芯片核对，任一样本不在对应口径上即报出元素名与实际值。
+#250：区块表面、条目卡、输入与按钮、芯片的圆角只消费上表 token，不另写近义值。归并前的原值：管理窗口倒计时编辑区与工作区底（12）、便签编辑区外层（30）、便签编辑与列表表面（12）、显示设置浮层（12）、筛选与标签管理浮层（9）、标签选择浮层（8）、悬浮便签 `…` 菜单（12）归入 `RadiusOverlay`；管理窗口倒计时条目卡（13）、悬浮次倒计时行底（6），以及原先写字面 8 的便签卡、悬浮主行底与便签卡、提醒卡、规则行和三个次级窗口外壳归入 `RadiusCard`（提醒中心条目外层卡自 #372 起升至 `RadiusOverlay` 12，左上 `40 × 40` 来源图标方块同步由字面 10 收正为 `RadiusCard` 8 以建立外 12 内 8 同心圆角）；管理窗口主行动与实心次级按钮的焦点环和表面（12/10、12/9）、便签日期组头按钮（5/3）、页签容器（10）、状态分段容器（13）、提醒方式单选焦点环归入 `RadiusControl`；置顶开关（6）、便签完成勾选（4）、标签芯片（7）归入 `RadiusChip`。以下圆角由自身几何或其他章节合同决定，不算近义 token，本次不动：底层滑动胶囊、其他激活胶囊、命令胶囊与圆形帮助按钮取短边一半（§4，含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块取短边约 1/4（§4；提醒来源图标自 #372 起由字面 10 改绑 `RadiusCard` 8）；徽章胶囊（提醒中心顶栏待处理计数胶囊 9、提醒相对时间 9、悬浮行数徽章 8）；强调轨 1.5；滚动条 thumb；`ComboBoxItem` 7 与下拉/日期框箭头区 `0,9,9,0`（#312）；悬浮窗外壳 28 / 24 / 16 与快速新增区 6px（§10 外壳与快速新增合同）；主窗装饰带 `22,22,0,0` 与玩偶托座 13；焦点装饰层 `MainKeyboardFocusVisual` 6 与悬浮收入焦点环 8；设置恢复与激活失败窗是主题加载前的静态副本（§7），仍写 8；提醒中心与规则编辑器外壳自 #324 起改为不透明无边框窗口并交由 DWM 绘制系统圆角与投影，内容根 `Border` 保持直角 0 以避免回退时出现死角。验证事实 `SharedSurfaceRadiiFollowTokens`（`GeometryPreflight` 的 `SharedSurfaceRadii`）在主窗、悬浮窗、提醒中心与规则编辑器的真实模板上按区块、卡片、次级窗口外壳（0）、控件、芯片核对，任一样本不在对应口径上即报出元素名与实际值。
 
 #232/#303/#309/#319/#320/#360：原生菜单的共享 `ContextMenu` / `MenuItem` 样式独立放在 `SharedMenuStyles.xaml`，由 `SharedMenuStyles.Apply` 接线。可视表面使用纯暖瓷、1 DIP 暖瓷边和透明安全槽内的弥散阴影；未选中项全透明、零边框、上下外边距 1 DIP、内边距 12 × 8 DIP，常规 hover/focus 点亮珊瑚胶囊，危险项点亮砖红并保证浅白图文对比度。前导图标槽为 14 × 14 DIP，悬浮便签「…」补齐铅笔/垃圾桶；不可聚焦 1 DIP 分隔线位于稍后「明天 09:00」与「自定义」、托盘「复位窗口位置」与「退出」之间。托盘四项、顺序、文案和单击恢复不变，但「退出」使用危险样式，旧直角 0 特例已移除并统一圆角。打开期间跟随系统配色变化，`FocusVisualStyle` 置空，键盘焦点沿用原生菜单高亮。悬浮窗快速新增局部输入、错误语义和视觉基线的底部状态/节假日日历绑定保持不变。
 
@@ -847,7 +849,8 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `BodyColor` | `#6B4A3C` | `CanvasBrush` | 7.19 | 7.0 | text-7.0 | PASS | 正文 7:1 目标（对 `NoteBrush` 7.23） |
 | `MutedColor` | `#82665F` | `CanvasBrush` | 4.78 | 4.5 | text | PASS | 辅助文字（对 `NoteBrush` 4.81） |
 | `ControlBorderColor` | `#A87866` | 五种浅色表面最差（`BackgroundBrush`） | 3.38 | 3.0 | graphic | PASS | 仅保留给既存复选框、单选圈、筛选芯片和滚动条的高辨识边界；次级按钮、输入槽和业务弹层已分别改用分层柔边/暖瓷材质，不再消费统一深泥棕边墙 |
-| `DangerColor` | `#B74C39` | `BackgroundBrush` | 4.57 | 4.5 | text | PASS | #217 删除/错误六底复核：Canvas 4.68、Card 5.00、Note 4.70、StatusBar 4.92、ReminderCard 4.85 |
+| `DangerColor` | `#B74C39` | `BackgroundBrush` | 4.57 | 4.5 | text | PASS | #217/#372 删除/错误多底复核：Canvas 4.68、Card 5.00、Note 4.70、StatusBar 4.92、ReminderPage（`#FDF6EF`）4.77、ReminderCard（`#FFFDFA`）5.04 |
+| `InlineActionEditColor` | `#7A4B3A` | `OverlayHoverBrush` | 6.22 | 4.5 | text | PASS | #374 提醒中心第二行幽灵延伸动作悬停/聚焦胶囊文字与图标（常态对 `ReminderCardBrush` 7.14、对 `ReminderPageBrush` 6.77） |
 | `SuccessColor` | `#266B5E` | `CanvasBrush` | 5.74 | 4.5 | text | PASS | #132 由 `#529F8C`（2.87）调深 |
 | `WarningAccentColor` | `#AD4A10` | `WarningTintBrush` | 4.86 | 4.5 | text | PASS | #132 由 `#DC6922`（3.00）调深 |
 | `MainActionTextColor` | `#FFFDFB` | `MainActionGradientBrush` 最亮端 | 5.1078 | 5.1 | text | PASS | 常态 `#BD405C → #C33957` 两端为 5.1078 / 5.1184；hover `#C23A58 → #B82E4C` 为 5.1225 / 5.8573，pressed 使用 `#A62642` |
@@ -872,6 +875,8 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `DecoTextColor` | `#D9B7B1` | `CanvasBrush` | 1.69 | 豁免 | decorative | 记录 | 手写装饰 |
 | `DecoTextSoftColor` | `#E5AE9C` | `BackgroundBrush` | 1.73 | 豁免 | decorative | 记录 | 悬浮手写装饰 |
 | `IconAccentColor` | `#F28995` | `CardBrush` | 2.34 | 豁免 | decorative | 记录 | 伴随 labeled 字段的装饰图标 |
+
+#370/#372–#374 提醒中心暖奶油与清透暖瓷表面对比度实测复算（全部满足 ≥ `4.5:1` 文本门槛）：对 `ReminderPageBrush`（`#FFFDF6EF`），`InkColor` `14.73`、`BodyColor` `7.34`、`MutedColor` `4.88`、`DangerColor` `4.77`、`InlineActionEditColor` `6.77`；对 `ReminderCardBrush`（`#FFFFFDFA`），`InkColor` `15.54`、`BodyColor` `7.75`、`MutedColor` `5.15`、`DangerColor` `5.04`、`InlineActionEditColor` `7.14`；顶栏计数胶囊 `PinkTintSoftBrush`（`#FEF0F1`）上 `InkColor` `14.24`，顶栏幽灵「收起」悬停/聚焦面 `SecondaryCapsuleHoverBrush`（`#FCEEE7`）上 `BodyColor` `6.94`，第一行「稍后提醒」常态面 `CardAltBrush`（`#FEF9F5`）上 `InkColor` `15.09`，第二行幽灵延伸动作悬停/聚焦面 `OverlayHoverBrush`（`#FCEAE3`）上 `InlineActionEditColor` `6.22`。
 
 历次调值与消费侧换绑（#132、#133、#148、#152）的原因记录见 [视觉基线与 token 收口演进史](docs/视觉基线演进史.md)；仍在生效的规则已写在 §4 对应组件条款和上表中。
 

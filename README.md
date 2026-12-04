@@ -51,7 +51,7 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `src/MinminCountdown`：C# WPF 应用宿主源码
 - `src/MinminCountdown.Core`：设置 schema、校验、原子写入、跨进程 mutex、部署设置等价规则，以及基于固定 `Ical.Net 5.2.3` 的类型化日历 occurrence 计算
 - `src/MinminCountdown.Verification`：C# 设置契约、独立固定的部署等价快照与无窗口验证程序；只引用 Core，保持无窗口
-- `src/MinminCountdown.WindowVerification`：独立 WPF 窗口验证项目，引用产品程序集，终态承接全部 74 条独立窗口事实、完整 `ValidationReport`、exercise、视觉基线与窗口预检；仅由低影响 CSharp 等官方阶段在隔离桌面启动，不并入纯 C# runner，也不进入办公室载荷。产品 `app/MinminCountdown.exe` 不再接受 `--validate-only`，只保留正常启动、最小安装/测试启动支持和两个设置 CLI
+- `src/MinminCountdown.WindowVerification`：独立 WPF 窗口验证项目，引用产品程序集，终态承接全部 75 条独立窗口事实、完整 `ValidationReport`、exercise、视觉基线与窗口预检；仅由低影响 CSharp 等官方阶段在隔离桌面启动，不并入纯 C# runner，也不进入办公室载荷。产品 `app/MinminCountdown.exe` 不再接受 `--validate-only`，只保留正常启动、最小安装/测试启动支持和两个设置 CLI
 - `Build-CountdownApplication.ps1`：生成 self-contained 的应用、纯 C# 验证与独立窗口验证 EXE，并复制、校验发布契约声明的 14 个程序目录随包资源：9 个现役图片资产，以及 #275 起的随包节假日数据 `app\holiday-data\` 与图标 `app\countdown-icon.ico`（#231 起三张 floating-plush 派生姿态参考图只留在仓库作视觉基线 sourceBinding 输入，不再装进 `app`）
 - `app/MinminCountdown.exe`：生成的 C# WPF 应用
 - `verification/MinminCountdown.Verification.exe`：生成的设置契约验证程序
@@ -77,7 +77,7 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `docs/agents/issue-acceptance.md`、`docs/agents/issue-acceptance.json`：按 docs / behavior / visual / release / office / gate 区分检查、证据和明确的 N/A 理由；`tools/Invoke-IssueWriteback.ps1` 默认只生成可回读的评论计划，只有显式 `-Apply` 才写 GitHub
 
 设置格式、迁移和持久化事务见 [设置与持久化](docs/设置与持久化.md)；产品 EXE 的 `--settings-equivalence` 只读判定、`--settings-migration` 无界面迁移，以及两者的 JSON 原因类别和退出码见同文「办公室部署边界」。
-当前迁移决策、WPF module/seam 划分和 Tauri 闸门边界见 [架构与语言迁移](docs/架构与语言迁移.md)；验证程序集终态、初始 59 条事实去向与同 fixture 对照（当前已演进至 74 条，以 CONTEXT.md 为准）见 [US34–US41 窗口验证终态抽取](docs/specs/validation-extraction-us34-us41.md)；父级 PRD 为 [GitHub #189](https://github.com/Baker4real/clock-countdown/issues/189)。
+当前迁移决策、WPF module/seam 划分和 Tauri 闸门边界见 [架构与语言迁移](docs/架构与语言迁移.md)；验证程序集终态、初始 59 条事实去向与同 fixture 对照（当前已演进至 75 条，以 CONTEXT.md 为准）见 [US34–US41 窗口验证终态抽取](docs/specs/validation-extraction-us34-us41.md)；父级 PRD 为 [GitHub #189](https://github.com/Baker4real/clock-countdown/issues/189)。
 WPF 渐进升级批次、完成门和后置切片方案见 [现代化重构方案](docs/现代化重构方案.md)；现行栈状态与候选闸门范围见 [技术栈决策](docs/stack.md)。Tauri/React/Rust 文档只描述可回滚的候选切片，不代表已批准的目标栈。
 倒计时、便签与共享标签的产品证据、现役边界和后续候选见 [倒计时、便签与标签协同调研](docs/标签与倒计时应用调研.md)。
 悬浮窗参考图复刻的 GitHub 候选、采用路线、数值边界和明确不采用项见 [悬浮窗视觉复刻 GitHub 方案调研](docs/悬浮窗视觉复刻%20GitHub%20方案调研.md)。

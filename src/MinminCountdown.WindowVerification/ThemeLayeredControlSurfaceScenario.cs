@@ -694,6 +694,56 @@ internal static class ThemeLayeredControlSurfaceScenario
             if (pageRatio < 4.5)
                 failures.Add($"提醒中心 {name} 在暖奶油窗底上的对比度 {pageRatio:0.####} < 4.5:1。");
         }
+
+        var countBadge = ByAutomationId<Border>(center, "ReminderCenterCountBadge");
+        RequireSameBrush(countBadge.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"), "顶栏计数胶囊柔粉浅底", failures);
+        RequireSameBrush(countBadge.BorderBrush, ExpectedBrush("PeachLineBrush", "#F6DFD3"), "顶栏计数胶囊暖细边", failures);
+        if (countBadge.Child is TextBlock countText &&
+            countBadge.Background is SolidColorBrush badgeBg &&
+            countText.Foreground is SolidColorBrush badgeFg)
+        {
+            RequireSameBrush(countText.Foreground, ExpectedBrush("InkBrush", "#3B190D"), "顶栏计数胶囊深暖墨文字", failures);
+            var badgeRatio = ContrastRatio(badgeBg.Color, badgeFg.Color);
+            if (badgeRatio < 4.5)
+                failures.Add($"顶栏计数胶囊文字对比度 {badgeRatio:0.####} < 4.5:1。");
+        }
+        else
+        {
+            failures.Add("顶栏计数胶囊缺少内部计数 TextBlock 或实心前景/背景画刷。");
+        }
+
+        var minimize = ByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
+        minimize.ApplyTemplate();
+        center.UpdateLayout();
+        if (minimize.Template?.FindName("Surface", minimize) is not Border minSurface ||
+            minimize.Template.FindName("InteractionSurface", minimize) is not FrameworkElement minInteraction)
+        {
+            failures.Add("ReminderCenterMinimizeToTaskbar 缺少真实 Surface/InteractionSurface。");
+            return;
+        }
+        RequireSameBrush(minimize.Foreground, ExpectedBrush("BodyBrush", "#6B4A3C"), "顶栏收起幽灵按钮正文暖棕前景", failures);
+        if (minSurface.Background is not SolidColorBrush { Color.A: 0 } ||
+            minSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
+        {
+            failures.Add("顶栏收起幽灵按钮常态背景与边框未全透明。");
+        }
+        SetButtonInput(center, minInteraction, isMouseOver: true, isPressed: false);
+        RequireSameBrush(minSurface.Background, ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7"), "顶栏收起悬停暖胶囊底", failures);
+        RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"), "顶栏收起悬停细暖边", failures);
+        if (minSurface.Background is SolidColorBrush minHoverBg && minimize.Foreground is SolidColorBrush minFg)
+        {
+            var minHoverRatio = ContrastRatio(minHoverBg.Color, minFg.Color);
+            if (minHoverRatio < 4.5)
+                failures.Add($"顶栏收起悬停态文字对比度 {minHoverRatio:0.####} < 4.5:1。");
+        }
+        MotionBehavior.ClearInputForValidation(minInteraction);
+        WindowValidationInput.Pump(center.Dispatcher);
+        center.UpdateLayout();
+        if (minSurface.Background is not SolidColorBrush { Color.A: 0 } ||
+            minSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
+        {
+            failures.Add("顶栏收起幽灵按钮移开后未恢复全透明。");
+        }
     }
 
     private static void VerifyPrimary(Window host, Button button, string label, ICollection<string> failures)

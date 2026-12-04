@@ -375,11 +375,18 @@ internal static class SpacingTokenWiringScenario
             var secondaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsSecondaryRow");
             CheckValue("ReminderCenter.SecondaryActions.Margin.Top", secondaryRow.Margin.Top, ProbeUnit, failures);
 
-            // 碰巧同值但不同义的字面量不得随 token 变化
+            // 碰巧同值但不同义的字面量与 #374 收紧后的纵向节奏字面量不得随 token 变化
             var root = FindByAutomationId<Grid>(center, "ReminderCenterContentRoot");
             CheckValue("ReminderCenter.ContentRoot.Margin.Left(excluded)", root.Margin.Left, 14, failures);
             var header = FindByAutomationId<Border>(center, "ReminderCenterDragHeader");
             CheckValue("ReminderCenter.DragHeader.Margin.Bottom(excluded)", header.Margin.Bottom, 14, failures);
+            var entryBody = VisualDescendants<TextBlock>(center)
+                .Single(text => string.Equals(text.Text, "提醒中心间距验收便签", StringComparison.Ordinal));
+            CheckValue("ReminderCenter.EntryBody.Margin.Top(excluded)", entryBody.Margin.Top, 5, failures);
+            var scheduleFlow = FindByAutomationId<WrapPanel>(center, "ReminderEntryScheduleFlow");
+            CheckValue("ReminderCenter.ScheduleFlow.Margin.Top(excluded)", scheduleFlow.Margin.Top, 5, failures);
+            var primaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsPrimaryRow");
+            CheckValue("ReminderCenter.PrimaryActions.Margin.Top(excluded)", primaryRow.Margin.Top, 8, failures);
         }
         finally
         {

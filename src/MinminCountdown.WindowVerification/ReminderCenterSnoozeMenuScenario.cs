@@ -35,6 +35,7 @@ internal static class ReminderCenterSnoozeMenuScenario
     {
         var captureDirectory = GetCaptureDirectory();
         RunLayoutAndLazyCreationScenario(captureDirectory);
+        RunDefaultWindowTwoCardFirstScreenCapacityScenario(captureDirectory);
         RunInvalidCustomSnoozeErrorAdjacencyScenario(captureDirectory);
     }
 
@@ -230,6 +231,15 @@ internal static class ReminderCenterSnoozeMenuScenario
             document.Width == 18 && document.Height == 18 && document.Stretch == Stretch.Uniform &&
             document.HorizontalAlignment == HorizontalAlignment.Center && document.VerticalAlignment == VerticalAlignment.Center,
             "便签来源 40 x 40 容器缺少 1 DIP 暖边，或文档不是居中 18 x 18 等比图标。");
+        var complete = Action(row, "完成便签：");
+        Require(complete.Content is StackPanel { Children.Count: 2 } completePanel &&
+                completePanel.Children[0] is Grid { Width: 14, Height: 14 } checkHost &&
+                checkHost.Children.OfType<System.Windows.Shapes.Ellipse>().SingleOrDefault() is
+                    { Width: 14, Height: 14, Stretch: Stretch.Uniform } &&
+                checkHost.Children.OfType<System.Windows.Shapes.Path>().SingleOrDefault() is
+                    { Stretch: Stretch.Uniform, Data.IsFrozen: true } checkPath &&
+                ReferenceEquals(checkPath.Data, IconGeometries.Resolve(IconGeometries.Checkmark)),
+            "完成便签圆圈对勾图标不是 14 x 14 等比缩放。");
         var openSource = Action(row, "打开便签来源：");
         var external = VisualDescendants<System.Windows.Shapes.Path>(openSource).First();
         Require(external.Width == 14 && external.Height == 14 && external.Stretch == Stretch.Uniform,
@@ -441,6 +451,66 @@ internal static class ReminderCenterSnoozeMenuScenario
                     missingError.Text.Contains("请选择完整", StringComparison.Ordinal),
                 "自定义时间不完整时必须在输入区域旁显示错误提示。");
             VerifyErrorAdjacentBelowCustomInputs(noteRow, customDate!, customTime!, customConfirm!, missingError!);
+        }
+        finally
+        {
+            center.ForceClose();
+            WindowValidationInput.Pump(center.Dispatcher);
+        }
+    }
+
+    private static void RunDefaultWindowTwoCardFirstScreenCapacityScenario(string? captureDirectory)
+    {
+        var center = new ReminderCenterWindow();
+        try
+        {
+            for (var index = 0; index < 3; index++)
+            {
+                var key = new ActiveReminderOccurrenceKey(
+                    $"capacity-note-rule-{index}",
+                    FixtureUtc.AddMinutes(-5 + index));
+                center.AddEntry(new ReminderCenterItem(
+                    key,
+                    new NoteRecord(
+                        $"capacity-note-{index}",
+                        $"核对发版清单第 {index + 1} 项",
+                        "2038-07-10",
+                        false,
+                        Array.Empty<string>(),
+                        Array.Empty<ReminderRule>()),
+                    index,
+                    0));
+            }
+
+            PrepareOffscreen(center);
+            center.Show();
+            foreach (var key in center.OrderedKeys)
+            {
+                center.SetDeliveryReady(key);
+            }
+            center.UpdateTime(FixtureUtc);
+            Settle(center);
+
+            Require(Math.Abs(center.ActualWidth - 460) <= 1.0 && Math.Abs(center.ActualHeight - 520) <= 1.0,
+                $"默认提醒中心窗口尺寸应为 460 x 520 DIP，实际为 {center.ActualWidth:0.##} x {center.ActualHeight:0.##}。");
+            var scroller = VisualDescendants<ScrollViewer>(center)
+                .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            var cards = center.OrderedKeys.Select(key => FindRow(center, key)).ToArray();
+            var c0 = Bounds(cards[0], scroller);
+            var c1 = Bounds(cards[1], scroller);
+            var c2 = Bounds(cards[2], scroller);
+            Require(Math.Abs(scroller.VerticalOffset) <= 0.5 &&
+                    c0.Height <= 202.5 &&
+                    c1.Height <= 202.5 &&
+                    c0.Top >= -0.5 &&
+                    c1.Bottom <= scroller.ViewportHeight + 0.5 &&
+                    c2.Top >= c1.Bottom + 7.5 &&
+                    c2.Top <= scroller.ViewportHeight - 4.0 &&
+                    c2.Bottom > scroller.ViewportHeight + 20.0 &&
+                    scroller.ScrollableHeight > 0,
+                $"默认 460 x 520 DIP 窗口装入三条标准单行便签提醒时，首屏未完整容纳前两张卡并露出第三张卡顶缘：" +
+                $"viewportH={scroller.ViewportHeight:0.##}，c0={c0}，c1={c1}，c2={c2}，scrollableH={scroller.ScrollableHeight:0.##}。");
+            CaptureVisual(center, center.Content as FrameworkElement, captureDirectory, "460x520-two-cards-first-screen");
         }
         finally
         {
@@ -958,11 +1028,36 @@ internal static class ReminderCenterSnoozeMenuScenario
             Require(AutomationProperties.GetName(acknowledge).StartsWith("知道了：", StringComparison.Ordinal) &&
                     AutomationProperties.GetName(snooze).StartsWith("稍后提醒：", StringComparison.Ordinal),
                 $"宽度 {expectedWidth} 下第一行顺序必须为「知道了、稍后提醒」。");
+            Require(Math.Abs(acknowledge.MinHeight - 34) < 0.01 &&
+                    acknowledge.ActualHeight >= 33.9 &&
+                    Math.Abs(acknowledge.MinWidth - 84) < 0.01 &&
+                    acknowledge.Padding == new Thickness(10, 0, 10, 0) &&
+                    Math.Abs(snooze.MinHeight - 34) < 0.01 &&
+                    snooze.ActualHeight >= 33.9 &&
+                    Math.Abs(snooze.MinWidth - 108) < 0.01 &&
+                    snooze.Padding == new Thickness(10, 0, 10, 0),
+                $"宽度 {expectedWidth} 下第一行按钮未收敛为 34 DIP 紧凑规格（知道了 MinWidth=84 Padding=10,0；稍后提醒 MinWidth=108 Padding=10,0）。");
 
             var secondaryButtons = secondaryRow.Children.OfType<Button>().ToArray();
             var expectedSecondaryCount = isNote ? 2 : 1;
             Require(secondaryRow.Children.Count == expectedSecondaryCount && secondaryButtons.Length == expectedSecondaryCount,
                 $"宽度 {expectedWidth} 下第二行动作数量不符：expected={expectedSecondaryCount}，actual={secondaryRow.Children.Count}。");
+            var inlineEditBrush = Application.Current.FindResource("InlineActionEditBrush");
+            foreach (var ghost in secondaryButtons)
+            {
+                ghost.ApplyTemplate();
+                var ghostSurface = ghost.Template?.FindName("Surface", ghost) as Border;
+                Require(Math.Abs(ghost.MinHeight - 30) < 0.01 &&
+                        ghost.ActualHeight >= 29.9 &&
+                        Math.Abs(ghost.MinWidth) < 0.01 &&
+                        ghost.Padding == new Thickness(8, 0, 8, 0) &&
+                        ghost.BorderThickness == new Thickness(0) &&
+                        ghostSurface is not null &&
+                        ghostSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                        ghostSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                        ReferenceEquals(ghost.Foreground, inlineEditBrush),
+                    $"宽度 {expectedWidth} 下第二行动作未重构为 MinHeight=30、MinWidth=0、Padding=8,0、常态全透明零外框的幽灵按钮。");
+            }
             if (isNote)
             {
                 Require(AutomationProperties.GetName(secondaryButtons[0]).StartsWith("完成便签：", StringComparison.Ordinal) &&

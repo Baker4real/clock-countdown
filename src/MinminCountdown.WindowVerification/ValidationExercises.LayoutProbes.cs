@@ -862,7 +862,8 @@ internal static partial class ValidationExercises
             }
 
             if (!VerifyReminderCenterHeaderCountPillAndGhostMinimize(window, surface) ||
-                !VerifyReminderCenterSharedLeftAxisAndScheduleWrapping(window))
+                !VerifyReminderCenterSharedLeftAxisAndScheduleWrapping(window) ||
+                !VerifyReminderCenterCompactPrimaryGhostSecondaryAndTwoCardCapacity(window, surface, noteKey, countdownKey))
             {
                 return false;
             }
@@ -1016,9 +1017,41 @@ internal static partial class ValidationExercises
         var noteAcknowledge = FindEntryButton(noteRow, "知道了：")!;
         noteAcknowledge.ApplyTemplate();
         var noteAcknowledgeSurface = (Border)noteAcknowledge.Template.FindName("Surface", noteAcknowledge);
+        var noteComplete = FindEntryButton(noteRow, "完成便签：")!;
+        noteComplete.ApplyTemplate();
+        var noteCompleteSurface = (Border)noteComplete.Template.FindName("Surface", noteComplete);
+        var noteCompleteRing = noteComplete.Template.FindName("FocusRing", noteComplete) as Border;
+        var noteCompleteIconShapes = VisualDescendants<System.Windows.Shapes.Shape>(noteComplete).ToArray();
+        var noteOpenSource = FindEntryButton(noteRow, "打开")!;
+        noteOpenSource.ApplyTemplate();
+        var noteOpenSourceSurface = (Border)noteOpenSource.Template.FindName("Surface", noteOpenSource);
+        var noteOpenSourceIcon = VisualDescendants<System.Windows.Shapes.Path>(noteOpenSource).Single();
         var countdownSnooze = FindEntryButton(countdownRow, "稍后提醒：")!;
         countdownSnooze.ApplyTemplate();
         var countdownSnoozeSurface = (Border)countdownSnooze.Template.FindName("Surface", countdownSnooze);
+        var disabledNoteKey = new ActiveReminderOccurrenceKey(
+            "identity-disabled-note-rule",
+            new DateTimeOffset(2031, 12, 25, 3, 0, 0, TimeSpan.Zero));
+        window.AddEntry(new ReminderCenterItem(
+            disabledNoteKey,
+            new NoteRecord(
+                "identity-disabled-note",
+                "高对比禁用幽灵按钮探针便签",
+                "2031-04-05",
+                false,
+                Array.Empty<string>(),
+                NoReminder.Instance),
+            2,
+            0));
+        window.ShowDeliveryFailure(disabledNoteKey);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+        var disabledNoteRow = VisualDescendants<Border>(window).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == disabledNoteKey);
+        var disabledComplete = FindEntryButton(disabledNoteRow, "完成便签：")!;
+        disabledComplete.ApplyTemplate();
+        var disabledCompleteSurface = (Border)disabledComplete.Template.FindName("Surface", disabledComplete);
+        var disabledCompleteIconShapes = VisualDescendants<System.Windows.Shapes.Shape>(disabledComplete).ToArray();
         var countBadge = VisualDescendants<Border>(window).Single(border =>
             AutomationProperties.GetAutomationId(border) == "ReminderCenterCountBadge");
         var countText = (TextBlock)countBadge.Child;
@@ -1031,79 +1064,126 @@ internal static partial class ValidationExercises
         static bool HasSolidColor(Brush? brush, Color expected) =>
             brush is SolidColorBrush solid && solid.Color == expected;
 
-        using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
+        try
         {
-            hc.ChangeColors(hcPalette);
+            using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                hc.ChangeColors(hcPalette);
+                window.Activate();
+                Keyboard.Focus(noteComplete);
+                FocusVisualState.SetIsKeyboardFocusVisible(noteComplete, true);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+
+                var ghostContrastMatches =
+                    HasSolidColor(noteCompleteSurface.Background, hcPalette.Window) &&
+                    HasSolidColor(noteCompleteSurface.BorderBrush, hcPalette.WindowText) &&
+                    HasSolidColor(noteComplete.Foreground, hcPalette.WindowText) &&
+                    noteCompleteIconShapes.Length == 2 &&
+                    noteCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, hcPalette.WindowText)) &&
+                    noteCompleteRing is not null &&
+                    HasSolidColor(noteCompleteRing.BorderBrush, hcPalette.Highlight) &&
+                    HasSolidColor(noteOpenSourceSurface.Background, hcPalette.Window) &&
+                    HasSolidColor(noteOpenSourceSurface.BorderBrush, hcPalette.WindowText) &&
+                    HasSolidColor(noteOpenSource.Foreground, hcPalette.WindowText) &&
+                    HasSolidColor(noteOpenSourceIcon.Stroke, hcPalette.WindowText) &&
+                    !disabledComplete.IsEnabled &&
+                    HasSolidColor(disabledCompleteSurface.Background, hcPalette.Control) &&
+                    HasSolidColor(disabledCompleteSurface.BorderBrush, hcPalette.GrayText) &&
+                    HasSolidColor(disabledComplete.Foreground, hcPalette.GrayText) &&
+                    disabledCompleteIconShapes.Length == 2 &&
+                    disabledCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, hcPalette.GrayText));
+
+                FocusVisualState.SetIsKeyboardFocusVisible(noteComplete, false);
+                Keyboard.ClearFocus();
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+
+                if (!ghostContrastMatches ||
+                    !HasSolidColor(window.Background, hcPalette.Window) ||
+                    !HasSolidColor(surface.Background, hcPalette.Window) ||
+                    !HasSolidColor(countBadge.Background, hcPalette.Window) ||
+                    !HasSolidColor(countBadge.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(countText.Foreground, hcPalette.WindowText) ||
+                    !HasSolidColor(minimizeSurface.Background, hcPalette.Window) ||
+                    !HasSolidColor(minimizeSurface.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(minimize.Foreground, hcPalette.WindowText) ||
+                    !HasSolidColor(minimizeIcon.Stroke, hcPalette.WindowText) ||
+                    !HasSolidColor(noteRow.Background, hcPalette.Window) ||
+                    !HasSolidColor(noteRow.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(countdownRow.Background, hcPalette.Window) ||
+                    !HasSolidColor(countdownRow.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(noteDivider.Background, hcPalette.WindowText) ||
+                    !HasSolidColor(countdownDivider.Background, hcPalette.WindowText) ||
+                    !HasSolidColor(noteIconBlock.Background, hcPalette.Window) ||
+                    !HasSolidColor(noteIconBlock.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(noteIconPath.Stroke, hcPalette.WindowText) ||
+                    !HasSolidColor(countdownIconBlock.Background, hcPalette.Window) ||
+                    !HasSolidColor(countdownIconBlock.BorderBrush, hcPalette.Highlight) ||
+                    !HasSolidColor(countdownIconPath.Stroke, hcPalette.Highlight) ||
+                    !HasSolidColor(noteAcknowledgeSurface.Background, hcPalette.Highlight) ||
+                    !HasSolidColor(noteAcknowledgeSurface.BorderBrush, hcPalette.Highlight) ||
+                    !HasSolidColor(noteAcknowledge.Foreground, hcPalette.HighlightText) ||
+                    !HasSolidColor(noteSnoozeSurface.Background, hcPalette.Window) ||
+                    !HasSolidColor(noteSnoozeSurface.BorderBrush, hcPalette.WindowText) ||
+                    !HasSolidColor(noteSnooze.Foreground, hcPalette.WindowText) ||
+                    !HasSolidColor(countdownSnoozeSurface.Background, hcPalette.Control) ||
+                    !HasSolidColor(countdownSnoozeSurface.BorderBrush, hcPalette.GrayText) ||
+                    !HasSolidColor(countdownSnooze.Foreground, hcPalette.GrayText))
+                {
+                    return false;
+                }
+            }
+
+            window.SetDeliveryReady(countdownKey);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
 
-            if (!HasSolidColor(window.Background, hcPalette.Window) ||
-                !HasSolidColor(surface.Background, hcPalette.Window) ||
-                !HasSolidColor(countBadge.Background, hcPalette.Window) ||
-                !HasSolidColor(countBadge.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(countText.Foreground, hcPalette.WindowText) ||
-                !HasSolidColor(minimizeSurface.Background, hcPalette.Window) ||
-                !HasSolidColor(minimizeSurface.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(minimize.Foreground, hcPalette.WindowText) ||
-                !HasSolidColor(minimizeIcon.Stroke, hcPalette.WindowText) ||
-                !HasSolidColor(noteRow.Background, hcPalette.Window) ||
-                !HasSolidColor(noteRow.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(countdownRow.Background, hcPalette.Window) ||
-                !HasSolidColor(countdownRow.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(noteDivider.Background, hcPalette.WindowText) ||
-                !HasSolidColor(countdownDivider.Background, hcPalette.WindowText) ||
-                !HasSolidColor(noteIconBlock.Background, hcPalette.Window) ||
-                !HasSolidColor(noteIconBlock.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(noteIconPath.Stroke, hcPalette.WindowText) ||
-                !HasSolidColor(countdownIconBlock.Background, hcPalette.Window) ||
-                !HasSolidColor(countdownIconBlock.BorderBrush, hcPalette.Highlight) ||
-                !HasSolidColor(countdownIconPath.Stroke, hcPalette.Highlight) ||
-                !HasSolidColor(noteAcknowledgeSurface.Background, hcPalette.Highlight) ||
-                !HasSolidColor(noteAcknowledgeSurface.BorderBrush, hcPalette.Highlight) ||
-                !HasSolidColor(noteAcknowledge.Foreground, hcPalette.HighlightText) ||
-                !HasSolidColor(noteSnoozeSurface.Background, hcPalette.Window) ||
-                !HasSolidColor(noteSnoozeSurface.BorderBrush, hcPalette.WindowText) ||
-                !HasSolidColor(noteSnooze.Foreground, hcPalette.WindowText) ||
-                !HasSolidColor(countdownSnoozeSurface.Background, hcPalette.Control) ||
-                !HasSolidColor(countdownSnoozeSurface.BorderBrush, hcPalette.GrayText) ||
-                !HasSolidColor(countdownSnooze.Foreground, hcPalette.GrayText))
-            {
-                return false;
-            }
+            return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
+                   HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
+                   HasSolidColor(countBadge.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
+                   HasSolidColor(countBadge.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xDF, 0xD3)) &&
+                   HasSolidColor(countText.Foreground, Color.FromArgb(0xFF, 0x3B, 0x19, 0x0D)) &&
+                   minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                   minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                   HasSolidColor(minimize.Foreground, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
+                   HasSolidColor(minimizeIcon.Stroke, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
+                   noteCompleteSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                   noteCompleteSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                   HasSolidColor(noteComplete.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
+                   noteCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A))) &&
+                   noteOpenSourceSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                   noteOpenSourceSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                   HasSolidColor(noteOpenSource.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
+                   HasSolidColor(noteOpenSourceIcon.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
+                   disabledCompleteSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                   disabledCompleteSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                   HasSolidColor(disabledComplete.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
+                   disabledCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A))) &&
+                   HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
+                   HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+                   HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
+                   HasSolidColor(countdownRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+                   HasSolidColor(noteDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+                   HasSolidColor(countdownDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+                   HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xD6, 0x7F)) &&
+                   HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xD9, 0xB2)) &&
+                   HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x4A, 0x10)) &&
+                   HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
+                   HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
+                   HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
+                   noteAcknowledgeSurface.Background is LinearGradientBrush { IsFrozen: true, GradientStops.Count: 2 } restoredGradient &&
+                   restoredGradient.GradientStops[0].Color == Color.FromArgb(0xFF, 0xBD, 0x40, 0x5C) &&
+                   restoredGradient.GradientStops[1].Color == Color.FromArgb(0xFF, 0xC3, 0x39, 0x57) &&
+                   HasSolidColor(noteSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
+                   HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0)) &&
+                   HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
+                   HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0));
         }
-
-        window.SetDeliveryReady(countdownKey);
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
-
-        return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
-               HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
-               HasSolidColor(countBadge.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
-               HasSolidColor(countBadge.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xDF, 0xD3)) &&
-               HasSolidColor(countText.Foreground, Color.FromArgb(0xFF, 0x3B, 0x19, 0x0D)) &&
-               minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
-               minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-               HasSolidColor(minimize.Foreground, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
-               HasSolidColor(minimizeIcon.Stroke, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
-               HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
-               HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-               HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
-               HasSolidColor(countdownRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-               HasSolidColor(noteDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-               HasSolidColor(countdownDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-               HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xD6, 0x7F)) &&
-               HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xD9, 0xB2)) &&
-               HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x4A, 0x10)) &&
-               HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
-               HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
-               HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
-               noteAcknowledgeSurface.Background is LinearGradientBrush { IsFrozen: true, GradientStops.Count: 2 } restoredGradient &&
-               restoredGradient.GradientStops[0].Color == Color.FromArgb(0xFF, 0xBD, 0x40, 0x5C) &&
-               restoredGradient.GradientStops[1].Color == Color.FromArgb(0xFF, 0xC3, 0x39, 0x57) &&
-               HasSolidColor(noteSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
-               HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0)) &&
-               HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
-               HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0));
+        finally
+        {
+            window.RemoveEntry(disabledNoteKey);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        }
     }
 
     private static bool VerifyReminderCenterHeaderCountPillAndGhostMinimize(
@@ -1441,6 +1521,332 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
         }
+    }
+
+    private static bool VerifyReminderCenterCompactPrimaryGhostSecondaryAndTwoCardCapacity(
+        ReminderCenterWindow window,
+        Border surface,
+        ActiveReminderOccurrenceKey noteKey,
+        ActiveReminderOccurrenceKey countdownKey)
+    {
+        var noteRow = VisualDescendants<Border>(window).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == noteKey);
+        var countdownRow = VisualDescendants<Border>(window).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == countdownKey);
+        var inlineEditBrush = (SolidColorBrush)Application.Current.FindResource("InlineActionEditBrush");
+        var overlayHover = (SolidColorBrush)Application.Current.FindResource("OverlayHoverBrush");
+        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
+        var activeBrush = Application.Current.FindResource("ActiveBrush");
+
+        // 1. 送达确认前：知道了、稍后提醒、完成便签处于禁用且完成便签降透；打开来源可用且可聚焦，Esc 落到打开来源。
+        var noteAck = FindEntryButton(noteRow, "知道了：")!;
+        var noteSnooze = FindEntryButton(noteRow, "稍后提醒：")!;
+        var noteComplete = FindEntryButton(noteRow, "完成便签：")!;
+        var noteOpenSource = FindEntryButton(noteRow, "打开便签来源：")!;
+        var countdownOpenSource = FindEntryButton(countdownRow, "打开倒计时来源：")!;
+        Must(
+            !noteAck.IsEnabled &&
+            !noteSnooze.IsEnabled &&
+            !noteComplete.IsEnabled &&
+            noteOpenSource.IsEnabled &&
+            noteOpenSource.Focusable &&
+            noteOpenSource.IsTabStop,
+            "#374：送达确认前必须禁用知道了、稍后提醒与完成便签，并保持打开来源可用且可聚焦。");
+        window.Activate();
+        Keyboard.ClearFocus();
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        WindowValidationInput.RaiseKey(window, Key.Escape);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        Must(
+            ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
+            $"#374：知道了被禁用时按 Esc 必须将焦点移至首条目的打开来源，实际焦点为 {Keyboard.FocusedElement}。");
+
+        // 2. 确认首条便签送达后：Esc 移至首条目知道了；连续 Tab 顺序覆盖两行动作。
+        window.SetDeliveryReady(noteKey);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+        WindowValidationInput.RaiseKey(window, Key.Escape);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        Must(
+            ReferenceEquals(Keyboard.FocusedElement, noteAck),
+            $"#374：知道了可用时按 Esc 必须将焦点移至首条目的知道了，实际焦点为 {Keyboard.FocusedElement}。");
+        var tabNext = new TraversalRequest(FocusNavigationDirection.Next);
+        Must(
+            noteAck.MoveFocus(tabNext) &&
+            ReferenceEquals(Keyboard.FocusedElement, noteSnooze) &&
+            noteSnooze.MoveFocus(tabNext) &&
+            ReferenceEquals(Keyboard.FocusedElement, noteComplete) &&
+            noteComplete.MoveFocus(tabNext) &&
+            ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
+            "#374：便签提醒两行动作（含第二行幽灵按钮）未保持条目内连续 Tab 顺序。");
+
+        // 3. 第一行紧凑主次按钮（34 DIP）与收紧后的纵向间距（5 / 5 / 8 DIP）。
+        foreach (var (row, isNote) in new[] { (noteRow, true), (countdownRow, false) })
+        {
+            var title = VisualDescendants<TextBlock>(row).Single(text =>
+                text.Text == (isNote ? "视觉标识探针便签" : "视觉标识探针倒计时"));
+            var scheduleFlow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                AutomationProperties.GetAutomationId(panel) == "ReminderEntryScheduleFlow");
+            var primaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsPrimaryRow");
+            var secondaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsSecondaryRow");
+            var ack = FindEntryButton(row, "知道了：")!;
+            var snooze = FindEntryButton(row, "稍后提醒：")!;
+            Must(
+                title.Margin == new Thickness(0, 5, 0, 0) &&
+                Math.Abs(scheduleFlow.Margin.Top - 5) <= 0.01 &&
+                primaryRow.Margin == new Thickness(0, 8, 0, 0) &&
+                Math.Abs(secondaryRow.Margin.Top - 8) <= 0.01,
+                $"#374：卡片内部纵向间距未收紧为标题 5、计划时间 5、第一行 8、第二行 8 DIP：" +
+                $"title={title.Margin}, schedule={scheduleFlow.Margin}, primary={primaryRow.Margin}, secondary={secondaryRow.Margin}。");
+            Must(
+                Math.Abs(ack.MinHeight - 34) <= 0.01 &&
+                ack.ActualHeight >= 33.9 && ack.ActualHeight <= 34.5 &&
+                Math.Abs(ack.MinWidth - 84) <= 0.01 &&
+                ack.Padding == new Thickness(10, 0, 10, 0) &&
+                Math.Abs(ack.Margin.Right - 8) <= 0.01 &&
+                Math.Abs(snooze.MinHeight - 34) <= 0.01 &&
+                snooze.ActualHeight >= 33.9 && snooze.ActualHeight <= 34.5 &&
+                Math.Abs(snooze.MinWidth - 108) <= 0.01 &&
+                snooze.Padding == new Thickness(10, 0, 10, 0),
+                $"#374：第一行按钮未收敛为 34 DIP 紧凑规格（知道了 MinWidth=84 Padding=10,0；稍后提醒 MinWidth=108 Padding=10,0）：" +
+                $"ack=({ack.MinWidth},{ack.MinHeight},{ack.ActualHeight:0.##},{ack.Padding}), " +
+                $"snooze=({snooze.MinWidth},{snooze.MinHeight},{snooze.ActualHeight:0.##},{snooze.Padding})。");
+        }
+
+        // 4. 第二行轻量幽灵图标文字按钮（30 DIP，14 x 14 等比图标，常态全透明零外框，InlineActionEditBrush >= 4.5:1，120ms 蜜桃浅底悬停 + 0.97 微缩放 + 单层 2 DIP 焦点环）。
+        Must(
+            FindEntryButton(countdownRow, "完成便签：") is null,
+            "#374：倒计时来源不得渲染完成便签按钮。");
+        Must(
+            noteComplete.Content is StackPanel { Children.Count: 2 } completeContent &&
+            completeContent.Children[0] is Grid { Width: 14, Height: 14 } checkCircleHost &&
+            checkCircleHost.Children.OfType<System.Windows.Shapes.Ellipse>().SingleOrDefault() is { Width: 14, Height: 14, Stretch: Stretch.Uniform } &&
+            checkCircleHost.Children.OfType<System.Windows.Shapes.Path>().SingleOrDefault() is
+                { Stretch: Stretch.Uniform } checkTick &&
+            ReferenceEquals(checkTick.Data, IconGeometries.Resolve(IconGeometries.Checkmark)) &&
+            checkTick.Data.IsFrozen,
+            "#374：完成便签前导图标不是 14 x 14 DIP 等比圆圈对勾图标（复用冻结 IconCheckmarkGeometry）。");
+
+        foreach (var ghost in new[] { noteComplete, noteOpenSource, countdownOpenSource })
+        {
+            ghost.ApplyTemplate();
+            var ghostSurface = ghost.Template?.FindName("Surface", ghost) as Border;
+            var ghostFocusCapsule = ghost.Template?.FindName("FocusCapsule", ghost) as Border;
+            var ghostFocusRing = ghost.Template?.FindName("FocusRing", ghost) as Border;
+            var ghostInteraction = ghost.Template?.FindName("InteractionSurface", ghost) as FrameworkElement;
+            var ghostLabel = VisualDescendants<TextBlock>(ghost).Single();
+            var ghostShapes = VisualDescendants<System.Windows.Shapes.Shape>(ghost).ToArray();
+
+            Must(
+                Math.Abs(ghost.MinHeight - 30) <= 0.01 &&
+                ghost.ActualHeight >= 29.9 && ghost.ActualHeight <= 30.5 &&
+                Math.Abs(ghost.MinWidth) <= 0.01 &&
+                ghost.Padding == new Thickness(8, 0, 8, 0) &&
+                ghost.Background is SolidColorBrush { Color.A: 0 } &&
+                ghost.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                ghost.BorderThickness == new Thickness(0) &&
+                ghostSurface is not null &&
+                ghostSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                ghostSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                ghostFocusCapsule is not null &&
+                ghostFocusRing is not null &&
+                ghostInteraction is not null &&
+                ReferenceEquals(ghost.Foreground, inlineEditBrush) &&
+                ReferenceEquals(ghostLabel.Foreground, inlineEditBrush) &&
+                ghostShapes.Length > 0 &&
+                ghostShapes.All(shape => ReferenceEquals(shape.Stroke, inlineEditBrush)) &&
+                ApplicationTheme.MeetsContrast(noteRow.Background, ghost.Foreground, 4.5) &&
+                ApplicationTheme.MeetsContrast(surface.Background, ghost.Foreground, 4.5) &&
+                ApplicationTheme.MeetsContrast(overlayHover, ghost.Foreground, 4.5),
+                $"#374：第二行动作「{AutomationProperties.GetName(ghost)}」未重构为 MinHeight=30、MinWidth=0、Padding=8,0、常态全透明零外框、InlineActionEditBrush 图文（对比度 >= 4.5:1）的轻量幽灵按钮。");
+
+            if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
+            {
+                var hoverDurationMs = Application.Current.TryFindResource("MotionHoverDuration") is Duration d && d.HasTimeSpan
+                    ? d.TimeSpan.TotalMilliseconds
+                    : -1;
+                Must(Math.Abs(hoverDurationMs - 120) <= 0.1, $"#374：MotionHoverDuration 应为 120ms，实际为 {hoverDurationMs}ms。");
+
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+                {
+                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    var hoverAnimated =
+                        DependencyPropertyHelper.GetValueSource(ghostSurface!, Border.BackgroundProperty).IsAnimated &&
+                        DependencyPropertyHelper.GetValueSource(ghostSurface, Border.BorderBrushProperty).IsAnimated;
+                    MotionBehavior.ClearInputForValidation(ghostInteraction!);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    Must(hoverAnimated, $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停未执行 120ms 平滑过渡。");
+                }
+
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var hoverMatches =
+                        ReferenceEquals(ghostSurface!.Background, overlayHover) &&
+                        ReferenceEquals(ghostSurface.BorderBrush, hoverBorder) &&
+                        ghostSurface.BorderThickness == new Thickness(1);
+
+                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: true);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var pressMatches =
+                        ReferenceEquals(ghostSurface.Background, pressedFill) &&
+                        ghostSurface.RenderTransform is ScaleTransform scale &&
+                        Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                        Math.Abs(scale.ScaleY - 0.97) < 0.001;
+
+                    MotionBehavior.ClearInputForValidation(ghostInteraction!);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var restoredMatches =
+                        ghostSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                        ghostSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
+                    Must(hoverMatches && pressMatches && restoredMatches,
+                        $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停 OverlayHoverBrush+1 DIP 细暖边、按压 0.97 微缩放或恢复全透明状态不符。");
+                }
+            }
+
+            Keyboard.Focus(ghost);
+            FocusVisualState.SetIsKeyboardFocusVisible(ghost, true);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+            var focusMatches =
+                KeyboardFocusPolicy.KeyboardFocusDrawnOnce(ghost) &&
+                ReferenceEquals(ghostFocusRing!.BorderBrush, activeBrush) &&
+                ghostFocusRing.BorderThickness == new Thickness(2) &&
+                ReferenceEquals(ghostFocusCapsule!.Background, overlayHover) &&
+                ReferenceEquals(ghostFocusCapsule.BorderBrush, hoverBorder) &&
+                ghostFocusCapsule.BorderThickness == new Thickness(1);
+            FocusVisualState.SetIsKeyboardFocusVisible(ghost, false);
+            Keyboard.ClearFocus();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(focusMatches,
+                $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」键盘聚焦未点亮单层 2 DIP ActiveBrush 焦点环与柔和蜜桃浅底胶囊。");
+        }
+
+        // 5. 460 DIP 与 400 DIP 宽度下便签与倒计时两行按钮均恰为两行、互不重叠不裁切，倒计时仅渲染打开来源且紧贴左轴。
+        foreach (var width in new[] { 460d, 400d })
+        {
+            window.Width = width;
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+
+            foreach (var (row, isNote) in new[] { (noteRow, true), (countdownRow, false) })
+            {
+                var primaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                    AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsPrimaryRow");
+                var secondaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                    AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsSecondaryRow");
+                var contentPanel = (Panel)primaryRow.Parent;
+                Rect InContent(FrameworkElement element) =>
+                    new(element.TranslatePoint(new Point(0, 0), contentPanel), new Size(element.ActualWidth, element.ActualHeight));
+
+                var p0 = InContent((FrameworkElement)primaryRow.Children[0]);
+                var p1 = InContent((FrameworkElement)primaryRow.Children[1]);
+                var s0 = InContent((FrameworkElement)secondaryRow.Children[0]);
+                Must(
+                    Math.Abs(p0.Left) <= 0.5 &&
+                    Math.Abs(p0.Top - p1.Top) <= 1.0 &&
+                    p0.Right <= p1.Left + 0.5 &&
+                    p1.Right <= contentPanel.ActualWidth + 0.5 &&
+                    s0.Top >= Math.Max(p0.Bottom, p1.Bottom) - 0.5 &&
+                    Math.Abs(s0.Left) <= 0.5 &&
+                    s0.Right <= contentPanel.ActualWidth + 0.5,
+                    $"#374：宽度 {width:0} DIP 下提醒操作区第一行或第二行首项出现折行、重叠、裁切或脱离左轴。");
+                if (isNote)
+                {
+                    var s1 = InContent((FrameworkElement)secondaryRow.Children[1]);
+                    Must(
+                        secondaryRow.Children.Count == 2 &&
+                        Math.Abs(s0.Top - s1.Top) <= 1.0 &&
+                        s0.Right <= s1.Left + 0.5 &&
+                        s1.Right <= contentPanel.ActualWidth + 0.5,
+                        $"#374：宽度 {width:0} DIP 下便签第二行两个幽灵按钮发生折行、重叠或裁切：s0={s0}, s1={s1}, contentW={contentPanel.ActualWidth:0.##}。");
+                }
+                else
+                {
+                    Must(
+                        secondaryRow.Children.Count == 1 &&
+                        Math.Abs(secondaryRow.ActualWidth - s0.Width) <= 0.5 &&
+                        s0.Width < contentPanel.ActualWidth - 1.0,
+                        $"#374：宽度 {width:0} DIP 下倒计时第二行未仅渲染打开来源或发生了居中/拉伸：rowW={secondaryRow.ActualWidth:0.##}, btn={s0}。");
+                }
+            }
+        }
+        window.Width = 460;
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+
+        // 6. 默认 460 x 520 DIP 窗口装入三条标准单行标题便签来源提醒条目时，首屏完整容纳前两张卡片（无纵向裁切）并自然露出第三张卡片顶缘。
+        var capacityWindow = new ReminderCenterWindow();
+        PrepareOffscreenValidationWindow(capacityWindow);
+        try
+        {
+            for (var index = 0; index < 3; index++)
+            {
+                var itemKey = new ActiveReminderOccurrenceKey(
+                    $"capacity-note-rule-{index}",
+                    new DateTimeOffset(2031, 12, 25, 1, index, 0, TimeSpan.Zero));
+                capacityWindow.AddEntry(new ReminderCenterItem(
+                    itemKey,
+                    new NoteRecord(
+                        $"capacity-note-{index}",
+                        $"核对本周例会纪要第 {index + 1} 项",
+                        "2031-12-25",
+                        false,
+                        Array.Empty<string>(),
+                        NoReminder.Instance),
+                    index,
+                    0));
+                capacityWindow.SetDeliveryReady(itemKey);
+            }
+
+            capacityWindow.Show();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            capacityWindow.UpdateLayout();
+
+            var scroller = VisualDescendants<ScrollViewer>(capacityWindow)
+                .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            var cards = VisualDescendants<Border>(scroller)
+                .Where(border => border.Tag is ActiveReminderOccurrenceKey)
+                .ToArray();
+            Must(
+                Math.Abs(capacityWindow.ActualWidth - 460) <= 1.0 &&
+                Math.Abs(capacityWindow.ActualHeight - 520) <= 1.0 &&
+                cards.Length == 3 &&
+                Math.Abs(scroller.VerticalOffset) <= 0.5,
+                $"#374：首屏双卡容量探针窗口尺寸或初始滚动状态异常：size=({capacityWindow.ActualWidth:0.##}x{capacityWindow.ActualHeight:0.##}), cards={cards.Length}, offset={scroller.VerticalOffset:0.##}。");
+
+            Rect InViewport(FrameworkElement card) =>
+                new(card.TranslatePoint(new Point(0, 0), scroller), new Size(card.ActualWidth, card.ActualHeight));
+            var c0 = InViewport(cards[0]);
+            var c1 = InViewport(cards[1]);
+            var c2 = InViewport(cards[2]);
+            Must(
+                c0.Height <= 202.5 &&
+                c1.Height <= 202.5 &&
+                c0.Top >= -0.5 &&
+                c1.Bottom <= scroller.ViewportHeight + 0.5 &&
+                c2.Top >= c1.Bottom + 7.5 &&
+                c2.Top <= scroller.ViewportHeight - 4.0 &&
+                c2.Bottom > scroller.ViewportHeight + 20.0 &&
+                scroller.ScrollableHeight > 0,
+                $"#374：默认 460 x 520 DIP 窗口未完整容纳前两张标准提醒卡并自然露出第三张卡片顶缘：" +
+                $"viewportH={scroller.ViewportHeight:0.##}, c0={c0}, c1={c1}, c2={c2}, scrollableH={scroller.ScrollableHeight:0.##}。");
+        }
+        finally
+        {
+            capacityWindow.ForceClose();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        }
+
+        return true;
     }
 
     private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>

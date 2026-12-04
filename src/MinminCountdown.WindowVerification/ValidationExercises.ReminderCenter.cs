@@ -42,14 +42,33 @@ internal static partial class ValidationExercises
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
+            var ackBtn = FindReminderEntryButton(center, key, "知道了：");
+            var snoozeBtn = FindReminderEntryButton(center, key, "稍后提醒：");
+            var completeBtn = FindReminderEntryButton(center, key, "完成便签：");
+            var openSourceBtn = FindReminderEntryButton(center, key, "打开便签来源：");
             Must(
                 center.IsFailureVisible(key) &&
                 !center.IsAcknowledgeEnabled(key) &&
                 !center.IsSnoozeEnabled(key) &&
                 !center.IsCompleteEnabled(key) &&
                 center.IsOpenSourceEnabled(key) &&
+                !ackBtn.IsEnabled &&
+                !snoozeBtn.IsEnabled &&
+                !completeBtn.IsEnabled &&
+                openSourceBtn.IsEnabled &&
+                openSourceBtn.Focusable &&
+                openSourceBtn.IsTabStop &&
                 coordinator.ActiveEntryCount == 1,
-                "送达保存失败期间没有只保留安全的打开来源动作。");
+                "送达保存失败期间没有禁用知道了/稍后提醒/完成便签并保持打开来源幽灵按钮可用且可聚焦。");
+            center.Activate();
+            SetActiveWindow(new WindowInteropHelper(center).Handle);
+            Keyboard.ClearFocus();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.RaiseKey(center, Key.Escape);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(
+                ReferenceEquals(Keyboard.FocusedElement, openSourceBtn),
+                "送达失败禁用处置期间按 Esc 必须将焦点移至首条目始终可用的打开来源幽灵按钮。");
             DeleteDirectoryIfEmpty(settingsPath + ".tmp");
 
             clock.UtcNow = dueUtc.AddSeconds(5);
@@ -59,10 +78,26 @@ internal static partial class ValidationExercises
                 center.IsAcknowledgeEnabled(key) &&
                 center.IsSnoozeEnabled(key) &&
                 center.IsCompleteEnabled(key) &&
+                ackBtn.IsEnabled &&
+                snoozeBtn.IsEnabled &&
+                completeBtn.IsEnabled &&
                 coordinator.ActiveEntryCount == 1 &&
                 workspace.Snapshot.Settings.ReminderStates[rule.Id].LastDeliveredOccurrenceKey ==
                     ReminderOccurrenceKey.Create(rule, dueUtc).ToString(),
                 "同一 occurrence 送达重试成功后动作门没有恢复。");
+            WindowValidationInput.RaiseKey(center, Key.Escape);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(
+                ReferenceEquals(Keyboard.FocusedElement, ackBtn),
+                "送达重试成功后按 Esc 必须将焦点移回首条目的知道了按钮。");
+            QueueConfirmationDialogResponse(center, confirm: false);
+            Must(WindowValidationInput.InvokeButton(completeBtn), "无法激活第二行完成便签幽灵按钮。");
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(
+                coordinator.ActiveEntryCount == 1 &&
+                !workspace.Snapshot.Settings.Notes.Single().IsCompleted &&
+                center.IsCompleteEnabled(key),
+                "第二行完成便签幽灵按钮未继续弹出以取消为安全默认的确认框并在取消时保留条目。");
             return true;
         }
         finally

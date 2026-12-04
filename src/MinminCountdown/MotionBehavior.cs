@@ -2673,6 +2673,13 @@ internal static class ScrollBarMotionBehavior
             typeof(ScrollBarMotionBehavior),
             new PropertyMetadata(false, OnIsEnabledChanged));
 
+    public static readonly DependencyProperty IsExpandedProperty =
+        DependencyProperty.RegisterAttached(
+            "IsExpanded",
+            typeof(bool),
+            typeof(ScrollBarMotionBehavior),
+            new PropertyMetadata(false));
+
     private static readonly DependencyProperty ControllerProperty =
         DependencyProperty.RegisterAttached(
             "Controller",
@@ -2685,6 +2692,12 @@ internal static class ScrollBarMotionBehavior
 
     public static bool GetIsEnabled(DependencyObject element) =>
         (bool)element.GetValue(IsEnabledProperty);
+
+    public static void SetIsExpanded(DependencyObject element, bool value) =>
+        element.SetValue(IsExpandedProperty, value);
+
+    public static bool GetIsExpanded(DependencyObject element) =>
+        (bool)element.GetValue(IsExpandedProperty);
 
     private static void OnIsEnabledChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
@@ -2797,6 +2810,7 @@ internal static class ScrollBarMotionBehavior
             host.MouseLeave -= OnMouseLeave;
             if (_scrollBar is not null)
             {
+                SetIsExpanded(_scrollBar, false);
                 _scrollBar.MouseEnter -= OnMouseEnter;
                 _scrollBar.MouseLeave -= OnMouseLeave;
                 _scrollBar.IsVisibleChanged -= OnVisibleOrEnabledChanged;
@@ -2935,6 +2949,9 @@ internal static class ScrollBarMotionBehavior
                 return;
             }
 
+            var targetExpanded = _scrollBar.IsEnabled && (_isPointerOver || _isDragging);
+            SetIsExpanded(_scrollBar, targetExpanded);
+
             var isHorizontal = _scrollBar.Orientation == Orientation.Horizontal;
             var surface = ResolveThumbSurface(isHorizontal);
             if (surface is null)
@@ -2944,7 +2961,6 @@ internal static class ScrollBarMotionBehavior
 
             surface.RenderTransformOrigin = isHorizontal ? new Point(0.5, 1) : new Point(1, 0.5);
             var scale = EnsureScaleTransform(surface);
-            var targetExpanded = _scrollBar.IsEnabled && (_isPointerOver || _isDragging);
             var targetCrossScale = targetExpanded ? ExpandedScale : RestingScale;
             var crossProperty = isHorizontal ? ScaleTransform.ScaleYProperty : ScaleTransform.ScaleXProperty;
             var fixedProperty = isHorizontal ? ScaleTransform.ScaleXProperty : ScaleTransform.ScaleYProperty;

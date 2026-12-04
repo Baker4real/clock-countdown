@@ -26,7 +26,12 @@ internal sealed class ReminderCenterWindow : Window
     private const double CollapsedTitleMaxHeight = CollapsedTitleLineHeight * CollapsedTitleMaxLines;
     // #373：计划时间右侧预留相对时间徽章列呼吸空间，确保 13 DIP 双原子文本段在 460 DIP 自然同行、400 DIP 将（北京时间）整段换入次行左对齐。
     private const double ScheduleFlowTrailingReserve = 44;
+    // #375：纵向滚动视口向右外扩 12 DIP 进入右侧安全带，按滚动条可见性在 12 / 2 DIP 间同步条目宿主右边距。
+    private const double OutsetScrollRailMargin = 12;
+    private const double OverflowItemsHostRightMargin = 2;
     private readonly StackPanel _itemsHost;
+    private readonly ScrollViewer _scroller;
+    private readonly ScrollContextHint _scrollContextHint;
     private readonly TextBlock _countText;
     private readonly Button _acknowledgeAll;
     private readonly Button _minimizeToTaskbar;
@@ -36,6 +41,7 @@ internal sealed class ReminderCenterWindow : Window
     private readonly Style _headerMinimizeButtonStyle;
     private readonly Style _secondaryActionButtonStyle;
     private readonly Style _snoozeButtonStyle;
+    private readonly Style _scrollBarStyle;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private bool _contentRendered;
     private bool _coordinatorCloseRequested;
@@ -69,6 +75,7 @@ internal sealed class ReminderCenterWindow : Window
         // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 暖边。
         SetResourceReference(BackgroundProperty, "ReminderPageBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
+        SetResourceReference(ApplicationTheme.IsSystemContrastProperty, "SystemContrastEnabled");
         _headerMinimizeButtonStyle = CreateGhostButtonStyle(
             "BodyBrush",
             "SecondaryCapsuleHoverBrush",
@@ -80,6 +87,7 @@ internal sealed class ReminderCenterWindow : Window
             "SecondaryCapsuleHoverBorderBrush",
             "SecondaryCapsulePressedBrush");
         _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
+        _scrollBarStyle = CreateReminderScrollBarStyle((Style)FindResource(typeof(ScrollBar)));
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒中心");
@@ -185,26 +193,35 @@ internal sealed class ReminderCenterWindow : Window
         AutomationProperties.SetAutomationId(_dragHeader, "ReminderCenterDragHeader");
         _dragHeader.MouseLeftButtonDown += OnHeaderMouseLeftButtonDown;
 
-        _itemsHost = new StackPanel();
-        var scroller = new ScrollViewer
+        _itemsHost = new StackPanel
+        {
+            Margin = new Thickness(0, 0, OutsetScrollRailMargin, 0)
+        };
+        _itemsHost.Resources[typeof(ScrollBar)] = (Style)FindResource(typeof(ScrollBar));
+        _scroller = new ScrollViewer
         {
             Content = _itemsHost,
+            Margin = new Thickness(0, 0, -OutsetScrollRailMargin, 0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             CanContentScroll = false
         };
-        AutomationProperties.SetName(scroller, "提醒条目列表");
-        scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
-        _ = new ScrollContextHint(scroller);
+        _scroller.Resources[typeof(ScrollBar)] = _scrollBarStyle;
+        AutomationProperties.SetName(_scroller, "提醒条目列表");
+        _scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
+        _scroller.ScrollChanged += OnScrollerViewportOrVisibilityChanged;
+        _scroller.SizeChanged += OnScrollerViewportOrVisibilityChanged;
+        _scroller.LayoutUpdated += OnScrollerLayoutUpdated;
+        _scrollContextHint = new ScrollContextHint(_scroller);
 
         var layout = new Grid { Margin = new Thickness(14) };
         layout.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");
         AutomationProperties.SetAutomationId(layout, "ReminderCenterContentRoot");
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
-        Grid.SetRow(scroller, 1);
+        Grid.SetRow(_scroller, 1);
         layout.Children.Add(_dragHeader);
-        layout.Children.Add(scroller);
+        layout.Children.Add(_scroller);
 
         var surface = new Border
         {
@@ -263,6 +280,10 @@ internal sealed class ReminderCenterWindow : Window
         };
         Closed += (_, _) =>
         {
+            _scroller.LayoutUpdated -= OnScrollerLayoutUpdated;
+            _scroller.ScrollChanged -= OnScrollerViewportOrVisibilityChanged;
+            _scroller.SizeChanged -= OnScrollerViewportOrVisibilityChanged;
+            _scrollContextHint.Dispose();
             foreach (var entry in _entries.Values)
             {
                 if (entry.SnoozeMenu.IsOpen)
@@ -271,6 +292,27 @@ internal sealed class ReminderCenterWindow : Window
                 }
             }
         };
+    }
+
+    private void OnScrollerViewportOrVisibilityChanged(object sender, RoutedEventArgs args) =>
+        SyncItemsHostMargin();
+
+    private void OnScrollerLayoutUpdated(object? sender, EventArgs args) =>
+        SyncItemsHostMargin();
+
+    private void SyncItemsHostMargin()
+    {
+        var targetRight = _scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible
+            ? OverflowItemsHostRightMargin
+            : OutsetScrollRailMargin;
+        var current = _itemsHost.Margin;
+        if (Math.Abs(current.Right - targetRight) > 0.01 ||
+            Math.Abs(current.Left) > 0.01 ||
+            Math.Abs(current.Top) > 0.01 ||
+            Math.Abs(current.Bottom) > 0.01)
+        {
+            _itemsHost.Margin = new Thickness(0, 0, targetRight, 0);
+        }
     }
 
     internal bool HasManualWindowPlacement => _hasManualWindowPlacement;
@@ -1596,6 +1638,39 @@ internal sealed class ReminderCenterWindow : Window
         style.Setters.Add(new Setter(
             Control.BorderBrushProperty,
             new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
+        return style;
+    }
+
+    private static Style CreateReminderScrollBarStyle(Style baseStyle)
+    {
+        var style = new Style(typeof(ScrollBar), baseStyle);
+        // 覆盖 WPF ScrollBar 默认的系统滚动条最小宽度（如 144 DPI 下 17.33 DIP），使纵向滚动条列精确等于 10 DIP 命中轨宽。
+        style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0d));
+        style.Setters.Add(new Setter(
+            Control.ForegroundProperty,
+            new DynamicResourceExtension("SecondaryCapsuleHoverBorderBrush")));
+
+        var contrastTrigger = new Trigger
+        {
+            Property = ApplicationTheme.IsSystemContrastProperty,
+            Value = true
+        };
+        contrastTrigger.Setters.Add(new Setter(
+            Control.ForegroundProperty,
+            new DynamicResourceExtension("ControlBorderBrush")));
+        style.Triggers.Add(contrastTrigger);
+
+        var expandedTrigger = new Trigger
+        {
+            Property = ScrollBarMotionBehavior.IsExpandedProperty,
+            Value = true
+        };
+        expandedTrigger.Setters.Add(new Setter(
+            Control.ForegroundProperty,
+            new DynamicResourceExtension("ActiveBrush")));
+        style.Triggers.Add(expandedTrigger);
+
+        style.Seal();
         return style;
     }
 

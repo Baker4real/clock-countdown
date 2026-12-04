@@ -863,7 +863,8 @@ internal static partial class ValidationExercises
 
             if (!VerifyReminderCenterHeaderCountPillAndGhostMinimize(window, surface) ||
                 !VerifyReminderCenterSharedLeftAxisAndScheduleWrapping(window) ||
-                !VerifyReminderCenterCompactPrimaryGhostSecondaryAndTwoCardCapacity(window, surface, noteKey, countdownKey))
+                !VerifyReminderCenterCompactPrimaryGhostSecondaryAndTwoCardCapacity(window, surface, noteKey, countdownKey) ||
+                !VerifyReminderCenterOutsetScrollRailAndRightAxisLock())
             {
                 return false;
             }
@@ -1847,6 +1848,154 @@ internal static partial class ValidationExercises
         }
 
         return true;
+    }
+
+    private static bool VerifyReminderCenterOutsetScrollRailAndRightAxisLock()
+    {
+        var baseUtc = new DateTimeOffset(2031, 12, 25, 1, 0, 0, TimeSpan.Zero);
+        var window = new ReminderCenterWindow();
+        PrepareOffscreenValidationWindow(window);
+        try
+        {
+            var firstKey = new ActiveReminderOccurrenceKey("right-axis-rule-00", baseUtc);
+            window.AddEntry(new ReminderCenterItem(
+                firstKey,
+                new NoteRecord(
+                    "right-axis-note-00",
+                    "验证单条无溢出与多条溢出右轴对齐第 1 项",
+                    "2031-12-25",
+                    false,
+                    Array.Empty<string>(),
+                    NoReminder.Instance),
+                0,
+                0));
+            window.SetDeliveryReady(firstKey);
+            window.Show();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+
+            var surface = (Border)window.Content;
+            var root = VisualDescendants<Grid>(window).Single(grid =>
+                AutomationProperties.GetAutomationId(grid) == "ReminderCenterContentRoot");
+            var header = VisualDescendants<Border>(window).Single(border =>
+                AutomationProperties.GetAutomationId(border) == "ReminderCenterDragHeader");
+            var minimize = VisualDescendants<Button>(window).Single(button =>
+                AutomationProperties.GetAutomationId(button) == "ReminderCenterMinimizeToTaskbar");
+            var scroller = VisualDescendants<ScrollViewer>(window).Single(candidate =>
+                AutomationProperties.GetName(candidate) == "提醒条目列表");
+            var itemsHost = (StackPanel)scroller.Content;
+
+            Must(
+                root.Margin == new Thickness(14) &&
+                scroller.Margin == new Thickness(0, 0, -12, 0),
+                $"#375：提醒中心根网格边距应保持 14 DIP 且滚动视口右边距外扩 -12 DIP，实际 root={root.Margin}，scroller={scroller.Margin}。");
+
+            double RightInSurface(FrameworkElement element) =>
+                element.TranslatePoint(new Point(element.ActualWidth, 0), surface).X;
+            double LeftInSurface(FrameworkElement element) =>
+                element.TranslatePoint(new Point(0, 0), surface).X;
+
+            // 1. 单条无溢出状态（460 DIP 与 400 DIP）：纵向滚动条不可见，条目宿主右外边距为 12 DIP，卡片右外缘对齐收起按钮右外缘（<= 0.5 DIP）。
+            foreach (var width in new[] { 460d, 400d })
+            {
+                window.Width = width;
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+
+                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
+                var cards = VisualDescendants<Border>(scroller)
+                    .Where(border => border.Tag is ActiveReminderOccurrenceKey && border.IsVisible)
+                    .ToArray();
+                Must(
+                    scroller.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                    itemsHost.Margin == new Thickness(0, 0, 12, 0) &&
+                    Math.Abs(RightInSurface(header) - (innerRight - 14)) <= 0.5 &&
+                    Math.Abs(RightInSurface(scroller) - (innerRight - 2)) <= 0.5 &&
+                    cards.Length == 1 &&
+                    Math.Abs(RightInSurface(cards[0]) - RightInSurface(minimize)) <= 0.5,
+                    $"#375：单条无溢出（宽 {width:0} DIP）右轴或边距不符：visibility={scroller.ComputedVerticalScrollBarVisibility}，" +
+                    $"hostMargin={itemsHost.Margin}，cardRight={RightInSurface(cards[0]):0.##}，minRight={RightInSurface(minimize):0.##}，scrollerRight={RightInSurface(scroller):0.##}。");
+            }
+
+            // 2. 12 条（>= 10 条）纵向溢出状态（460 DIP 与 400 DIP）：纵向滚动条可见，条目宿主右外边距切换为 2 DIP，每张可见卡右外缘对齐收起按钮（<= 0.5 DIP）。
+            for (var index = 1; index < 12; index++)
+            {
+                var key = new ActiveReminderOccurrenceKey($"right-axis-rule-{index:00}", baseUtc.AddMinutes(index));
+                window.AddEntry(new ReminderCenterItem(
+                    key,
+                    index % 3 == 0
+                        ? new CountdownReminderSource(new CountdownRecord(
+                            $"right-axis-countdown-{index:00}",
+                            $"季度里程碑第 {index + 1} 阶段截止",
+                            baseUtc.AddDays(index + 1),
+                            Array.Empty<string>()))
+                        : new NoteReminderSource(new NoteRecord(
+                            $"right-axis-note-{index:00}",
+                            $"验证多条溢出右轴对齐第 {index + 1} 项",
+                            "2031-12-25",
+                            false,
+                            Array.Empty<string>(),
+                            NoReminder.Instance)),
+                    index,
+                    0));
+                window.SetDeliveryReady(key);
+            }
+
+            foreach (var width in new[] { 460d, 400d })
+            {
+                window.Width = width;
+                scroller.ScrollToTop();
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+
+                scroller.ApplyTemplate();
+                var scrollBar = scroller.Template?.FindName("PART_VerticalScrollBar", scroller) as ScrollBar;
+                scrollBar?.ApplyTemplate();
+                var hitRail = scrollBar?.Template?.FindName("SharedScrollBarHitRail", scrollBar) as FrameworkElement;
+                var track = scrollBar?.Template?.FindName("PART_Track", scrollBar) as Track;
+                var thumb = track?.Thumb;
+                thumb?.ApplyTemplate();
+                var thumbSurface = thumb?.Template?.FindName("ThumbSurface", thumb) as Border;
+                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
+
+                Must(
+                    scroller.ScrollableHeight > 20 &&
+                    scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible &&
+                    itemsHost.Margin == new Thickness(0, 0, 2, 0) &&
+                    scrollBar is { IsVisible: true } &&
+                    hitRail is not null &&
+                    thumbSurface is not null &&
+                    Math.Abs(hitRail.ActualWidth - 10) <= 0.2 &&
+                    Math.Abs(RightInSurface(hitRail) - (innerRight - 2)) <= 0.5 &&
+                    Math.Abs(LeftInSurface(hitRail) - (RightInSurface(minimize) + 2)) <= 0.5,
+                    $"#375：12 条溢出（宽 {width:0} DIP）外置滚动槽或边距不符：visibility={scroller.ComputedVerticalScrollBarVisibility}，" +
+                    $"hostMargin={itemsHost.Margin}，railLeft={(hitRail is null ? -1 : LeftInSurface(hitRail)):0.##}，minRight={RightInSurface(minimize):0.##}。");
+
+                var visibleCards = VisualDescendants<Border>(scroller)
+                    .Where(border => border.Tag is ActiveReminderOccurrenceKey && border.IsVisible)
+                    .ToArray();
+                Must(
+                    visibleCards.Length >= 2 &&
+                    visibleCards.All(card => Math.Abs(RightInSurface(card) - RightInSurface(minimize)) <= 0.5),
+                    $"#375：12 条溢出（宽 {width:0} DIP）可见卡片右外缘未与收起按钮右外缘锁定在 0.5 DIP 内。");
+
+                var thumbBoundsInSurface = thumbSurface!.TransformToAncestor(surface)
+                    .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+                var restingGap = thumbBoundsInSurface.Left - RightInSurface(visibleCards[0]);
+                Must(
+                    Math.Abs(restingGap - 8.0) <= 0.5 &&
+                    thumbSurface.Background is SolidColorBrush { Color: var restingColor } &&
+                    restingColor == Color.FromArgb(0xFF, 0xCF, 0xA0, 0x90),
+                    $"#375：提醒中心静止态 4 DIP 滑块未保持约 8 DIP 清晰间隙或浅陶土色 #FFCFA090：gap={restingGap:0.##}，bg={thumbSurface.Background}。");
+            }
+
+            return true;
+        }
+        finally
+        {
+            window.ForceClose();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        }
     }
 
     private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>

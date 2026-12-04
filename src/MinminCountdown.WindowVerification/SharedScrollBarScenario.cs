@@ -37,7 +37,7 @@ internal static class SharedScrollBarScenario
             try
             {
                 VerifyMainWindowSurfaces(theme, failures);
-                VerifyReminderCenterSurface(failures);
+                VerifyReminderCenterSurface(theme, failures);
                 VerifyReminderRulesEditorSurface(failures);
                 VerifyFloatingScrollBarUnchanged(failures);
             }
@@ -182,7 +182,7 @@ internal static class SharedScrollBarScenario
             });
     }
 
-    private static void VerifyReminderCenterSurface(ICollection<string> failures)
+    private static void VerifyReminderCenterSurface(ApplicationTheme theme, ICollection<string> failures)
     {
         var center = CreateOverflowedReminderCenter();
         try
@@ -192,12 +192,152 @@ internal static class SharedScrollBarScenario
             SettleWindow(center);
             var scroller = VisualDescendants<ScrollViewer>(center)
                 .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
-            VerifySharedScrollBar(
-                "ReminderCenterWindow",
-                scroller,
-                Orientation.Vertical,
-                [RequiredBrushColor("ReminderPageBrush"), RequiredBrushColor("ReminderCardBrush")],
-                failures);
+            var adjacentSurfaces = new[]
+            {
+                RequiredBrushColor("ReminderPageBrush"),
+                RequiredBrushColor("ReminderCardBrush")
+            };
+            var bar = RequireScrollBar(scroller, Orientation.Vertical, "ReminderCenterWindow", failures);
+            if (bar is null)
+            {
+                return;
+            }
+
+            var hitRailElement = FindHitRail(bar);
+            var track = FindTrack(bar);
+            var thumb = track?.Thumb;
+            var thumbSurface = FindThumbSurface(bar);
+            var firstCard = VisualDescendants<Border>(scroller)
+                .FirstOrDefault(border => border.Tag is ActiveReminderOccurrenceKey);
+            var minimize = VisualDescendants<Button>(center)
+                .SingleOrDefault(button => AutomationProperties.GetAutomationId(button) == "ReminderCenterMinimizeToTaskbar");
+            if (hitRailElement is null || track is null || thumb is null || thumbSurface is null || firstCard is null || minimize is null)
+            {
+                failures.Add("ReminderCenterWindow：缺少滚动条部件、提醒卡片或收起按钮");
+                return;
+            }
+
+            if (Math.Abs(hitRailElement.ActualWidth - ExpectedHitRailDip) > GeometryToleranceDip ||
+                Math.Abs(track.ActualWidth - ExpectedHitRailDip) > GeometryToleranceDip ||
+                Math.Abs(thumb.ActualWidth - ExpectedHitRailDip) > GeometryToleranceDip)
+            {
+                failures.Add("ReminderCenterWindow：纵向滚动条命中轨宽应保持 10 DIP");
+            }
+
+            var nearProbe = new Point(1.5, Math.Max(4, hitRailElement.ActualHeight / 2));
+            var farProbe = new Point(8.5, Math.Max(4, hitRailElement.ActualHeight / 2));
+            if (VisualTreeHelper.HitTest(hitRailElement, nearProbe) is null ||
+                VisualTreeHelper.HitTest(hitRailElement, farProbe) is null)
+            {
+                failures.Add("ReminderCenterWindow：10 DIP 命中轨两端存在不可命中空洞");
+            }
+
+            var cardRight = Bounds(firstCard, center).Right;
+            var minimizeRight = Bounds(minimize, center).Right;
+            if (Math.Abs(cardRight - minimizeRight) > 0.5)
+            {
+                failures.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"ReminderCenterWindow：溢出态卡片右外缘与收起按钮右外缘偏差超过 0.5 DIP（card={cardRight:0.##}，minimize={minimizeRight:0.##}）"));
+            }
+
+            // #375：日间静止态采用温润浅陶土 SecondaryCapsuleHoverBorderBrush (#FFCFA090)，4 DIP 静止条距卡片右外缘约 8 DIP。
+            var expectedRestingColor = RequiredBrushColor("SecondaryCapsuleHoverBorderBrush");
+            var expectedActiveColor = RequiredBrushColor("ActiveBrush");
+            var restingVisible = VisibleThickness(bar, thumbSurface);
+            var restingThumbBounds = thumbSurface.TransformToAncestor(center)
+                .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+            var restingGap = restingThumbBounds.Left - cardRight;
+            if (Math.Abs(restingVisible - ExpectedRestingDip) > GeometryToleranceDip ||
+                Math.Abs(restingGap - 8.0) > 0.5)
+            {
+                failures.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"ReminderCenterWindow.Resting：静止滑块宽度或卡片右间隙异常（width={restingVisible:0.##}，gap={restingGap:0.##}）"));
+            }
+
+            if (thumbSurface.Background is not SolidColorBrush restingBrush || restingBrush.Color != expectedRestingColor)
+            {
+                failures.Add($"ReminderCenterWindow.Resting：静止颜色应为 SecondaryCapsuleHoverBorderBrush ({expectedRestingColor})，实际 {thumbSurface.Background}");
+            }
+
+            // 指针悬停命中轨：展开至 10 DIP（距卡片右缘 2 DIP 不侵入右边框），并点亮 ActiveBrush（对比度 >= 3:1）。
+            var surfaceLayoutWidth = thumbSurface.ActualWidth;
+            RaiseHoverEnter(bar);
+            WindowValidationInput.Pump(bar.Dispatcher);
+            var hoverVisible = VisibleThickness(bar, thumbSurface);
+            var hoverThumbBounds = thumbSurface.TransformToAncestor(center)
+                .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+            var hoverGap = hoverThumbBounds.Left - cardRight;
+            if (Math.Abs(hoverVisible - ExpectedExpandedDip) > GeometryToleranceDip ||
+                Math.Abs(thumbSurface.ActualWidth - surfaceLayoutWidth) > GeometryToleranceDip ||
+                Math.Abs(hoverGap - 2.0) > 0.5 ||
+                hoverThumbBounds.Left < cardRight + 1.5)
+            {
+                failures.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"ReminderCenterWindow.Hover：展开宽度或卡片右间隙异常（width={hoverVisible:0.##}，gap={hoverGap:0.##}）"));
+            }
+
+            VerifyBrushAndContrast("ReminderCenterWindow.Hover", thumbSurface, expectedActiveColor, adjacentSurfaces, failures);
+
+            // 拖动滑块（含指针离轨期间）：维持 10 DIP 与 ActiveBrush；结束拖动后恢复 4 DIP 与浅陶土色。
+            RaiseDragStarted(thumb);
+            RaiseHoverLeave(bar);
+            WindowValidationInput.Pump(bar.Dispatcher);
+            var dragVisible = VisibleThickness(bar, thumbSurface);
+            if (Math.Abs(dragVisible - ExpectedExpandedDip) > GeometryToleranceDip)
+            {
+                failures.Add($"ReminderCenterWindow.Drag：拖动期间可见宽应保持 10 DIP，实际 {dragVisible:0.##}");
+            }
+
+            VerifyBrushAndContrast("ReminderCenterWindow.Drag", thumbSurface, expectedActiveColor, adjacentSurfaces, failures);
+
+            RaiseDragCompleted(thumb);
+            WindowValidationInput.Pump(bar.Dispatcher);
+            var afterDragVisible = VisibleThickness(bar, thumbSurface);
+            if (Math.Abs(afterDragVisible - ExpectedRestingDip) > GeometryToleranceDip ||
+                thumbSurface.Background is not SolidColorBrush restoredAfterDrag ||
+                restoredAfterDrag.Color != expectedRestingColor)
+            {
+                failures.Add($"ReminderCenterWindow.AfterDrag：未恢复 4 DIP 与浅陶土色（width={afterDragVisible:0.##}，bg={thumbSurface.Background}）");
+            }
+
+            // 系统高对比度：静止映射 WindowText（ControlBorderBrush），悬停/拖动映射 Highlight（ActiveBrush），关闭后恢复浅陶土色。
+            var contrastPalette = new ApplicationTheme.SystemContrastPalette(
+                Window: Color.FromRgb(0x10, 0x14, 0x1C),
+                WindowText: Color.FromRgb(0xF8, 0xFA, 0xFC),
+                Control: Color.FromRgb(0x1E, 0x26, 0x34),
+                ControlText: Color.FromRgb(0xF8, 0xFA, 0xFC),
+                Highlight: Color.FromRgb(0x00, 0xE5, 0xFF),
+                HighlightText: Colors.Black,
+                GrayText: Color.FromRgb(0x88, 0x92, 0xA0));
+            using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                hc.ChangeColors(contrastPalette);
+                SettleWindow(center);
+                if (thumbSurface.Background is not SolidColorBrush hcResting || hcResting.Color != contrastPalette.WindowText)
+                {
+                    failures.Add($"ReminderCenterWindow.HighContrast.Resting：未映射系统 WindowText（actual={thumbSurface.Background}）");
+                }
+
+                RaiseHoverEnter(bar);
+                WindowValidationInput.Pump(bar.Dispatcher);
+                if (thumbSurface.Background is not SolidColorBrush hcHover || hcHover.Color != contrastPalette.Highlight)
+                {
+                    failures.Add($"ReminderCenterWindow.HighContrast.Hover：未映射系统 Highlight（actual={thumbSurface.Background}）");
+                }
+
+                RaiseHoverLeave(bar);
+                WindowValidationInput.Pump(bar.Dispatcher);
+            }
+
+            theme.Apply();
+            SettleWindow(center);
+            if (thumbSurface.Background is not SolidColorBrush dayRestored || dayRestored.Color != expectedRestingColor)
+            {
+                failures.Add($"ReminderCenterWindow.HighContrast.Restored：关闭系统对比度后未恢复浅陶土色（actual={thumbSurface.Background}）");
+            }
         }
         finally
         {

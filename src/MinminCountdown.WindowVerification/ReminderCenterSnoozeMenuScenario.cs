@@ -98,7 +98,13 @@ internal static class ReminderCenterSnoozeMenuScenario
                     string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsPrimaryRow", StringComparison.Ordinal))
                 .Parent as Panel ?? throw new InvalidOperationException("找不到提醒条目内容面板。");
             Require(Math.Abs(Bounds(customPanel, contentPanel).Left) <= 0.5,
-                "自定义稍后表单未与标题、计划时间和两行动作共用左轴。");
+                "460 DIP 下自定义稍后表单未与标题、计划时间和两行动作共用左轴。");
+            center.Width = 400;
+            Settle(center);
+            Require(Math.Abs(Bounds(customPanel, contentPanel).Left) <= 0.5,
+                "400 DIP 下自定义稍后表单未与标题、计划时间和两行动作共用左轴。");
+            center.Width = 460;
+            Settle(center);
             PopupMotionBehavior.CloseContextMenu(menu, immediate: true);
             Settle(center);
 
@@ -232,35 +238,46 @@ internal static class ReminderCenterSnoozeMenuScenario
         var flow = VisualDescendants<WrapPanel>(row).Single(panel =>
             string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryScheduleFlow", StringComparison.Ordinal));
         var parts = flow.Children.OfType<TextBlock>().ToArray();
-        Require(parts.Length == 2 && parts.All(part => part.TextWrapping == TextWrapping.NoWrap),
-            "原计划必须由两个不可拆字的原子文本段组成，父级 WrapPanel 负责自然折行。");
+        var minorFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
+        var mutedBrush = Application.Current.FindResource("MutedBrush");
+        Require(parts.Length == 2 &&
+                parts.All(part =>
+                    part.TextWrapping == TextWrapping.NoWrap &&
+                    Math.Abs(part.FontSize - minorFontSize) <= 0.01 &&
+                    ReferenceEquals(part.Foreground, mutedBrush)) &&
+                !VisualDescendants<System.Windows.Shapes.Path>(flow).Any() &&
+                !VisualDescendants<System.Windows.Shapes.Ellipse>(flow).Any(),
+            "原计划必须由两个 13 DIP MutedBrush 不可拆字原子文本段组成，且移除前导重复时钟图标。");
         var momentBounds = Bounds(parts[0], flow);
         var zoneBounds = Bounds(parts[1], flow);
         if (expectedWidth == 460)
         {
             Require(Math.Abs(momentBounds.Top - zoneBounds.Top) <= 0.5 && zoneBounds.Left >= momentBounds.Right - 0.5,
-                $"460 DIP 下完整原计划与北京时间未自然同行：{momentBounds} / {zoneBounds}。");
+                $"460 DIP 下完整原计划与北京时间未自然同行：{momentBounds} / {zoneBounds} / flowWidth={flow.ActualWidth:0.##}。");
         }
         else
         {
             Require(zoneBounds.Top > momentBounds.Top + 0.5 && Math.Abs(zoneBounds.Left) <= 0.5,
-                $"400 DIP 下北京时间未整体移到次行：{momentBounds} / {zoneBounds}。");
+                $"400 DIP 下北京时间未整体移到次行：{momentBounds} / {zoneBounds} / flowWidth={flow.ActualWidth:0.##}。");
         }
 
-        var scheduleRow = flow.Parent as Panel;
-        var content = scheduleRow?.Parent as Panel;
-        Require(scheduleRow is not null && content is not null, "找不到计划时间所在的内容轴。");
+        var content = flow.Parent as Panel;
+        Require(content is not null, "计划时间流式容器未直接挂载在条目内容列上。");
         var primary = VisualDescendants<WrapPanel>(content!).Single(panel =>
             string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsPrimaryRow", StringComparison.Ordinal));
         var secondary = VisualDescendants<WrapPanel>(content!).Single(panel =>
             string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsSecondaryRow", StringComparison.Ordinal));
+        var sourceLabel = VisualDescendants<TextBlock>(content!).Single(text => text.Text == "便签");
         var title = VisualDescendants<TextBlock>(content!).Single(text => text.Text == "核对发版前接口回归结果");
-        Require(secondary.HorizontalAlignment == HorizontalAlignment.Left &&
+        Require(ReferenceEquals(primary.Parent, content) &&
+            secondary.HorizontalAlignment == HorizontalAlignment.Left &&
+            Math.Abs(Bounds(sourceLabel, content!).Left) <= 0.5 &&
             Math.Abs(Bounds(title, content!).Left) <= 0.5 &&
-            Math.Abs(Bounds(scheduleRow!, content!).Left) <= 0.5 &&
+            Math.Abs(Bounds(flow, content!).Left) <= 0.5 &&
+            Math.Abs(Bounds(parts[0], content!).Left) <= 0.5 &&
             Math.Abs(Bounds((FrameworkElement)primary.Children[0], content!).Left) <= 0.5 &&
             Math.Abs(Bounds((FrameworkElement)secondary.Children[0], content!).Left) <= 0.5,
-            "标题、计划时间、两行动作未共享同一左轴。");
+            "来源类别、标题、计划时间、两行动作未共享同一左轴（水平偏差不超过 0.5 DIP）。");
     }
 
     private static string? GetCaptureDirectory()

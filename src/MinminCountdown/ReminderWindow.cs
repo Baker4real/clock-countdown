@@ -24,6 +24,8 @@ internal sealed class ReminderCenterWindow : Window
     private const double CollapsedTitleLineHeight = 28;
     private const int CollapsedTitleMaxLines = 2;
     private const double CollapsedTitleMaxHeight = CollapsedTitleLineHeight * CollapsedTitleMaxLines;
+    // #373：计划时间右侧预留相对时间徽章列呼吸空间，确保 13 DIP 双原子文本段在 460 DIP 自然同行、400 DIP 将（北京时间）整段换入次行左对齐。
+    private const double ScheduleFlowTrailingReserve = 44;
     private readonly StackPanel _itemsHost;
     private readonly TextBlock _countText;
     private readonly Button _acknowledgeAll;
@@ -31,6 +33,7 @@ internal sealed class ReminderCenterWindow : Window
     private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterEntry> _entries = new();
     private readonly ReminderCenterViewModel _viewModel;
     private readonly Border _dragHeader;
+    private readonly Style _headerMinimizeButtonStyle;
     private readonly Style _snoozeButtonStyle;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private bool _contentRendered;
@@ -65,6 +68,11 @@ internal sealed class ReminderCenterWindow : Window
         // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 暖边。
         SetResourceReference(BackgroundProperty, "ReminderPageBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
+        _headerMinimizeButtonStyle = CreateGhostButtonStyle(
+            "BodyBrush",
+            "SecondaryCapsuleHoverBrush",
+            "SecondaryCapsuleHoverBorderBrush",
+            "SecondaryCapsulePressedBrush");
         _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         DataContext = _viewModel;
@@ -80,28 +88,46 @@ internal sealed class ReminderCenterWindow : Window
         heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         _countText = new TextBlock
         {
-            Margin = new Thickness(12, 0, 0, 0),
+            Margin = new Thickness(0),
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center
         };
+        Typography.SetNumeralAlignment(_countText, FontNumeralAlignment.Tabular);
         _countText.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
-        _countText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        _countText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         _countText.SetBinding(TextBlock.TextProperty, new Binding(nameof(ReminderCenterViewModel.CountText)));
         _countText.SetBinding(
             AutomationProperties.NameProperty,
             new Binding(nameof(ReminderCenterViewModel.AccessibleCountText)));
+        var countBadge = new Border
+        {
+            Margin = new Thickness(10, 0, 0, 0),
+            Padding = new Thickness(9, 2, 9, 2),
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _countText
+        };
+        countBadge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+        countBadge.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
+        AutomationProperties.SetAutomationId(countBadge, "ReminderCenterCountBadge");
         var titleRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center
         };
         titleRow.Children.Add(heading);
-        titleRow.Children.Add(_countText);
+        titleRow.Children.Add(countBadge);
         _acknowledgeAll = UiAccessibility.Name(
             new Button
             {
                 Content = CreateIconTextContent(CreateBellIcon("InkBrush"), "全部知道了"),
+                MinHeight = 34,
+                Padding = new Thickness(11, 0, 11, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Style = (Style)FindResource("SecondaryButton")
             },
             "全部知道了：当前全部提醒");
         AutomationProperties.SetAutomationId(_acknowledgeAll, "ReminderCenterAcknowledgeAll");
@@ -111,19 +137,24 @@ internal sealed class ReminderCenterWindow : Window
         _acknowledgeAll.SetBinding(
             Button.CommandProperty,
             new Binding(nameof(ReminderCenterViewModel.AcknowledgeAllCommand)));
-        // #215：头部右端「收起」把窗口最小化到任务栏；有条目时关闭守卫不变。
+        // #215/#373：头部右端「收起」降权为 34 DIP 轻量幽灵图标文字按钮，点击将窗口最小化到任务栏；关闭守卫不变。
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         _minimizeToTaskbar = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateMinimizeIcon("InkBrush"), "收起"),
+                Content = CreateIconTextContent(CreateMinimizeIcon("BodyBrush"), "收起"),
+                MinWidth = 0,
+                MinHeight = 34,
+                Padding = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(unitSpacing, 0, 0, 0),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Style = _headerMinimizeButtonStyle
             },
             "收起提醒中心到任务栏");
         AutomationProperties.SetAutomationId(_minimizeToTaskbar, "ReminderCenterMinimizeToTaskbar");
         _minimizeToTaskbar.Click += (_, _) => WindowState = WindowState.Minimized;
+        KeyboardFocusPolicy.Apply(_minimizeToTaskbar);
         var headerActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -497,42 +528,33 @@ internal sealed class ReminderCenterWindow : Window
                 RefreshTitleOverflow(force: false);
             }
         };
-        // #367：完整时刻与北京时间是两个原子文本段，由父级 WrapPanel 按实际宽度自然同行或整段次行。
-        // 不在父级禁用折行，也不再用固定 \n 或把「（北京时间）」逐字拆开。
+        // #367/#373：移除前导重复时钟图标，原计划时刻与（北京时间）直接挂载于内容左轴，统一消费 13 DIP 与 MutedBrush。
         var scheduledMoment = new TextBlock
         {
             Text = $"计划：{DateDisplay.FullMoment(item.Key.ScheduledUtc)}",
-            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap
         };
+        Typography.SetNumeralAlignment(scheduledMoment, FontNumeralAlignment.Tabular);
+        scheduledMoment.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         scheduledMoment.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         AutomationProperties.SetAutomationId(scheduledMoment, "ReminderEntryScheduledMoment");
         var scheduledTimeZone = new TextBlock
         {
             Text = "（北京时间）",
-            FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap
         };
+        scheduledTimeZone.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         scheduledTimeZone.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         AutomationProperties.SetAutomationId(scheduledTimeZone, "ReminderEntryScheduledTimeZone");
-        var scheduleFlow = new WrapPanel();
+        var scheduleFlow = new WrapPanel
+        {
+            Margin = new Thickness(0, 6, ScheduleFlowTrailingReserve, 0)
+        };
         AutomationProperties.SetAutomationId(scheduleFlow, "ReminderEntryScheduleFlow");
         scheduleFlow.Children.Add(scheduledMoment);
         scheduleFlow.Children.Add(scheduledTimeZone);
-        var scheduledClock = CreateClockIcon("MutedBrush", 13);
-        scheduledClock.Margin = new Thickness(0, 4, 5, 0);
-        scheduledClock.VerticalAlignment = VerticalAlignment.Top;
-        var scheduledRow = new Grid
-        {
-            Margin = new Thickness(0, 6, 0, 0)
-        };
-        scheduledRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        scheduledRow.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(scheduleFlow, 1);
-        scheduledRow.Children.Add(scheduledClock);
-        scheduledRow.Children.Add(scheduleFlow);
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         var blockGap = SpacingTokens.Resolve(this, SpacingTokens.BlockGap);
         var cardPadding = SpacingTokens.Resolve(this, SpacingTokens.CardPadding);
@@ -652,7 +674,7 @@ internal sealed class ReminderCenterWindow : Window
         content.Children.Add(sourceRow);
         content.Children.Add(body);
         content.Children.Add(titleDisclosureSlot);
-        content.Children.Add(scheduledRow);
+        content.Children.Add(scheduleFlow);
         content.Children.Add(error);
         content.Children.Add(divider);
         content.Children.Add(primaryActions);
@@ -1558,6 +1580,113 @@ internal sealed class ReminderCenterWindow : Window
             Control.BorderBrushProperty,
             new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
         return style;
+    }
+
+    private static Style CreateGhostButtonStyle(
+        string foregroundKey,
+        string hoverBackgroundKey,
+        string hoverBorderKey,
+        string pressedBackgroundKey)
+    {
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(
+            Control.ForegroundProperty,
+            new DynamicResourceExtension(foregroundKey)));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+        style.Setters.Add(new Setter(
+            Control.TemplateProperty,
+            CreateGhostButtonTemplate(hoverBackgroundKey, hoverBorderKey, pressedBackgroundKey)));
+
+        var contrastTrigger = new Trigger { Property = ApplicationTheme.IsSystemContrastProperty, Value = true };
+        contrastTrigger.Setters.Add(new Setter(
+            Control.BackgroundProperty,
+            new DynamicResourceExtension("SecondaryCapsuleBrush")));
+        contrastTrigger.Setters.Add(new Setter(
+            Control.BorderBrushProperty,
+            new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
+        contrastTrigger.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+        style.Triggers.Add(contrastTrigger);
+        style.Seal();
+        return style;
+    }
+
+    private static ControlTemplate CreateGhostButtonTemplate(
+        string hoverBackgroundKey,
+        string hoverBorderKey,
+        string pressedBackgroundKey)
+    {
+        var root = new FrameworkElementFactory(typeof(Grid)) { Name = "InteractionSurface" };
+        root.SetValue(Grid.BackgroundProperty, Brushes.Transparent);
+        root.SetValue(MotionBehavior.IsEnabledProperty, true);
+        root.SetValue(MotionBehavior.HoverBackgroundResourceKeyProperty, hoverBackgroundKey);
+        root.SetValue(MotionBehavior.HoverBorderBrushResourceKeyProperty, hoverBorderKey);
+        root.SetValue(MotionBehavior.PressedBackgroundResourceKeyProperty, pressedBackgroundKey);
+        root.SetValue(DisabledStateBehavior.IsEnabledProperty, true);
+
+        var focusRing = new FrameworkElementFactory(typeof(Border)) { Name = "FocusRing" };
+        focusRing.SetValue(Border.MarginProperty, new Thickness(-3));
+        focusRing.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusRing.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusRing.SetResourceReference(Border.BorderThicknessProperty, "FocusBorderThickness");
+        focusRing.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        root.AppendChild(focusRing);
+
+        var surface = new FrameworkElementFactory(typeof(Border)) { Name = "Surface" };
+        surface.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        surface.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        surface.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        surface.SetValue(UIElement.RenderTransformOriginProperty, new Point(0.5, 0.5));
+        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+
+        // MotionBehavior 写 Surface 本地画刷；FocusCapsule 与外边界重合承接键盘聚焦胶囊，避免本地值盖住触发器。
+        var focusCapsule = new FrameworkElementFactory(typeof(Border)) { Name = "FocusCapsule" };
+        focusCapsule.SetValue(Border.MarginProperty, new Thickness(-1));
+        focusCapsule.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        focusCapsule.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        focusCapsule.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        focusCapsule.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+        focusCapsule.AppendChild(content);
+        surface.AppendChild(focusCapsule);
+        root.AppendChild(surface);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
+        var keyboard = new MultiTrigger();
+        keyboard.Conditions.Add(new System.Windows.Condition(UIElement.IsKeyboardFocusedProperty, true));
+        keyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
+        keyboard.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            new DynamicResourceExtension("ActiveBrush"),
+            "FocusRing"));
+        keyboard.Setters.Add(new Setter(
+            Border.BackgroundProperty,
+            new DynamicResourceExtension(hoverBackgroundKey),
+            "FocusCapsule"));
+        keyboard.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            new DynamicResourceExtension(hoverBorderKey),
+            "FocusCapsule"));
+        template.Triggers.Add(keyboard);
+
+        var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+        pressed.Setters.Add(new Setter(
+            Border.BorderBrushProperty,
+            new DynamicResourceExtension("ActiveBrush"),
+            "FocusRing"));
+        pressed.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent, "FocusCapsule"));
+        template.Triggers.Add(pressed);
+
+        template.Seal();
+        return template;
     }
 
     private static FrameworkElement CreateDropdownChevronIcon(string strokeKey)

@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
@@ -659,6 +660,8 @@ internal static partial class ValidationExercises
             var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
             var pinkAccentStrong = Application.Current.FindResource("PinkAccentStrongBrush");
             var inkBrush = Application.Current.FindResource("InkBrush");
+            var mutedBrush = Application.Current.FindResource("MutedBrush");
+            var expectedMinorFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
             if (reminderPage is not SolidColorBrush { IsFrozen: true } pageSolid ||
                 pageSolid.Color != Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) ||
                 reminderCard is not SolidColorBrush { IsFrozen: true } cardSolid ||
@@ -705,16 +708,18 @@ internal static partial class ValidationExercises
                     return false;
                 }
 
-                // #223/#307：相对时间徽章使用共享矢量时钟 Path，不靠文字字重构造图标。
+                // #223/#307/#373：相对时间徽章保留 13 x 13 DIP 矢量时钟 Path 与暖琥珀配色。
                 var badgePanel = badge.Child as StackPanel;
                 var badgeMark = badgePanel is { Children.Count: 2 } badgeIconText
                     ? badgeIconText.Children[0] as FrameworkElement
                     : null;
-                if (badgeMark is null ||
+                if (badgeMark is not System.Windows.Shapes.Path badgeClock ||
                     VisualDescendants<TextBlock>(badgeMark).Any() ||
-                    !(badgeMark is System.Windows.Shapes.Path { Data: not null } ||
-                      VisualDescendants<System.Windows.Shapes.Path>(badgeMark).Any(path => path.Data is not null) ||
-                      VisualDescendants<System.Windows.Shapes.Ellipse>(badgeMark).Any()))
+                    badgeClock.Width != 13 ||
+                    badgeClock.Height != 13 ||
+                    badgeClock.Stretch != Stretch.Uniform ||
+                    !ReferenceEquals(badgeClock.Data, IconGeometries.Resolve(IconGeometries.Clock)) ||
+                    !ReferenceEquals(badgeClock.Stroke, warningAccent))
                 {
                     return false;
                 }
@@ -765,19 +770,19 @@ internal static partial class ValidationExercises
                     scheduledParts[0].Text == $"计划：{DateDisplay.FullMoment(key.ScheduledUtc)}" &&
                     scheduledParts[1].Text == "（北京时间）" &&
                     scheduledParts[0].TextWrapping == TextWrapping.NoWrap &&
-                    scheduledParts[1].TextWrapping == TextWrapping.NoWrap,
-                    "#367：提醒中心原计划须由完整时刻与不可拆字的北京时间两段组成，不再使用固定换行。");
+                    scheduledParts[1].TextWrapping == TextWrapping.NoWrap &&
+                    Math.Abs(scheduledParts[0].FontSize - expectedMinorFontSize) <= 0.01 &&
+                    Math.Abs(scheduledParts[1].FontSize - expectedMinorFontSize) <= 0.01 &&
+                    ReferenceEquals(scheduledParts[0].Foreground, mutedBrush) &&
+                    ReferenceEquals(scheduledParts[1].Foreground, mutedBrush),
+                    "#367/#373：提醒中心原计划须由完整时刻与不可拆字的北京时间两段组成，且字号统一消费 SecondaryWindowMinorFontSize (13 DIP) 与 MutedBrush。");
                 var resolvedScheduleFlow = scheduleFlow!;
                 var resolvedScheduledParts = scheduledParts!;
-                var scheduledRow = resolvedScheduleFlow.Parent as Panel;
-                var scheduledClock = scheduledRow is not null &&
-                    (VisualDescendants<System.Windows.Shapes.Path>(scheduledRow).Any(path => path.Data is not null) ||
-                     VisualDescendants<System.Windows.Shapes.Ellipse>(scheduledRow).Any());
                 var scheduledSameLine = Math.Abs(
                     resolvedScheduledParts[0].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y -
                     resolvedScheduledParts[1].TranslatePoint(new Point(0, 0), resolvedScheduleFlow).Y) <= 0.5;
                 Must(scheduledSameLine,
-                    "#367：默认 460 DIP 下原计划完整值与北京时区必须自然同行。" +
+                    "#367/#373：默认 460 DIP 下原计划完整值与北京时区必须自然同行。" +
                     $"moment=({resolvedScheduledParts[0].ActualWidth:0.##},{resolvedScheduledParts[0].ActualHeight:0.##})，" +
                     $"zone=({resolvedScheduledParts[1].ActualWidth:0.##},{resolvedScheduledParts[1].ActualHeight:0.##})，" +
                     $"flow={resolvedScheduleFlow.ActualWidth:0.##}，" +
@@ -833,10 +838,19 @@ internal static partial class ValidationExercises
                         "ReminderEntryActionsPrimaryRow",
                         StringComparison.Ordinal));
                 var actionContent = primaryActions.Parent as Panel;
+                var scheduleDeduplicatedOnContentAxis =
+                    actionContent is not null &&
+                    ReferenceEquals(resolvedScheduleFlow.Parent, actionContent) &&
+                    !VisualDescendants<System.Windows.Shapes.Path>(resolvedScheduleFlow).Any() &&
+                    !VisualDescendants<System.Windows.Shapes.Ellipse>(resolvedScheduleFlow).Any() &&
+                    VisualDescendants<System.Windows.Shapes.Path>(actionContent)
+                        .Count(path => ReferenceEquals(path.Data, IconGeometries.Resolve(IconGeometries.Clock))) == 1;
+                Must(scheduleDeduplicatedOnContentAxis,
+                    "#373：原计划时间行必须移除前导重复时钟图标并直接挂载于内容列左轴，仅右上角相对时间胶囊保留唯一时钟图标。");
                 var secondarySharesLeftAxis = actionContent is not null &&
                     secondaryActions.HorizontalAlignment == HorizontalAlignment.Left &&
                     Math.Abs(secondaryActions.TranslatePoint(new Point(0, 0), actionContent).X) <= 0.5;
-                if (!scheduledClock || !scheduledFitsCard || !divider || !snoozeMenuButtonMatches ||
+                if (!scheduleDeduplicatedOnContentAxis || !scheduledFitsCard || !divider || !snoozeMenuButtonMatches ||
                     !secondarySharesLeftAxis ||
                     openSourceIcon is null ||
                     openSourceIcon.Width != 14 ||
@@ -845,6 +859,12 @@ internal static partial class ValidationExercises
                 {
                     return false;
                 }
+            }
+
+            if (!VerifyReminderCenterHeaderCountPillAndGhostMinimize(window, surface) ||
+                !VerifyReminderCenterSharedLeftAxisAndScheduleWrapping(window))
+            {
+                return false;
             }
 
             return VerifyReminderCenterSurfacesContrastMotionAndHighContrast(window, surface, noteKey, countdownKey);
@@ -999,6 +1019,14 @@ internal static partial class ValidationExercises
         var countdownSnooze = FindEntryButton(countdownRow, "稍后提醒：")!;
         countdownSnooze.ApplyTemplate();
         var countdownSnoozeSurface = (Border)countdownSnooze.Template.FindName("Surface", countdownSnooze);
+        var countBadge = VisualDescendants<Border>(window).Single(border =>
+            AutomationProperties.GetAutomationId(border) == "ReminderCenterCountBadge");
+        var countText = (TextBlock)countBadge.Child;
+        var minimize = VisualDescendants<Button>(window).Single(button =>
+            AutomationProperties.GetAutomationId(button) == "ReminderCenterMinimizeToTaskbar");
+        minimize.ApplyTemplate();
+        var minimizeSurface = (Border)minimize.Template.FindName("Surface", minimize);
+        var minimizeIcon = VisualDescendants<System.Windows.Shapes.Path>(minimize).Single();
 
         static bool HasSolidColor(Brush? brush, Color expected) =>
             brush is SolidColorBrush solid && solid.Color == expected;
@@ -1011,6 +1039,13 @@ internal static partial class ValidationExercises
 
             if (!HasSolidColor(window.Background, hcPalette.Window) ||
                 !HasSolidColor(surface.Background, hcPalette.Window) ||
+                !HasSolidColor(countBadge.Background, hcPalette.Window) ||
+                !HasSolidColor(countBadge.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(countText.Foreground, hcPalette.WindowText) ||
+                !HasSolidColor(minimizeSurface.Background, hcPalette.Window) ||
+                !HasSolidColor(minimizeSurface.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(minimize.Foreground, hcPalette.WindowText) ||
+                !HasSolidColor(minimizeIcon.Stroke, hcPalette.WindowText) ||
                 !HasSolidColor(noteRow.Background, hcPalette.Window) ||
                 !HasSolidColor(noteRow.BorderBrush, hcPalette.WindowText) ||
                 !HasSolidColor(countdownRow.Background, hcPalette.Window) ||
@@ -1043,6 +1078,13 @@ internal static partial class ValidationExercises
 
         return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
                HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
+               HasSolidColor(countBadge.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
+               HasSolidColor(countBadge.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xDF, 0xD3)) &&
+               HasSolidColor(countText.Foreground, Color.FromArgb(0xFF, 0x3B, 0x19, 0x0D)) &&
+               minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
+               minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+               HasSolidColor(minimize.Foreground, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
+               HasSolidColor(minimizeIcon.Stroke, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
                HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
                HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
                HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
@@ -1062,6 +1104,343 @@ internal static partial class ValidationExercises
                HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0)) &&
                HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
                HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0));
+    }
+
+    private static bool VerifyReminderCenterHeaderCountPillAndGhostMinimize(
+        ReminderCenterWindow window,
+        Border surface)
+    {
+        var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
+        var peachLine = Application.Current.FindResource("PeachLineBrush");
+        var inkBrush = Application.Current.FindResource("InkBrush");
+        var bodyBrush = Application.Current.FindResource("BodyBrush");
+        var secondaryCapsule = Application.Current.FindResource("SecondaryCapsuleBrush");
+        var secondaryCapsuleBorder = Application.Current.FindResource("SecondaryCapsuleBorderBrush");
+        var hoverFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBrush");
+        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
+        var activeBrush = Application.Current.FindResource("ActiveBrush");
+
+        var heading = VisualDescendants<TextBlock>(window.DragHeader)
+            .Single(text => string.Equals(text.Text, "提醒中心", StringComparison.Ordinal));
+        var countBadge = VisualDescendants<Border>(window.DragHeader).SingleOrDefault(border =>
+            string.Equals(AutomationProperties.GetAutomationId(border), "ReminderCenterCountBadge", StringComparison.Ordinal));
+        Must(
+            countBadge is not null &&
+            !countBadge.Focusable &&
+            countBadge.Margin == new Thickness(10, 0, 0, 0) &&
+            countBadge.Padding == new Thickness(9, 2, 9, 2) &&
+            countBadge.CornerRadius == new CornerRadius(9) &&
+            countBadge.BorderThickness == new Thickness(1) &&
+            ReferenceEquals(countBadge.Background, pinkTintSoft) &&
+            ReferenceEquals(countBadge.BorderBrush, peachLine),
+            "#373：顶栏待处理数量未封装入 ReminderCenterCountBadge 圆角计数胶囊（左外边距 10、内边距 9x2、圆角 9、柔粉底配 1 DIP 暖边）。");
+        var countText = countBadge!.Child as TextBlock;
+        Must(
+            countText is not null &&
+            Math.Abs(countText.FontSize - 13) <= 0.01 &&
+            countText.FontWeight == FontWeights.SemiBold &&
+            ReferenceEquals(countText.Foreground, inkBrush) &&
+            Typography.GetNumeralAlignment(countText) == FontNumeralAlignment.Tabular &&
+            countText.TextWrapping == TextWrapping.NoWrap &&
+            string.Equals(countText.Text, "2 条", StringComparison.Ordinal) &&
+            string.Equals(AutomationProperties.GetName(countText), "共 2 条提醒", StringComparison.Ordinal) &&
+            ApplicationTheme.MeetsContrast(countBadge.Background, countText.Foreground, 4.5),
+            "#373：计数胶囊内部文字未采用 13 DIP 半粗体、深暖墨前景、表格数字对齐与单行不换行，或计数与无障碍名称绑定缺失。");
+
+        var acknowledgeAll = VisualDescendants<Button>(window.DragHeader).SingleOrDefault(button =>
+            string.Equals(AutomationProperties.GetAutomationId(button), "ReminderCenterAcknowledgeAll", StringComparison.Ordinal));
+        Must(
+            acknowledgeAll is not null &&
+            Math.Abs(acknowledgeAll.MinHeight - 34) <= 0.01 &&
+            acknowledgeAll.ActualHeight >= 33.9 &&
+            acknowledgeAll.Padding == new Thickness(11, 0, 11, 0) &&
+            ReferenceEquals(acknowledgeAll.Background, secondaryCapsule) &&
+            ReferenceEquals(acknowledgeAll.BorderBrush, secondaryCapsuleBorder) &&
+            ButtonHasIconAndText(acknowledgeAll, "全部知道了"),
+            "#373：顶栏「全部知道了」未收敛为最小高度 34 DIP、水平内边距 11 DIP 的次级胶囊按钮。");
+
+        var minimize = VisualDescendants<Button>(window.DragHeader).SingleOrDefault(button =>
+            string.Equals(AutomationProperties.GetAutomationId(button), "ReminderCenterMinimizeToTaskbar", StringComparison.Ordinal));
+        Must(
+            minimize is not null &&
+            string.Equals(AutomationProperties.GetName(minimize), "收起提醒中心到任务栏", StringComparison.Ordinal) &&
+            Math.Abs(minimize.MinHeight - 34) <= 0.01 &&
+            minimize.ActualHeight >= 33.9 &&
+            ButtonHasIconAndText(minimize, "收起") &&
+            ReferenceEquals(minimize.Foreground, bodyBrush) &&
+            ApplicationTheme.MeetsContrast(surface.Background, minimize.Foreground, 4.5) &&
+            ApplicationTheme.MeetsContrast(hoverFill, minimize.Foreground, 4.5),
+            "#373：顶栏「收起」未重构为最小高度 34 DIP、BodyBrush 图文且对比度 >= 4.5:1 的轻量图标文字按钮。");
+        var minimizeIcon = VisualDescendants<System.Windows.Shapes.Path>(minimize!).SingleOrDefault();
+        Must(
+            minimizeIcon is not null &&
+            ReferenceEquals(minimizeIcon.Data, IconGeometries.Resolve(IconGeometries.Minimize)) &&
+            ReferenceEquals(minimizeIcon.Stroke, bodyBrush),
+            "#373：顶栏「收起」缺少横线矢量图标或图标未使用 BodyBrush 前景。");
+
+        minimize!.ApplyTemplate();
+        var minimizeSurface = minimize.Template?.FindName("Surface", minimize) as Border;
+        var minimizeFocusCapsule = minimize.Template?.FindName("FocusCapsule", minimize) as Border;
+        var minimizeFocusRing = minimize.Template?.FindName("FocusRing", minimize) as Border;
+        var minimizeInteraction = minimize.Template?.FindName("InteractionSurface", minimize) as FrameworkElement;
+        Must(
+            minimize.Background is SolidColorBrush { Color.A: 0 } &&
+            minimize.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+            minimize.BorderThickness == new Thickness(0) &&
+            minimizeSurface is not null &&
+            minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
+            minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+            minimizeFocusCapsule is not null &&
+            minimizeFocusRing is not null &&
+            minimizeInteraction is not null,
+            "#373：顶栏「收起」常态背景与边框必须全透明。");
+
+        if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
+        {
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            {
+                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                var hoverAnimated =
+                    DependencyPropertyHelper.GetValueSource(minimizeSurface!, Border.BackgroundProperty).IsAnimated &&
+                    DependencyPropertyHelper.GetValueSource(minimizeSurface, Border.BorderBrushProperty).IsAnimated;
+                MotionBehavior.ClearInputForValidation(minimizeInteraction!);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                Must(hoverAnimated, "#373：顶栏「收起」指针悬停未平滑过渡暖胶囊底与细暖边。");
+            }
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                var hoverMatches =
+                    ReferenceEquals(minimizeSurface!.Background, hoverFill) &&
+                    ReferenceEquals(minimizeSurface.BorderBrush, hoverBorder) &&
+                    minimizeSurface.BorderThickness == new Thickness(1);
+
+                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: true);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                var pressMatches =
+                    ReferenceEquals(minimizeSurface.Background, pressedFill) &&
+                    minimizeSurface.RenderTransform is ScaleTransform scale &&
+                    Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                    Math.Abs(scale.ScaleY - 0.97) < 0.001;
+
+                MotionBehavior.ClearInputForValidation(minimizeInteraction!);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                var restoredMatches =
+                    minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                    minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
+                Must(hoverMatches && pressMatches && restoredMatches,
+                    "#373：顶栏「收起」悬停/按压终态或移开恢复全透明状态不符。");
+            }
+        }
+
+        window.Activate();
+        Keyboard.Focus(minimize);
+        FocusVisualState.SetIsKeyboardFocusVisible(minimize, true);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+        var keyboardFocusMatches =
+            KeyboardFocusPolicy.KeyboardFocusDrawnOnce(minimize) &&
+            ReferenceEquals(minimizeFocusRing!.BorderBrush, activeBrush) &&
+            minimizeFocusRing.BorderThickness == new Thickness(2) &&
+            ReferenceEquals(minimizeFocusCapsule!.Background, hoverFill) &&
+            ReferenceEquals(minimizeFocusCapsule.BorderBrush, hoverBorder) &&
+            minimizeFocusCapsule.BorderThickness == new Thickness(1);
+        FocusVisualState.SetIsKeyboardFocusVisible(minimize, false);
+        Keyboard.ClearFocus();
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        Must(keyboardFocusMatches,
+            "#373：顶栏「收起」键盘聚焦未同时浮现暖胶囊底与细暖边并点亮单层 2 DIP ActiveBrush 焦点环。");
+
+        foreach (var width in new[] { 460d, 400d })
+        {
+            window.Width = width;
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+            var header = window.DragHeader;
+            Rect HeaderRect(FrameworkElement element) =>
+                new(element.TranslatePoint(new Point(0, 0), header), new Size(element.ActualWidth, element.ActualHeight));
+            var headingRect = HeaderRect(heading);
+            var badgeRect = HeaderRect(countBadge);
+            var ackRect = HeaderRect(acknowledgeAll!);
+            var minRect = HeaderRect(minimize);
+            var centerY = (headingRect.Top + headingRect.Bottom) / 2;
+            var sameLineAndNoOverlap =
+                Math.Abs(window.ActualWidth - width) <= 1.0 &&
+                headingRect.Left >= -0.5 &&
+                headingRect.Right <= badgeRect.Left - 8.5 &&
+                badgeRect.Right <= ackRect.Left + 0.5 &&
+                ackRect.Right <= minRect.Left - 4.0 &&
+                minRect.Right <= header.ActualWidth + 0.5 &&
+                new[] { badgeRect, ackRect, minRect }.All(rect =>
+                    Math.Abs(((rect.Top + rect.Bottom) / 2) - centerY) <= 2.0);
+            var noTextClipped = new[]
+                {
+                    (Container: (FrameworkElement)header, Text: heading),
+                    (Container: countBadge, Text: countText!),
+                    (Container: acknowledgeAll!, Text: VisualDescendants<TextBlock>(acknowledgeAll!).Single()),
+                    (Container: minimize, Text: VisualDescendants<TextBlock>(minimize).Single())
+                }
+                .All(pair =>
+                {
+                    var origin = pair.Text.TranslatePoint(new Point(0, 0), pair.Container);
+                    return pair.Text.ActualWidth > 0 &&
+                           pair.Text.ActualHeight > 0 &&
+                           origin.X >= -0.5 &&
+                           origin.Y >= -0.5 &&
+                           origin.X + pair.Text.ActualWidth <= pair.Container.ActualWidth + 0.5 &&
+                           origin.Y + pair.Text.ActualHeight <= pair.Container.ActualHeight + 0.5;
+                });
+            Must(sameLineAndNoOverlap && noTextClipped,
+                $"#373：宽度 {width:0} DIP 下顶栏标题、计数胶囊、全部知道了与收起按钮出现重叠或裁切：" +
+                $"heading={headingRect}, badge={badgeRect}, ack={ackRect}, min={minRect}, headerWidth={header.ActualWidth:0.##}。");
+        }
+        window.Width = 460;
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+
+        static MouseButtonEventArgs CreateHeaderMouseDown() =>
+            new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonDownEvent
+            };
+        var dragBefore = window.NativeWindowDragRequestCount;
+        window.DragHeader.RaiseEvent(CreateHeaderMouseDown());
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        Must(window.NativeWindowDragRequestCount == dragBefore + 1, "#373：顶栏空白处拖拽未正常生效。");
+
+        acknowledgeAll!.RaiseEvent(CreateHeaderMouseDown());
+        VisualDescendants<TextBlock>(acknowledgeAll).Single().RaiseEvent(CreateHeaderMouseDown());
+        minimize.RaiseEvent(CreateHeaderMouseDown());
+        VisualDescendants<TextBlock>(minimize).Single().RaiseEvent(CreateHeaderMouseDown());
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        Must(window.NativeWindowDragRequestCount == dragBefore + 1,
+            "#373：点击顶栏「全部知道了」或「收起」按钮误触发了窗口拖拽。");
+
+        minimize.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        var minimizedOk = window.WindowState == WindowState.Minimized;
+        window.WindowState = WindowState.Normal;
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+        Must(minimizedOk, "#373：点击顶栏「收起」按钮未将窗口最小化。");
+        return true;
+    }
+
+    private static bool VerifyReminderCenterSharedLeftAxisAndScheduleWrapping(ReminderCenterWindow window)
+    {
+        const string longTitle =
+            "这是一条用于验证提醒中心共同左轴与计划时间流式换行的超长便签正文标题，确保超过两行折叠阈值并挂载展开全文按钮以完成七要素同轴核验";
+        var longKey = new ActiveReminderOccurrenceKey(
+            "identity-long-axis-rule",
+            new DateTimeOffset(2031, 4, 5, 1, 30, 0, TimeSpan.Zero));
+        window.AddEntry(new ReminderCenterItem(
+            longKey,
+            new NoteRecord(
+                "identity-long-axis-note",
+                longTitle,
+                "2031-04-05",
+                false,
+                Array.Empty<string>(),
+                NoReminder.Instance),
+            2,
+            0));
+        try
+        {
+            window.SetDeliveryReady(longKey);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+
+            var row = VisualDescendants<Border>(window).Single(border =>
+                border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == longKey);
+            var snoozeButton = FindEntryButton(row, "稍后提醒：")
+                ?? throw new InvalidOperationException("#373：缺少稍后提醒按钮。");
+            var snoozeMenu = snoozeButton.ContextMenu
+                ?? throw new InvalidOperationException("#373：缺少稍后提醒菜单。");
+            SelectReminderSnoozeMenuItem(window, snoozeButton, snoozeMenu, ReminderSnoozeOption.Custom);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+
+            var sourceLabel = VisualDescendants<TextBlock>(row)
+                .Single(text => string.Equals(text.Text, "便签", StringComparison.Ordinal));
+            var title = VisualDescendants<TextBlock>(row)
+                .Single(text => string.Equals(text.Text, longTitle, StringComparison.Ordinal));
+            var disclosure = VisualDescendants<Button>(row).SingleOrDefault(button =>
+                string.Equals(AutomationProperties.GetAutomationId(button), "ReminderEntryTitleDisclosure", StringComparison.Ordinal));
+            var scheduleFlow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryScheduleFlow", StringComparison.Ordinal));
+            var moment = VisualDescendants<TextBlock>(scheduleFlow).Single(text =>
+                string.Equals(AutomationProperties.GetAutomationId(text), "ReminderEntryScheduledMoment", StringComparison.Ordinal));
+            var zone = VisualDescendants<TextBlock>(scheduleFlow).Single(text =>
+                string.Equals(AutomationProperties.GetAutomationId(text), "ReminderEntryScheduledTimeZone", StringComparison.Ordinal));
+            var primaryActions = VisualDescendants<WrapPanel>(row).Single(panel =>
+                string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsPrimaryRow", StringComparison.Ordinal));
+            var secondaryActions = VisualDescendants<WrapPanel>(row).Single(panel =>
+                string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryActionsSecondaryRow", StringComparison.Ordinal));
+            var customPanel = VisualDescendants<StackPanel>(row).SingleOrDefault(panel =>
+                string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryCustomSnoozePanel", StringComparison.Ordinal));
+            Must(disclosure is { IsVisible: true } && customPanel is { IsVisible: true },
+                "#373：长标题展开按钮或自定义稍后表单未可见挂载。");
+
+            foreach (var width in new[] { 460d, 400d })
+            {
+                window.Width = width;
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+
+                double LeftInWindow(FrameworkElement element) => element.TranslatePoint(new Point(0, 0), window).X;
+                var axisXs = new (string Name, double X)[]
+                {
+                    ("source", LeftInWindow(sourceLabel)),
+                    ("title", LeftInWindow(title)),
+                    ("disclosure", LeftInWindow(disclosure!)),
+                    ("scheduleFlow", LeftInWindow(scheduleFlow)),
+                    ("moment", LeftInWindow(moment)),
+                    ("primaryRow", LeftInWindow(primaryActions)),
+                    ("primaryFirst", LeftInWindow((FrameworkElement)primaryActions.Children[0])),
+                    ("secondaryRow", LeftInWindow(secondaryActions)),
+                    ("secondaryFirst", LeftInWindow((FrameworkElement)secondaryActions.Children[0])),
+                    ("customPanel", LeftInWindow(customPanel!))
+                };
+                var minX = axisXs.Min(item => item.X);
+                var maxX = axisXs.Max(item => item.X);
+                Must(maxX - minX <= 0.5,
+                    $"#373：宽度 {width:0} DIP 下来源类别、正文标题、长标题展开按钮、计划时间行、两行动作组及自定义稍后表单未共享同一内容左轴（偏差 {maxX - minX:0.###} > 0.5 DIP）：" +
+                    string.Join(", ", axisXs.Select(item => $"{item.Name}={item.X:0.##}")));
+
+                var momentOrigin = moment.TranslatePoint(new Point(0, 0), scheduleFlow);
+                var zoneOrigin = zone.TranslatePoint(new Point(0, 0), scheduleFlow);
+                if (Math.Abs(width - 460) < 0.1)
+                {
+                    Must(Math.Abs(momentOrigin.Y - zoneOrigin.Y) <= 0.5 &&
+                         zoneOrigin.X >= momentOrigin.X + moment.ActualWidth - 0.5,
+                        $"#373：460 DIP 下原计划时刻与（北京时间）未自然同行：moment=({momentOrigin.X:0.##},{momentOrigin.Y:0.##},{moment.ActualWidth:0.##}), " +
+                        $"zone=({zoneOrigin.X:0.##},{zoneOrigin.Y:0.##},{zone.ActualWidth:0.##}), flowWidth={scheduleFlow.ActualWidth:0.##}。");
+                }
+                else
+                {
+                    Must(zoneOrigin.Y > momentOrigin.Y + 0.5 &&
+                         Math.Abs(LeftInWindow(zone) - LeftInWindow(sourceLabel)) <= 0.5,
+                        $"#373：400 DIP 下（北京时间）未整段换入次行左对齐：moment=({momentOrigin.X:0.##},{momentOrigin.Y:0.##},{moment.ActualWidth:0.##}), " +
+                        $"zone=({zoneOrigin.X:0.##},{zoneOrigin.Y:0.##},{zone.ActualWidth:0.##}), flowWidth={scheduleFlow.ActualWidth:0.##}。");
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            window.RemoveEntry(longKey);
+            window.Width = 460;
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+        }
     }
 
     private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>

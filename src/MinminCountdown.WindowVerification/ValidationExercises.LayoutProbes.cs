@@ -651,12 +651,25 @@ internal static partial class ValidationExercises
             var warningAccent = Application.Current.FindResource("WarningAccentBrush");
             var reminderCard = Application.Current.FindResource("ReminderCardBrush");
             var reminderPage = Application.Current.FindResource("ReminderPageBrush");
+            var whisperBorder = Application.Current.FindResource("WhisperBorderBrush");
+            var cardAltBrush = Application.Current.FindResource("CardAltBrush");
+            var secondaryCapsuleBorder = Application.Current.FindResource("SecondaryCapsuleBorderBrush");
             var sourceNoteIcon = Application.Current.FindResource("SourceNoteIconBrush");
             var noteLineBrush = Application.Current.FindResource("NoteLineBrush");
             var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
             var pinkAccentStrong = Application.Current.FindResource("PinkAccentStrongBrush");
             var inkBrush = Application.Current.FindResource("InkBrush");
-            if (window.Content is not Border surface ||
+            if (reminderPage is not SolidColorBrush { IsFrozen: true } pageSolid ||
+                pageSolid.Color != Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) ||
+                reminderCard is not SolidColorBrush { IsFrozen: true } cardSolid ||
+                cardSolid.Color != Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) ||
+                whisperBorder is not SolidColorBrush { IsFrozen: true } whisperSolid ||
+                whisperSolid.Color != Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0) ||
+                cardAltBrush is not SolidColorBrush { IsFrozen: true } cardAltSolid ||
+                cardAltSolid.Color != Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5) ||
+                secondaryCapsuleBorder is not SolidColorBrush { IsFrozen: true } snoozeBorderSolid ||
+                snoozeBorderSolid.Color != Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0) ||
+                window.Content is not Border surface ||
                 !ReferenceEquals(surface.Background, reminderPage))
             {
                 return false;
@@ -666,7 +679,10 @@ internal static partial class ValidationExercises
             {
                 var row = VisualDescendants<Border>(window).Single(border =>
                     border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == key);
-                if (!ReferenceEquals(row.Background, reminderCard))
+                if (!ReferenceEquals(row.Background, reminderCard) ||
+                    row.BorderThickness != new Thickness(1) ||
+                    !ReferenceEquals(row.BorderBrush, whisperBorder) ||
+                    row.CornerRadius != new CornerRadius(12))
                 {
                     return false;
                 }
@@ -714,11 +730,13 @@ internal static partial class ValidationExercises
                 var iconMark = iconBlock is null
                     ? null
                     : VisualDescendants<System.Windows.Shapes.Path>(iconBlock).SingleOrDefault();
-                // #367：40 x 40 来源容器保留 1 DIP 暖边；便签文档显式 18 x 18 等比居中。
+                // #367/#372：40 x 40 来源容器保留 1 DIP 暖边并统一 8 DIP 卡片圆角（小于外层卡片 12 DIP 圆角）；便签文档显式 18 x 18 等比居中。
                 if (iconBlock is null ||
                     iconBlock.Focusable ||
                     iconBlock.ActualWidth != 40 ||
                     iconBlock.ActualHeight != 40 ||
+                    iconBlock.CornerRadius != new CornerRadius(8) ||
+                    row.CornerRadius.TopLeft <= iconBlock.CornerRadius.TopLeft ||
                     iconBlock.BorderThickness != new Thickness(1) ||
                     !ReferenceEquals(iconBlock.Background, expectedIconBrush) ||
                     !ReferenceEquals(iconBlock.BorderBrush, expectedIconBorder) ||
@@ -769,18 +787,30 @@ internal static partial class ValidationExercises
                     part.ActualWidth > 0 &&
                     part.TranslatePoint(new Point(part.ActualWidth, 0), row).X <=
                         row.ActualWidth - row.BorderThickness.Right - row.Padding.Right + 0.5);
-                var divider = VisualDescendants<Border>(row).Any(border =>
+                var dividerBorder = VisualDescendants<Border>(row).SingleOrDefault(border =>
+                    border.TemplatedParent is null &&
                     border.Child is null &&
                     Math.Abs(border.Height - 1) < 0.01);
+                var divider = dividerBorder is not null &&
+                    ReferenceEquals(dividerBorder.Background, whisperBorder);
                 var legacySnoozeFrame = VisualDescendants<Grid>(row).SingleOrDefault(grid =>
                     string.Equals(
                         AutomationProperties.GetAutomationId(grid),
                         "ReminderEntrySnoozeChoiceFrame",
                         StringComparison.Ordinal));
                 var snoozeButton = FindEntryButton(row, "稍后提醒：");
+                snoozeButton?.ApplyTemplate();
+                var snoozeSurface = snoozeButton?.Template?.FindName("Surface", snoozeButton) as Border;
                 var snoozeMenuButtonMatches =
                     legacySnoozeFrame is null &&
                     snoozeButton is not null &&
+                    snoozeButton.ReadLocalValue(Control.BackgroundProperty) == DependencyProperty.UnsetValue &&
+                    snoozeButton.ReadLocalValue(Control.BorderBrushProperty) == DependencyProperty.UnsetValue &&
+                    ReferenceEquals(snoozeButton.Background, cardAltBrush) &&
+                    ReferenceEquals(snoozeButton.BorderBrush, secondaryCapsuleBorder) &&
+                    snoozeSurface is not null &&
+                    ReferenceEquals(snoozeSurface.Background, cardAltBrush) &&
+                    ReferenceEquals(snoozeSurface.BorderBrush, secondaryCapsuleBorder) &&
                     ButtonHasIconTextAndChevron(snoozeButton, "稍后提醒") &&
                     snoozeButton.Content is StackPanel snoozeContent &&
                     snoozeContent.Children[2] is System.Windows.Shapes.Path chevron &&
@@ -817,7 +847,7 @@ internal static partial class ValidationExercises
                 }
             }
 
-            return true;
+            return VerifyReminderCenterSurfacesContrastMotionAndHighContrast(window, surface, noteKey, countdownKey);
         }
         finally
         {
@@ -826,6 +856,212 @@ internal static partial class ValidationExercises
                 window.Close();
             }
         }
+    }
+
+    private static bool VerifyReminderCenterSurfacesContrastMotionAndHighContrast(
+        ReminderCenterWindow window,
+        Border surface,
+        ActiveReminderOccurrenceKey noteKey,
+        ActiveReminderOccurrenceKey countdownKey)
+    {
+        window.SetDeliveryReady(noteKey);
+        window.ShowDeliveryFailure(countdownKey);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+
+        var noteRow = VisualDescendants<Border>(window).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == noteKey);
+        var countdownRow = VisualDescendants<Border>(window).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == countdownKey);
+        var heading = VisualDescendants<TextBlock>(window).Single(text => text.Text == "提醒中心");
+        var noteSourceText = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "便签");
+        var countdownSourceText = VisualDescendants<TextBlock>(countdownRow).Single(text => text.Text == "倒计时");
+        var noteTitleText = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "视觉标识探针便签");
+        var noteScheduledMoment = VisualDescendants<TextBlock>(noteRow).Single(text =>
+            AutomationProperties.GetAutomationId(text) == "ReminderEntryScheduledMoment");
+        var noteScheduledZone = VisualDescendants<TextBlock>(noteRow).Single(text =>
+            AutomationProperties.GetAutomationId(text) == "ReminderEntryScheduledTimeZone");
+        var deliveryError = VisualDescendants<TextBlock>(countdownRow).Single(text =>
+            AutomationProperties.GetAutomationId(text) == "ReminderEntryDeliveryError");
+        if (!deliveryError.IsVisible)
+        {
+            return false;
+        }
+
+        // #372：清透暖瓷卡片 (#FFFFFDFA) 与暖奶油窗底 (#FFFDF6EF) 上的主文字、辅助时间文字、来源类别文字及危险砖红错误文字对比度均 >= 4.5:1。
+        foreach (var textElement in new[]
+                 {
+                     heading,
+                     noteTitleText,
+                     noteSourceText,
+                     countdownSourceText,
+                     noteScheduledMoment,
+                     noteScheduledZone,
+                     deliveryError
+                 })
+        {
+            if (!ApplicationTheme.MeetsContrast(surface.Background, textElement.Foreground, 4.5) ||
+                !ApplicationTheme.MeetsContrast(noteRow.Background, textElement.Foreground, 4.5))
+            {
+                return false;
+            }
+        }
+
+        // #372：第一行「稍后提醒」复用共享次级胶囊悬停/按压平滑过渡，且不就地修改冻结画刷。
+        var noteSnooze = FindEntryButton(noteRow, "稍后提醒：")!;
+        noteSnooze.ApplyTemplate();
+        var noteSnoozeSurface = (Border)noteSnooze.Template.FindName("Surface", noteSnooze);
+        var noteSnoozeInteraction = (FrameworkElement)noteSnooze.Template.FindName("InteractionSurface", noteSnooze);
+        var cardAlt = (SolidColorBrush)Application.Current.FindResource("CardAltBrush");
+        var capsuleBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleBorderBrush");
+        var hoverFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBrush");
+        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
+        if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
+        {
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            {
+                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                var hoverAnimated =
+                    DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BackgroundProperty).IsAnimated &&
+                    DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BorderBrushProperty).IsAnimated;
+                MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                if (!hoverAnimated)
+                {
+                    return false;
+                }
+            }
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                if (!ReferenceEquals(noteSnoozeSurface.Background, hoverFill) ||
+                    !ReferenceEquals(noteSnoozeSurface.BorderBrush, hoverBorder))
+                {
+                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                    return false;
+                }
+
+                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: true);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                var pressScaleMatches = noteSnoozeSurface.RenderTransform is ScaleTransform scale &&
+                    Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                    Math.Abs(scale.ScaleY - 0.97) < 0.001;
+                if (!ReferenceEquals(noteSnoozeSurface.Background, pressedFill) || !pressScaleMatches)
+                {
+                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                    return false;
+                }
+
+                MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                if (!ReferenceEquals(noteSnoozeSurface.Background, cardAlt) ||
+                    !ReferenceEquals(noteSnoozeSurface.BorderBrush, capsuleBorder) ||
+                    !cardAlt.IsFrozen ||
+                    !capsuleBorder.IsFrozen ||
+                    !hoverFill.IsFrozen ||
+                    !hoverBorder.IsFrozen ||
+                    !pressedFill.IsFrozen)
+                {
+                    return false;
+                }
+            }
+        }
+
+        // #372：运行中开启与关闭系统对比度主题时，窗底、卡片、柔边分隔线、来源图标容器与按钮全部即时切换并完整恢复日间原色。
+        var hcPalette = new ApplicationTheme.SystemContrastPalette(
+            Window: Color.FromRgb(0x0A, 0x12, 0x1E),
+            WindowText: Colors.White,
+            Control: Color.FromRgb(0x1E, 0x2B, 0x3C),
+            ControlText: Colors.White,
+            Highlight: Color.FromRgb(0xFF, 0xE6, 0x00),
+            HighlightText: Colors.Black,
+            GrayText: Color.FromRgb(0x88, 0x99, 0xAA));
+        var noteDivider = VisualDescendants<Border>(noteRow).Single(border =>
+            border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
+        var countdownDivider = VisualDescendants<Border>(countdownRow).Single(border =>
+            border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
+        var noteIconBlock = VisualDescendants<Border>(noteRow).Single(border =>
+            AutomationProperties.GetAutomationId(border) == "ReminderEntrySourceIcon");
+        var countdownIconBlock = VisualDescendants<Border>(countdownRow).Single(border =>
+            AutomationProperties.GetAutomationId(border) == "ReminderEntrySourceIcon");
+        var noteIconPath = VisualDescendants<System.Windows.Shapes.Path>(noteIconBlock).Single();
+        var countdownIconPath = VisualDescendants<System.Windows.Shapes.Path>(countdownIconBlock).Single();
+        var noteAcknowledge = FindEntryButton(noteRow, "知道了：")!;
+        noteAcknowledge.ApplyTemplate();
+        var noteAcknowledgeSurface = (Border)noteAcknowledge.Template.FindName("Surface", noteAcknowledge);
+        var countdownSnooze = FindEntryButton(countdownRow, "稍后提醒：")!;
+        countdownSnooze.ApplyTemplate();
+        var countdownSnoozeSurface = (Border)countdownSnooze.Template.FindName("Surface", countdownSnooze);
+
+        static bool HasSolidColor(Brush? brush, Color expected) =>
+            brush is SolidColorBrush solid && solid.Color == expected;
+
+        using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
+        {
+            hc.ChangeColors(hcPalette);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+
+            if (!HasSolidColor(window.Background, hcPalette.Window) ||
+                !HasSolidColor(surface.Background, hcPalette.Window) ||
+                !HasSolidColor(noteRow.Background, hcPalette.Window) ||
+                !HasSolidColor(noteRow.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(countdownRow.Background, hcPalette.Window) ||
+                !HasSolidColor(countdownRow.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(noteDivider.Background, hcPalette.WindowText) ||
+                !HasSolidColor(countdownDivider.Background, hcPalette.WindowText) ||
+                !HasSolidColor(noteIconBlock.Background, hcPalette.Window) ||
+                !HasSolidColor(noteIconBlock.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(noteIconPath.Stroke, hcPalette.WindowText) ||
+                !HasSolidColor(countdownIconBlock.Background, hcPalette.Window) ||
+                !HasSolidColor(countdownIconBlock.BorderBrush, hcPalette.Highlight) ||
+                !HasSolidColor(countdownIconPath.Stroke, hcPalette.Highlight) ||
+                !HasSolidColor(noteAcknowledgeSurface.Background, hcPalette.Highlight) ||
+                !HasSolidColor(noteAcknowledgeSurface.BorderBrush, hcPalette.Highlight) ||
+                !HasSolidColor(noteAcknowledge.Foreground, hcPalette.HighlightText) ||
+                !HasSolidColor(noteSnoozeSurface.Background, hcPalette.Window) ||
+                !HasSolidColor(noteSnoozeSurface.BorderBrush, hcPalette.WindowText) ||
+                !HasSolidColor(noteSnooze.Foreground, hcPalette.WindowText) ||
+                !HasSolidColor(countdownSnoozeSurface.Background, hcPalette.Control) ||
+                !HasSolidColor(countdownSnoozeSurface.BorderBrush, hcPalette.GrayText) ||
+                !HasSolidColor(countdownSnooze.Foreground, hcPalette.GrayText))
+            {
+                return false;
+            }
+        }
+
+        window.SetDeliveryReady(countdownKey);
+        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        window.UpdateLayout();
+
+        return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
+               HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
+               HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
+               HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+               HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
+               HasSolidColor(countdownRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+               HasSolidColor(noteDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+               HasSolidColor(countdownDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
+               HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xD6, 0x7F)) &&
+               HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xD9, 0xB2)) &&
+               HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x4A, 0x10)) &&
+               HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
+               HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
+               HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
+               noteAcknowledgeSurface.Background is LinearGradientBrush { IsFrozen: true, GradientStops.Count: 2 } restoredGradient &&
+               restoredGradient.GradientStops[0].Color == Color.FromArgb(0xFF, 0xBD, 0x40, 0x5C) &&
+               restoredGradient.GradientStops[1].Color == Color.FromArgb(0xFF, 0xC3, 0x39, 0x57) &&
+               HasSolidColor(noteSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
+               HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0)) &&
+               HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
+               HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0));
     }
 
     private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
@@ -1997,12 +2233,27 @@ internal static partial class ValidationExercises
                     Array.Empty<string>(), NoReminder.Instance),
                 0,
                 0));
+            center.AddEntry(new ReminderCenterItem(
+                new ActiveReminderOccurrenceKey("surface-radius-countdown-rule", dueUtc.AddMinutes(5)),
+                new CountdownReminderSource(new CountdownRecord(
+                    "surface-radius-countdown",
+                    "共享表面圆角探针倒计时",
+                    new DateTimeOffset(2031, 5, 1, 0, 0, 0, TimeSpan.Zero),
+                    Array.Empty<string>())),
+                1,
+                0));
             center.Show();
             WindowValidationInput.Pump(center.Dispatcher);
             samples.Add(new SurfaceRadiusSample("WindowShell", "ReminderCenter.Shell", (center.Content as Border)?.CornerRadius));
             samples.AddRange(VisualDescendants<Border>(center)
                 .Where(border => border.Tag is ActiveReminderOccurrenceKey)
-                .Select(border => new SurfaceRadiusSample("Card", "ReminderCenter.Entry", border.CornerRadius)));
+                .Select(border => new SurfaceRadiusSample("Section", "ReminderCenter.Entry", border.CornerRadius)));
+            samples.AddRange(VisualDescendants<Border>(center)
+                .Where(border => string.Equals(
+                    AutomationProperties.GetAutomationId(border),
+                    "ReminderEntrySourceIcon",
+                    StringComparison.Ordinal))
+                .Select(border => new SurfaceRadiusSample("Card", "ReminderCenter.EntrySourceIcon", border.CornerRadius)));
 
             editor = new ReminderRulesEditorWindow(
                 [
@@ -2044,7 +2295,8 @@ internal static partial class ValidationExercises
                 "CountdownPreferencesSurface", "CountdownTags.Popup.Child", "SaveCountdownButton.Surface",
                 "SavePreferencesButton.Surface", "NoteDateDisclosure.Surface", "NoteCompletionCheck.Box", "TopmostCheck.Box",
                 "MainWorkspaceTabHost.Parent", "NotesSegmentHost.Parent", "FloatingCountdownRowTint", "FloatingCountdownVectorCard",
-                "FloatingNoteCard", "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry", "RulesEditor.Shell",
+                "FloatingNoteCard", "FloatingNoteOverflowMenu", "ReminderCenter.Shell", "ReminderCenter.Entry",
+                "ReminderCenter.EntrySourceIcon", "RulesEditor.Shell",
                 "RulesEditor.RuleRow", "RulesEditor.FormCard"
             };
             var missing = requiredElements

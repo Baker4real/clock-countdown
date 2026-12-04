@@ -1103,8 +1103,8 @@ internal static partial class ValidationReport
     }
 
     // 提醒中心代表态真实帧：与 AI 目标图同一画面（单条便签条目、计划 2026-09-10 00:36
-    // 北京时间、真实 render probe 与送达写盘确认后处置动作启用）。像素只证明白底页面、
-    // 暖黄卡、待处理徽章、主行动按钮与便签来源图标都在场，不钉逐像素基线。
+    // 北京时间、真实 render probe 与送达写盘确认后处置动作启用）。#372 起像素证明暖奶油页面 (#FDF6EF)、
+    // 清透暖瓷卡 (#FFFDFA)、待处理徽章、主行动按钮与便签来源图标都在场，不钉逐像素基线。
     private static ReminderCenterCaptureValidation ValidateReminderCenterRepresentativeCapture()
     {
         const int captureWidth = 460;
@@ -1224,11 +1224,11 @@ internal static partial class ValidationReport
             var blue = pixels[index];
             var green = pixels[index + 1];
             var red = pixels[index + 2];
-            if (Matches(red, green, blue, 0xFE, 0xFE, 0xFE))
+            if (Matches(red, green, blue, 0xFD, 0xF6, 0xEF, 2))
             {
                 pageWhite++;
             }
-            else if (Matches(red, green, blue, 0xFE, 0xF9, 0xE8))
+            else if (Matches(red, green, blue, 0xFF, 0xFD, 0xFA, 2))
             {
                 warmCard++;
             }
@@ -1271,10 +1271,11 @@ internal static partial class ValidationReport
             int blue,
             int expectedRed,
             int expectedGreen,
-            int expectedBlue) =>
-            Math.Abs(red - expectedRed) <= 4 &&
-            Math.Abs(green - expectedGreen) <= 4 &&
-            Math.Abs(blue - expectedBlue) <= 4;
+            int expectedBlue,
+            int tolerance = 4) =>
+            Math.Abs(red - expectedRed) <= tolerance &&
+            Math.Abs(green - expectedGreen) <= tolerance &&
+            Math.Abs(blue - expectedBlue) <= tolerance;
     }
 
     private static bool FiltersEqual(

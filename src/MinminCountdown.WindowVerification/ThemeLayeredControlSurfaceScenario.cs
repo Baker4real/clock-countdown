@@ -24,6 +24,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         var failures = new List<string>();
         MainWindow? main = null;
         ReminderRulesEditorWindow? editor = null;
+        ReminderCenterWindow? reminderCenter = null;
         var settingsPath = Path.Combine(
             Path.GetTempPath(),
             $"MinminCountdown-theme-layers-{Guid.NewGuid():N}.settings.json");
@@ -72,8 +73,13 @@ internal static class ThemeLayeredControlSurfaceScenario
             VerifySecondary(editor, globalSecondary, "SecondaryButton", "CanvasBrush", failures);
             VerifyPrimary(editor, globalPrimary, "PrimaryButton", failures);
 
-            VerifyHighContrastAndRestore(theme, main, editor, name, date, combo,
-                mainPrimary, globalPrimary, mainSecondary, mainSolidSecondary, globalSecondary, failures);
+            var reminderNoteKey = new ActiveReminderOccurrenceKey("theme-layers-note-rule", FixtureUtc.AddMinutes(-5));
+            var reminderCountdownKey = new ActiveReminderOccurrenceKey("theme-layers-countdown-rule", FixtureUtc.AddMinutes(-2));
+            reminderCenter = CreateReminderCenterWindow(reminderNoteKey, reminderCountdownKey);
+            VerifyReminderCenterSurfacesAndSnoozeButton(reminderCenter, reminderNoteKey, reminderCountdownKey, failures);
+
+            VerifyHighContrastAndRestore(theme, main, editor, reminderCenter, reminderNoteKey, reminderCountdownKey,
+                name, date, combo, mainPrimary, globalPrimary, mainSecondary, mainSolidSecondary, globalSecondary, failures);
         }
         catch (Exception exception)
         {
@@ -81,6 +87,11 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
         finally
         {
+            if (reminderCenter is not null)
+            {
+                reminderCenter.ForceClose();
+                WindowValidationInput.Pump(reminderCenter.Dispatcher);
+            }
             if (editor is not null)
             {
                 editor.Close();
@@ -107,6 +118,8 @@ internal static class ThemeLayeredControlSurfaceScenario
         foreach (var (key, color) in new[]
                  {
                      ("WhisperBorderBrush", "#F2DCD0"),
+                     ("ReminderPageBrush", "#FDF6EF"),
+                     ("ReminderCardBrush", "#FFFDFA"),
                      ("SecondaryCapsuleBrush", "#F9EAE1"),
                      ("SecondaryCapsuleBorderBrush", "#EBCAC0"),
                      ("SecondaryCapsuleHoverBrush", "#FCEEE7"),
@@ -526,6 +539,163 @@ internal static class ThemeLayeredControlSurfaceScenario
         WindowValidationInput.Pump(host.Dispatcher);
     }
 
+    private static ReminderCenterWindow CreateReminderCenterWindow(
+        ActiveReminderOccurrenceKey noteKey,
+        ActiveReminderOccurrenceKey countdownKey)
+    {
+        var center = new ReminderCenterWindow
+        {
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20_000,
+            Top = -20_000,
+            Opacity = 0
+        };
+        center.AddEntry(new ReminderCenterItem(
+            noteKey,
+            new NoteRecord("theme-layers-note", "提醒中心暖瓷色温验证便签", "2038-07-08", false,
+                Array.Empty<string>(), NoReminder.Instance),
+            0,
+            0));
+        center.AddEntry(new ReminderCenterItem(
+            countdownKey,
+            new CountdownReminderSource(new CountdownRecord(
+                "theme-layers-countdown",
+                "提醒中心暖瓷色温验证倒计时",
+                FixtureUtc.AddDays(3),
+                Array.Empty<string>())),
+            1,
+            0));
+        center.Show();
+        center.SetDeliveryReady(noteKey);
+        center.ShowDeliveryFailure(countdownKey);
+        WindowValidationInput.Pump(center.Dispatcher);
+        center.UpdateLayout();
+        return center;
+    }
+
+    private static void VerifyReminderCenterSurfacesAndSnoozeButton(
+        ReminderCenterWindow center,
+        ActiveReminderOccurrenceKey noteKey,
+        ActiveReminderOccurrenceKey countdownKey,
+        ICollection<string> failures)
+    {
+        if (center.Content is not Border pageSurface)
+        {
+            failures.Add("ReminderCenterWindow.Content 不是 Border。");
+            return;
+        }
+
+        RequireSameBrush(pageSurface.Background, ExpectedBrush("ReminderPageBrush", "#FDF6EF"),
+            "提醒中心暖奶油窗底", failures);
+        var whisperBorder = ExpectedBrush("WhisperBorderBrush", "#F2DCD0");
+        var reminderCard = ExpectedBrush("ReminderCardBrush", "#FFFDFA");
+        var noteRow = VisualDescendants<Border>(center).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey key && key == noteKey);
+        var countdownRow = VisualDescendants<Border>(center).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey key && key == countdownKey);
+        foreach (var (row, label) in new[] { (noteRow, "便签卡"), (countdownRow, "倒计时卡") })
+        {
+            RequireSameBrush(row.Background, reminderCard, $"提醒中心{label}清透暖瓷底", failures);
+            RequireSameBrush(row.BorderBrush, whisperBorder, $"提醒中心{label}柔边外框", failures);
+            if (row.CornerRadius != new CornerRadius(12) || row.BorderThickness != new Thickness(1))
+                failures.Add($"提醒中心{label}圆角/边厚不符：radius={row.CornerRadius}，border={row.BorderThickness}。");
+            var divider = VisualDescendants<Border>(row).SingleOrDefault(border =>
+                border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
+            RequireSameBrush(divider?.Background, whisperBorder, $"提醒中心{label}中部柔边分隔线", failures);
+            var sourceIcon = ByAutomationId<Border>(row, "ReminderEntrySourceIcon");
+            if (sourceIcon.CornerRadius != new CornerRadius(8))
+                failures.Add($"提醒中心{label}来源图标圆角应为 8 DIP，实际为 {sourceIcon.CornerRadius}。");
+        }
+
+        var noteIcon = ByAutomationId<Border>(noteRow, "ReminderEntrySourceIcon");
+        RequireSameBrush(noteIcon.Background, ExpectedBrush("SourceNoteIconBrush", "#FED67F"), "便签来源图标暖黄底", failures);
+        RequireSameBrush(noteIcon.BorderBrush, ExpectedBrush("NoteLineBrush", "#F6D9B2"), "便签来源图标暖边", failures);
+        var countdownIcon = ByAutomationId<Border>(countdownRow, "ReminderEntrySourceIcon");
+        RequireSameBrush(countdownIcon.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"), "倒计时来源图标柔粉底", failures);
+        RequireSameBrush(countdownIcon.BorderBrush, ExpectedBrush("PinkAccentStrongBrush", "#C33957"), "倒计时来源图标粉边", failures);
+
+        var snooze = ByAutomationId<Button>(noteRow, "ReminderEntrySnoozeButton");
+        snooze.ApplyTemplate();
+        center.UpdateLayout();
+        if (snooze.Template?.FindName("Surface", snooze) is not Border surface ||
+            snooze.Template.FindName("InteractionSurface", snooze) is not FrameworkElement interaction)
+        {
+            failures.Add("ReminderEntrySnoozeButton 缺少真实 Surface/InteractionSurface。");
+            return;
+        }
+        if (snooze.ReadLocalValue(Control.BackgroundProperty) != DependencyProperty.UnsetValue ||
+            snooze.ReadLocalValue(Control.BorderBrushProperty) != DependencyProperty.UnsetValue)
+        {
+            failures.Add("ReminderEntrySnoozeButton 不应以控件本地值覆盖 Background/BorderBrush，避免阻断禁用/高对比状态行为。");
+        }
+
+        var normalFill = ExpectedBrush("CardAltBrush", "#FEF9F5");
+        var normalBorder = ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0");
+        RequireSameBrush(surface.Background, normalFill, "稍后提醒常态清透浅暖瓷填充", failures);
+        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒常态柔和陶土边", failures);
+        if (surface.Background is SolidColorBrush snoozeBg &&
+            snooze.Foreground is SolidColorBrush snoozeFg &&
+            noteRow.Background is SolidColorBrush cardBg)
+        {
+            var snoozeContrast = ContrastRatio(snoozeBg.Color, snoozeFg.Color);
+            if (snoozeContrast < 7)
+                failures.Add($"稍后提醒浓墨文字对比度 {snoozeContrast:0.####} < 7:1。");
+            if (snoozeBg.Color == cardBg.Color)
+                failures.Add("稍后提醒常态 CardAltBrush 与外侧 ReminderCardBrush 缺少表面区分。");
+        }
+
+        SetButtonInput(center, interaction, isMouseOver: true, isPressed: false);
+        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7"), "稍后提醒悬停填充", failures);
+        RequireSameBrush(surface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"), "稍后提醒悬停边", failures);
+
+        SetButtonInput(center, interaction, isMouseOver: true, isPressed: true);
+        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8"), "稍后提醒按压填充", failures);
+        if (surface.RenderTransform is not ScaleTransform scale ||
+            Math.Abs(scale.ScaleX - 0.97) > 0.001 ||
+            Math.Abs(scale.ScaleY - 0.97) > 0.001)
+        {
+            failures.Add($"稍后提醒按压未复用 0.97 微缩放：{surface.RenderTransform}。");
+        }
+        MotionBehavior.ClearInputForValidation(interaction);
+        WindowValidationInput.Pump(center.Dispatcher);
+        center.UpdateLayout();
+        RequireSameBrush(surface.Background, normalFill, "稍后提醒结束交互后恢复浅暖瓷填充", failures);
+        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒结束交互后恢复柔和陶土边", failures);
+
+        var heading = VisualDescendants<TextBlock>(center).Single(text => text.Text == "提醒中心");
+        var noteSource = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "便签");
+        var countdownSource = VisualDescendants<TextBlock>(countdownRow).Single(text => text.Text == "倒计时");
+        var noteTitle = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "提醒中心暖瓷色温验证便签");
+        var scheduledMoment = ByAutomationId<TextBlock>(noteRow, "ReminderEntryScheduledMoment");
+        var deliveryError = ByAutomationId<TextBlock>(countdownRow, "ReminderEntryDeliveryError");
+        foreach (var (textElement, name) in new[]
+                 {
+                     (heading, "窗口主标题"),
+                     (noteTitle, "卡片主文字"),
+                     (noteSource, "便签来源类别文字"),
+                     (countdownSource, "倒计时来源类别文字"),
+                     (scheduledMoment, "辅助时间文字"),
+                     (deliveryError, "危险错误文字")
+                 })
+        {
+            if (textElement.Foreground is not SolidColorBrush fg ||
+                pageSurface.Background is not SolidColorBrush pageBg ||
+                noteRow.Background is not SolidColorBrush entryCardBg)
+            {
+                failures.Add($"提醒中心 {name} 缺少实心前景/背景画刷。");
+                continue;
+            }
+            var cardRatio = ContrastRatio(entryCardBg.Color, fg.Color);
+            var pageRatio = ContrastRatio(pageBg.Color, fg.Color);
+            if (cardRatio < 4.5)
+                failures.Add($"提醒中心 {name} 在清透暖瓷卡片上的对比度 {cardRatio:0.####} < 4.5:1。");
+            if (pageRatio < 4.5)
+                failures.Add($"提醒中心 {name} 在暖奶油窗底上的对比度 {pageRatio:0.####} < 4.5:1。");
+        }
+    }
+
     private static void VerifyPrimary(Window host, Button button, string label, ICollection<string> failures)
     {
         button.ApplyTemplate();
@@ -595,6 +765,9 @@ internal static class ThemeLayeredControlSurfaceScenario
         ApplicationTheme theme,
         MainWindow main,
         Window editor,
+        ReminderCenterWindow reminderCenter,
+        ActiveReminderOccurrenceKey reminderNoteKey,
+        ActiveReminderOccurrenceKey reminderCountdownKey,
         Control name,
         Control date,
         Control combo,
@@ -669,12 +842,72 @@ internal static class ThemeLayeredControlSurfaceScenario
             }
             RequireSolidColor(Application.Current.TryFindResource("WhisperBorderBrush") as Brush,
                 HighContrastPalette.WindowText, "系统高对比容器柔边 WindowText", failures);
+
+            WindowValidationInput.Pump(reminderCenter.Dispatcher);
+            reminderCenter.UpdateLayout();
+            var reminderPageSurface = (Border)reminderCenter.Content;
+            var reminderNoteRow = VisualDescendants<Border>(reminderCenter).Single(border =>
+                border.Tag is ActiveReminderOccurrenceKey key && key == reminderNoteKey);
+            var reminderCountdownRow = VisualDescendants<Border>(reminderCenter).Single(border =>
+                border.Tag is ActiveReminderOccurrenceKey key && key == reminderCountdownKey);
+            var reminderNoteDivider = VisualDescendants<Border>(reminderNoteRow).Single(border =>
+                border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
+            var reminderNoteIcon = ByAutomationId<Border>(reminderNoteRow, "ReminderEntrySourceIcon");
+            var reminderCountdownIcon = ByAutomationId<Border>(reminderCountdownRow, "ReminderEntrySourceIcon");
+            var reminderNoteSnooze = ByAutomationId<Button>(reminderNoteRow, "ReminderEntrySnoozeButton");
+            var reminderDisabledSnooze = ByAutomationId<Button>(reminderCountdownRow, "ReminderEntrySnoozeButton");
+            reminderNoteSnooze.ApplyTemplate();
+            reminderDisabledSnooze.ApplyTemplate();
+            RequireSolidColor(reminderPageSurface.Background, HighContrastPalette.Window, "系统高对比提醒中心窗底 Window", failures);
+            RequireSolidColor(reminderNoteRow.Background, HighContrastPalette.Window, "系统高对比提醒中心卡片 Window", failures);
+            RequireSolidColor(reminderNoteRow.BorderBrush, HighContrastPalette.WindowText, "系统高对比提醒中心卡片柔边 WindowText", failures);
+            RequireSolidColor(reminderNoteDivider.Background, HighContrastPalette.WindowText, "系统高对比提醒中心分隔线 WindowText", failures);
+            RequireSolidColor(reminderNoteIcon.Background, HighContrastPalette.Window, "系统高对比便签来源图标底 Window", failures);
+            RequireSolidColor(reminderNoteIcon.BorderBrush, HighContrastPalette.WindowText, "系统高对比便签来源图标边 WindowText", failures);
+            RequireSolidColor(reminderCountdownIcon.Background, HighContrastPalette.Window, "系统高对比倒计时来源图标底 Window", failures);
+            RequireSolidColor(reminderCountdownIcon.BorderBrush, HighContrastPalette.Highlight, "系统高对比倒计时来源图标边 Highlight", failures);
+            RequireSolidColor(RequiredSurface(reminderNoteSnooze).Background, HighContrastPalette.Window, "系统高对比稍后提醒常态底 Window", failures);
+            RequireSolidColor(RequiredSurface(reminderNoteSnooze).BorderBrush, HighContrastPalette.WindowText, "系统高对比稍后提醒常态边 WindowText", failures);
+            RequireSolidColor(RequiredSurface(reminderDisabledSnooze).Background, HighContrastPalette.Control, "系统高对比稍后提醒禁用底 Control", failures);
+            RequireSolidColor(RequiredSurface(reminderDisabledSnooze).BorderBrush, HighContrastPalette.GrayText, "系统高对比稍后提醒禁用边 GrayText", failures);
         }
         theme.Apply();
         ResetPointerAndFocus();
         SettleLayout(main);
         WindowValidationInput.Pump(editor.Dispatcher);
         editor.UpdateLayout();
+        WindowValidationInput.Pump(reminderCenter.Dispatcher);
+        reminderCenter.UpdateLayout();
+        var restoredPageSurface = (Border)reminderCenter.Content;
+        var restoredNoteRow = VisualDescendants<Border>(reminderCenter).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey key && key == reminderNoteKey);
+        var restoredCountdownRow = VisualDescendants<Border>(reminderCenter).Single(border =>
+            border.Tag is ActiveReminderOccurrenceKey key && key == reminderCountdownKey);
+        var restoredNoteDivider = VisualDescendants<Border>(restoredNoteRow).Single(border =>
+            border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
+        var restoredNoteIcon = ByAutomationId<Border>(restoredNoteRow, "ReminderEntrySourceIcon");
+        var restoredCountdownIcon = ByAutomationId<Border>(restoredCountdownRow, "ReminderEntrySourceIcon");
+        var restoredNoteSnooze = ByAutomationId<Button>(restoredNoteRow, "ReminderEntrySnoozeButton");
+        RequireSameBrush(restoredPageSurface.Background, ExpectedBrush("ReminderPageBrush", "#FDF6EF"),
+            "关闭系统高对比后提醒中心窗底 #FDF6EF", failures);
+        RequireSameBrush(restoredNoteRow.Background, ExpectedBrush("ReminderCardBrush", "#FFFDFA"),
+            "关闭系统高对比后提醒中心卡片底 #FFFDFA", failures);
+        RequireSameBrush(restoredNoteRow.BorderBrush, ExpectedBrush("WhisperBorderBrush", "#F2DCD0"),
+            "关闭系统高对比后提醒中心卡片柔边 #F2DCD0", failures);
+        RequireSameBrush(restoredNoteDivider.Background, ExpectedBrush("WhisperBorderBrush", "#F2DCD0"),
+            "关闭系统高对比后提醒中心分隔线 #F2DCD0", failures);
+        RequireSameBrush(restoredNoteIcon.Background, ExpectedBrush("SourceNoteIconBrush", "#FED67F"),
+            "关闭系统高对比后便签来源图标暖黄底", failures);
+        RequireSameBrush(restoredNoteIcon.BorderBrush, ExpectedBrush("NoteLineBrush", "#F6D9B2"),
+            "关闭系统高对比后便签来源图标暖边", failures);
+        RequireSameBrush(restoredCountdownIcon.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"),
+            "关闭系统高对比后倒计时来源图标柔粉底", failures);
+        RequireSameBrush(restoredCountdownIcon.BorderBrush, ExpectedBrush("PinkAccentStrongBrush", "#C33957"),
+            "关闭系统高对比后倒计时来源图标粉边", failures);
+        RequireSameBrush(RequiredSurface(restoredNoteSnooze).Background, ExpectedBrush("CardAltBrush", "#FEF9F5"),
+            "关闭系统高对比后稍后提醒浅暖瓷底", failures);
+        RequireSameBrush(RequiredSurface(restoredNoteSnooze).BorderBrush, ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0"),
+            "关闭系统高对比后稍后提醒柔和陶土边", failures);
         VerifyGradient(Application.Current.TryFindResource("MainActionGradientBrush") as Brush,
             "关闭系统高对比后 MainActionGradientBrush", "#BD405C", "#C33957", failures);
         VerifyGradient(Application.Current.TryFindResource("MainActionHoverGradientBrush") as Brush,

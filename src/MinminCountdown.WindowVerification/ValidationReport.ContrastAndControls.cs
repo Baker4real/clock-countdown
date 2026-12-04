@@ -1070,9 +1070,12 @@ internal static partial class ValidationReport
         {
             theme.Apply();
             var canvas = (Color)Application.Current.FindResource("CanvasColor");
+            var reminderPage = (Color)Application.Current.FindResource("ReminderPageColor");
+            var reminderCard = (Color)Application.Current.FindResource("ReminderCardColor");
             var ink = (Color)Application.Current.FindResource("InkColor");
             var body = (Color)Application.Current.FindResource("BodyColor");
             var muted = (Color)Application.Current.FindResource("MutedColor");
+            var danger = (Color)Application.Current.FindResource("DangerColor");
             var tag = (Color)Application.Current.FindResource("TagColor");
             var note = (Color)Application.Current.FindResource("NoteColor");
             var peachTint = (Color)Application.Current.FindResource("PeachTintColor");
@@ -1083,6 +1086,14 @@ internal static partial class ValidationReport
                 ContrastRatio(canvas, ink) >= 7 &&
                 ContrastRatio(canvas, body) >= 4.5 &&
                 ContrastRatio(canvas, muted) >= 4.5 &&
+                ContrastRatio(reminderPage, ink) >= 7 &&
+                ContrastRatio(reminderPage, body) >= 4.5 &&
+                ContrastRatio(reminderPage, muted) >= 4.5 &&
+                ContrastRatio(reminderPage, danger) >= 4.5 &&
+                ContrastRatio(reminderCard, ink) >= 7 &&
+                ContrastRatio(reminderCard, body) >= 4.5 &&
+                ContrastRatio(reminderCard, muted) >= 4.5 &&
+                ContrastRatio(reminderCard, danger) >= 4.5 &&
                 ContrastRatio(note, ink) >= 4.5 &&
                 ContrastRatio(tag, (Color)Application.Current.FindResource("TagChipTextColor")) >= 4.5 &&
                 ContrastRatio(segmentSelected, segmentSelectedForeground) >= 4.5;
@@ -1093,6 +1104,8 @@ internal static partial class ValidationReport
 
             var focus = (Color)Application.Current.FindResource("ActiveColor");
             if (ContrastRatio(focus, canvas) < 3 ||
+                ContrastRatio(focus, reminderPage) < 3 ||
+                ContrastRatio(focus, reminderCard) < 3 ||
                 ContrastRatio(focus, peachTint) < 3 ||
                 ContrastRatio(focus, note) < 3)
             {
@@ -1188,6 +1201,32 @@ internal static partial class ValidationReport
                         text.Foreground is SolidColorBrush foreground && badge.Background is SolidColorBrush background
                             ? ContrastRatio(foreground.Color, background.Color)
                             : 0);
+                }
+
+                // #372：实测暖奶油窗底与清透暖瓷卡片上的主文字、辅助时间文字与危险错误文字对比度均 >= 4.5:1。
+                var countdownFailureKey = new ActiveReminderOccurrenceKey(
+                    "source-label-countdown-rule",
+                    new DateTimeOffset(2031, 4, 5, 2, 0, 0, TimeSpan.Zero));
+                window.ShowDeliveryFailure(countdownFailureKey);
+                PumpDispatcher();
+                window.UpdateLayout();
+                var pageBackground = (window.Content as Border)?.Background as SolidColorBrush;
+                var cardBackground = reminderCard as SolidColorBrush;
+                var headingText = Descendants<TextBlock>(window).Single(text => text.Text == "提醒中心");
+                var scheduledText = Descendants<TextBlock>(window).First(text =>
+                    AutomationProperties.GetAutomationId(text) == "ReminderEntryScheduledMoment");
+                var deliveryErrorText = Descendants<TextBlock>(window).First(text =>
+                    AutomationProperties.GetAutomationId(text) == "ReminderEntryDeliveryError" && text.IsVisible);
+                var allTextRolesMeetContrast =
+                    pageBackground is not null &&
+                    cardBackground is not null &&
+                    new[] { headingText, scheduledText, deliveryErrorText }.All(text =>
+                        text.Foreground is SolidColorBrush fg &&
+                        ContrastRatio(fg.Color, cardBackground.Color) >= 4.5 &&
+                        ContrastRatio(fg.Color, pageBackground.Color) >= 4.5);
+                if (!allTextRolesMeetContrast)
+                {
+                    measurements.Clear();
                 }
             }
 

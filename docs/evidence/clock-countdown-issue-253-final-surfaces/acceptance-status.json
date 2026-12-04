@@ -80,7 +80,7 @@
   "spec_review": "原P2动态禁动画与P3键盘/刷新覆盖均已闭环；真实负例单项报红，恢复后绿色。",
   "source_binding": {
     "path": "final-source-binding.json",
-    "sha256": "253AFC161335B80AA2C7128A90FAF32B5AD6E67668C7C4ADCD7AA429B4B22CFB",
+    "sha256": "AC520C965E4130F395C375CAD3A3A267474EFF32416FB7339AFFD837C8319E7B",
     "run_artifact_sha256": "D9DF5C1821FFABE474193C652BFA0FE8A4EB57AD747893051F0D37295D3892CD"
   },
   "receipts": [

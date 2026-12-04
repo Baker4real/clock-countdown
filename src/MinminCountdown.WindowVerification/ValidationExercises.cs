@@ -8,7 +8,7 @@ namespace MinminCountdown;
 
 internal static partial class ValidationExercises
 {
-    private static IEnumerable<T> VisualDescendants<T>(DependencyObject root)
+    internal static IEnumerable<T> VisualDescendants<T>(DependencyObject root)
         where T : DependencyObject
     {
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
@@ -255,7 +255,7 @@ internal static partial class ValidationExercises
             renamed && deleted && recordsPreserved && detachedOnly);
     }
 
-    private static void Must(bool condition, string message)
+    internal static void Must(bool condition, string message)
     {
         if (!condition)
         {

@@ -999,6 +999,12 @@ internal static partial class ValidationExercises
 
     public static bool RunReminderCenterRelativeTimeBehavior()
     {
+        const string expandedTitle =
+            "周五下班前请记得把季度复盘的结论、风险与下周行动项整理到共享文档，逐项确认负责人和截止时间，" +
+            "再检查客户反馈里尚未回复的问题，把需要跨团队协调的事项单独标注，并在离开办公室前同步进展甲。";
+        const string collapsedTitle =
+            "周五下班前请记得把季度复盘的结论、风险与下周行动项整理到共享文档，逐项确认负责人和截止时间，" +
+            "再检查客户反馈里尚未回复的问题，把需要跨团队协调的事项单独标注，并在离开办公室前同步进展乙。";
         var dueUtc = new DateTimeOffset(2036, 8, 20, 1, 30, 0, TimeSpan.Zero);
         var settingsPath = Path.Combine(Path.GetTempPath(), $"MinminCountdown-relative-time-{Guid.NewGuid():N}.json");
         ReminderDeliveryCoordinator? coordinator = null;
@@ -1006,53 +1012,200 @@ internal static partial class ValidationExercises
         {
             var clock = new AdvancingValidationClock(dueUtc.AddMinutes(-1));
             var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
-            for (var index = 0; index < 6; index++)
+            foreach (var noteText in new[]
+                     {
+                         "相对时间便签尾项焦点探针",
+                         "相对时间便签自定义稍后草稿探针",
+                         collapsedTitle,
+                         expandedTitle,
+                         "相对时间便签处置失败探针",
+                         "相对时间便签送达失败探针"
+                     })
             {
-                var saved = workspace.Apply(new SaveNoteChange(null, $"相对时间便签 {index}", new DateTime(2036, 8, 20), false,
-                    Array.Empty<string>(), ReminderSchedule.CreateOnce(dueUtc)));
+                var saved = workspace.Apply(new SaveNoteChange(
+                    null,
+                    noteText,
+                    new DateTime(2036, 8, 20),
+                    false,
+                    Array.Empty<string>(),
+                    ReminderSchedule.CreateOnce(dueUtc)));
                 Must(saved.Succeeded, $"无法建立相对时间发生项：{saved.Error}");
             }
+
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
             coordinator.Tick(dueUtc);
             var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("相对时间提醒中心未打开。");
-            WindowValidationInput.Pump(center.Dispatcher);
             center.UpdateLayout();
             var rows = VisualDescendants<Border>(center).Where(row => row.Tag is ActiveReminderOccurrenceKey).ToArray();
+            Must(rows.Length == 6, $"相对时间夹具应含 6 条提醒条目，实际为 {rows.Length}。");
+            Must(
+                WindowValidationInput.WaitUntil(
+                    center.Dispatcher,
+                    () => rows.All(row =>
+                        center.IsAcknowledgeEnabled((ActiveReminderOccurrenceKey)row.Tag) &&
+                        center.IsSnoozeEnabled((ActiveReminderOccurrenceKey)row.Tag)),
+                    timeoutMilliseconds: 3000),
+                "相对时间提醒中心条目未在时限内完成首帧渲染与送达确认。");
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
             var models = rows.Select(row => row.DataContext).ToArray();
             var badges = rows.Select(row => VisualDescendants<Border>(row).Single(border =>
                 AutomationProperties.GetAutomationId(border) == "ReminderEntryPendingBadge")).ToArray();
             var labels = badges.Select(badge => VisualDescendants<TextBlock>(badge).Single()).ToArray();
             var scroller = VisualDescendants<ScrollViewer>(center).Single(scroll => scroll.Content is StackPanel);
-            var focus = FindEntryButton(rows.Last(), "打开便签来源：")!;
-            center.ShowDeliveryFailure((ActiveReminderOccurrenceKey)rows[0].Tag);
-            var error = VisualDescendants<TextBlock>(rows[0]).Single(text =>
+
+            // 送达失败提示与处置失败提示分别挂载于不同条目，原位刷新期间均须独立保留。
+            var deliveryErrorRow = rows.Single(row => VisualDescendants<TextBlock>(row).Any(text =>
+                string.Equals(text.Text, "相对时间便签送达失败探针", StringComparison.Ordinal)));
+            var dispositionErrorRow = rows.Single(row => VisualDescendants<TextBlock>(row).Any(text =>
+                string.Equals(text.Text, "相对时间便签处置失败探针", StringComparison.Ordinal)));
+            center.ShowDeliveryFailure((ActiveReminderOccurrenceKey)deliveryErrorRow.Tag);
+            center.ShowAcknowledgementFailure((ActiveReminderOccurrenceKey)dispositionErrorRow.Tag);
+            var deliveryError = VisualDescendants<TextBlock>(deliveryErrorRow).Single(text =>
                 AutomationProperties.GetAutomationId(text) == "ReminderEntryDeliveryError");
-            var errorText = error.Text;
+            var dispositionError = VisualDescendants<TextBlock>(dispositionErrorRow).Single(text =>
+                AutomationProperties.GetAutomationId(text) == "ReminderEntryDeliveryError");
+            var deliveryErrorText = deliveryError.Text;
+            var dispositionErrorText = dispositionError.Text;
+            Must(
+                !string.IsNullOrEmpty(deliveryErrorText) &&
+                !string.IsNullOrEmpty(dispositionErrorText) &&
+                !string.Equals(deliveryErrorText, dispositionErrorText, StringComparison.Ordinal) &&
+                deliveryError.Visibility == Visibility.Visible &&
+                dispositionError.Visibility == Visibility.Visible,
+                "时间刷新前须同时存在可见且独立的送达失败与处置失败提示。");
+
+            // 长标题：一条展开全文，一条保持两行省略收起。
+            var expandedRow = rows.Single(row => VisualDescendants<TextBlock>(row).Any(text =>
+                string.Equals(text.Text, expandedTitle, StringComparison.Ordinal)));
+            var collapsedRow = rows.Single(row => VisualDescendants<TextBlock>(row).Any(text =>
+                string.Equals(text.Text, collapsedTitle, StringComparison.Ordinal)));
+            var expandedBody = VisualDescendants<TextBlock>(expandedRow).Single(text =>
+                string.Equals(text.Text, expandedTitle, StringComparison.Ordinal));
+            var collapsedBody = VisualDescendants<TextBlock>(collapsedRow).Single(text =>
+                string.Equals(text.Text, collapsedTitle, StringComparison.Ordinal));
+            var expandedDisclosure = VisualDescendants<Button>(expandedRow).Single(button =>
+                AutomationProperties.GetAutomationId(button) == "ReminderEntryTitleDisclosure");
+            var collapsedDisclosure = VisualDescendants<Button>(collapsedRow).Single(button =>
+                AutomationProperties.GetAutomationId(button) == "ReminderEntryTitleDisclosure");
+            Must(WindowValidationInput.InvokeButton(expandedDisclosure), "无法展开长标题探针条目。");
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
+            Must(
+                double.IsPositiveInfinity(expandedBody.MaxHeight) &&
+                expandedBody.TextTrimming == TextTrimming.None &&
+                AutomationProperties.GetHelpText(expandedDisclosure) == "当前展开" &&
+                !double.IsPositiveInfinity(collapsedBody.MaxHeight) &&
+                collapsedBody.TextTrimming == TextTrimming.CharacterEllipsis &&
+                AutomationProperties.GetHelpText(collapsedDisclosure) == "当前收起",
+                "时间刷新前须同时建立长标题展开态与收起态。");
+
+            // 自定义稍后草稿：展开并填入日期与可键入时分草稿，原位刷新期间不得收起或清空。
+            var customRow = rows.Single(row => VisualDescendants<TextBlock>(row).Any(text =>
+                string.Equals(text.Text, "相对时间便签自定义稍后草稿探针", StringComparison.Ordinal)));
+            var customKey = (ActiveReminderOccurrenceKey)customRow.Tag;
+            var snoozeButton = FindReminderEntryButton(center, customKey, "稍后提醒：");
+            var snoozeMenu = snoozeButton.ContextMenu ?? throw new InvalidOperationException("自定义稍后探针缺少稍后菜单。");
+            SelectReminderSnoozeMenuItem(center, snoozeButton, snoozeMenu, ReminderSnoozeOption.Custom);
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
+            var customDate = FindReminderEntryControl<DatePicker>(center, customKey, "自定义稍后日期：");
+            var customTime = FindReminderEntryControl<TextBox>(center, customKey, "自定义稍后时间：");
+            var customPanel = customDate.Parent as StackPanel
+                ?? throw new InvalidOperationException("自定义稍后日期不在容器内。");
+            var draftDate = new DateTime(2036, 9, 5);
+            const string draftTimeText = "14:35";
+            customDate.SelectedDate = draftDate;
+            customTime.Text = draftTimeText;
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
+            Must(
+                customPanel.Visibility == Visibility.Visible &&
+                customDate.SelectedDate == draftDate &&
+                string.Equals(customTime.Text, draftTimeText, StringComparison.Ordinal) &&
+                TimeInputBehavior.GetValue(customTime) == new TimeSpan(14, 35, 0),
+                "时间刷新前须成功写入已展开的自定义稍后日期与时间草稿。");
+
+            var focus = FindEntryButton(rows.Last(), "打开便签来源：")!;
             center.Activate();
             WindowValidationInput.Pump(center.Dispatcher);
-            Keyboard.Focus(focus);
             scroller.ScrollToEnd();
             WindowValidationInput.Pump(center.Dispatcher);
+            Keyboard.Focus(focus);
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
             var offset = scroller.VerticalOffset;
             Must(offset > 0 && ReferenceEquals(Keyboard.FocusedElement, focus), "时间刷新前须有非零滚动及真实按钮焦点。");
+
             var commits = 0;
             workspace.StateChanged += (_, _) => commits++;
-            foreach (var (seconds, expected) in new[] { (0, "刚刚"), (59, "刚刚"), (60, "已过 1 分钟"), (3599, "已过 59 分钟"), (3600, "已过 1 小时"), (7200, "已过 2 小时") })
+            var relativeTimeNotifications = 0;
+            ((System.ComponentModel.INotifyPropertyChanged)models[0]).PropertyChanged += (_, args) =>
             {
+                if (string.Equals(args.PropertyName, nameof(ReminderCenterEntryViewModel.RelativeTimeText), StringComparison.Ordinal))
+                {
+                    relativeTimeNotifications++;
+                }
+            };
+
+            foreach (var (seconds, expected, expectedChanged) in new (int Seconds, string Expected, bool ExpectedChanged)[]
+                     {
+                         (0, "刚刚", false),
+                         (59, "刚刚", false),
+                         (60, "已过 1 分钟", true),
+                         (3599, "已过 59 分钟", true),
+                         (3600, "已过 1 小时", true),
+                         (7200, "已过 2 小时", true),
+                         (86399, "已过 23 小时", true),
+                         (86400, "已过 1 天", true),
+                         (172740, "已过 1 天", false),
+                         (172799, "已过 1 天", false),
+                         (777600, "已过 9 天", true),
+                         (-30, "刚刚", true),
+                         (-3600, "刚刚", false)
+                     })
+            {
+                relativeTimeNotifications = 0;
                 clock.UtcNow = dueUtc.AddSeconds(seconds);
                 coordinator.Tick(clock.UtcNow);
                 WindowValidationInput.Pump(center.Dispatcher);
                 center.UpdateLayout();
                 if (labels.Any(label => label.Text != expected) ||
                     badges.Any(badge => AutomationProperties.GetName(badge) != expected) ||
+                    relativeTimeNotifications != (expectedChanged ? 1 : 0) ||
                     !rows.SequenceEqual(VisualDescendants<Border>(center).Where(row => row.Tag is ActiveReminderOccurrenceKey)) ||
                     !models.SequenceEqual(rows.Select(row => row.DataContext)) ||
                     !labels.SequenceEqual(badges.Select(badge => VisualDescendants<TextBlock>(badge).Single())) ||
-                    !ReferenceEquals(Keyboard.FocusedElement, focus) || Math.Abs(scroller.VerticalOffset - offset) > 0.1 ||
-                    commits != 0 || error.Text != errorText || error.Visibility != Visibility.Visible)
+                    !ReferenceEquals(expandedDisclosure, VisualDescendants<Button>(expandedRow).Single(button =>
+                        AutomationProperties.GetAutomationId(button) == "ReminderEntryTitleDisclosure")) ||
+                    !double.IsPositiveInfinity(expandedBody.MaxHeight) ||
+                    expandedBody.TextTrimming != TextTrimming.None ||
+                    AutomationProperties.GetHelpText(expandedDisclosure) != "当前展开" ||
+                    !ReferenceEquals(collapsedDisclosure, VisualDescendants<Button>(collapsedRow).Single(button =>
+                        AutomationProperties.GetAutomationId(button) == "ReminderEntryTitleDisclosure")) ||
+                    double.IsPositiveInfinity(collapsedBody.MaxHeight) ||
+                    collapsedBody.TextTrimming != TextTrimming.CharacterEllipsis ||
+                    AutomationProperties.GetHelpText(collapsedDisclosure) != "当前收起" ||
+                    customPanel.Visibility != Visibility.Visible ||
+                    !ReferenceEquals(customDate, FindReminderEntryControl<DatePicker>(center, customKey, "自定义稍后日期：")) ||
+                    !ReferenceEquals(customTime, FindReminderEntryControl<TextBox>(center, customKey, "自定义稍后时间：")) ||
+                    customDate.SelectedDate != draftDate ||
+                    !string.Equals(customTime.Text, draftTimeText, StringComparison.Ordinal) ||
+                    TimeInputBehavior.GetValue(customTime) != new TimeSpan(14, 35, 0) ||
+                    !ReferenceEquals(Keyboard.FocusedElement, focus) ||
+                    Math.Abs(scroller.VerticalOffset - offset) > 0.1 ||
+                    commits != 0 ||
+                    deliveryError.Text != deliveryErrorText ||
+                    deliveryError.Visibility != Visibility.Visible ||
+                    dispositionError.Text != dispositionErrorText ||
+                    dispositionError.Visibility != Visibility.Visible)
                 {
-                    Console.Error.WriteLine($"#223 relative time at {seconds}s: expected={expected}, actual={labels[0].Text}, commits={commits}");
+                    Console.Error.WriteLine(
+                        $"#371 relative time at {seconds}s: expected={expected}, actual={labels[0].Text}, " +
+                        $"a11y={AutomationProperties.GetName(badges[0])}, notified={relativeTimeNotifications}, " +
+                        $"commits={commits}, scroll={scroller.VerticalOffset:0.##}/{offset:0.##}, " +
+                        $"customDate={customDate.SelectedDate:yyyy-MM-dd}, customTime={customTime.Text}");
                     return false;
                 }
             }

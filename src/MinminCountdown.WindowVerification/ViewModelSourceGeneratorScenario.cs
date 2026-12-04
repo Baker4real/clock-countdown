@@ -319,12 +319,42 @@ internal static class ViewModelSourceGeneratorScenario
                 entryChanges.Contains(nameof(ReminderCenterEntryViewModel.TitleDisclosureText)),
             "#321 退出溢出时未自动收起标题并发出通知", failures);
 
-        // 相对时间原位更新
-        entryChanges.Clear();
-        center.UpdateTime(FixtureUtc.AddMinutes(5));
-        Require(entry.RelativeTimeText == "已过 5 分钟" &&
-                entryChanges.Contains(nameof(ReminderCenterEntryViewModel.RelativeTimeText)),
-            "UpdateTime 未更新 RelativeTimeText 或未发通知", failures);
+        // #371：相对时间四档向下取整阶梯、负偏移夹取与按需属性变更通知
+        foreach (var (seconds, expectedText, expectedChanged) in new (int Seconds, string ExpectedText, bool ExpectedChanged)[]
+        {
+            (0, "刚刚", false),
+            (59, "刚刚", false),
+            (60, "已过 1 分钟", true),
+            (3599, "已过 59 分钟", true),
+            (3600, "已过 1 小时", true),
+            (86399, "已过 23 小时", true),
+            (86400, "已过 1 天", true),
+            (172740, "已过 1 天", false),
+            (172799, "已过 1 天", false),
+            (777600, "已过 9 天", true),
+            (-30, "刚刚", true),
+            (-3600, "刚刚", false),
+            (300, "已过 5 分钟", true)
+        })
+        {
+            entryChanges.Clear();
+            center.UpdateTime(FixtureUtc.AddSeconds(seconds));
+            var notified = entryChanges.Count(name =>
+                string.Equals(name, nameof(ReminderCenterEntryViewModel.RelativeTimeText), StringComparison.Ordinal));
+            Require(
+                entry.RelativeTimeText == expectedText &&
+                notified == (expectedChanged ? 1 : 0) &&
+                entryChanges.Count == notified,
+                $"#371 UpdateTime({seconds}s) 期望文本={expectedText}/通知={(expectedChanged ? 1 : 0)}，" +
+                $"实际文本={entry.RelativeTimeText}/通知={notified}/全部变更=[{string.Join(",", entryChanges)}]",
+                failures);
+        }
+
+        Require(
+            countdownEntry.IsFailureVisible &&
+            countdownEntry.ErrorMessage == "倒计时失败",
+            "#371 UpdateTime 跨越分钟/小时/整天与负偏移期间不应改动失败提示状态",
+            failures);
 
         // #320/#329/#313 自定义稍后、校验错误边框与 HelpText 通知、有效提交与预设提交
         var focusRequests = 0;

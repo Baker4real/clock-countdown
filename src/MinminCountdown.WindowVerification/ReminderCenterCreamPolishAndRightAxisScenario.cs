@@ -1,0 +1,671 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using MinminCountdown.Core;
+using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
+
+namespace MinminCountdown.WindowVerification;
+
+// #370/#375：提醒中心奶油暖瓷层级、顶栏计数胶囊与幽灵收起、同心圆角、次级延伸幽灵动作、
+// 首屏双卡容量，以及外置窄轨纵向滚动槽与无溢出/多条溢出全状态垂直右轴锁定的端到端验收场景。
+internal static class ReminderCenterCreamPolishAndRightAxisScenario
+{
+    private static readonly DateTimeOffset BaseUtc = new(2038, 7, 10, 9, 0, 0, TimeSpan.Zero);
+
+    internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
+    {
+        var failures = new List<string>();
+        try
+        {
+            VerifyHierarchyHeaderRadiiGhostActionsAndCapacity(theme, failures);
+            VerifyOutsetScrollRailRightAxisLockMotionContextHintAndHighContrast(theme, failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"提醒中心端到端验收异常：{exception.Message}");
+        }
+        finally
+        {
+            theme.Apply();
+        }
+
+        return failures.Count == 0
+            ? (true, meaning)
+            : (false, $"{meaning}；{string.Join(" | ", failures)}");
+    }
+
+    private static void VerifyHierarchyHeaderRadiiGhostActionsAndCapacity(
+        ApplicationTheme theme,
+        ICollection<string> failures)
+    {
+        var center = new ReminderCenterWindow();
+        PrepareOffscreen(center);
+        try
+        {
+            var noteKey = new ActiveReminderOccurrenceKey("e2e-note-01", BaseUtc.AddHours(-36));
+            var secondNoteKey = new ActiveReminderOccurrenceKey("e2e-note-02", BaseUtc.AddMinutes(-25));
+            var thirdNoteKey = new ActiveReminderOccurrenceKey("e2e-note-03", BaseUtc.AddSeconds(-30));
+            center.AddEntry(new ReminderCenterItem(
+                noteKey,
+                new NoteRecord(
+                    "e2e-note-record-01",
+                    "核对本周发版清单第 1 项",
+                    "2038-07-09",
+                    false,
+                    Array.Empty<string>(),
+                    Array.Empty<ReminderRule>()),
+                0,
+                0));
+            center.AddEntry(new ReminderCenterItem(
+                secondNoteKey,
+                new NoteRecord(
+                    "e2e-note-record-02",
+                    "核对本周发版清单第 2 项",
+                    "2038-07-10",
+                    false,
+                    Array.Empty<string>(),
+                    Array.Empty<ReminderRule>()),
+                1,
+                0));
+            center.AddEntry(new ReminderCenterItem(
+                thirdNoteKey,
+                new NoteRecord(
+                    "e2e-note-record-03",
+                    "核对本周发版清单第 3 项",
+                    "2038-07-10",
+                    false,
+                    Array.Empty<string>(),
+                    Array.Empty<ReminderRule>()),
+                2,
+                0));
+
+            center.Show();
+            center.SetDeliveryReady(noteKey);
+            center.SetDeliveryReady(secondNoteKey);
+            center.SetDeliveryReady(thirdNoteKey);
+            center.UpdateTime(BaseUtc);
+            Settle(center);
+
+            var surface = (Border)center.Content;
+            var pageBrush = RequiredSolidBrush("ReminderPageBrush");
+            var cardBrush = RequiredSolidBrush("ReminderCardBrush");
+            var whisperBrush = RequiredSolidBrush("WhisperBorderBrush");
+            var cardAltBrush = RequiredSolidBrush("CardAltBrush");
+            var capsuleBorderBrush = RequiredSolidBrush("SecondaryCapsuleBorderBrush");
+            var pinkSoftBrush = RequiredSolidBrush("PinkTintSoftBrush");
+            var peachLineBrush = RequiredSolidBrush("PeachLineBrush");
+            var inkBrush = RequiredSolidBrush("InkBrush");
+            var bodyBrush = RequiredSolidBrush("BodyBrush");
+            var mutedBrush = RequiredSolidBrush("MutedBrush");
+            var dangerBrush = RequiredSolidBrush("DangerBrush");
+            var inlineEditBrush = RequiredSolidBrush("InlineActionEditBrush");
+            var overlayHoverBrush = RequiredSolidBrush("OverlayHoverBrush");
+            var capsuleHoverBrush = RequiredSolidBrush("SecondaryCapsuleHoverBrush");
+            var capsuleHoverBorderBrush = RequiredSolidBrush("SecondaryCapsuleHoverBorderBrush");
+            var activeBrush = RequiredSolidBrush("ActiveBrush");
+
+            Check(
+                pageBrush.Color == Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) &&
+                cardBrush.Color == Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) &&
+                ReferenceEquals(surface.Background, pageBrush),
+                $"暖奶油窗底或清透暖瓷卡片色值不符：page={pageBrush.Color}，card={cardBrush.Color}",
+                failures);
+
+            // 对比度门槛 >= 4.5:1
+            foreach (var fg in new[] { inkBrush, bodyBrush, mutedBrush, dangerBrush, inlineEditBrush })
+            {
+                Check(
+                    ApplicationTheme.MeetsContrast(pageBrush, fg, 4.5) &&
+                    ApplicationTheme.MeetsContrast(cardBrush, fg, 4.5),
+                    $"窗底或卡片表面对 {fg.Color} 的对比度低于 4.5:1",
+                    failures);
+            }
+            Check(
+                ApplicationTheme.MeetsContrast(pinkSoftBrush, inkBrush, 4.5) &&
+                ApplicationTheme.MeetsContrast(capsuleHoverBrush, bodyBrush, 4.5) &&
+                ApplicationTheme.MeetsContrast(overlayHoverBrush, inlineEditBrush, 4.5) &&
+                ApplicationTheme.MeetsContrast(cardAltBrush, inkBrush, 4.5),
+                "计数胶囊、幽灵收起悬停、第二行幽灵动作悬停或稍后提醒浅暖瓷底对比度未达 4.5:1",
+                failures);
+
+            // 首屏双卡容量（460 x 520 DIP 下装入 3 条标准单行便签提醒）
+            var scroller = VisualDescendants<ScrollViewer>(center)
+                .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            var cards = center.OrderedKeys
+                .Select(key => VisualDescendants<Border>(scroller).Single(b => b.Tag is ActiveReminderOccurrenceKey k && k == key))
+                .ToArray();
+            var c0 = BoundsIn(cards[0], scroller);
+            var c1 = BoundsIn(cards[1], scroller);
+            var c2 = BoundsIn(cards[2], scroller);
+            Check(
+                Math.Abs(center.ActualWidth - 460) <= 1.0 &&
+                Math.Abs(center.ActualHeight - 520) <= 1.0 &&
+                Math.Abs(scroller.VerticalOffset) <= 0.5 &&
+                c0.Height <= 202.5 &&
+                c1.Height <= 202.5 &&
+                c0.Top >= -0.5 &&
+                c1.Bottom <= scroller.ViewportHeight + 0.5 &&
+                c2.Top >= c1.Bottom + 7.5 &&
+                c2.Top <= scroller.ViewportHeight - 4.0 &&
+                c2.Bottom > scroller.ViewportHeight + 20.0,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"默认 460x520 首屏双卡容量不符：viewportH={scroller.ViewportHeight:0.##}，c0={c0}，c1={c1}，c2={c2}"),
+                failures);
+
+            // 跨天相对时间四档进位展示：36 小时 -> 已过 1 天，25 分钟 -> 已过 25 分钟，30 秒 -> 刚刚
+            var firstBadge = FindByAutomationId<Border>(cards[0], "ReminderEntryPendingBadge");
+            var secondBadge = FindByAutomationId<Border>(cards[1], "ReminderEntryPendingBadge");
+            var thirdBadge = FindByAutomationId<Border>(cards[2], "ReminderEntryPendingBadge");
+            Check(
+                AutomationProperties.GetName(firstBadge) == "已过 1 天" &&
+                AutomationProperties.GetName(secondBadge) == "已过 25 分钟" &&
+                AutomationProperties.GetName(thirdBadge) == "刚刚",
+                $"相对时间四档进位展示异常：{AutomationProperties.GetName(firstBadge)} / {AutomationProperties.GetName(secondBadge)} / {AutomationProperties.GetName(thirdBadge)}",
+                failures);
+
+            // 顶栏计数胶囊、34 DIP 全部知道了与 34 DIP 幽灵收起
+            var countBadge = FindByAutomationId<Border>(center, "ReminderCenterCountBadge");
+            var countLabel = (TextBlock)countBadge.Child;
+            var ackAll = FindByAutomationId<Button>(center, "ReminderCenterAcknowledgeAll");
+            var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
+            minimize.ApplyTemplate();
+            var minimizeSurface = minimize.Template?.FindName("Surface", minimize) as Border;
+            Check(
+                ReferenceEquals(countBadge.Background, pinkSoftBrush) &&
+                ReferenceEquals(countBadge.BorderBrush, peachLineBrush) &&
+                countBadge.BorderThickness == new Thickness(1) &&
+                countBadge.CornerRadius == new CornerRadius(9) &&
+                countLabel.FontWeight == FontWeights.SemiBold &&
+                ReferenceEquals(countLabel.Foreground, inkBrush) &&
+                Typography.GetNumeralAlignment(countLabel) == FontNumeralAlignment.Tabular &&
+                Math.Abs(ackAll.MinHeight - 34) <= 0.01 &&
+                Math.Abs(minimize.MinHeight - 34) <= 0.01 &&
+                minimize.Background is SolidColorBrush { Color.A: 0 } &&
+                minimize.BorderBrush is SolidColorBrush { Color.A: 0 } &&
+                minimizeSurface is { Background: SolidColorBrush { Color.A: 0 }, BorderBrush: SolidColorBrush { Color.A: 0 } } &&
+                ReferenceEquals(minimize.Foreground, bodyBrush),
+                "顶栏计数胶囊或幽灵收起按钮常态样式不符",
+                failures);
+
+            // 同心圆角（12 DIP 卡片 > 8 DIP 40x40 来源图标）、去重计划时间与两行按钮（34 DIP 主次 + 30 DIP 幽灵）
+            var sourceIcon = FindByAutomationId<Border>(cards[0], "ReminderEntrySourceIcon");
+            var divider = VisualDescendants<Border>(cards[0]).Single(b =>
+                b.TemplatedParent is null && b.Child is null && Math.Abs(b.Height - 1) < 0.01);
+            var scheduleFlow = FindByAutomationId<WrapPanel>(cards[0], "ReminderEntryScheduleFlow");
+            var snoozeBtn = FindByAutomationId<Button>(cards[0], "ReminderEntrySnoozeButton");
+            snoozeBtn.ApplyTemplate();
+            var snoozeSurface = snoozeBtn.Template?.FindName("Surface", snoozeBtn) as Border;
+            var completeBtn = VisualDescendants<Button>(cards[0])
+                .Single(b => AutomationProperties.GetName(b).StartsWith("完成便签：", StringComparison.Ordinal));
+            var openSourceBtn = VisualDescendants<Button>(cards[0])
+                .Single(b => AutomationProperties.GetName(b).StartsWith("打开便签来源：", StringComparison.Ordinal));
+            completeBtn.ApplyTemplate();
+            var completeSurface = completeBtn.Template?.FindName("Surface", completeBtn) as Border;
+            var completeInteraction = completeBtn.Template?.FindName("InteractionSurface", completeBtn) as FrameworkElement;
+            var completeFocusRing = completeBtn.Template?.FindName("FocusRing", completeBtn) as Border;
+
+            Check(
+                ReferenceEquals(cards[0].Background, cardBrush) &&
+                ReferenceEquals(cards[0].BorderBrush, whisperBrush) &&
+                cards[0].CornerRadius == new CornerRadius(12) &&
+                sourceIcon.CornerRadius == new CornerRadius(8) &&
+                Math.Abs(sourceIcon.ActualWidth - 40) <= 0.1 &&
+                Math.Abs(sourceIcon.ActualHeight - 40) <= 0.1 &&
+                cards[0].CornerRadius.TopLeft > sourceIcon.CornerRadius.TopLeft &&
+                ReferenceEquals(divider.Background, whisperBrush) &&
+                !VisualDescendants<System.Windows.Shapes.Path>(scheduleFlow).Any() &&
+                snoozeSurface is not null &&
+                ReferenceEquals(snoozeSurface.Background, cardAltBrush) &&
+                ReferenceEquals(snoozeSurface.BorderBrush, capsuleBorderBrush) &&
+                Math.Abs(completeBtn.MinHeight - 30) <= 0.01 &&
+                Math.Abs(openSourceBtn.MinHeight - 30) <= 0.01 &&
+                completeSurface is { Background: SolidColorBrush { Color.A: 0 }, BorderBrush: SolidColorBrush { Color.A: 0 } } &&
+                ReferenceEquals(completeBtn.Foreground, inlineEditBrush),
+                "同心圆角、柔边分隔线、计划时间去重、稍后提醒浅暖瓷底或第二行幽灵按钮规格不符",
+                failures);
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                theme.Apply();
+                MotionBehavior.SetInputForValidation(completeInteraction!, isMouseOver: true, isPressed: false);
+                WindowValidationInput.Pump(center.Dispatcher);
+                center.UpdateLayout();
+                Check(
+                    ReferenceEquals(completeSurface!.Background, overlayHoverBrush) &&
+                    ReferenceEquals(completeSurface.BorderBrush, capsuleHoverBorderBrush),
+                    "第二行幽灵按钮悬停未浮现 OverlayHoverBrush 与 SecondaryCapsuleHoverBorderBrush",
+                    failures);
+                MotionBehavior.ClearInputForValidation(completeInteraction!);
+                WindowValidationInput.Pump(center.Dispatcher);
+            }
+
+            center.Activate();
+            Keyboard.Focus(completeBtn);
+            FocusVisualState.SetIsKeyboardFocusVisible(completeBtn, true);
+            WindowValidationInput.Pump(center.Dispatcher);
+            center.UpdateLayout();
+            Check(
+                KeyboardFocusPolicy.KeyboardFocusDrawnOnce(completeBtn) &&
+                completeFocusRing is not null &&
+                ReferenceEquals(completeFocusRing.BorderBrush, activeBrush) &&
+                completeFocusRing.BorderThickness == new Thickness(2),
+                "第二行幽灵按钮键盘聚焦未显示单层 2 DIP ActiveBrush 焦点环",
+                failures);
+            FocusVisualState.SetIsKeyboardFocusVisible(completeBtn, false);
+            Keyboard.ClearFocus();
+            theme.Apply();
+        }
+        finally
+        {
+            center.ForceClose();
+            WindowValidationInput.Pump(center.Dispatcher);
+        }
+    }
+
+    private static void VerifyOutsetScrollRailRightAxisLockMotionContextHintAndHighContrast(
+        ApplicationTheme theme,
+        ICollection<string> failures)
+    {
+        var center = new ReminderCenterWindow();
+        PrepareOffscreen(center);
+        try
+        {
+            var singleKey = new ActiveReminderOccurrenceKey("axis-lock-rule-00", BaseUtc.AddDays(-9));
+            center.AddEntry(new ReminderCenterItem(
+                singleKey,
+                new NoteRecord(
+                    "axis-lock-note-00",
+                    "单条无溢出右轴锁定验证条目",
+                    "2038-07-01",
+                    false,
+                    Array.Empty<string>(),
+                    Array.Empty<ReminderRule>()),
+                0,
+                0));
+            center.Show();
+            center.SetDeliveryReady(singleKey);
+            center.UpdateTime(BaseUtc);
+            Settle(center);
+
+            var surface = (Border)center.Content;
+            var root = FindByAutomationId<Grid>(center, "ReminderCenterContentRoot");
+            var header = FindByAutomationId<Border>(center, "ReminderCenterDragHeader");
+            var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
+            var scroller = VisualDescendants<ScrollViewer>(center)
+                .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            var itemsHost = (StackPanel)scroller.Content;
+            scroller.ApplyTemplate();
+            var presenter = scroller.Template?.FindName("PART_ScrollContentPresenter", scroller) as ScrollContentPresenter;
+
+            Check(
+                root.Margin == new Thickness(14) &&
+                header.Margin.Right == 0 &&
+                scroller.Margin == new Thickness(0, 0, -12, 0) &&
+                BoundsIn(scroller, surface).Top >= BoundsIn(header, surface).Bottom - 0.5,
+                $"根内容网格或外置滚动视口边距不符：root={root.Margin}，scroller={scroller.Margin}",
+                failures);
+
+            var singleBadge = FindByAutomationId<Border>(center, "ReminderEntryPendingBadge");
+            Check(
+                AutomationProperties.GetName(singleBadge) == "已过 9 天",
+                $"满 216 小时（9 天）相对时间应显示已过 9 天，实际 {AutomationProperties.GetName(singleBadge)}",
+                failures);
+
+            // A. 单条无溢出状态（460 DIP 与 400 DIP）
+            var nonOverflowWidthAt460 = 0d;
+            var nonOverflowWidthAt400 = 0d;
+            foreach (var width in new[] { 460d, 400d })
+            {
+                center.Width = width;
+                Settle(center);
+                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
+                var card = VisualDescendants<Border>(scroller).Single(b => b.Tag is ActiveReminderOccurrenceKey);
+                var cardBounds = BoundsIn(card, surface);
+                var minimizeBounds = BoundsIn(minimize, surface);
+                var headerBounds = BoundsIn(header, surface);
+                var scrollerBounds = BoundsIn(scroller, surface);
+                if (Math.Abs(width - 460) < 0.1)
+                {
+                    nonOverflowWidthAt460 = card.ActualWidth;
+                }
+                else
+                {
+                    nonOverflowWidthAt400 = card.ActualWidth;
+                }
+
+                Check(
+                    scroller.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                    itemsHost.Margin == new Thickness(0, 0, 12, 0) &&
+                    Math.Abs(headerBounds.Right - (innerRight - 14)) <= 0.5 &&
+                    Math.Abs(scrollerBounds.Right - (innerRight - 2)) <= 0.5 &&
+                    Math.Abs(cardBounds.Right - minimizeBounds.Right) <= 0.5 &&
+                    presenter?.OpacityMask is null,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"单条无溢出（宽 {width:0}）右轴或渐隐状态异常：vis={scroller.ComputedVerticalScrollBarVisibility}，" +
+                        $"hostMargin={itemsHost.Margin}，cardRight={cardBounds.Right:0.##}，minRight={minimizeBounds.Right:0.##}，mask={presenter?.OpacityMask is not null}"),
+                    failures);
+            }
+
+            // B. 12 条（>= 10 条）纵向溢出状态（460 DIP 与 400 DIP，含顶/中/底滚动偏移）
+            var extraKeys = new List<ActiveReminderOccurrenceKey>();
+            for (var index = 1; index < 12; index++)
+            {
+                var key = new ActiveReminderOccurrenceKey($"axis-lock-rule-{index:00}", BaseUtc.AddMinutes(-index));
+                extraKeys.Add(key);
+                center.AddEntry(new ReminderCenterItem(
+                    key,
+                    index % 2 == 1
+                        ? new CountdownReminderSource(new CountdownRecord(
+                            $"axis-lock-countdown-{index:00}",
+                            $"提醒中心多条积压右轴锁定倒计时 {index + 1:00}",
+                            BaseUtc.AddDays(index),
+                            Array.Empty<string>()))
+                        : new NoteReminderSource(new NoteRecord(
+                            $"axis-lock-note-{index:00}",
+                            $"提醒中心多条积压右轴锁定便签 {index + 1:00}",
+                            "2038-07-10",
+                            false,
+                            Array.Empty<string>(),
+                            Array.Empty<ReminderRule>())),
+                    index,
+                    0));
+                center.SetDeliveryReady(key);
+            }
+            center.UpdateTime(BaseUtc);
+
+            foreach (var width in new[] { 460d, 400d })
+            {
+                center.Width = width;
+                scroller.ScrollToTop();
+                Settle(center);
+
+                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
+                scroller.ApplyTemplate();
+                var bar = scroller.Template?.FindName("PART_VerticalScrollBar", scroller) as ScrollBar;
+                bar?.ApplyTemplate();
+                var hitRail = bar?.Template?.FindName("SharedScrollBarHitRail", bar) as FrameworkElement;
+                var track = bar?.Template?.FindName("PART_Track", bar) as Track;
+                var thumb = track?.Thumb;
+                thumb?.ApplyTemplate();
+                var thumbSurface = thumb?.Template?.FindName("ThumbSurface", thumb) as Border;
+                var minimizeBounds = BoundsIn(minimize, surface);
+
+                Check(
+                    scroller.ScrollableHeight > 20 &&
+                    scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible &&
+                    itemsHost.Margin == new Thickness(0, 0, 2, 0) &&
+                    bar is { IsVisible: true } &&
+                    hitRail is not null &&
+                    thumbSurface is not null &&
+                    Math.Abs(hitRail.ActualWidth - 10) <= 0.2 &&
+                    Math.Abs(BoundsIn(hitRail, surface).Right - (innerRight - 2)) <= 0.5 &&
+                    Math.Abs(BoundsIn(hitRail, surface).Left - (minimizeBounds.Right + 2)) <= 0.5,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"12 条溢出（宽 {width:0}）外置滚动命中轨或宿主右边距异常：vis={scroller.ComputedVerticalScrollBarVisibility}，" +
+                        $"hostMargin={itemsHost.Margin}，rail={(hitRail is null ? Rect.Empty : BoundsIn(hitRail, surface))}，minRight={minimizeBounds.Right:0.##}"),
+                    failures);
+
+                foreach (var targetOffset in new[] { 0d, scroller.ScrollableHeight / 2, scroller.ScrollableHeight })
+                {
+                    scroller.ScrollToVerticalOffset(targetOffset);
+                    Settle(center);
+                    var visibleCards = VisualDescendants<Border>(scroller)
+                        .Where(border => border.Tag is ActiveReminderOccurrenceKey && border.IsVisible)
+                        .Where(border =>
+                        {
+                            var rect = BoundsIn(border, scroller);
+                            return rect.Bottom > 0.5 && rect.Top < scroller.ViewportHeight - 0.5;
+                        })
+                        .ToArray();
+                    var expectedCardWidth = Math.Abs(width - 460) < 0.1 ? nonOverflowWidthAt460 : nonOverflowWidthAt400;
+                    Check(
+                        visibleCards.Length >= 2 &&
+                        visibleCards.All(card =>
+                            Math.Abs(BoundsIn(card, surface).Right - minimizeBounds.Right) <= 0.5 &&
+                            Math.Abs(card.ActualWidth - expectedCardWidth) <= 0.5),
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"12 条溢出（宽 {width:0}，offset={targetOffset:0.#}）可见卡右外缘与收起按钮偏差超过 0.5 DIP"),
+                        failures);
+                }
+            }
+
+            // C. 460 DIP 下核验滑块 8 DIP / 2 DIP 清晰间隙、浅陶土静止色、悬停命中轨与拖动展开动画 + ActiveBrush 点亮、边缘渐隐与系统对比度往返
+            center.Width = 460;
+            scroller.ScrollToTop();
+            Settle(center);
+            scroller.ApplyTemplate();
+            var verticalBar = (ScrollBar)scroller.Template!.FindName("PART_VerticalScrollBar", scroller);
+            verticalBar.ApplyTemplate();
+            var verticalTrack = (Track)verticalBar.Template!.FindName("PART_Track", verticalBar);
+            var verticalThumb = verticalTrack.Thumb!;
+            verticalThumb.ApplyTemplate();
+            var verticalThumbSurface = (Border)verticalThumb.Template!.FindName("ThumbSurface", verticalThumb);
+            var firstVisibleCard = VisualDescendants<Border>(scroller).First(b => b.Tag is ActiveReminderOccurrenceKey);
+            var cardRightEdge = BoundsIn(firstVisibleCard, surface).Right;
+            var expectedRestingBrush = RequiredSolidBrush("SecondaryCapsuleHoverBorderBrush");
+            var expectedActiveBrush = RequiredSolidBrush("ActiveBrush");
+
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            {
+                theme.Apply();
+                Settle(center);
+                var restingBounds = verticalThumbSurface.TransformToAncestor(surface)
+                    .TransformBounds(new Rect(new Point(0, 0), verticalThumbSurface.RenderSize));
+                var restingGap = restingBounds.Left - cardRightEdge;
+                Check(
+                    Math.Abs(restingBounds.Width - 4.0) <= 0.2 &&
+                    Math.Abs(restingGap - 8.0) <= 0.5 &&
+                    verticalThumbSurface.Background is SolidColorBrush { Color: var restColor } &&
+                    restColor == expectedRestingBrush.Color,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"静止态滑块宽度/间隙/浅陶土色不符：w={restingBounds.Width:0.##}，gap={restingGap:0.##}，bg={verticalThumbSurface.Background}"),
+                    failures);
+
+                var samples = new List<double>();
+                var neverOverlappedCard = true;
+                verticalBar.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                {
+                    RoutedEvent = Mouse.MouseEnterEvent,
+                    Source = verticalBar
+                });
+                var expanded = WindowValidationInput.PumpRenderedFrames(
+                    center.Dispatcher,
+                    2000,
+                    () =>
+                    {
+                        var bounds = verticalThumbSurface.TransformToAncestor(surface)
+                            .TransformBounds(new Rect(new Point(0, 0), verticalThumbSurface.RenderSize));
+                        samples.Add(bounds.Width);
+                        if (bounds.Left < cardRightEdge + 1.5)
+                        {
+                            neverOverlappedCard = false;
+                        }
+                        return Math.Abs(bounds.Width - 10.0) <= 0.2;
+                    });
+                var hoverBounds = verticalThumbSurface.TransformToAncestor(surface)
+                    .TransformBounds(new Rect(new Point(0, 0), verticalThumbSurface.RenderSize));
+                var hoverGap = hoverBounds.Left - cardRightEdge;
+                var hadIntermediate = samples.Any(w => w > 4.2 && w < 9.8);
+                Check(
+                    expanded.Completed &&
+                    hadIntermediate &&
+                    neverOverlappedCard &&
+                    Math.Abs(hoverGap - 2.0) <= 0.5 &&
+                    verticalThumbSurface.Background is SolidColorBrush { Color: var hoverColor } &&
+                    hoverColor == expectedActiveBrush.Color,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"悬停命中轨展开动效或颜色/间隙异常：completed={expanded.Completed}，intermediate={hadIntermediate}，" +
+                        $"neverOverlapped={neverOverlappedCard}，gap={hoverGap:0.##}，bg={verticalThumbSurface.Background}"),
+                    failures);
+
+                verticalBar.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                {
+                    RoutedEvent = Mouse.MouseLeaveEvent,
+                    Source = verticalBar
+                });
+                _ = WindowValidationInput.PumpRenderedFrames(
+                    center.Dispatcher,
+                    2000,
+                    () =>
+                    {
+                        var bounds = verticalThumbSurface.TransformToAncestor(surface)
+                            .TransformBounds(new Rect(new Point(0, 0), verticalThumbSurface.RenderSize));
+                        return Math.Abs(bounds.Width - 4.0) <= 0.2;
+                    });
+            }
+
+            // 共享滚动上下文渐隐：真实溢出中段有上下渐隐，到底立即清除下缘渐隐，且绝不覆盖顶栏
+            scroller.ScrollToVerticalOffset(scroller.ScrollableHeight / 2);
+            Settle(center);
+            var middleMaskReady = WindowValidationInput.WaitUntil(
+                center.Dispatcher,
+                () => presenter?.OpacityMask is LinearGradientBrush mask &&
+                      mask.GradientStops.OrderBy(s => s.Offset).First().Color.A < byte.MaxValue &&
+                      mask.GradientStops.OrderBy(s => s.Offset).Last().Color.A < byte.MaxValue,
+                2200);
+            Check(
+                middleMaskReady && header.OpacityMask is null,
+                "纵向溢出中段未按既有阈值生成上下边缘渐隐，或错误影响了顶栏",
+                failures);
+            scroller.ScrollToVerticalOffset(scroller.ScrollableHeight);
+            Settle(center);
+            Check(
+                presenter?.OpacityMask is not LinearGradientBrush bottomMask ||
+                bottomMask.GradientStops.OrderBy(s => s.Offset).Last().Color.A == byte.MaxValue,
+                "滚动到底后下缘渐隐未立即清除",
+                failures);
+
+            // 系统对比度运行中开启与关闭：静止映射 WindowText、悬停/拖动映射 Highlight、渐隐清除，关闭后完整恢复
+            scroller.ScrollToVerticalOffset(scroller.ScrollableHeight / 2);
+            Settle(center);
+            _ = WindowValidationInput.WaitUntil(center.Dispatcher, () => presenter?.OpacityMask is not null, 2200);
+            var hcPalette = new ApplicationTheme.SystemContrastPalette(
+                Window: Color.FromRgb(0x0B, 0x10, 0x18),
+                WindowText: Color.FromRgb(0xFA, 0xFC, 0xFF),
+                Control: Color.FromRgb(0x1C, 0x25, 0x33),
+                ControlText: Color.FromRgb(0xFA, 0xFC, 0xFF),
+                Highlight: Color.FromRgb(0xFF, 0xD6, 0x0A),
+                HighlightText: Colors.Black,
+                GrayText: Color.FromRgb(0x8A, 0x96, 0xA6));
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            {
+                theme.Apply();
+                using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
+                {
+                    hc.ChangeColors(hcPalette);
+                    Settle(center);
+                    Check(
+                        presenter?.OpacityMask is null &&
+                        surface.Background is SolidColorBrush { Color: var hcPage } && hcPage == hcPalette.Window &&
+                        firstVisibleCard.Background is SolidColorBrush { Color: var hcCard } && hcCard == hcPalette.Window &&
+                        firstVisibleCard.BorderBrush is SolidColorBrush { Color: var hcCardBorder } && hcCardBorder == hcPalette.WindowText &&
+                        verticalThumbSurface.Background is SolidColorBrush { Color: var hcThumbIdle } && hcThumbIdle == hcPalette.WindowText,
+                        $"系统对比度开启后窗底/卡片/渐隐或滚动条静止 WindowText 映射异常：thumb={verticalThumbSurface.Background}",
+                        failures);
+
+                    verticalBar.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                    {
+                        RoutedEvent = Mouse.MouseEnterEvent,
+                        Source = verticalBar
+                    });
+                    WindowValidationInput.Pump(center.Dispatcher);
+                    Check(
+                        verticalThumbSurface.Background is SolidColorBrush { Color: var hcThumbHover } &&
+                        hcThumbHover == hcPalette.Highlight,
+                        $"系统对比度下悬停命中轨未映射 Highlight：thumb={verticalThumbSurface.Background}",
+                        failures);
+
+                    verticalBar.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                    {
+                        RoutedEvent = Mouse.MouseLeaveEvent,
+                        Source = verticalBar
+                    });
+                    WindowValidationInput.Pump(center.Dispatcher);
+                }
+
+                theme.Apply();
+                Settle(center);
+                Check(
+                    surface.Background is SolidColorBrush { Color: var dayPage } &&
+                    dayPage == Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) &&
+                    firstVisibleCard.Background is SolidColorBrush { Color: var dayCard } &&
+                    dayCard == Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) &&
+                    verticalThumbSurface.Background is SolidColorBrush { Color: var dayThumb } &&
+                    dayThumb == expectedRestingBrush.Color,
+                    "关闭系统对比度后未完整恢复暖奶油窗底、暖瓷卡片与浅陶土滚动滑块",
+                    failures);
+            }
+
+            // D. 移除多余条目回到单条无溢出状态：条目宿主右边距恢复 12 DIP，右轴依然严格锁定（<= 0.5 DIP）
+            foreach (var extraKey in extraKeys)
+            {
+                center.RemoveEntry(extraKey);
+            }
+            Settle(center);
+            var finalCard = VisualDescendants<Border>(scroller).Single(b => b.Tag is ActiveReminderOccurrenceKey);
+            Check(
+                scroller.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
+                itemsHost.Margin == new Thickness(0, 0, 12, 0) &&
+                Math.Abs(BoundsIn(finalCard, surface).Right - BoundsIn(minimize, surface).Right) <= 0.5 &&
+                Math.Abs(finalCard.ActualWidth - nonOverflowWidthAt460) <= 0.5 &&
+                presenter?.OpacityMask is null,
+                $"12->1 移除回无溢出后右边距或右轴未恢复：vis={scroller.ComputedVerticalScrollBarVisibility}，hostMargin={itemsHost.Margin}",
+                failures);
+        }
+        finally
+        {
+            center.ForceClose();
+            WindowValidationInput.Pump(center.Dispatcher);
+        }
+    }
+
+    private static Rect BoundsIn(FrameworkElement element, UIElement ancestor) =>
+        new(element.TranslatePoint(new Point(0, 0), ancestor), new Size(element.ActualWidth, element.ActualHeight));
+
+    private static SolidColorBrush RequiredSolidBrush(string key) =>
+        Application.Current.FindResource(key) as SolidColorBrush
+        ?? throw new InvalidOperationException($"缺少 SolidColorBrush 资源：{key}");
+
+    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject =>
+        VisualDescendants<T>(root).Single(candidate =>
+            string.Equals(AutomationProperties.GetAutomationId(candidate), automationId, StringComparison.Ordinal));
+
+    private static void PrepareOffscreen(Window window)
+    {
+        window.ShowInTaskbar = false;
+        window.ShowActivated = false;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Left = -20_000;
+        window.Top = -20_000;
+        window.Opacity = 0;
+        window.Topmost = false;
+    }
+
+    private static void Settle(Window window)
+    {
+        for (var pass = 0; pass < 2; pass++)
+        {
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+    }
+
+    private static void Check(bool condition, string failure, ICollection<string> failures)
+    {
+        if (!condition)
+        {
+            failures.Add(failure);
+        }
+    }
+}

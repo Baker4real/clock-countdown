@@ -19,6 +19,7 @@ internal static class Program
     internal const string ReminderCenterTwoRowLayoutFactName = "ReminderCenterTwoRowLayoutAndLazyCustomSnooze";
     internal const string ReminderCenterSnoozeMenuFactName = "ReminderCenterSnoozeMenuBehaviorAndDomainSemantics";
     internal const string ReminderCenterLeftAxisFlowAndMotionMenuFactName = "ReminderCenterLeftAxisFlowAndMotionMenu";
+    internal const string ReminderCenterCreamPolishAndRightAxisFactName = "ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock";
     internal const string ReminderRulesEditorSmokeFactName = "ReminderRulesEditorRendersAndFindsMode";
     internal const string ConfirmationDialogSmokeFactName = "ConfirmationDialogRendersAndFindsCancel";
     internal const string RuleEditorPrimaryAndDirtyFactName = "ReminderRulesEditorSinglePrimaryActionAndDirtyAccept";
@@ -113,6 +114,10 @@ internal static class Program
         "提醒中心便签来源 40x40 DIP 容器带 1 DIP 暖边，文档 18x18 等比居中，打开来源 14x14 等比缩放；" +
         "原计划时间在 460 DIP 同行、400 DIP 将「（北京时间）」整体换行，标题、计划时间、两行动作与自定义稍后表单共享左轴；" +
         "稍后菜单使用 MotionContextMenu，真实 140/90ms 锚定缩放与淡入淡出、顶层 HWND、键盘 Enter/Esc 回焦及 reduced-motion 即时路径均通过（#367）";
+    private const string ReminderCenterCreamPolishAndRightAxisFactMeaning =
+        "提醒中心采用暖奶油窗底与清透暖瓷卡片色温层级、顶栏计数胶囊与幽灵收起、12/8 DIP 同心圆角、紧凑主次与第二行幽灵延伸动作及 460x520 首屏双卡容量；" +
+        "外置窄轨纵向滚动槽按可见性动态同步 12/2 DIP 右边距，使单条无溢出与十条以上溢出在 460/400 DIP 宽度下卡片右外缘均与收起按钮右外缘对齐在 0.5 DIP 内，" +
+        "静止浅陶土滑块保 8 DIP 间隙、悬停命中轨或拖动展开点亮强调色并适配系统对比度与边缘渐隐（#370/#375）";
     private const string ReminderRulesEditorSmokeFactMeaning =
         "规则编辑器在隔离桌面完成首帧，并能按自动化标识找到“提醒规则类型”下拉框（#297）";
     private const string ConfirmationDialogSmokeFactMeaning =
@@ -318,6 +323,7 @@ internal static class Program
             [ReminderCenterTwoRowLayoutFactName] = false,
             [ReminderCenterSnoozeMenuFactName] = false,
             [ReminderCenterLeftAxisFlowAndMotionMenuFactName] = false,
+            [ReminderCenterCreamPolishAndRightAxisFactName] = false,
             [ReminderRulesEditorSmokeFactName] = false,
             [ConfirmationDialogSmokeFactName] = false,
             [RuleEditorPrimaryAndDirtyFactName] = false,
@@ -478,6 +484,12 @@ internal static class Program
                 ReminderCenterSnoozeMenuScenario.RunIssue367VisualFlowAndMotionMenu(theme);
                 return (true, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning);
             });
+            RunFact(
+                ReminderCenterCreamPolishAndRightAxisFactName,
+                ReminderCenterCreamPolishAndRightAxisFactMeaning,
+                () => ReminderCenterCreamPolishAndRightAxisScenario.Run(
+                    theme,
+                    ReminderCenterCreamPolishAndRightAxisFactMeaning));
             RunFact(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunReminderRulesEditor();

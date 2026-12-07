@@ -85,7 +85,8 @@ internal sealed class ReminderCenterWindow : Window
             "InlineActionEditBrush",
             "OverlayHoverBrush",
             "SecondaryCapsuleHoverBorderBrush",
-            "SecondaryCapsulePressedBrush");
+            "SecondaryCapsulePressedBrush",
+            contrastHoverBackgroundKey: "SecondaryCapsuleHoverBrush");
         _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
         _scrollBarStyle = CreateReminderScrollBarStyle((Style)FindResource(typeof(ScrollBar)));
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
@@ -162,13 +163,11 @@ internal sealed class ReminderCenterWindow : Window
                 Padding = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(unitSpacing, 0, 0, 0),
-                Cursor = Cursors.Hand,
                 Style = _headerMinimizeButtonStyle
             },
             "收起提醒中心到任务栏");
         AutomationProperties.SetAutomationId(_minimizeToTaskbar, "ReminderCenterMinimizeToTaskbar");
         _minimizeToTaskbar.Click += (_, _) => WindowState = WindowState.Minimized;
-        KeyboardFocusPolicy.Apply(_minimizeToTaskbar);
         var headerActions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -681,11 +680,9 @@ internal sealed class ReminderCenterWindow : Window
                 MinWidth = 0,
                 MinHeight = 30,
                 Padding = new Thickness(8, 0, 8, 0),
-                Cursor = Cursors.Hand,
                 Style = _secondaryActionButtonStyle
             },
             $"完成便签：{item.Source.DisplayText}");
-        KeyboardFocusPolicy.Apply(complete);
         BindEntry(
             complete,
             Button.IsEnabledProperty,
@@ -703,11 +700,9 @@ internal sealed class ReminderCenterWindow : Window
                 MinWidth = 0,
                 MinHeight = 30,
                 Padding = new Thickness(8, 0, 8, 0),
-                Cursor = Cursors.Hand,
                 Style = _secondaryActionButtonStyle
             },
             $"打开{(isCountdown ? "倒计时" : "便签")}来源：{item.Source.DisplayText}");
-        KeyboardFocusPolicy.Apply(openSource);
         var primaryActions = new WrapPanel
         {
             Margin = new Thickness(0, 8, 0, 0)
@@ -1678,7 +1673,8 @@ internal sealed class ReminderCenterWindow : Window
         string foregroundKey,
         string hoverBackgroundKey,
         string hoverBorderKey,
-        string pressedBackgroundKey)
+        string pressedBackgroundKey,
+        string? contrastHoverBackgroundKey = null)
     {
         var style = new Style(typeof(Button));
         style.Setters.Add(new Setter(
@@ -1691,7 +1687,11 @@ internal sealed class ReminderCenterWindow : Window
         style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
         style.Setters.Add(new Setter(
             Control.TemplateProperty,
-            CreateGhostButtonTemplate(hoverBackgroundKey, hoverBorderKey, pressedBackgroundKey)));
+            CreateGhostButtonTemplate(
+                hoverBackgroundKey,
+                hoverBorderKey,
+                pressedBackgroundKey,
+                contrastHoverBackgroundKey)));
 
         var contrastTrigger = new Trigger { Property = ApplicationTheme.IsSystemContrastProperty, Value = true };
         contrastTrigger.Setters.Add(new Setter(
@@ -1709,7 +1709,8 @@ internal sealed class ReminderCenterWindow : Window
     private static ControlTemplate CreateGhostButtonTemplate(
         string hoverBackgroundKey,
         string hoverBorderKey,
-        string pressedBackgroundKey)
+        string pressedBackgroundKey,
+        string? contrastHoverBackgroundKey)
     {
         var root = new FrameworkElementFactory(typeof(Grid)) { Name = "InteractionSurface" };
         root.SetValue(Grid.BackgroundProperty, Brushes.Transparent);
@@ -1768,6 +1769,31 @@ internal sealed class ReminderCenterWindow : Window
             new DynamicResourceExtension(hoverBorderKey),
             "FocusCapsule"));
         template.Triggers.Add(keyboard);
+
+        if (!string.IsNullOrEmpty(contrastHoverBackgroundKey) &&
+            !string.Equals(contrastHoverBackgroundKey, hoverBackgroundKey, StringComparison.Ordinal))
+        {
+            var contrastHover = new Trigger
+            {
+                Property = ApplicationTheme.IsSystemContrastProperty,
+                Value = true
+            };
+            contrastHover.Setters.Add(new Setter(
+                MotionBehavior.HoverBackgroundResourceKeyProperty,
+                contrastHoverBackgroundKey,
+                "InteractionSurface"));
+            template.Triggers.Add(contrastHover);
+
+            var contrastKeyboard = new MultiTrigger();
+            contrastKeyboard.Conditions.Add(new System.Windows.Condition(UIElement.IsKeyboardFocusedProperty, true));
+            contrastKeyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
+            contrastKeyboard.Conditions.Add(new System.Windows.Condition(ApplicationTheme.IsSystemContrastProperty, true));
+            contrastKeyboard.Setters.Add(new Setter(
+                Border.BackgroundProperty,
+                new DynamicResourceExtension(contrastHoverBackgroundKey),
+                "FocusCapsule"));
+            template.Triggers.Add(contrastKeyboard);
+        }
 
         var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
         pressed.Setters.Add(new Setter(

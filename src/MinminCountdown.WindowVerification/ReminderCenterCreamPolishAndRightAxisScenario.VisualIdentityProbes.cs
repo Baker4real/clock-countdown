@@ -9,7 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
-using static MinminCountdown.ValidationExercises;
+using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
 
@@ -24,8 +24,9 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var countdownKey = new ActiveReminderOccurrenceKey(
             "identity-countdown-rule",
             new DateTimeOffset(2031, 12, 25, 2, 0, 0, TimeSpan.Zero));
+        var baselinePaletteSubscribers = CountPaletteChangedSubscribers();
         var window = new ReminderCenterWindow();
-        PrepareOffscreenValidationWindow(window);
+        PrepareOffscreen(window);
         window.AddEntry(new ReminderCenterItem(
             noteKey,
             new NoteRecord(
@@ -278,7 +279,16 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         {
             if (!window.Dispatcher.HasShutdownStarted)
             {
-                window.Close();
+                window.ForceClose();
+                WindowValidationInput.Pump(window.Dispatcher);
+            }
+
+            if (!window.Dispatcher.HasShutdownStarted)
+            {
+                var subscribersAfterClose = CountPaletteChangedSubscribers();
+                Must(
+                    !window.IsLoaded && !window.IsVisible && subscribersAfterClose == baselinePaletteSubscribers,
+                    $"#370：ProbeEntryVisualIdentity 提醒中心关闭后未完全卸载或泄漏了 PaletteChanged 订阅（isLoaded={window.IsLoaded}，isVisible={window.IsVisible}，before={baselinePaletteSubscribers}，after={subscribersAfterClose}）。");
             }
         }
     }
@@ -424,11 +434,16 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var noteComplete = FindEntryButton(noteRow, "完成便签：")!;
         noteComplete.ApplyTemplate();
         var noteCompleteSurface = (Border)noteComplete.Template.FindName("Surface", noteComplete);
+        var noteCompleteFocusCapsule = (Border)noteComplete.Template.FindName("FocusCapsule", noteComplete);
         var noteCompleteRing = noteComplete.Template.FindName("FocusRing", noteComplete) as Border;
+        var noteCompleteInteraction = (FrameworkElement)noteComplete.Template.FindName("InteractionSurface", noteComplete);
         var noteCompleteIconShapes = VisualDescendants<System.Windows.Shapes.Shape>(noteComplete).ToArray();
         var noteOpenSource = FindEntryButton(noteRow, "打开")!;
         noteOpenSource.ApplyTemplate();
         var noteOpenSourceSurface = (Border)noteOpenSource.Template.FindName("Surface", noteOpenSource);
+        var noteOpenSourceFocusCapsule = (Border)noteOpenSource.Template.FindName("FocusCapsule", noteOpenSource);
+        var noteOpenSourceRing = noteOpenSource.Template.FindName("FocusRing", noteOpenSource) as Border;
+        var noteOpenSourceInteraction = (FrameworkElement)noteOpenSource.Template.FindName("InteractionSurface", noteOpenSource);
         var noteOpenSourceIcon = VisualDescendants<System.Windows.Shapes.Path>(noteOpenSource).Single();
         var countdownSnooze = FindEntryButton(countdownRow, "稍后提醒：")!;
         countdownSnooze.ApplyTemplate();
@@ -473,20 +488,16 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             using (var hc = ApplicationTheme.OverrideHighContrastForValidation(true))
             {
                 hc.ChangeColors(hcPalette);
-                window.Activate();
-                Keyboard.Focus(noteComplete);
-                FocusVisualState.SetIsKeyboardFocusVisible(noteComplete, true);
                 WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
                 window.UpdateLayout();
 
-                var ghostContrastMatches =
+                var ghostRestingMatches =
+                    hcPalette.Window != hcPalette.Control &&
                     HasSolidColor(noteCompleteSurface.Background, hcPalette.Window) &&
                     HasSolidColor(noteCompleteSurface.BorderBrush, hcPalette.WindowText) &&
                     HasSolidColor(noteComplete.Foreground, hcPalette.WindowText) &&
                     noteCompleteIconShapes.Length == 2 &&
                     noteCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, hcPalette.WindowText)) &&
-                    noteCompleteRing is not null &&
-                    HasSolidColor(noteCompleteRing.BorderBrush, hcPalette.Highlight) &&
                     HasSolidColor(noteOpenSourceSurface.Background, hcPalette.Window) &&
                     HasSolidColor(noteOpenSourceSurface.BorderBrush, hcPalette.WindowText) &&
                     HasSolidColor(noteOpenSource.Foreground, hcPalette.WindowText) &&
@@ -498,9 +509,76 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                     disabledCompleteIconShapes.Length == 2 &&
                     disabledCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, hcPalette.GrayText));
 
-                FocusVisualState.SetIsKeyboardFocusVisible(noteComplete, false);
-                Keyboard.ClearFocus();
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                var ghostHoverMatches = true;
+                using (var animScope = ApplicationTheme.HasAnimationPreferenceOverrideForValidation
+                           ? null
+                           : ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    foreach (var (ghostBtn, ghostSurface, ghostInteraction) in new[]
+                             {
+                                 (noteComplete, noteCompleteSurface, noteCompleteInteraction),
+                                 (noteOpenSource, noteOpenSourceSurface, noteOpenSourceInteraction)
+                             })
+                    {
+                        try
+                        {
+                            MotionBehavior.SetInputForValidation(ghostInteraction, isMouseOver: true, isPressed: false);
+                            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                            window.UpdateLayout();
+                            ghostHoverMatches &=
+                                HasSolidColor(ghostSurface.Background, hcPalette.Window) &&
+                                !HasSolidColor(ghostSurface.Background, hcPalette.Control) &&
+                                HasSolidColor(ghostSurface.BorderBrush, hcPalette.Highlight) &&
+                                HasSolidColor(ghostBtn.Foreground, hcPalette.WindowText);
+                        }
+                        finally
+                        {
+                            MotionBehavior.ClearInputForValidation(ghostInteraction);
+                            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                            window.UpdateLayout();
+                        }
+                    }
+                }
+
+                var scroller = VisualDescendants<ScrollViewer>(window)
+                    .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+                var originalScrollOffset = scroller.VerticalOffset;
+                var ghostKeyboardFocusMatches = true;
+                foreach (var (ghostBtn, ghostSurface, ghostCapsule, ghostRing) in new[]
+                         {
+                             (noteComplete, noteCompleteSurface, noteCompleteFocusCapsule, noteCompleteRing),
+                             (noteOpenSource, noteOpenSourceSurface, noteOpenSourceFocusCapsule, noteOpenSourceRing)
+                         })
+                {
+                    try
+                    {
+                        window.Activate();
+                        Keyboard.Focus(ghostBtn);
+                        FocusVisualState.SetIsKeyboardFocusVisible(ghostBtn, true);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        window.UpdateLayout();
+                        ghostKeyboardFocusMatches &=
+                            HasSolidColor(ghostSurface.Background, hcPalette.Window) &&
+                            !HasSolidColor(ghostSurface.Background, hcPalette.Control) &&
+                            HasSolidColor(ghostCapsule.Background, hcPalette.Window) &&
+                            !HasSolidColor(ghostCapsule.Background, hcPalette.Control) &&
+                            HasSolidColor(ghostCapsule.BorderBrush, hcPalette.Highlight) &&
+                            ghostRing is not null &&
+                            HasSolidColor(ghostRing.BorderBrush, hcPalette.Highlight) &&
+                            ghostRing.BorderThickness == new Thickness(2) &&
+                            HasSolidColor(ghostBtn.Foreground, hcPalette.WindowText);
+                    }
+                    finally
+                    {
+                        FocusVisualState.SetIsKeyboardFocusVisible(ghostBtn, false);
+                        Keyboard.ClearFocus();
+                        scroller.ScrollToVerticalOffset(originalScrollOffset);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        window.UpdateLayout();
+                    }
+                }
+
+                var ghostContrastMatches = ghostRestingMatches && ghostHoverMatches && ghostKeyboardFocusMatches;
 
                 if (!ghostContrastMatches ||
                     !HasSolidColor(window.Background, hcPalette.Window) ||
@@ -669,6 +747,10 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var minimizeFocusRing = minimize.Template?.FindName("FocusRing", minimize) as Border;
         var minimizeInteraction = minimize.Template?.FindName("InteractionSurface", minimize) as FrameworkElement;
         Must(
+            minimize.ReadLocalValue(FrameworkElement.CursorProperty) == DependencyProperty.UnsetValue &&
+            minimize.ReadLocalValue(FrameworkElement.FocusVisualStyleProperty) == DependencyProperty.UnsetValue &&
+            minimize.Cursor == Cursors.Hand &&
+            minimize.FocusVisualStyle is null &&
             minimize.Background is SolidColorBrush { Color.A: 0 } &&
             minimize.BorderBrush is SolidColorBrush { Color.A: 0 } &&
             minimize.BorderThickness == new Thickness(0) &&
@@ -678,7 +760,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             minimizeFocusCapsule is not null &&
             minimizeFocusRing is not null &&
             minimizeInteraction is not null,
-            "#373：顶栏「收起」常态背景与边框必须全透明。");
+            "#373：顶栏「收起」常态背景与边框必须全透明，且不得写入冗余本地 Cursor/FocusVisualStyle。");
 
         if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
         {
@@ -724,70 +806,85 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             }
         }
 
-        window.Activate();
-        Keyboard.Focus(minimize);
-        FocusVisualState.SetIsKeyboardFocusVisible(minimize, true);
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
-        var keyboardFocusMatches =
-            KeyboardFocusPolicy.KeyboardFocusDrawnOnce(minimize) &&
-            ReferenceEquals(minimizeFocusRing!.BorderBrush, activeBrush) &&
-            minimizeFocusRing.BorderThickness == new Thickness(2) &&
-            ReferenceEquals(minimizeFocusCapsule!.Background, hoverFill) &&
-            ReferenceEquals(minimizeFocusCapsule.BorderBrush, hoverBorder) &&
-            minimizeFocusCapsule.BorderThickness == new Thickness(1);
-        FocusVisualState.SetIsKeyboardFocusVisible(minimize, false);
-        Keyboard.ClearFocus();
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+        bool keyboardFocusMatches;
+        try
+        {
+            window.Activate();
+            Keyboard.Focus(minimize);
+            FocusVisualState.SetIsKeyboardFocusVisible(minimize, true);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+            keyboardFocusMatches =
+                KeyboardFocusPolicy.KeyboardFocusDrawnOnce(minimize) &&
+                ReferenceEquals(minimizeFocusRing!.BorderBrush, activeBrush) &&
+                minimizeFocusRing.BorderThickness == new Thickness(2) &&
+                ReferenceEquals(minimizeFocusCapsule!.Background, hoverFill) &&
+                ReferenceEquals(minimizeFocusCapsule.BorderBrush, hoverBorder) &&
+                minimizeFocusCapsule.BorderThickness == new Thickness(1);
+        }
+        finally
+        {
+            FocusVisualState.SetIsKeyboardFocusVisible(minimize, false);
+            Keyboard.ClearFocus();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+        }
         Must(keyboardFocusMatches,
             "#373：顶栏「收起」键盘聚焦未同时浮现暖胶囊底与细暖边并点亮单层 2 DIP ActiveBrush 焦点环。");
 
-        foreach (var width in new[] { 460d, 400d })
+        var originalHeaderWidth = window.Width;
+        try
         {
-            window.Width = width;
+            foreach (var width in new[] { 460d, 400d })
+            {
+                window.Width = width;
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                var header = window.DragHeader;
+                Rect HeaderRect(FrameworkElement element) =>
+                    new(element.TranslatePoint(new Point(0, 0), header), new Size(element.ActualWidth, element.ActualHeight));
+                var headingRect = HeaderRect(heading);
+                var badgeRect = HeaderRect(countBadge);
+                var ackRect = HeaderRect(acknowledgeAll!);
+                var minRect = HeaderRect(minimize);
+                var centerY = (headingRect.Top + headingRect.Bottom) / 2;
+                var sameLineAndNoOverlap =
+                    Math.Abs(window.ActualWidth - width) <= 1.0 &&
+                    headingRect.Left >= -0.5 &&
+                    headingRect.Right <= badgeRect.Left - 8.5 &&
+                    badgeRect.Right <= ackRect.Left + 0.5 &&
+                    ackRect.Right <= minRect.Left - 4.0 &&
+                    minRect.Right <= header.ActualWidth + 0.5 &&
+                    new[] { badgeRect, ackRect, minRect }.All(rect =>
+                        Math.Abs(((rect.Top + rect.Bottom) / 2) - centerY) <= 2.0);
+                var noTextClipped = new[]
+                    {
+                        (Container: (FrameworkElement)header, Text: heading),
+                        (Container: countBadge, Text: countText!),
+                        (Container: acknowledgeAll!, Text: VisualDescendants<TextBlock>(acknowledgeAll!).Single()),
+                        (Container: minimize, Text: VisualDescendants<TextBlock>(minimize).Single())
+                    }
+                    .All(pair =>
+                    {
+                        var origin = pair.Text.TranslatePoint(new Point(0, 0), pair.Container);
+                        return pair.Text.ActualWidth > 0 &&
+                               pair.Text.ActualHeight > 0 &&
+                               origin.X >= -0.5 &&
+                               origin.Y >= -0.5 &&
+                               origin.X + pair.Text.ActualWidth <= pair.Container.ActualWidth + 0.5 &&
+                               origin.Y + pair.Text.ActualHeight <= pair.Container.ActualHeight + 0.5;
+                    });
+                Must(sameLineAndNoOverlap && noTextClipped,
+                    $"#373：宽度 {width:0} DIP 下顶栏标题、计数胶囊、全部知道了与收起按钮出现重叠或裁切：" +
+                    $"heading={headingRect}, badge={badgeRect}, ack={ackRect}, min={minRect}, headerWidth={header.ActualWidth:0.##}。");
+            }
+        }
+        finally
+        {
+            window.Width = originalHeaderWidth;
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
-            var header = window.DragHeader;
-            Rect HeaderRect(FrameworkElement element) =>
-                new(element.TranslatePoint(new Point(0, 0), header), new Size(element.ActualWidth, element.ActualHeight));
-            var headingRect = HeaderRect(heading);
-            var badgeRect = HeaderRect(countBadge);
-            var ackRect = HeaderRect(acknowledgeAll!);
-            var minRect = HeaderRect(minimize);
-            var centerY = (headingRect.Top + headingRect.Bottom) / 2;
-            var sameLineAndNoOverlap =
-                Math.Abs(window.ActualWidth - width) <= 1.0 &&
-                headingRect.Left >= -0.5 &&
-                headingRect.Right <= badgeRect.Left - 8.5 &&
-                badgeRect.Right <= ackRect.Left + 0.5 &&
-                ackRect.Right <= minRect.Left - 4.0 &&
-                minRect.Right <= header.ActualWidth + 0.5 &&
-                new[] { badgeRect, ackRect, minRect }.All(rect =>
-                    Math.Abs(((rect.Top + rect.Bottom) / 2) - centerY) <= 2.0);
-            var noTextClipped = new[]
-                {
-                    (Container: (FrameworkElement)header, Text: heading),
-                    (Container: countBadge, Text: countText!),
-                    (Container: acknowledgeAll!, Text: VisualDescendants<TextBlock>(acknowledgeAll!).Single()),
-                    (Container: minimize, Text: VisualDescendants<TextBlock>(minimize).Single())
-                }
-                .All(pair =>
-                {
-                    var origin = pair.Text.TranslatePoint(new Point(0, 0), pair.Container);
-                    return pair.Text.ActualWidth > 0 &&
-                           pair.Text.ActualHeight > 0 &&
-                           origin.X >= -0.5 &&
-                           origin.Y >= -0.5 &&
-                           origin.X + pair.Text.ActualWidth <= pair.Container.ActualWidth + 0.5 &&
-                           origin.Y + pair.Text.ActualHeight <= pair.Container.ActualHeight + 0.5;
-                });
-            Must(sameLineAndNoOverlap && noTextClipped,
-                $"#373：宽度 {width:0} DIP 下顶栏标题、计数胶囊、全部知道了与收起按钮出现重叠或裁切：" +
-                $"heading={headingRect}, badge={badgeRect}, ack={ackRect}, min={minRect}, headerWidth={header.ActualWidth:0.##}。");
         }
-        window.Width = 460;
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
 
         static MouseButtonEventArgs CreateHeaderMouseDown() =>
             new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
@@ -807,13 +904,19 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         Must(window.NativeWindowDragRequestCount == dragBefore + 1,
             "#373：点击顶栏「全部知道了」或「收起」按钮误触发了窗口拖拽。");
 
-        minimize.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        var minimizedOk = window.WindowState == WindowState.Minimized;
-        window.WindowState = WindowState.Normal;
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
-        Must(minimizedOk, "#373：点击顶栏「收起」按钮未将窗口最小化。");
+        var originalWindowState = window.WindowState;
+        try
+        {
+            minimize.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(window.WindowState == WindowState.Minimized, "#373：点击顶栏「收起」按钮未将窗口最小化。");
+        }
+        finally
+        {
+            window.WindowState = originalWindowState;
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+        }
         return true;
     }
 
@@ -824,6 +927,10 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var longKey = new ActiveReminderOccurrenceKey(
             "identity-long-axis-rule",
             new DateTimeOffset(2031, 4, 5, 1, 30, 0, TimeSpan.Zero));
+        var scroller = VisualDescendants<ScrollViewer>(window)
+            .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+        var originalWidth = window.Width;
+        var originalScrollOffset = scroller.VerticalOffset;
         window.AddEntry(new ReminderCenterItem(
             longKey,
             new NoteRecord(
@@ -847,7 +954,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 ?? throw new InvalidOperationException("#373：缺少稍后提醒按钮。");
             var snoozeMenu = snoozeButton.ContextMenu
                 ?? throw new InvalidOperationException("#373：缺少稍后提醒菜单。");
-            SelectReminderSnoozeMenuItem(window, snoozeButton, snoozeMenu, ReminderSnoozeOption.Custom);
+            ValidationExercises.SelectReminderSnoozeMenuItem(window, snoozeButton, snoozeMenu, ReminderSnoozeOption.Custom);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
 
@@ -921,7 +1028,8 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         finally
         {
             window.RemoveEntry(longKey);
-            window.Width = 460;
+            window.Width = originalWidth;
+            scroller.ScrollToVerticalOffset(originalScrollOffset);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
         }
@@ -957,33 +1065,46 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             noteOpenSource.Focusable &&
             noteOpenSource.IsTabStop,
             "#374：送达确认前必须禁用知道了、稍后提醒与完成便签，并保持打开来源可用且可聚焦。");
-        window.Activate();
-        Keyboard.ClearFocus();
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        WindowValidationInput.RaiseKey(window, Key.Escape);
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        Must(
-            ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
-            $"#374：知道了被禁用时按 Esc 必须将焦点移至首条目的打开来源，实际焦点为 {Keyboard.FocusedElement}。");
+        var scroller = VisualDescendants<ScrollViewer>(window)
+            .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+        var originalScrollOffset = scroller.VerticalOffset;
+        try
+        {
+            window.Activate();
+            Keyboard.ClearFocus();
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            WindowValidationInput.RaiseKey(window, Key.Escape);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(
+                ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
+                $"#374：知道了被禁用时按 Esc 必须将焦点移至首条目的打开来源，实际焦点为 {Keyboard.FocusedElement}。");
 
-        // 2. 确认首条便签送达后：Esc 移至首条目知道了；连续 Tab 顺序覆盖两行动作。
-        window.SetDeliveryReady(noteKey);
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
-        WindowValidationInput.RaiseKey(window, Key.Escape);
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        Must(
-            ReferenceEquals(Keyboard.FocusedElement, noteAck),
-            $"#374：知道了可用时按 Esc 必须将焦点移至首条目的知道了，实际焦点为 {Keyboard.FocusedElement}。");
-        var tabNext = new TraversalRequest(FocusNavigationDirection.Next);
-        Must(
-            noteAck.MoveFocus(tabNext) &&
-            ReferenceEquals(Keyboard.FocusedElement, noteSnooze) &&
-            noteSnooze.MoveFocus(tabNext) &&
-            ReferenceEquals(Keyboard.FocusedElement, noteComplete) &&
-            noteComplete.MoveFocus(tabNext) &&
-            ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
-            "#374：便签提醒两行动作（含第二行幽灵按钮）未保持条目内连续 Tab 顺序。");
+            // 2. 确认首条便签送达后：Esc 移至首条目知道了；连续 Tab 顺序覆盖两行动作。
+            window.SetDeliveryReady(noteKey);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+            WindowValidationInput.RaiseKey(window, Key.Escape);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            Must(
+                ReferenceEquals(Keyboard.FocusedElement, noteAck),
+                $"#374：知道了可用时按 Esc 必须将焦点移至首条目的知道了，实际焦点为 {Keyboard.FocusedElement}。");
+            var tabNext = new TraversalRequest(FocusNavigationDirection.Next);
+            Must(
+                noteAck.MoveFocus(tabNext) &&
+                ReferenceEquals(Keyboard.FocusedElement, noteSnooze) &&
+                noteSnooze.MoveFocus(tabNext) &&
+                ReferenceEquals(Keyboard.FocusedElement, noteComplete) &&
+                noteComplete.MoveFocus(tabNext) &&
+                ReferenceEquals(Keyboard.FocusedElement, noteOpenSource),
+                "#374：便签提醒两行动作（含第二行幽灵按钮）未保持条目内连续 Tab 顺序。");
+        }
+        finally
+        {
+            Keyboard.ClearFocus();
+            scroller.ScrollToVerticalOffset(originalScrollOffset);
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+        }
 
         // 3. 第一行紧凑主次按钮（34 DIP）与收紧后的纵向间距（5 / 5 / 8 DIP）。
         foreach (var (row, isNote) in new[] { (noteRow, true), (countdownRow, false) })
@@ -1049,6 +1170,10 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 ghost.ActualHeight >= 29.9 && ghost.ActualHeight <= 30.5 &&
                 Math.Abs(ghost.MinWidth) <= 0.01 &&
                 ghost.Padding == new Thickness(8, 0, 8, 0) &&
+                ghost.ReadLocalValue(FrameworkElement.CursorProperty) == DependencyProperty.UnsetValue &&
+                ghost.ReadLocalValue(FrameworkElement.FocusVisualStyleProperty) == DependencyProperty.UnsetValue &&
+                ghost.Cursor == Cursors.Hand &&
+                ghost.FocusVisualStyle is null &&
                 ghost.Background is SolidColorBrush { Color.A: 0 } &&
                 ghost.BorderBrush is SolidColorBrush { Color.A: 0 } &&
                 ghost.BorderThickness == new Thickness(0) &&
@@ -1116,80 +1241,99 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 }
             }
 
-            Keyboard.Focus(ghost);
-            FocusVisualState.SetIsKeyboardFocusVisible(ghost, true);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            window.UpdateLayout();
-            var focusMatches =
-                KeyboardFocusPolicy.KeyboardFocusDrawnOnce(ghost) &&
-                ReferenceEquals(ghostFocusRing!.BorderBrush, activeBrush) &&
-                ghostFocusRing.BorderThickness == new Thickness(2) &&
-                ReferenceEquals(ghostFocusCapsule!.Background, overlayHover) &&
-                ReferenceEquals(ghostFocusCapsule.BorderBrush, hoverBorder) &&
-                ghostFocusCapsule.BorderThickness == new Thickness(1);
-            FocusVisualState.SetIsKeyboardFocusVisible(ghost, false);
-            Keyboard.ClearFocus();
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            var ghostOriginalOffset = scroller.VerticalOffset;
+            bool focusMatches;
+            try
+            {
+                Keyboard.Focus(ghost);
+                FocusVisualState.SetIsKeyboardFocusVisible(ghost, true);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+                focusMatches =
+                    KeyboardFocusPolicy.KeyboardFocusDrawnOnce(ghost) &&
+                    ReferenceEquals(ghostFocusRing!.BorderBrush, activeBrush) &&
+                    ghostFocusRing.BorderThickness == new Thickness(2) &&
+                    ReferenceEquals(ghostFocusCapsule!.Background, overlayHover) &&
+                    ReferenceEquals(ghostFocusCapsule.BorderBrush, hoverBorder) &&
+                    ghostFocusCapsule.BorderThickness == new Thickness(1);
+            }
+            finally
+            {
+                FocusVisualState.SetIsKeyboardFocusVisible(ghost, false);
+                Keyboard.ClearFocus();
+                scroller.ScrollToVerticalOffset(ghostOriginalOffset);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
+            }
             Must(focusMatches,
                 $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」键盘聚焦未点亮单层 2 DIP ActiveBrush 焦点环与柔和蜜桃浅底胶囊。");
         }
 
         // 5. 460 DIP 与 400 DIP 宽度下便签与倒计时两行按钮均恰为两行、互不重叠不裁切，倒计时仅渲染打开来源且紧贴左轴。
-        foreach (var width in new[] { 460d, 400d })
+        var originalTwoRowWidth = window.Width;
+        try
         {
-            window.Width = width;
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            window.UpdateLayout();
-
-            foreach (var (row, isNote) in new[] { (noteRow, true), (countdownRow, false) })
+            foreach (var width in new[] { 460d, 400d })
             {
-                var primaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
-                    AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsPrimaryRow");
-                var secondaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
-                    AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsSecondaryRow");
-                var contentPanel = (Panel)primaryRow.Parent;
-                Rect InContent(FrameworkElement element) =>
-                    new(element.TranslatePoint(new Point(0, 0), contentPanel), new Size(element.ActualWidth, element.ActualHeight));
+                window.Width = width;
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                window.UpdateLayout();
 
-                var p0 = InContent((FrameworkElement)primaryRow.Children[0]);
-                var p1 = InContent((FrameworkElement)primaryRow.Children[1]);
-                var s0 = InContent((FrameworkElement)secondaryRow.Children[0]);
-                Must(
-                    Math.Abs(p0.Left) <= 0.5 &&
-                    Math.Abs(p0.Top - p1.Top) <= 1.0 &&
-                    p0.Right <= p1.Left + 0.5 &&
-                    p1.Right <= contentPanel.ActualWidth + 0.5 &&
-                    s0.Top >= Math.Max(p0.Bottom, p1.Bottom) - 0.5 &&
-                    Math.Abs(s0.Left) <= 0.5 &&
-                    s0.Right <= contentPanel.ActualWidth + 0.5,
-                    $"#374：宽度 {width:0} DIP 下提醒操作区第一行或第二行首项出现折行、重叠、裁切或脱离左轴。");
-                if (isNote)
+                foreach (var (row, isNote) in new[] { (noteRow, true), (countdownRow, false) })
                 {
-                    var s1 = InContent((FrameworkElement)secondaryRow.Children[1]);
+                    var primaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                        AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsPrimaryRow");
+                    var secondaryRow = VisualDescendants<WrapPanel>(row).Single(panel =>
+                        AutomationProperties.GetAutomationId(panel) == "ReminderEntryActionsSecondaryRow");
+                    var contentPanel = (Panel)primaryRow.Parent;
+                    Rect InContent(FrameworkElement element) =>
+                        new(element.TranslatePoint(new Point(0, 0), contentPanel), new Size(element.ActualWidth, element.ActualHeight));
+
+                    var p0 = InContent((FrameworkElement)primaryRow.Children[0]);
+                    var p1 = InContent((FrameworkElement)primaryRow.Children[1]);
+                    var s0 = InContent((FrameworkElement)secondaryRow.Children[0]);
                     Must(
-                        secondaryRow.Children.Count == 2 &&
-                        Math.Abs(s0.Top - s1.Top) <= 1.0 &&
-                        s0.Right <= s1.Left + 0.5 &&
-                        s1.Right <= contentPanel.ActualWidth + 0.5,
-                        $"#374：宽度 {width:0} DIP 下便签第二行两个幽灵按钮发生折行、重叠或裁切：s0={s0}, s1={s1}, contentW={contentPanel.ActualWidth:0.##}。");
-                }
-                else
-                {
-                    Must(
-                        secondaryRow.Children.Count == 1 &&
-                        Math.Abs(secondaryRow.ActualWidth - s0.Width) <= 0.5 &&
-                        s0.Width < contentPanel.ActualWidth - 1.0,
-                        $"#374：宽度 {width:0} DIP 下倒计时第二行未仅渲染打开来源或发生了居中/拉伸：rowW={secondaryRow.ActualWidth:0.##}, btn={s0}。");
+                        Math.Abs(p0.Left) <= 0.5 &&
+                        Math.Abs(p0.Top - p1.Top) <= 1.0 &&
+                        p0.Right <= p1.Left + 0.5 &&
+                        p1.Right <= contentPanel.ActualWidth + 0.5 &&
+                        s0.Top >= Math.Max(p0.Bottom, p1.Bottom) - 0.5 &&
+                        Math.Abs(s0.Left) <= 0.5 &&
+                        s0.Right <= contentPanel.ActualWidth + 0.5,
+                        $"#374：宽度 {width:0} DIP 下提醒操作区第一行或第二行首项出现折行、重叠、裁切或脱离左轴。");
+                    if (isNote)
+                    {
+                        var s1 = InContent((FrameworkElement)secondaryRow.Children[1]);
+                        Must(
+                            secondaryRow.Children.Count == 2 &&
+                            Math.Abs(s0.Top - s1.Top) <= 1.0 &&
+                            s0.Right <= s1.Left + 0.5 &&
+                            s1.Right <= contentPanel.ActualWidth + 0.5,
+                            $"#374：宽度 {width:0} DIP 下便签第二行两个幽灵按钮发生折行、重叠或裁切：s0={s0}, s1={s1}, contentW={contentPanel.ActualWidth:0.##}。");
+                    }
+                    else
+                    {
+                        Must(
+                            secondaryRow.Children.Count == 1 &&
+                            Math.Abs(secondaryRow.ActualWidth - s0.Width) <= 0.5 &&
+                            s0.Width < contentPanel.ActualWidth - 1.0,
+                            $"#374：宽度 {width:0} DIP 下倒计时第二行未仅渲染打开来源或发生了居中/拉伸：rowW={secondaryRow.ActualWidth:0.##}, btn={s0}。");
+                    }
                 }
             }
         }
-        window.Width = 460;
-        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-        window.UpdateLayout();
+        finally
+        {
+            window.Width = originalTwoRowWidth;
+            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            window.UpdateLayout();
+        }
 
         // 6. 默认 460 x 520 DIP 窗口装入三条标准单行标题便签来源提醒条目时，首屏完整容纳前两张卡片（无纵向裁切）并自然露出第三张卡片顶缘。
+        var capacityFailures = new List<string>();
+        var capacityPaletteSubscribersBefore = CountPaletteChangedSubscribers();
         var capacityWindow = new ReminderCenterWindow();
-        PrepareOffscreenValidationWindow(capacityWindow);
+        PrepareOffscreen(capacityWindow);
         try
         {
             for (var index = 0; index < 3; index++)
@@ -1212,52 +1356,25 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             }
 
             capacityWindow.Show();
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            capacityWindow.UpdateLayout();
-
-            var scroller = VisualDescendants<ScrollViewer>(capacityWindow)
-                .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
-            var cards = VisualDescendants<Border>(scroller)
-                .Where(border => border.Tag is ActiveReminderOccurrenceKey)
-                .ToArray();
-            Must(
-                Math.Abs(capacityWindow.ActualWidth - 460) <= 1.0 &&
-                Math.Abs(capacityWindow.ActualHeight - 520) <= 1.0 &&
-                cards.Length == 3 &&
-                Math.Abs(scroller.VerticalOffset) <= 0.5,
-                $"#374：首屏双卡容量探针窗口尺寸或初始滚动状态异常：size=({capacityWindow.ActualWidth:0.##}x{capacityWindow.ActualHeight:0.##}), cards={cards.Length}, offset={scroller.VerticalOffset:0.##}。");
-
-            Rect InViewport(FrameworkElement card) =>
-                new(card.TranslatePoint(new Point(0, 0), scroller), new Size(card.ActualWidth, card.ActualHeight));
-            var c0 = InViewport(cards[0]);
-            var c1 = InViewport(cards[1]);
-            var c2 = InViewport(cards[2]);
-            Must(
-                c0.Height <= 202.5 &&
-                c1.Height <= 202.5 &&
-                c0.Top >= -0.5 &&
-                c1.Bottom <= scroller.ViewportHeight + 0.5 &&
-                c2.Top >= c1.Bottom + 7.5 &&
-                c2.Top <= scroller.ViewportHeight - 4.0 &&
-                c2.Bottom > scroller.ViewportHeight + 20.0 &&
-                scroller.ScrollableHeight > 0,
-                $"#374：默认 460 x 520 DIP 窗口未完整容纳前两张标准提醒卡并自然露出第三张卡片顶缘：" +
-                $"viewportH={scroller.ViewportHeight:0.##}, c0={c0}, c1={c1}, c2={c2}, scrollableH={scroller.ScrollableHeight:0.##}。");
+            Settle(capacityWindow);
+            VerifyThreeEntryTwoCardFirstScreenCapacity(capacityWindow, capacityFailures);
         }
         finally
         {
-            capacityWindow.ForceClose();
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            CloseAndVerifyUnloaded(capacityWindow, capacityPaletteSubscribersBefore, "TwoCardCapacityProbe", capacityFailures);
         }
 
+        Must(capacityFailures.Count == 0, $"#374：{string.Join(" | ", capacityFailures)}");
         return true;
     }
 
     private static bool VerifyReminderCenterOutsetScrollRailAndRightAxisLock()
     {
+        var rightAxisFailures = new List<string>();
         var baseUtc = new DateTimeOffset(2031, 12, 25, 1, 0, 0, TimeSpan.Zero);
+        var baselinePaletteSubscribers = CountPaletteChangedSubscribers();
         var window = new ReminderCenterWindow();
-        PrepareOffscreenValidationWindow(window);
+        PrepareOffscreen(window);
         try
         {
             var firstKey = new ActiveReminderOccurrenceKey("right-axis-rule-00", baseUtc);
@@ -1274,53 +1391,16 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 0));
             window.SetDeliveryReady(firstKey);
             window.Show();
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            window.UpdateLayout();
+            Settle(window);
 
-            var surface = (Border)window.Content;
-            var root = VisualDescendants<Grid>(window).Single(grid =>
-                AutomationProperties.GetAutomationId(grid) == "ReminderCenterContentRoot");
-            var header = VisualDescendants<Border>(window).Single(border =>
-                AutomationProperties.GetAutomationId(border) == "ReminderCenterDragHeader");
-            var minimize = VisualDescendants<Button>(window).Single(button =>
-                AutomationProperties.GetAutomationId(button) == "ReminderCenterMinimizeToTaskbar");
-            var scroller = VisualDescendants<ScrollViewer>(window).Single(candidate =>
-                AutomationProperties.GetName(candidate) == "提醒条目列表");
-            var itemsHost = (StackPanel)scroller.Content;
+            VerifyOutsetScrollRailRootMargins(window, rightAxisFailures);
+            VerifySingleEntryNonOverflowRightAxis(
+                window,
+                checkPresenterMaskNull: false,
+                rightAxisFailures,
+                out var cardWidthAt460,
+                out var cardWidthAt400);
 
-            Must(
-                root.Margin == new Thickness(14) &&
-                scroller.Margin == new Thickness(0, 0, -12, 0),
-                $"#375：提醒中心根网格边距应保持 14 DIP 且滚动视口右边距外扩 -12 DIP，实际 root={root.Margin}，scroller={scroller.Margin}。");
-
-            double RightInSurface(FrameworkElement element) =>
-                element.TranslatePoint(new Point(element.ActualWidth, 0), surface).X;
-            double LeftInSurface(FrameworkElement element) =>
-                element.TranslatePoint(new Point(0, 0), surface).X;
-
-            // 1. 单条无溢出状态（460 DIP 与 400 DIP）：纵向滚动条不可见，条目宿主右外边距为 12 DIP，卡片右外缘对齐收起按钮右外缘（<= 0.5 DIP）。
-            foreach (var width in new[] { 460d, 400d })
-            {
-                window.Width = width;
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-
-                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
-                var cards = VisualDescendants<Border>(scroller)
-                    .Where(border => border.Tag is ActiveReminderOccurrenceKey && border.IsVisible)
-                    .ToArray();
-                Must(
-                    scroller.ComputedVerticalScrollBarVisibility != Visibility.Visible &&
-                    itemsHost.Margin == new Thickness(0, 0, 12, 0) &&
-                    Math.Abs(RightInSurface(header) - (innerRight - 14)) <= 0.5 &&
-                    Math.Abs(RightInSurface(scroller) - (innerRight - 2)) <= 0.5 &&
-                    cards.Length == 1 &&
-                    Math.Abs(RightInSurface(cards[0]) - RightInSurface(minimize)) <= 0.5,
-                    $"#375：单条无溢出（宽 {width:0} DIP）右轴或边距不符：visibility={scroller.ComputedVerticalScrollBarVisibility}，" +
-                    $"hostMargin={itemsHost.Margin}，cardRight={RightInSurface(cards[0]):0.##}，minRight={RightInSurface(minimize):0.##}，scrollerRight={RightInSurface(scroller):0.##}。");
-            }
-
-            // 2. 12 条（>= 10 条）纵向溢出状态（460 DIP 与 400 DIP）：纵向滚动条可见，条目宿主右外边距切换为 2 DIP，每张可见卡右外缘对齐收起按钮（<= 0.5 DIP）。
             for (var index = 1; index < 12; index++)
             {
                 var key = new ActiveReminderOccurrenceKey($"right-axis-rule-{index:00}", baseUtc.AddMinutes(index));
@@ -1344,60 +1424,18 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 window.SetDeliveryReady(key);
             }
 
-            foreach (var width in new[] { 460d, 400d })
-            {
-                window.Width = width;
-                scroller.ScrollToTop();
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-
-                scroller.ApplyTemplate();
-                var scrollBar = scroller.Template?.FindName("PART_VerticalScrollBar", scroller) as ScrollBar;
-                scrollBar?.ApplyTemplate();
-                var hitRail = scrollBar?.Template?.FindName("SharedScrollBarHitRail", scrollBar) as FrameworkElement;
-                var track = scrollBar?.Template?.FindName("PART_Track", scrollBar) as Track;
-                var thumb = track?.Thumb;
-                thumb?.ApplyTemplate();
-                var thumbSurface = thumb?.Template?.FindName("ThumbSurface", thumb) as Border;
-                var innerRight = surface.ActualWidth - surface.BorderThickness.Right - surface.Padding.Right;
-
-                Must(
-                    scroller.ScrollableHeight > 20 &&
-                    scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible &&
-                    itemsHost.Margin == new Thickness(0, 0, 2, 0) &&
-                    scrollBar is { IsVisible: true } &&
-                    hitRail is not null &&
-                    thumbSurface is not null &&
-                    Math.Abs(hitRail.ActualWidth - 10) <= 0.2 &&
-                    Math.Abs(RightInSurface(hitRail) - (innerRight - 2)) <= 0.5 &&
-                    Math.Abs(LeftInSurface(hitRail) - (RightInSurface(minimize) + 2)) <= 0.5,
-                    $"#375：12 条溢出（宽 {width:0} DIP）外置滚动槽或边距不符：visibility={scroller.ComputedVerticalScrollBarVisibility}，" +
-                    $"hostMargin={itemsHost.Margin}，railLeft={(hitRail is null ? -1 : LeftInSurface(hitRail)):0.##}，minRight={RightInSurface(minimize):0.##}。");
-
-                var visibleCards = VisualDescendants<Border>(scroller)
-                    .Where(border => border.Tag is ActiveReminderOccurrenceKey && border.IsVisible)
-                    .ToArray();
-                Must(
-                    visibleCards.Length >= 2 &&
-                    visibleCards.All(card => Math.Abs(RightInSurface(card) - RightInSurface(minimize)) <= 0.5),
-                    $"#375：12 条溢出（宽 {width:0} DIP）可见卡片右外缘未与收起按钮右外缘锁定在 0.5 DIP 内。");
-
-                var thumbBoundsInSurface = thumbSurface!.TransformToAncestor(surface)
-                    .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
-                var restingGap = thumbBoundsInSurface.Left - RightInSurface(visibleCards[0]);
-                Must(
-                    Math.Abs(restingGap - 8.0) <= 0.5 &&
-                    thumbSurface.Background is SolidColorBrush { Color: var restingColor } &&
-                    restingColor == Color.FromArgb(0xFF, 0xCF, 0xA0, 0x90),
-                    $"#375：提醒中心静止态 4 DIP 滑块未保持约 8 DIP 清晰间隙或浅陶土色 #FFCFA090：gap={restingGap:0.##}，bg={thumbSurface.Background}。");
-            }
-
-            return true;
+            VerifyOverflowOutsetRailAndRightAxis(
+                window,
+                cardWidthAt460,
+                cardWidthAt400,
+                rightAxisFailures);
         }
         finally
         {
-            window.ForceClose();
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            CloseAndVerifyUnloaded(window, baselinePaletteSubscribers, "OutsetScrollRailProbe", rightAxisFailures);
         }
+
+        Must(rightAxisFailures.Count == 0, $"#375：{string.Join(" | ", rightAxisFailures)}");
+        return true;
     }
 }

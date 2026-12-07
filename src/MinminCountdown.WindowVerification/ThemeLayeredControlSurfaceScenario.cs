@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -17,7 +18,13 @@ internal static class ThemeLayeredControlSurfaceScenario
 {
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
     private static readonly SystemContrastPaletteFixture HighContrastPalette = new(
-        Colors.Black, Colors.White, Colors.Black, Colors.White, Colors.Yellow, Colors.Black, Colors.Gray);
+        System.Windows.Media.Color.FromRgb(0x0A, 0x10, 0x1C),
+        Colors.White,
+        System.Windows.Media.Color.FromRgb(0x1E, 0x29, 0x3B),
+        Colors.White,
+        Colors.Yellow,
+        Colors.Black,
+        Colors.Gray);
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
     {
@@ -25,6 +32,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         MainWindow? main = null;
         ReminderRulesEditorWindow? editor = null;
         ReminderCenterWindow? reminderCenter = null;
+        int? reminderPaletteSubscribersBefore = null;
         var settingsPath = Path.Combine(
             Path.GetTempPath(),
             $"MinminCountdown-theme-layers-{Guid.NewGuid():N}.settings.json");
@@ -75,6 +83,7 @@ internal static class ThemeLayeredControlSurfaceScenario
 
             var reminderNoteKey = new ActiveReminderOccurrenceKey("theme-layers-note-rule", FixtureUtc.AddMinutes(-5));
             var reminderCountdownKey = new ActiveReminderOccurrenceKey("theme-layers-countdown-rule", FixtureUtc.AddMinutes(-2));
+            reminderPaletteSubscribersBefore = CountPaletteChangedSubscribers();
             reminderCenter = CreateReminderCenterWindow(reminderNoteKey, reminderCountdownKey);
             VerifyReminderCenterSurfacesAndSnoozeButton(reminderCenter, reminderNoteKey, reminderCountdownKey, failures);
 
@@ -91,6 +100,14 @@ internal static class ThemeLayeredControlSurfaceScenario
             {
                 reminderCenter.ForceClose();
                 WindowValidationInput.Pump(reminderCenter.Dispatcher);
+                var subscribersAfterReminderClose = CountPaletteChangedSubscribers();
+                if (reminderCenter.IsLoaded ||
+                    reminderCenter.IsVisible ||
+                    (reminderPaletteSubscribersBefore.HasValue && subscribersAfterReminderClose != reminderPaletteSubscribersBefore.Value))
+                {
+                    failures.Add(
+                        $"ReminderCenterWindow 关闭后未完全卸载或泄漏了 PaletteChanged 订阅（isLoaded={reminderCenter.IsLoaded}，before={reminderPaletteSubscribersBefore}，after={subscribersAfterReminderClose}）。");
+                }
             }
             if (editor is not null)
             {
@@ -1004,6 +1021,87 @@ internal static class ThemeLayeredControlSurfaceScenario
             RequireSolidColor(RequiredSurface(reminderNoteSnooze).BorderBrush, HighContrastPalette.WindowText, "系统高对比稍后提醒常态边 WindowText", failures);
             RequireSolidColor(RequiredSurface(reminderDisabledSnooze).Background, HighContrastPalette.Control, "系统高对比稍后提醒禁用底 Control", failures);
             RequireSolidColor(RequiredSurface(reminderDisabledSnooze).BorderBrush, HighContrastPalette.GrayText, "系统高对比稍后提醒禁用边 GrayText", failures);
+
+            if (HighContrastPalette.Window == HighContrastPalette.Control)
+            {
+                failures.Add("系统高对比测试调色板必须保证 Window != Control，以区分活动窗口表面与禁用/控件表面。");
+            }
+
+            var reminderNoteComplete = VisualDescendants<Button>(reminderNoteRow)
+                .Single(button => AutomationProperties.GetName(button).StartsWith("完成便签：", StringComparison.Ordinal));
+            var reminderNoteOpenSource = VisualDescendants<Button>(reminderNoteRow)
+                .Single(button => AutomationProperties.GetName(button).StartsWith("打开便签来源：", StringComparison.Ordinal));
+            var reminderCountdownOpenSource = VisualDescendants<Button>(reminderCountdownRow)
+                .Single(button => AutomationProperties.GetName(button).StartsWith("打开倒计时来源：", StringComparison.Ordinal));
+            foreach (var (ghost, ghostLabel) in new[]
+                     {
+                         (reminderNoteComplete, "便签完成便签幽灵按钮"),
+                         (reminderNoteOpenSource, "便签打开来源幽灵按钮"),
+                         (reminderCountdownOpenSource, "倒计时打开来源幽灵按钮")
+                     })
+            {
+                ghost.ApplyTemplate();
+                reminderCenter.UpdateLayout();
+                if (ghost.Template?.FindName("Surface", ghost) is not Border ghostSurface ||
+                    ghost.Template.FindName("FocusCapsule", ghost) is not Border ghostFocusCapsule ||
+                    ghost.Template.FindName("FocusRing", ghost) is not Border ghostFocusRing ||
+                    ghost.Template.FindName("InteractionSurface", ghost) is not FrameworkElement ghostInteraction)
+                {
+                    failures.Add($"系统高对比 {ghostLabel} 缺少真实模板部件。");
+                    continue;
+                }
+
+                RequireSolidColor(ghostSurface.Background, HighContrastPalette.Window, $"系统高对比 {ghostLabel} 常态底 Window", failures);
+                RequireSolidColor(ghostSurface.BorderBrush, HighContrastPalette.WindowText, $"系统高对比 {ghostLabel} 常态边 WindowText", failures);
+                RequireSolidColor(ghost.Foreground, HighContrastPalette.WindowText, $"系统高对比 {ghostLabel} 常态前景 WindowText", failures);
+
+                try
+                {
+                    SetButtonInput(reminderCenter, ghostInteraction, isMouseOver: true, isPressed: false);
+                    RequireSolidColor(ghostSurface.Background, HighContrastPalette.Window,
+                        $"系统高对比 {ghostLabel} 悬停 Surface 底 Window（非 Control）", failures);
+                    RequireSolidColor(ghostSurface.BorderBrush, HighContrastPalette.Highlight,
+                        $"系统高对比 {ghostLabel} 悬停 Surface 边 Highlight", failures);
+                    RequireSolidColor(ghost.Foreground, HighContrastPalette.WindowText,
+                        $"系统高对比 {ghostLabel} 悬停前景 WindowText", failures);
+                }
+                finally
+                {
+                    MotionBehavior.ClearInputForValidation(ghostInteraction);
+                    WindowValidationInput.Pump(reminderCenter.Dispatcher);
+                    reminderCenter.UpdateLayout();
+                }
+
+                try
+                {
+                    reminderCenter.Activate();
+                    Keyboard.Focus(ghost);
+                    FocusVisualState.SetIsKeyboardFocusVisible(ghost, true);
+                    WindowValidationInput.Pump(reminderCenter.Dispatcher);
+                    reminderCenter.UpdateLayout();
+                    RequireSolidColor(ghostSurface.Background, HighContrastPalette.Window,
+                        $"系统高对比 {ghostLabel} 键盘聚焦 Surface 底 Window（非 Control）", failures);
+                    RequireSolidColor(ghostFocusCapsule.Background, HighContrastPalette.Window,
+                        $"系统高对比 {ghostLabel} 键盘聚焦 FocusCapsule 底 Window（非 Control）", failures);
+                    RequireSolidColor(ghostFocusCapsule.BorderBrush, HighContrastPalette.Highlight,
+                        $"系统高对比 {ghostLabel} 键盘聚焦 FocusCapsule 边 Highlight", failures);
+                    RequireSolidColor(ghostFocusRing.BorderBrush, HighContrastPalette.Highlight,
+                        $"系统高对比 {ghostLabel} 键盘聚焦 FocusRing 边 Highlight", failures);
+                    if (ghostFocusRing.BorderThickness != new Thickness(2))
+                    {
+                        failures.Add($"系统高对比 {ghostLabel} 键盘聚焦 FocusRing 粗细应为 2 DIP，实际为 {ghostFocusRing.BorderThickness}。");
+                    }
+                    RequireSolidColor(ghost.Foreground, HighContrastPalette.WindowText,
+                        $"系统高对比 {ghostLabel} 键盘聚焦前景 WindowText", failures);
+                }
+                finally
+                {
+                    FocusVisualState.SetIsKeyboardFocusVisible(ghost, false);
+                    Keyboard.ClearFocus();
+                    WindowValidationInput.Pump(reminderCenter.Dispatcher);
+                    reminderCenter.UpdateLayout();
+                }
+            }
         }
         theme.Apply();
         ResetPointerAndFocus();
@@ -1042,6 +1140,30 @@ internal static class ThemeLayeredControlSurfaceScenario
             "关闭系统高对比后稍后提醒浅暖瓷底", failures);
         RequireSameBrush(RequiredSurface(restoredNoteSnooze).BorderBrush, ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0"),
             "关闭系统高对比后稍后提醒柔和陶土边", failures);
+        var restoredNoteComplete = VisualDescendants<Button>(restoredNoteRow)
+            .Single(button => AutomationProperties.GetName(button).StartsWith("完成便签：", StringComparison.Ordinal));
+        restoredNoteComplete.ApplyTemplate();
+        if (restoredNoteComplete.Template?.FindName("Surface", restoredNoteComplete) is Border restoredGhostSurface &&
+            restoredNoteComplete.Template.FindName("InteractionSurface", restoredNoteComplete) is FrameworkElement restoredGhostInteraction)
+        {
+            if (restoredGhostSurface.Background is not SolidColorBrush { Color.A: 0 } ||
+                restoredGhostSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
+            {
+                failures.Add("关闭系统高对比后第二行幽灵按钮未恢复常态全透明零外框。");
+            }
+            try
+            {
+                SetButtonInput(reminderCenter, restoredGhostInteraction, isMouseOver: true, isPressed: false);
+                RequireSameBrush(restoredGhostSurface.Background, ExpectedBrush("OverlayHoverBrush", "#FCEAE3"),
+                    "关闭系统高对比后第二行幽灵按钮悬停蜜桃浅底 #FCEAE3", failures);
+            }
+            finally
+            {
+                MotionBehavior.ClearInputForValidation(restoredGhostInteraction);
+                WindowValidationInput.Pump(reminderCenter.Dispatcher);
+                reminderCenter.UpdateLayout();
+            }
+        }
         VerifyGradient(Application.Current.TryFindResource("MainActionGradientBrush") as Brush,
             "关闭系统高对比后 MainActionGradientBrush", "#BD405C", "#C33957", failures);
         VerifyGradient(Application.Current.TryFindResource("MainActionHoverGradientBrush") as Brush,
@@ -1246,6 +1368,17 @@ internal static class ThemeLayeredControlSurfaceScenario
         VisualDescendants<DependencyObject>(root)
             .OfType<T>()
             .Single(candidate => AutomationProperties.GetAutomationId(candidate) == id);
+
+    private static int CountPaletteChangedSubscribers()
+    {
+        var field = typeof(ApplicationTheme).GetField(
+            nameof(ApplicationTheme.PaletteChanged),
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("找不到 ApplicationTheme.PaletteChanged 事件字段。");
+        return field.GetValue(null) is Delegate multicast
+            ? multicast.GetInvocationList().Length
+            : 0;
+    }
 
     private sealed record SystemContrastPaletteFixture(
         Color Window, Color WindowText, Color Control, Color ControlText,

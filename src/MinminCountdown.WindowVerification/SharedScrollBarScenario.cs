@@ -184,6 +184,7 @@ internal static class SharedScrollBarScenario
 
     private static void VerifyReminderCenterSurface(ApplicationTheme theme, ICollection<string> failures)
     {
+        var baselinePaletteSubscribers = CountPaletteChangedSubscribers();
         var center = CreateOverflowedReminderCenter();
         try
         {
@@ -281,29 +282,48 @@ internal static class SharedScrollBarScenario
 
             VerifyBrushAndContrast("ReminderCenterWindow.Hover", thumbSurface, expectedActiveColor, adjacentSurfaces, failures);
 
-            // 拖动滑块（含指针离轨期间）：维持 10 DIP 与 ActiveBrush；结束拖动后恢复 4 DIP 与浅陶土色。
+            // 拖动滑块（含指针离轨期间）：维持 10 DIP、2 DIP 卡片右间隙、推进滚动偏移并点亮 ActiveBrush；结束拖动后恢复 4 DIP 与浅陶土色。
+            scroller.ScrollToTop();
+            SettleWindow(center);
+            var offsetBeforeDrag = scroller.VerticalOffset;
             RaiseDragStarted(thumb);
             RaiseHoverLeave(bar);
-            WindowValidationInput.Pump(bar.Dispatcher);
+            RaiseDragDelta(thumb, Math.Max(24, track.ActualHeight / 3));
+            SettleWindow(center);
             var dragVisible = VisibleThickness(bar, thumbSurface);
-            if (Math.Abs(dragVisible - ExpectedExpandedDip) > GeometryToleranceDip)
+            var dragThumbBounds = thumbSurface.TransformToAncestor(center)
+                .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+            var dragGap = dragThumbBounds.Left - cardRight;
+            if (Math.Abs(dragVisible - ExpectedExpandedDip) > GeometryToleranceDip ||
+                Math.Abs(dragGap - 2.0) > 0.5 ||
+                dragThumbBounds.Left < cardRight + 1.5 ||
+                scroller.VerticalOffset <= offsetBeforeDrag + 0.5)
             {
-                failures.Add($"ReminderCenterWindow.Drag：拖动期间可见宽应保持 10 DIP，实际 {dragVisible:0.##}");
+                failures.Add(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"ReminderCenterWindow.Drag：拖动期间宽度、卡片右间隙或滚动推进异常（width={dragVisible:0.##}，gap={dragGap:0.##}，offset={scroller.VerticalOffset:0.##}）"));
             }
 
             VerifyBrushAndContrast("ReminderCenterWindow.Drag", thumbSurface, expectedActiveColor, adjacentSurfaces, failures);
 
             RaiseDragCompleted(thumb);
-            WindowValidationInput.Pump(bar.Dispatcher);
+            SettleWindow(center);
             var afterDragVisible = VisibleThickness(bar, thumbSurface);
+            var afterDragBounds = thumbSurface.TransformToAncestor(center)
+                .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+            var afterDragGap = afterDragBounds.Left - cardRight;
             if (Math.Abs(afterDragVisible - ExpectedRestingDip) > GeometryToleranceDip ||
+                Math.Abs(afterDragGap - 8.0) > 0.5 ||
                 thumbSurface.Background is not SolidColorBrush restoredAfterDrag ||
                 restoredAfterDrag.Color != expectedRestingColor)
             {
-                failures.Add($"ReminderCenterWindow.AfterDrag：未恢复 4 DIP 与浅陶土色（width={afterDragVisible:0.##}，bg={thumbSurface.Background}）");
+                failures.Add($"ReminderCenterWindow.AfterDrag：未恢复 4 DIP、8 DIP 间隙与浅陶土色（width={afterDragVisible:0.##}，gap={afterDragGap:0.##}，bg={thumbSurface.Background}）");
             }
 
-            // 系统高对比度：静止映射 WindowText（ControlBorderBrush），悬停/拖动映射 Highlight（ActiveBrush），关闭后恢复浅陶土色。
+            scroller.ScrollToTop();
+            SettleWindow(center);
+
+            // 系统高对比度：静止映射 WindowText（ControlBorderBrush），悬停/拖动均保持 10 DIP、2 DIP 间隙并映射 Highlight（ActiveBrush），关闭后恢复浅陶土色。
             var contrastPalette = new ApplicationTheme.SystemContrastPalette(
                 Window: Color.FromRgb(0x10, 0x14, 0x1C),
                 WindowText: Color.FromRgb(0xF8, 0xFA, 0xFC),
@@ -323,13 +343,60 @@ internal static class SharedScrollBarScenario
 
                 RaiseHoverEnter(bar);
                 WindowValidationInput.Pump(bar.Dispatcher);
-                if (thumbSurface.Background is not SolidColorBrush hcHover || hcHover.Color != contrastPalette.Highlight)
+                var hcHoverVisible = VisibleThickness(bar, thumbSurface);
+                var hcHoverBounds = thumbSurface.TransformToAncestor(center)
+                    .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+                var hcHoverGap = hcHoverBounds.Left - cardRight;
+                if (Math.Abs(hcHoverVisible - ExpectedExpandedDip) > GeometryToleranceDip ||
+                    Math.Abs(hcHoverGap - 2.0) > 0.5 ||
+                    hcHoverBounds.Left < cardRight + 1.5 ||
+                    thumbSurface.Background is not SolidColorBrush hcHover ||
+                    hcHover.Color != contrastPalette.Highlight)
                 {
-                    failures.Add($"ReminderCenterWindow.HighContrast.Hover：未映射系统 Highlight（actual={thumbSurface.Background}）");
+                    failures.Add(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"ReminderCenterWindow.HighContrast.Hover：展开宽度、2 DIP 间隙或系统 Highlight 映射异常（width={hcHoverVisible:0.##}，gap={hcHoverGap:0.##}，actual={thumbSurface.Background}）"));
                 }
 
                 RaiseHoverLeave(bar);
                 WindowValidationInput.Pump(bar.Dispatcher);
+
+                scroller.ScrollToTop();
+                SettleWindow(center);
+                var hcOffsetBeforeDrag = scroller.VerticalOffset;
+                RaiseDragStarted(thumb);
+                RaiseDragDelta(thumb, Math.Max(24, track.ActualHeight / 3));
+                SettleWindow(center);
+                var hcDragVisible = VisibleThickness(bar, thumbSurface);
+                var hcDragBounds = thumbSurface.TransformToAncestor(center)
+                    .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
+                var hcDragGap = hcDragBounds.Left - cardRight;
+                if (Math.Abs(hcDragVisible - ExpectedExpandedDip) > GeometryToleranceDip ||
+                    Math.Abs(hcDragGap - 2.0) > 0.5 ||
+                    hcDragBounds.Left < cardRight + 1.5 ||
+                    scroller.VerticalOffset <= hcOffsetBeforeDrag + 0.5 ||
+                    thumbSurface.Background is not SolidColorBrush hcDrag ||
+                    hcDrag.Color != contrastPalette.Highlight)
+                {
+                    failures.Add(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"ReminderCenterWindow.HighContrast.Drag：拖动期间 10 DIP 展开宽度、2 DIP 卡片右间隙、滚动推进或系统 Highlight 映射异常（width={hcDragVisible:0.##}，gap={hcDragGap:0.##}，offset={scroller.VerticalOffset:0.##}，actual={thumbSurface.Background}）"));
+                }
+
+                RaiseDragCompleted(thumb);
+                SettleWindow(center);
+                var hcAfterDragVisible = VisibleThickness(bar, thumbSurface);
+                if (Math.Abs(hcAfterDragVisible - ExpectedRestingDip) > GeometryToleranceDip ||
+                    thumbSurface.Background is not SolidColorBrush hcAfterDrag ||
+                    hcAfterDrag.Color != contrastPalette.WindowText)
+                {
+                    failures.Add(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"ReminderCenterWindow.HighContrast.AfterDrag：结束拖动后未恢复 4 DIP 与系统 WindowText（width={hcAfterDragVisible:0.##}，actual={thumbSurface.Background}）"));
+                }
+
+                scroller.ScrollToTop();
+                SettleWindow(center);
             }
 
             theme.Apply();
@@ -342,6 +409,13 @@ internal static class SharedScrollBarScenario
         finally
         {
             CloseWindow(center);
+        }
+
+        var paletteSubscribersAfterClose = CountPaletteChangedSubscribers();
+        if (center.IsLoaded || center.IsVisible || paletteSubscribersAfterClose != baselinePaletteSubscribers)
+        {
+            failures.Add(
+                $"ReminderCenterWindow.Lifecycle：关闭后未完全卸载或泄漏了 PaletteChanged 订阅（isLoaded={center.IsLoaded}，isVisible={center.IsVisible}，before={baselinePaletteSubscribers}，after={paletteSubscribersAfterClose}）");
         }
     }
 
@@ -795,6 +869,7 @@ internal static class SharedScrollBarScenario
                 });
 
             // 2) 提醒中心列表
+            var centerPaletteSubscribersBefore = CountPaletteChangedSubscribers();
             var center = CreateOverflowedReminderCenter();
             try
             {
@@ -808,6 +883,13 @@ internal static class SharedScrollBarScenario
             finally
             {
                 CloseWindow(center);
+            }
+
+            var centerPaletteSubscribersAfter = CountPaletteChangedSubscribers();
+            if (center.IsLoaded || center.IsVisible || centerPaletteSubscribersAfter != centerPaletteSubscribersBefore)
+            {
+                failures.Add(
+                    $"ReminderCenterWindow.ScrollInteractions.Lifecycle：关闭后未完全卸载或泄漏了 PaletteChanged 订阅（isLoaded={center.IsLoaded}，isVisible={center.IsVisible}，before={centerPaletteSubscribersBefore}，after={centerPaletteSubscribersAfter}）");
             }
 
             // 3) 规则编辑器列表
@@ -1193,6 +1275,13 @@ internal static class SharedScrollBarScenario
             Source = thumb
         });
 
+    private static void RaiseDragDelta(Thumb thumb, double verticalChange) =>
+        thumb.RaiseEvent(new DragDeltaEventArgs(0, verticalChange)
+        {
+            RoutedEvent = Thumb.DragDeltaEvent,
+            Source = thumb
+        });
+
     private static void RaiseDragCompleted(Thumb thumb) =>
         thumb.RaiseEvent(new DragCompletedEventArgs(0, 0, canceled: false)
         {
@@ -1410,7 +1499,15 @@ internal static class SharedScrollBarScenario
 
     private static void CloseWindow(Window window)
     {
-        window.Close();
+        if (window is ReminderCenterWindow reminderCenter)
+        {
+            reminderCenter.ForceClose();
+        }
+        else
+        {
+            window.Close();
+        }
+
         WindowValidationInput.Pump(window.Dispatcher);
     }
 

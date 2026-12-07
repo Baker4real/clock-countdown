@@ -1160,7 +1160,7 @@ internal static partial class ValidationReport
             center.UpdateLayout();
             var capture = CaptureOpaqueMainSurface(root, captureWidth, captureHeight);
             var pngBytes = EncodePng(capture);
-            var (pageWhite, warmCard, pendingBadge, mainAction, sourceIcon) =
+            var (pageCream, cardPorcelain, pendingBadge, mainAction, sourceIcon) =
                 CountReminderCenterCapturePixels(capture);
             var evidencePath = string.Empty;
             var evidenceDirectory = Environment.GetEnvironmentVariable(
@@ -1181,8 +1181,8 @@ internal static partial class ValidationReport
                 center.IsVisible &&
                 capture.PixelWidth == captureWidth &&
                 capture.PixelHeight == captureHeight &&
-                pageWhite >= 60_000 &&
-                warmCard >= 20_000 &&
+                pageCream >= 60_000 &&
+                cardPorcelain >= 20_000 &&
                 pendingBadge >= 100 &&
                 mainAction >= 400 &&
                 sourceIcon >= 400;
@@ -1191,8 +1191,8 @@ internal static partial class ValidationReport
                 capture.PixelWidth,
                 capture.PixelHeight,
                 Convert.ToHexString(SHA256.HashData(pngBytes)),
-                pageWhite,
-                warmCard,
+                pageCream,
+                cardPorcelain,
                 pendingBadge,
                 mainAction,
                 sourceIcon,
@@ -1210,12 +1210,12 @@ internal static partial class ValidationReport
         }
     }
 
-    private static (int PageWhite, int WarmCard, int PendingBadge, int MainAction, int SourceIcon)
+    private static (int PageCream, int CardPorcelain, int PendingBadge, int MainAction, int SourceIcon)
         CountReminderCenterCapturePixels(BitmapSource capture)
     {
         var (pixels, _) = GetBgra32Pixels(capture);
-        var pageWhite = 0;
-        var warmCard = 0;
+        var pageCream = 0;
+        var cardPorcelain = 0;
         var pendingBadge = 0;
         var mainAction = 0;
         var sourceIcon = 0;
@@ -1226,11 +1226,11 @@ internal static partial class ValidationReport
             var red = pixels[index + 2];
             if (Matches(red, green, blue, 0xFD, 0xF6, 0xEF, 2))
             {
-                pageWhite++;
+                pageCream++;
             }
             else if (Matches(red, green, blue, 0xFF, 0xFD, 0xFA, 2))
             {
-                warmCard++;
+                cardPorcelain++;
             }
             else if (Matches(red, green, blue, 0xFD, 0xED, 0xD8))
             {
@@ -1246,7 +1246,7 @@ internal static partial class ValidationReport
             }
         }
 
-        return (pageWhite, warmCard, pendingBadge, mainAction, sourceIcon);
+        return (pageCream, cardPorcelain, pendingBadge, mainAction, sourceIcon);
 
         // #357 用户改定：提醒中心 PrimaryButton 已是 #BD405C → #C33957 纵向渐变，像素探针识别整条渐变线段而非旧纯色。
         static bool MatchesMainActionGradient(int red, int green, int blue)

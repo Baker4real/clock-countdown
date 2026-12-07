@@ -698,7 +698,7 @@ internal static partial class ValidationExercises
         }
     }
 
-    internal static void PrepareOffscreenValidationWindow(Window window)
+    private static void PrepareOffscreenValidationWindow(Window window)
     {
         window.ShowInTaskbar = false;
         window.ShowActivated = false;

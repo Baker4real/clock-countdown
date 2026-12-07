@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -318,6 +319,7 @@ internal static class SpacingTokenWiringScenario
 
     private static void VerifyReminderCenterWindow(ICollection<string> failures)
     {
+        var baselinePaletteSubscribers = CountPaletteChangedSubscribers();
         var center = new ReminderCenterWindow
         {
             ShowInTaskbar = false,
@@ -390,9 +392,27 @@ internal static class SpacingTokenWiringScenario
         }
         finally
         {
-            center.Close();
+            center.ForceClose();
             WindowValidationInput.Pump(center.Dispatcher);
         }
+
+        var paletteSubscribersAfterClose = CountPaletteChangedSubscribers();
+        if (center.IsLoaded || center.IsVisible || paletteSubscribersAfterClose != baselinePaletteSubscribers)
+        {
+            failures.Add(
+                $"ReminderCenter 关闭后未完全卸载或泄漏了 PaletteChanged 订阅（isLoaded={center.IsLoaded}，isVisible={center.IsVisible}，before={baselinePaletteSubscribers}，after={paletteSubscribersAfterClose}）");
+        }
+    }
+
+    private static int CountPaletteChangedSubscribers()
+    {
+        var field = typeof(ApplicationTheme).GetField(
+            nameof(ApplicationTheme.PaletteChanged),
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("找不到 ApplicationTheme.PaletteChanged 事件字段。");
+        return field.GetValue(null) is Delegate multicast
+            ? multicast.GetInvocationList().Length
+            : 0;
     }
 
     private static void VerifyReminderRulesEditorWindow(ICollection<string> failures)

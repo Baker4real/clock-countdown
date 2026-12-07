@@ -607,7 +607,8 @@ internal static partial class ValidationExercises
         {
             if (!window.Dispatcher.HasShutdownStarted)
             {
-                window.Close();
+                window.ForceClose();
+                WindowValidationInput.Pump(window.Dispatcher);
             }
         }
     }
@@ -615,7 +616,7 @@ internal static partial class ValidationExercises
     public static bool ProbeReminderCenterEntryVisualIdentity() =>
         MinminCountdown.WindowVerification.ReminderCenterCreamPolishAndRightAxisScenario.ProbeEntryVisualIdentity();
 
-    internal static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
+    private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
         VisualDescendants<Button>(row).SingleOrDefault(button =>
             AutomationProperties.GetName(button).StartsWith(accessibleNamePrefix, StringComparison.Ordinal));
 
@@ -668,12 +669,13 @@ internal static partial class ValidationExercises
         {
             if (!window.Dispatcher.HasShutdownStarted)
             {
-                window.Close();
+                window.ForceClose();
+                WindowValidationInput.Pump(window.Dispatcher);
             }
         }
     }
 
-    internal static bool ButtonHasIconAndText(Button button, string text) =>
+    private static bool ButtonHasIconAndText(Button button, string text) =>
         button.Content is StackPanel panel &&
         panel.Children.Count == 2 &&
         panel.Children[0] is FrameworkElement icon &&
@@ -681,7 +683,7 @@ internal static partial class ValidationExercises
         panel.Children[1] is TextBlock label &&
         string.Equals(label.Text, text, StringComparison.Ordinal);
 
-    internal static bool ButtonHasIconTextAndChevron(Button button, string text) =>
+    private static bool ButtonHasIconTextAndChevron(Button button, string text) =>
         button.Content is StackPanel panel &&
         panel.Children.Count == 3 &&
         panel.Children[0] is FrameworkElement icon &&

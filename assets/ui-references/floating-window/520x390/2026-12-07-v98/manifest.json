@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-12-04-v97",
+  "baselineVersion": "2026-12-07-v98",
   "captureKind": "actual-wpf-floating-window",
   "canvas": {
     "width": 520,
@@ -131,7 +131,7 @@
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "D852A4DD78BF079438C11C1CD2169EF61CC7D0AA3DE8251ED1AC978B6B0643B1",
+    "sha256": "A39F78065644597A298A540490B4BD9FD778046FBC86CBCD25A98395D60A7BC7",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -164,7 +164,7 @@
       "scenario": "floating-countdowns-baseline",
       "theme": "Day",
       "state": "Baseline",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-04-v97/floating-countdowns-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-07-v98/floating-countdowns-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "BB9BF68EFB35FE18B9055260F2267E2B3D99F0499377FE0B87310F2B7085CDD9",
@@ -210,7 +210,7 @@
       "scenario": "floating-workday-complete",
       "theme": "Day",
       "state": "Complete",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-04-v97/floating-workday-complete-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-07-v98/floating-workday-complete-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "7B40A4D843C52426D7CAF42BA6BE06EF147925A7BB8667423041CC0392F47D06",
@@ -256,7 +256,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Top",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-04-v97/long-notes-day-top.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-07-v98/long-notes-day-top.png",
       "width": 520,
       "height": 390,
       "pngSha256": "06C0DFEDDF89F023F86B9CE84934C39B88D31C5C3BAEA97D0FB53200A5E524A4",
@@ -302,7 +302,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Bottom",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-04-v97/long-notes-day-bottom.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-07-v98/long-notes-day-bottom.png",
       "width": 520,
       "height": 390,
       "pngSha256": "7CC8B557A6948EDBE1BCB8960CFCDC32171F5A6B3600EC6FBF224E0C978B217D",
@@ -348,7 +348,7 @@
       "scenario": "notes-search-expanded",
       "theme": "Day",
       "state": "Expanded",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-04-v97/notes-search-expanded-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-07-v98/notes-search-expanded-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "43C4638EF6B8B2A2E77B28739FBA62CF1A5F096064960F189577779D45ECF623",

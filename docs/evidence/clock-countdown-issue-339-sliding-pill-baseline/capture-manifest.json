@@ -13,18 +13,18 @@
   "run_artifact_surface_manifest_sha256": "D8E9FB915A0742D5490BCD2D38EDA713BA53235C9ACBF91BA875C0F091E38BC2",
   "current_source_bindings": {
     "main-window": {
-      "manifest": "assets/ui-references/main-window/864x1000/2026-12-08-v99/manifest.json",
-      "manifest_sha256": "EFCEA3480BD5E1AF2DAD9AFBBE67FE9BAC0E1FA8135ABD181D82017AB548E6B5",
+      "manifest": "assets/ui-references/main-window/864x1000/2026-12-08-v100/manifest.json",
+      "manifest_sha256": "C9E949939292C83A1CBD8926D7FB092B9954858FC0125E70ABB3E21E39FE3DAE",
       "aggregate_sha256": "7E4877DCD6746D01AD40AA0DF625D6B8C65E3AB6DA2829000CA165C05C28D830"
     },
     "floating-window": {
-      "manifest": "assets/ui-references/floating-window/520x390/2026-12-08-v99/manifest.json",
-      "manifest_sha256": "0E7F86714E0AF555F01D7DEC38AF7AD07F613AFAF7BA0281F58ABD879D0B4279",
+      "manifest": "assets/ui-references/floating-window/520x390/2026-12-08-v100/manifest.json",
+      "manifest_sha256": "A20F390DC1D45326923741C0D7222CC325F716CAD17F84B500562FE5467CC9CF",
       "aggregate_sha256": "E3032C20919171A51CF2401388E6B49409C2532AE9D8CC763B364527204E00FD"
     }
   },
-  "current_baseline_version": "2026-12-08-v99",
-  "source_scope_note": "baseline_version、build/baseline run、candidate_dll_sha256 与六张复制图均保留 v86 捕获身份；current_source_bindings 按发布证据合同跟随现役 v99，历史 v86 manifest 继续由 HEAD 45f6ddc5bfa48a42c6e1f54e320542fc992ee25e 保存。",
+  "current_baseline_version": "2026-12-08-v100",
+  "source_scope_note": "baseline_version、build/baseline run、candidate_dll_sha256 与六张复制图均保留 v86 捕获身份；current_source_bindings 按发布证据合同跟随现役 v100，历史 v86 manifest 继续由 HEAD 45f6ddc5bfa48a42c6e1f54e320542fc992ee25e 保存。",
   "required_count": 6,
   "copied_and_verified": 6,
   "entries": [

@@ -42,6 +42,7 @@ WPF 把 `FocusVisualStyle` 装饰层画在实际拿到键盘焦点的元素上�
 
 - diff 新增或改动探针时，逐项核对它改过的状态都在 `finally` 里复原；滚动过的 `ScrollViewer`（包括 Tab 走过、`BringIntoView` 带动的）先滚回原位，再收起内容。
 - 探针内同时覆写多个进程级验证作用域（如 `OverrideSystemContrastForValidation` 与 `OverrideAnimationPreferenceForValidation`）时，严格使用嵌套 `using` 按后进先出（LIFO）顺序释放，禁止交错手工 `Dispose()` 破坏前序主题或动画状态快照。
+- `OverrideAnimationPreferenceForValidation(true)` 仅覆写 `ApplicationTheme.ClientAreaAnimationEnabled` 标志，不会自动改写 `Application.Resources` 中已落盘的 `Motion*Duration`（Windows Server 与 GitHub Actions `windows-latest` 默认 `SystemParameters.ClientAreaAnimation == false`，前序 `theme.Apply()` 会把各时长 token 写成 `00:00:00`）；进入该作用域并测试读取 `Motion*Duration` 的动效前须调用 `theme.Apply()`，退出作用域后在 `finally` 再次 `theme.Apply()` 还原宿主实况。
 - 非空 `ReminderCenterWindow` 的 `OnClosing` 会拦截普通 `Close()`，验证夹具的 `finally` 收尾统一调用 `ForceClose()`（由 Tooling 的 `validation:reminder-center-finally-force-close` 静态守住），必要时一并核对窗口 `IsLoaded == false` 与 `ApplicationTheme.PaletteChanged` 订阅基线零增长。
 - 探针收尾漏掉的状态记为缺陷，即使按当前顺序后面的探针碰巧通过。
 

@@ -354,58 +354,68 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
         if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
         {
-            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            using var motionTheme = new ApplicationTheme(Application.Current.Resources);
+            try
             {
-                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                var hoverAnimated =
-                    DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BackgroundProperty).IsAnimated &&
-                    DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BorderBrushProperty).IsAnimated;
-                MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                if (!hoverAnimated)
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
                 {
-                    return false;
+                    motionTheme.Apply();
+                    MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    var hoverAnimated =
+                        DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BackgroundProperty).IsAnimated &&
+                        DependencyPropertyHelper.GetValueSource(noteSnoozeSurface, Border.BorderBrushProperty).IsAnimated;
+                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    if (!hoverAnimated)
+                    {
+                        return false;
+                    }
+                }
+
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    motionTheme.Apply();
+                    MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    if (!ReferenceEquals(noteSnoozeSurface.Background, hoverFill) ||
+                        !ReferenceEquals(noteSnoozeSurface.BorderBrush, hoverBorder))
+                    {
+                        MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                        return false;
+                    }
+
+                    MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: true);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var pressScaleMatches = noteSnoozeSurface.RenderTransform is ScaleTransform scale &&
+                        Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                        Math.Abs(scale.ScaleY - 0.97) < 0.001;
+                    if (!ReferenceEquals(noteSnoozeSurface.Background, pressedFill) || !pressScaleMatches)
+                    {
+                        MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                        return false;
+                    }
+
+                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    if (!ReferenceEquals(noteSnoozeSurface.Background, cardAlt) ||
+                        !ReferenceEquals(noteSnoozeSurface.BorderBrush, capsuleBorder) ||
+                        !cardAlt.IsFrozen ||
+                        !capsuleBorder.IsFrozen ||
+                        !hoverFill.IsFrozen ||
+                        !hoverBorder.IsFrozen ||
+                        !pressedFill.IsFrozen)
+                    {
+                        return false;
+                    }
                 }
             }
-
-            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            finally
             {
-                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: false);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                if (!ReferenceEquals(noteSnoozeSurface.Background, hoverFill) ||
-                    !ReferenceEquals(noteSnoozeSurface.BorderBrush, hoverBorder))
-                {
-                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
-                    return false;
-                }
-
-                MotionBehavior.SetInputForValidation(noteSnoozeInteraction, isMouseOver: true, isPressed: true);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                var pressScaleMatches = noteSnoozeSurface.RenderTransform is ScaleTransform scale &&
-                    Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
-                    Math.Abs(scale.ScaleY - 0.97) < 0.001;
-                if (!ReferenceEquals(noteSnoozeSurface.Background, pressedFill) || !pressScaleMatches)
-                {
-                    MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
-                    return false;
-                }
-
-                MotionBehavior.ClearInputForValidation(noteSnoozeInteraction);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                if (!ReferenceEquals(noteSnoozeSurface.Background, cardAlt) ||
-                    !ReferenceEquals(noteSnoozeSurface.BorderBrush, capsuleBorder) ||
-                    !cardAlt.IsFrozen ||
-                    !capsuleBorder.IsFrozen ||
-                    !hoverFill.IsFrozen ||
-                    !hoverBorder.IsFrozen ||
-                    !pressedFill.IsFrozen)
-                {
-                    return false;
-                }
+                motionTheme.Apply();
             }
         }
 
@@ -764,45 +774,55 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
 
         if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
         {
-            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            using var motionTheme = new ApplicationTheme(Application.Current.Resources);
+            try
             {
-                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                var hoverAnimated =
-                    DependencyPropertyHelper.GetValueSource(minimizeSurface!, Border.BackgroundProperty).IsAnimated &&
-                    DependencyPropertyHelper.GetValueSource(minimizeSurface, Border.BorderBrushProperty).IsAnimated;
-                MotionBehavior.ClearInputForValidation(minimizeInteraction!);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                Must(hoverAnimated, "#373：顶栏「收起」指针悬停未平滑过渡暖胶囊底与细暖边。");
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+                {
+                    motionTheme.Apply();
+                    MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    var hoverAnimated =
+                        DependencyPropertyHelper.GetValueSource(minimizeSurface!, Border.BackgroundProperty).IsAnimated &&
+                        DependencyPropertyHelper.GetValueSource(minimizeSurface, Border.BorderBrushProperty).IsAnimated;
+                    MotionBehavior.ClearInputForValidation(minimizeInteraction!);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    Must(hoverAnimated, "#373：顶栏「收起」指针悬停未平滑过渡暖胶囊底与细暖边。");
+                }
+
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    motionTheme.Apply();
+                    MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var hoverMatches =
+                        ReferenceEquals(minimizeSurface!.Background, hoverFill) &&
+                        ReferenceEquals(minimizeSurface.BorderBrush, hoverBorder) &&
+                        minimizeSurface.BorderThickness == new Thickness(1);
+
+                    MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: true);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var pressMatches =
+                        ReferenceEquals(minimizeSurface.Background, pressedFill) &&
+                        minimizeSurface.RenderTransform is ScaleTransform scale &&
+                        Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                        Math.Abs(scale.ScaleY - 0.97) < 0.001;
+
+                    MotionBehavior.ClearInputForValidation(minimizeInteraction!);
+                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                    window.UpdateLayout();
+                    var restoredMatches =
+                        minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                        minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
+                    Must(hoverMatches && pressMatches && restoredMatches,
+                        "#373：顶栏「收起」悬停/按压终态或移开恢复全透明状态不符。");
+                }
             }
-
-            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+            finally
             {
-                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: false);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                var hoverMatches =
-                    ReferenceEquals(minimizeSurface!.Background, hoverFill) &&
-                    ReferenceEquals(minimizeSurface.BorderBrush, hoverBorder) &&
-                    minimizeSurface.BorderThickness == new Thickness(1);
-
-                MotionBehavior.SetInputForValidation(minimizeInteraction!, isMouseOver: true, isPressed: true);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                var pressMatches =
-                    ReferenceEquals(minimizeSurface.Background, pressedFill) &&
-                    minimizeSurface.RenderTransform is ScaleTransform scale &&
-                    Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
-                    Math.Abs(scale.ScaleY - 0.97) < 0.001;
-
-                MotionBehavior.ClearInputForValidation(minimizeInteraction!);
-                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                window.UpdateLayout();
-                var restoredMatches =
-                    minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
-                    minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
-                Must(hoverMatches && pressMatches && restoredMatches,
-                    "#373：顶栏「收起」悬停/按压终态或移开恢复全透明状态不符。");
+                motionTheme.Apply();
             }
         }
 
@@ -1194,50 +1214,60 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
 
             if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
             {
-                var hoverDurationMs = Application.Current.TryFindResource("MotionHoverDuration") is Duration d && d.HasTimeSpan
-                    ? d.TimeSpan.TotalMilliseconds
-                    : -1;
-                Must(Math.Abs(hoverDurationMs - 120) <= 0.1, $"#374：MotionHoverDuration 应为 120ms，实际为 {hoverDurationMs}ms。");
-
-                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+                using var motionTheme = new ApplicationTheme(Application.Current.Resources);
+                try
                 {
-                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
-                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    var hoverAnimated =
-                        DependencyPropertyHelper.GetValueSource(ghostSurface!, Border.BackgroundProperty).IsAnimated &&
-                        DependencyPropertyHelper.GetValueSource(ghostSurface, Border.BorderBrushProperty).IsAnimated;
-                    MotionBehavior.ClearInputForValidation(ghostInteraction!);
-                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    Must(hoverAnimated, $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停未执行 120ms 平滑过渡。");
+                    using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+                    {
+                        motionTheme.Apply();
+                        var hoverDurationMs = Application.Current.TryFindResource("MotionHoverDuration") is Duration d && d.HasTimeSpan
+                            ? d.TimeSpan.TotalMilliseconds
+                            : -1;
+                        Must(Math.Abs(hoverDurationMs - 120) <= 0.1, $"#374：MotionHoverDuration 应为 120ms，实际为 {hoverDurationMs}ms。");
+
+                        MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        var hoverAnimated =
+                            DependencyPropertyHelper.GetValueSource(ghostSurface!, Border.BackgroundProperty).IsAnimated &&
+                            DependencyPropertyHelper.GetValueSource(ghostSurface, Border.BorderBrushProperty).IsAnimated;
+                        MotionBehavior.ClearInputForValidation(ghostInteraction!);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        Must(hoverAnimated, $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停未执行 120ms 平滑过渡。");
+                    }
+
+                    using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                    {
+                        motionTheme.Apply();
+                        MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        window.UpdateLayout();
+                        var hoverMatches =
+                            ReferenceEquals(ghostSurface!.Background, overlayHover) &&
+                            ReferenceEquals(ghostSurface.BorderBrush, hoverBorder) &&
+                            ghostSurface.BorderThickness == new Thickness(1);
+
+                        MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: true);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        window.UpdateLayout();
+                        var pressMatches =
+                            ReferenceEquals(ghostSurface.Background, pressedFill) &&
+                            ghostSurface.RenderTransform is ScaleTransform scale &&
+                            Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
+                            Math.Abs(scale.ScaleY - 0.97) < 0.001;
+
+                        MotionBehavior.ClearInputForValidation(ghostInteraction!);
+                        WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                        window.UpdateLayout();
+                        var restoredMatches =
+                            ghostSurface.Background is SolidColorBrush { Color.A: 0 } &&
+                            ghostSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
+                        Must(hoverMatches && pressMatches && restoredMatches,
+                            $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停 OverlayHoverBrush+1 DIP 细暖边、按压 0.97 微缩放或恢复全透明状态不符。");
+                    }
                 }
-
-                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                finally
                 {
-                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: false);
-                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    window.UpdateLayout();
-                    var hoverMatches =
-                        ReferenceEquals(ghostSurface!.Background, overlayHover) &&
-                        ReferenceEquals(ghostSurface.BorderBrush, hoverBorder) &&
-                        ghostSurface.BorderThickness == new Thickness(1);
-
-                    MotionBehavior.SetInputForValidation(ghostInteraction!, isMouseOver: true, isPressed: true);
-                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    window.UpdateLayout();
-                    var pressMatches =
-                        ReferenceEquals(ghostSurface.Background, pressedFill) &&
-                        ghostSurface.RenderTransform is ScaleTransform scale &&
-                        Math.Abs(scale.ScaleX - 0.97) < 0.001 &&
-                        Math.Abs(scale.ScaleY - 0.97) < 0.001;
-
-                    MotionBehavior.ClearInputForValidation(ghostInteraction!);
-                    WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    window.UpdateLayout();
-                    var restoredMatches =
-                        ghostSurface.Background is SolidColorBrush { Color.A: 0 } &&
-                        ghostSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
-                    Must(hoverMatches && pressMatches && restoredMatches,
-                        $"#374：第二行幽灵按钮「{AutomationProperties.GetName(ghost)}」悬停 OverlayHoverBrush+1 DIP 细暖边、按压 0.97 微缩放或恢复全透明状态不符。");
+                    motionTheme.Apply();
                 }
             }
 

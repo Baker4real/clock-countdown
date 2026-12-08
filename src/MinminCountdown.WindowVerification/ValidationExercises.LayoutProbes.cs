@@ -1325,7 +1325,8 @@ internal static partial class ValidationExercises
 
     public static bool ProbeFilterPopupScrollsLongTagList(
         MainWindow main,
-        DesktopWorkspace workspace)
+        DesktopWorkspace workspace,
+        ApplicationTheme theme)
     {
         _ = workspace;
         var filter = (Popup)main.FindName("FilterPopup");
@@ -1334,33 +1335,37 @@ internal static partial class ValidationExercises
         var originalWorkspace = main.CurrentWorkspace;
         try
         {
-            main.ShowWorkspace(WorkspaceKind.Notes);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            main.UpdateLayout();
-            for (var index = 0; index < 56; index++)
+            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
             {
-                options.Children.Add(new ToggleButton
+                theme.Apply();
+                main.ShowWorkspace(WorkspaceKind.Notes);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                main.UpdateLayout();
+                for (var index = 0; index < 56; index++)
                 {
-                    Content = new string('测', 28) + index.ToString("00", CultureInfo.InvariantCulture),
-                    Margin = new Thickness(0, 0, 6, 6),
-                    Style = (Style)main.FindResource("TagToggleButton")
-                });
-            }
+                    options.Children.Add(new ToggleButton
+                    {
+                        Content = new string('测', 28) + index.ToString("00", CultureInfo.InvariantCulture),
+                        Margin = new Thickness(0, 0, 6, 6),
+                        Style = (Style)main.FindResource("TagToggleButton")
+                    });
+                }
 
-            filter.IsOpen = true;
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-            if (filter.Child is not Border border)
-            {
-                return false;
-            }
+                filter.IsOpen = true;
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+                if (filter.Child is not Border border)
+                {
+                    return false;
+                }
 
-            border.UpdateLayout();
-            var viewer = VisualDescendants<ScrollViewer>(border).FirstOrDefault();
-            return Math.Abs(border.MaxHeight - 520) <= 0.1 &&
-                   border.ActualHeight <= 520.5 &&
-                   viewer is { MaxHeight: 480 } &&
-                   viewer.ScrollableHeight > 0;
+                border.UpdateLayout();
+                var viewer = VisualDescendants<ScrollViewer>(border).FirstOrDefault();
+                return Math.Abs(border.MaxHeight - 520) <= 0.1 &&
+                       border.ActualHeight <= 520.5 &&
+                       viewer is { MaxHeight: 480 } &&
+                       viewer.ScrollableHeight > 0;
+            }
         }
         finally
         {
@@ -1373,6 +1378,7 @@ internal static partial class ValidationExercises
 
             main.ShowWorkspace(originalWorkspace);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
+            theme.Apply();
         }
     }
 

@@ -936,7 +936,7 @@ internal static partial class ValidationReport
         var popupRightAxesAligned =
             ValidationExercises.ProbePopupRightAxes(main, theme);
         var filterPopupScrollsLongTagList =
-            ValidationExercises.ProbeFilterPopupScrollsLongTagList(main, desktopWorkspace);
+            ValidationExercises.ProbeFilterPopupScrollsLongTagList(main, desktopWorkspace, theme);
         var mainCheckboxHitCoversSlot =
             ValidationExercises.ProbeMainCheckboxHitCoversSlot(main, desktopWorkspace);
         var floatingSearchSlotRightIs396 =

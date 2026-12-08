@@ -76,6 +76,25 @@ function Test-CountdownSuiteEntryPreflight {
         }
     }
 
+    $windowVerificationDir = Join-Path $RepositoryRoot 'src\MinminCountdown.WindowVerification'
+    if (Test-Path -LiteralPath $windowVerificationDir -PathType Container) {
+        $lookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
+        $lookupCeilings = [ordered]@{
+            'ValidationReport' = 340
+            'ValidationExercises' = 204
+        }
+        $verificationFiles = @(Get-ChildItem -LiteralPath $windowVerificationDir -Filter '*.cs' -File)
+        foreach ($entry in $lookupCeilings.GetEnumerator()) {
+            $count = 0
+            foreach ($part in $verificationFiles | Where-Object { $_.Name -eq "$($entry.Key).cs" -or $_.Name -like "$($entry.Key).*.cs" }) {
+                $count += $lookupPattern.Matches([System.IO.File]::ReadAllText($part.FullName)).Count
+            }
+            if ($count -gt [int]$entry.Value) {
+                $failures.Add("$($entry.Key) 按名取控件 $count 处，超过上限 $($entry.Value)：新探针请写进对应窗口的 *Scenario*.cs 分部文件")
+            }
+        }
+    }
+
     $needsBuiltPayload = ('Core' -in $Stage -or 'InstallValidate' -in $Stage) -and
         ('Build' -notin $Stage -and 'IncrementalBuild' -notin $Stage)
     if ($needsBuiltPayload) {

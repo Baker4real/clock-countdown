@@ -76,6 +76,32 @@ try {
 
     $registered = Get-CountdownSafeDeleteCheck -RepositoryRoot $root -Candidates @($registeredRoot) -PolicyPath $fixturePolicy -RequireClean
     Assert-Preflight ($registered.Available -and $registered.Entries[0].Valid -and $registered.Failures.Count -eq 0) 'registered fixture build root is accepted'
+
+    $runEvidenceRoot = Join-Path $fixtureRoot 'run-evidence'
+    $runEvidenceShallow = Join-Path $runEvidenceRoot 'shallow-app'
+    $runEvidenceDeep = Join-Path $runEvidenceRoot 'spec-run\worktrees\wt-1\app'
+    $runEvidenceDeniedBranch = Join-Path $runEvidenceRoot 'safe-tree-delete'
+    $runEvidenceDeniedChild = Join-Path $runEvidenceDeniedBranch 'wt-2\app'
+    [void][System.IO.Directory]::CreateDirectory($runEvidenceShallow)
+    [void][System.IO.Directory]::CreateDirectory($runEvidenceDeep)
+    [void][System.IO.Directory]::CreateDirectory($runEvidenceDeniedChild)
+    $policyDocument.entries += [ordered]@{
+        id = 'fixture-run-evidence'
+        capabilityRoot = $runEvidenceRoot
+        minimumDescendantDepth = 2
+        rootDeletionPurpose = 'none'
+        deniedExactPaths = @($runEvidenceDeniedBranch)
+    }
+    [System.IO.File]::WriteAllText($fixturePolicy, ($policyDocument | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
+
+    $deepCheck = Get-CountdownSafeDeleteCheck -RepositoryRoot $root -Candidates @($runEvidenceDeep) -PolicyPath $fixturePolicy -RunEvidenceCapabilityRoot $runEvidenceRoot -RequireClean
+    Assert-Preflight ($deepCheck.Available -and $deepCheck.Entries[0].Registered -and $deepCheck.Entries[0].Depth -eq 4 -and $deepCheck.Entries[0].Valid -and $deepCheck.Failures.Count -eq 0) 'run-evidence worktree build output at depth >= minimumDescendantDepth is accepted'
+
+    $shallowCheck = Get-CountdownSafeDeleteCheck -RepositoryRoot $root -Candidates @($runEvidenceShallow) -PolicyPath $fixturePolicy -RunEvidenceCapabilityRoot $runEvidenceRoot -RequireClean
+    Assert-Preflight (-not $shallowCheck.Entries[0].Valid -and $shallowCheck.Failures.Count -eq 1 -and $shallowCheck.Failures[0] -match '后代深度不足') 'run-evidence descendant shallower than minimumDescendantDepth is refused'
+
+    $deniedCheck = Get-CountdownSafeDeleteCheck -RepositoryRoot $root -Candidates @($runEvidenceDeniedChild) -PolicyPath $fixturePolicy -RunEvidenceCapabilityRoot $runEvidenceRoot -RequireClean
+    Assert-Preflight (-not $deniedCheck.Entries[0].Valid -and $deniedCheck.Failures.Count -eq 1 -and $deniedCheck.Failures[0] -match 'denylist') 'run-evidence descendant under deniedExactPaths is refused'
     $fixtureSucceeded = $true
 } finally {
     if ($fixtureSucceeded -and (Test-Path -LiteralPath $fixtureRoot -PathType Container)) {

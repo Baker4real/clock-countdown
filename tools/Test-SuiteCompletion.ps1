@@ -109,6 +109,13 @@ exit 1
     [IO.File]::WriteAllBytes((Join-Path $gitFixture 'script.ps1'), ([byte[]]@(0xEF,0xBB,0xBF) + $utf8NoBom.GetBytes("Write-Output 'bom'`n")))
     $bomCheck=Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('Tooling')
     Check (-not $bomCheck.Valid -and ($bomCheck.Failures -join ';') -match 'UTF-8 BOM') 'entry-preflight-rejects-worktree-utf8-bom-before-long-stages'
+    [IO.File]::WriteAllText((Join-Path $gitFixture 'script.ps1'), "Write-Output 'ok'`n", $utf8NoBom)
+    $wvFixtureDir=Join-Path $gitFixture 'src\MinminCountdown.WindowVerification'
+    [void][IO.Directory]::CreateDirectory($wvFixtureDir)
+    $overflowLookups=(1..205 | ForEach-Object { 'ctrl.Template.FindName("Part' + $_ + '", ctrl);' }) -join "`n"
+    [IO.File]::WriteAllText((Join-Path $wvFixtureDir 'ValidationExercises.Fixture.cs'), $overflowLookups, $utf8NoBom)
+    $lookupOverflowCheck=Test-CountdownSuiteEntryPreflight -RepositoryRoot $gitFixture -Stage @('GeometryPreflight')
+    Check (-not $lookupOverflowCheck.Valid -and ($lookupOverflowCheck.Failures -join ';') -match 'ValidationExercises 按名取控件 205 处，超过上限 204') 'entry-preflight-rejects-validation-exercises-lookup-overflow-before-long-stages'
 } finally {
     $absolute=[IO.Path]::GetFullPath($fixture)
     if (-not $absolute.StartsWith((Join-Path ([IO.Path]::GetTempPath()) 'countdown-suite-completion-'),[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected suite fixture cleanup path.' }

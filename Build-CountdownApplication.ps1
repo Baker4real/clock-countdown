@@ -150,6 +150,7 @@ if ($Clean) {
     $expectedCleanPaths = @($buildPaths.CleanCandidates | ForEach-Object { [System.IO.Path]::GetFullPath($_) })
     $repositoryRootPrefix = [System.IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
     $runEvidenceRootPrefix = [System.IO.Path]::GetFullPath($runEvidenceCapabilityRoot).TrimEnd('\') + '\'
+    $cleanupBatches = [ordered]@{}
     foreach ($cleanPath in $managedCleanCandidates) {
         if (-not (Test-Path -LiteralPath $cleanPath -PathType Container)) { continue }
         $resolvedCleanPath = [System.IO.Path]::GetFullPath($cleanPath)
@@ -165,13 +166,22 @@ if ($Clean) {
         else {
             $resolvedCleanPath
         }
+        if (-not $cleanupBatches.Contains($cleanupCapabilityRoot)) {
+            $cleanupBatches[$cleanupCapabilityRoot] = [System.Collections.Generic.List[string]]::new()
+        }
+        $cleanupBatches[$cleanupCapabilityRoot].Add($resolvedCleanPath)
+    }
+    foreach ($batchEntry in $cleanupBatches.GetEnumerator()) {
+        $cleanupCapabilityRoot = [string]$batchEntry.Key
+        $batchTargets = @($batchEntry.Value)
+        $batchLabel = $batchTargets -join ', '
         # 删除门的全局锁被别的会话的长批次占着时，门等 2 分钟后报 deployment-mutex-acquire-timeout。
         # 这不是本次构建的错：只对这一种拒绝有限重试，其余失败照旧立即抛出。
         $cleanupAttempts = 5
         for ($cleanupAttempt = 1; ; $cleanupAttempt++) {
             $cleanupJson = & $safeTreeDelete `
                 -Mode BatchPurge `
-                -TargetPaths $resolvedCleanPath `
+                -TargetPaths $batchTargets `
                 -CapabilityRoot $cleanupCapabilityRoot `
                 -ConfirmApply `
                 -ConfirmPurge `
@@ -183,13 +193,13 @@ if ($Clean) {
             $gateBusy = $null -ne $refusal -and $null -ne $refusal.PSObject.Properties['refusalReason'] -and
                 $refusal.refusalReason -eq 'deployment-mutex-acquire-timeout'
             if (-not $gateBusy -or $cleanupAttempt -ge $cleanupAttempts) {
-                throw "受管构建目录清理失败：$resolvedCleanPath（退出码 $cleanupExitCode，第 $cleanupAttempt 次尝试）：$($cleanupJson.Trim())"
+                throw "受管构建目录清理失败：$batchLabel（退出码 $cleanupExitCode，第 $cleanupAttempt 次尝试）：$($cleanupJson.Trim())"
             }
             Write-Host "删除门锁被别的会话占用（$($cleanupJson.Trim())），第 $cleanupAttempt/$cleanupAttempts 次尝试未取得，继续等待。"
         }
         $cleanup = $cleanupJson | ConvertFrom-Json
-        if (-not $cleanup.completed -or $cleanup.purgedCount -ne 1) {
-            throw "受管构建目录未完成清理：$resolvedCleanPath：$($cleanupJson.Trim())"
+        if (-not $cleanup.completed -or $cleanup.purgedCount -ne $batchTargets.Count) {
+            throw "受管构建目录未完成清理：$batchLabel：$($cleanupJson.Trim())"
         }
     }
 }

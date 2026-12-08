@@ -472,6 +472,84 @@ $controlNameLookupCounts = foreach ($entry in $controlNameLookupCeilings.GetEnum
 $controlNameLookupDetail = if ($controlNameLookupFailures.Count -eq 0) { $controlNameLookupCounts -join '; ' } else { $controlNameLookupFailures -join ' | ' }
 Add-ToolingCheck -Name 'validation:control-name-lookups' -Passed ($controlNameLookupFailures.Count -eq 0) -Detail $controlNameLookupDetail
 
+# 非空 ReminderCenterWindow 在 OnClosing 中会拦截普通 Close()（Cancel = true），验证代码在 finally 中若漏用 ForceClose()
+# 会导致窗口无法卸载并泄漏 ApplicationTheme.PaletteChanged 与 LayoutUpdated 订阅（#370 评审检出）。
+function Get-ReminderCenterFinallyCloseLeaks {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CSharpByName)
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $declPattern = [regex]'(?:\bReminderCenterWindow\??\s+(?<v>[A-Za-z_]\w*)\b|\bvar\s+(?<v>[A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_]\w*\s*\(\s*)?new\s+ReminderCenterWindow\b)'
+    $finallyPattern = [regex]'\bfinally\s*\{'
+    $leaks = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($entry in $CSharpByName.GetEnumerator()) {
+        $raw = [string]$entry.Value
+        if (-not $raw.Contains('ReminderCenterWindow')) { continue }
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+
+        $braceStack = [System.Collections.Generic.Stack[int]]::new()
+        $bracePairs = @{}
+        for ($i = 0; $i -lt $masked.Length; $i++) {
+            $ch = $masked[$i]
+            if ($ch -eq '{') { $braceStack.Push($i) }
+            elseif ($ch -eq '}' -and $braceStack.Count -gt 0) { $bracePairs[$braceStack.Pop()] = $i }
+        }
+
+        foreach ($decl in $declPattern.Matches($masked)) {
+            $varName = $decl.Groups['v'].Value
+            $scopeOpen = -1
+            $scopeClose = $masked.Length - 1
+            foreach ($openIdx in $bracePairs.Keys) {
+                $closeIdx = [int]$bracePairs[$openIdx]
+                if ($openIdx -lt $decl.Index -and $closeIdx -gt $decl.Index -and $openIdx -gt $scopeOpen) {
+                    $scopeOpen = $openIdx
+                    $scopeClose = $closeIdx
+                }
+            }
+            if ($scopeOpen -lt 0) { continue }
+            $scopeSlice = $masked.Substring($scopeOpen, $scopeClose - $scopeOpen + 1)
+            $escapedVar = [regex]::Escape($varName)
+            if ($scopeSlice -notmatch "\b$escapedVar\s*\??\.\s*AddEntry\s*\(") { continue }
+
+            foreach ($fin in $finallyPattern.Matches($scopeSlice)) {
+                $finBraceAbs = $scopeOpen + $fin.Index + $fin.Length - 1
+                if (-not $bracePairs.ContainsKey($finBraceAbs)) { continue }
+                $finCloseAbs = [int]$bracePairs[$finBraceAbs]
+                $finBody = $masked.Substring($finBraceAbs, $finCloseAbs - $finBraceAbs + 1)
+                $closeMatch = [regex]::Match($finBody, "\b$escapedVar\s*\??\.\s*Close\s*\(")
+                if (-not $closeMatch.Success) { continue }
+                $prefixBeforeClose = $finBody.Substring(0, $closeMatch.Index)
+                if ($prefixBeforeClose -match "\b$escapedVar\s*\??\.\s*RemoveEntry\s*\(") { continue }
+                $leakAbsIndex = $finBraceAbs + $closeMatch.Index
+                $lineNumber = ($masked.Substring(0, $leakAbsIndex) -split "`n").Count
+                $leaks.Add("$($entry.Key):$lineNumber 非空 ReminderCenterWindow 变量 '$varName' 在 finally 中调用了 Close()，请改用 ForceClose()")
+            }
+        }
+    }
+    return @($leaks | Select-Object -Unique)
+}
+
+$windowVerificationCSharp = [ordered]@{}
+foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src/MinminCountdown.WindowVerification') -Filter '*.cs' -File | Sort-Object Name) {
+    $windowVerificationCSharp[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+}
+$reminderFinallyCloseLeaks = @(Get-ReminderCenterFinallyCloseLeaks -CSharpByName $windowVerificationCSharp)
+$syntheticBadLeaks = @(Get-ReminderCenterFinallyCloseLeaks -CSharpByName ([ordered]@{
+    'SyntheticLeak.cs' = "class C { void M() { var w = new ReminderCenterWindow(); w.AddEntry(x); try { w.Show(); } finally { w.Close(); } } }"
+}))
+$syntheticGoodLeaks = @(Get-ReminderCenterFinallyCloseLeaks -CSharpByName ([ordered]@{
+    'SyntheticSafe.cs' = "class C { void M() { var w = new ReminderCenterWindow(); w.AddEntry(x); try { w.Show(); } finally { w.ForceClose(); } } }"
+}))
+$reminderFinallySelfTestOk = ($syntheticBadLeaks.Count -eq 1 -and $syntheticGoodLeaks.Count -eq 0)
+$reminderFinallyPassed = ($reminderFinallyCloseLeaks.Count -eq 0 -and $reminderFinallySelfTestOk)
+$reminderFinallyDetail = if (-not $reminderFinallySelfTestOk) {
+    "自测失配：bad=$($syntheticBadLeaks.Count), good=$($syntheticGoodLeaks.Count)"
+} elseif ($reminderFinallyCloseLeaks.Count -eq 0) {
+    "扫描 $($windowVerificationCSharp.Count) 个窗口验证源码文件，非空 ReminderCenterWindow 的 finally 收尾均使用 ForceClose()（含正反例自测）"
+} else {
+    $reminderFinallyCloseLeaks -join ' | '
+}
+Add-ToolingCheck -Name 'validation:reminder-center-finally-force-close' -Passed $reminderFinallyPassed -Detail $reminderFinallyDetail
+
 # 模板自己画焦点的样式要在样式里清掉 FocusVisualStyle，否则键盘获焦时 WPF 另画一层系统默认虚线框（DESIGN.md §4 常驻焦点环）。
 # 运行时判定只在本机窗口套件里跑，这里静态拦漏写的 setter：Template 里有 FocusRing、或按 FocusVisualState.IsKeyboardFocusVisible
 # 触发的样式，本身或 BasedOn 链上要有 FocusVisualStyle={x:Null}。代码里建的样式不在扫描范围，仍靠运行时判定。

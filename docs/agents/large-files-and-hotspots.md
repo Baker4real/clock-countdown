@@ -27,6 +27,8 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/FloatingWindow.Notes.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.Notes.cs` |
 | `src/MinminCountdown/MotionBehavior.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?class\s+|^\s*(public|internal)\s+' src/MinminCountdown/MotionBehavior.cs` |
 | `src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` | `rg -n '^\s*(private|internal)\s+.*\b(Probe|Run|Observe|Validate)' src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` |
+| `src/MinminCountdown.WindowVerification/ValidationExercises.*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationExercises*.cs'` |
+| `src/MinminCountdown.WindowVerification/ReminderCenterCreamPolishAndRightAxisScenario*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ReminderCenterCreamPolishAndRightAxisScenario*.cs'` |
 | `src/MinminCountdown.WindowVerification/ValidationReport.*.cs` | `rg -n '^\s*private\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationReport*.cs'` |
 | `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` | `rg -n 'public const string Version|CanonicalSourcePaths|CaptureSpecs' src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` |
 | `Countdown.CSharp.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|WindowVerification|#' Countdown.CSharp.Tests.ps1` |
@@ -64,6 +66,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 - **动态间距覆写探针（`src/MinminCountdown.WindowVerification/SpacingTokenWiringScenario.cs`）**：`SpacingTokensWiredAcrossWindows` 在运行态临时覆写 `SpacingUnit`、`SpacingFieldRow`、`SpacingBlockGap`、`SpacingCardPadding`，断言管理窗口、悬浮窗、提醒中心、规则编辑器与 `TagSelector` 的绑定边距同步变化，并显式校验不随 token 变化的排除字面量（如提醒中心根与顶栏 `14` DIP）。调整既有间距前先核对该探针列表，保持共享 token 绑定不断裂。
 - **共享表面圆角探针（`src/MinminCountdown.WindowVerification/ValidationExercises.LayoutProbes.cs`）**：`SharedSurfaceRadii` 按 `Section`（`RadiusOverlay` `12`）、`Card`（`RadiusCard` `8`）、`WindowShell`（`0`）、`Control`（`RadiusControl` `9`）、`Chip`（`RadiusChip` `5`）对管理窗口、悬浮窗、提醒中心与规则编辑器取样；升级卡片或区块圆角等级时同步更新对应取样角色。
 - **配色表同值与漂移门禁（`tools/Test-DesignTokenDrift.ps1`）**：`ApplicationTheme.Tokens` 新增或改色须采用独立 ARGB 色值（不扩充 `DESIGN.md` §13.1 同值 alias 白名单）并同步 §13.4 对比度表，`src/MinminCountdown/App.xaml` 不写入 `<Color>` 或字面色值。
+- **验证类按名取控件上限冻结（`tools/Countdown.SuiteStages.psm1` 与 `tools/Test-CountdownTooling.ps1`）**：`ValidationExercises.*.cs`（上限 `204`）与 `ValidationReport.*.cs`（上限 `340`）中的 `.FindName("...")` / `Required<T>(..., "...")` 存量只减不增，已在套件启动毫秒级预检与 `Tooling` 双重拦截；新增窗口或模板部件断言一律写入对应窗口的 `*Scenario*.cs` 分部文件。
 
 ## 4. 大 diff 按文件与符号有界评审
 
@@ -77,3 +80,4 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 - 构建与基线清单文件名区分：构建输出目录 `app/` 的载荷与构建提交清单固定为 `app/published-payload.json`（无 `app/payload-manifest.json`）；部署 ZIP 内全包清单为 `package-manifest.json`；双窗口视觉基线清单为 `assets/ui-references/*/*/<Version>/manifest.json`。
 - 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。
 - 大型 policy/门禁 JSON 先保存原始输出，再只投影 `ok`、候选 SHA、失败列表与在途计数。历史 terminal 明细可能很大，不把整份数组重复注入上下文。
+- 放在 `D:\agents\run-evidence\<任务>\<批次>\worktrees\<分支>`（后代深度 `>= 2`）下的隔离 worktree 已由 `Countdown.BuildPreflight.psm1` 与 `Build-CountdownApplication.ps1` 原生支持 `-Stage Build` 与 `-Closeout`；收尾移除多个 worktree 前清理 gitignored 构建/日志目录时，收集全部目标路径一次性传给 `invoke-safe-tree-delete.ps1 -Mode BatchPurge -TargetPaths <string[]> -CapabilityRoot 'D:\agents\run-evidence'`，避免逐目录循环串行争抢删除门全局锁。

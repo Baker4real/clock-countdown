@@ -41,9 +41,20 @@ WPF 把 `FocusVisualStyle` 装饰层画在实际拿到键盘焦点的元素上�
 同一个窗口的验证探针按顺序跑，共用一份窗口状态：工作区、展开态、筛选、键盘焦点、打开的弹层和滚动偏移。探针改了状态却不复原，后面的探针就从错的起点开始，失败报在别的探针里，离原因很远。`ScrollViewer` 的偏移最容易漏：内容收起时显示的偏移归零，请求偏移却还记着，内容再展开就回到旧位置（WPF 的 `ScrollContentPresenter.CoerceOffsets` 只重算 `_computedOffset`）。
 
 - diff 新增或改动探针时，逐项核对它改过的状态都在 `finally` 里复原；滚动过的 `ScrollViewer`（包括 Tab 走过、`BringIntoView` 带动的）先滚回原位，再收起内容。
+- 探针内同时覆写多个进程级验证作用域（如 `OverrideSystemContrastForValidation` 与 `OverrideAnimationPreferenceForValidation`）时，严格使用嵌套 `using` 按后进先出（LIFO）顺序释放，禁止交错手工 `Dispose()` 破坏前序主题或动画状态快照。
+- 非空 `ReminderCenterWindow` 的 `OnClosing` 会拦截普通 `Close()`，验证夹具的 `finally` 收尾统一调用 `ForceClose()`（由 Tooling 的 `validation:reminder-center-finally-force-close` 静态守住），必要时一并核对窗口 `IsLoaded == false` 与 `ApplicationTheme.PaletteChanged` 订阅基线零增长。
 - 探针收尾漏掉的状态记为缺陷，即使按当前顺序后面的探针碰巧通过。
 
-反例：悬浮窗 `ProbeKeyboardFocusScenarios` 在展开的快速新增表单里沿 Tab 走一圈，命令区 `FloatingNotesCommandScroller` 被带着滚下约 78 DIP，收尾只调了 `SetQuickAddExpanded(false)`。下一个探针 `ProbeBottomCommandScenarios` 点开表单时，命令区回到旧偏移，表单顶部卷出视口，`ToggleExpandsWithFilterTags` 报错；v68 基线因此连败两次，最后在收尾先调 `ScrollToHome()` 才修好。
+反例：悬浮窗 `ProbeKeyboardFocusScenarios` 在展开的快速新增表单里沿 Tab 走一圈，命令区 `FloatingNotesCommandScroller` 被带着滚下约 78 DIP，收尾只调了 `SetQuickAddExpanded(false)`。下一个探针 `ProbeBottomCommandScenarios` 点开表单时，命令区回到旧偏移，表单顶部卷出视口，`ToggleExpandsWithFilterTags` 报错；v68 基线因此连败两次，最后在收尾先调 `ScrollToHome()` 才修好。#370 首轮 `BaselineGenerate` 亦因探针内动画偏好作用域晚于高对比度作用域释放而在严格自检失败。
+
+## 系统高对比度交互态的前景与背景按同一系统表面配对
+
+Windows 高对比度主题下，`SystemColorRole.Window` 与 `SystemColorRole.Control` 不保证同色（经典「高对比黑」里两者碰巧均为 `#000000`，而在自定义或浅底高对比主题里 `Control` 与 `Window` 可呈现不同底色）。交互控件在常态、悬停、按下或键盘聚焦触发器中切换背景画刷时，若前景仍保持 `WindowText` 而背景切到映射到 `Control` 的画刷（或反之），在 `Window != Control` 的系统主题下就会出现底色跳变与对比度失配。
+
+- diff 新增或修改带悬停 / 键盘聚焦背景触发器的控件样式（如幽灵按钮、行内动作、列表项、分段胶囊）时，逐态核对前景与实际最顶层可见背景层（如叠在 `Surface` 之上的 `FocusCapsule`）的 `SystemColorRole` 是否成对（`Window` 配 `WindowText`、`Control` 配 `ControlText`、`Highlight` 配 `HighlightText`）；日间消费 `Control` 角色悬浮色而前景属 `WindowText` 时，须在 `ApplicationTheme.IsSystemContrast == true` 触发器中显式切回 `Window` 角色背景资源。
+- 验证代码断言高对比度交互态时，注入 `Window != Control` 的自定义高对比调色板，并对最终呈现在用户眼前的顶层可见 `Border`（而非被上层同尺寸容器遮住的底层 `Surface`）取值；仅测单一黑底调色板或读被遮挡层的记为缺陷。
+
+反例：#370 提醒中心第二行幽灵延伸按钮（「完成便签 / 打开来源」）前景绑定 `InlineActionEditBrush`（`WindowText`），悬停与键盘聚焦背景复用 `OverlayHoverBrush`（`Control`）。经典高对比黑下 `Window` 与 `Control` 同为纯黑，常规高对比探针与读底层 `Surface` 的断言均未报警；改用 `Window != Control` 调色板并检查顶层 `FocusCapsule` 后暴露表面分裂，`87f8e64` 为幽灵模板补充 `contrastHoverBackgroundKey: "SecondaryCapsuleHoverBrush"`（`Window`）才闭合。
 
 ## 进程级静态事件订阅在完成、中断与卸载时配对注销
 

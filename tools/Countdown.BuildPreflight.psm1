@@ -173,16 +173,22 @@ function Get-CountdownSafeDeleteCheck {
         [Parameter(Mandatory)][string]$RepositoryRoot,
         [Parameter(Mandatory)][string[]]$Candidates,
         [string]$PolicyPath = 'D:\agents\projects\统一环境\managed\safe-tree-delete\policy.json',
+        [string]$RunEvidenceCapabilityRoot = 'D:\agents\run-evidence',
         [switch]$RequireClean
     )
 
-    $result = [ordered]@{ PolicyPath = $policyPath; Available = $false; Entries = @(); Failures = @() }
-    try { $policy = Read-CountdownSafeDeletePolicy -PolicyPath $policyPath; $result.Available = $true }
+    $result = [ordered]@{ PolicyPath = $PolicyPath; Available = $false; Entries = @(); Failures = @() }
+    try { $policy = Read-CountdownSafeDeletePolicy -PolicyPath $PolicyPath; $result.Available = $true }
     catch { $result.Failures += $_.Exception.Message; return [pscustomobject]$result }
+
+    $resolvedRunEvidenceRoot = [System.IO.Path]::GetFullPath($RunEvidenceCapabilityRoot).TrimEnd('\')
+    $resolvedRunEvidencePrefix = $resolvedRunEvidenceRoot + '\'
+    $runEvidenceEntry = @($policy.entries | Where-Object { [System.IO.Path]::GetFullPath([string]$_.capabilityRoot).TrimEnd('\') -ieq $resolvedRunEvidenceRoot })
 
     foreach ($candidate in $Candidates) {
         $full = [System.IO.Path]::GetFullPath($candidate)
-        $entry = @($policy.entries | Where-Object { [System.IO.Path]::GetFullPath([string]$_.capabilityRoot).TrimEnd('\') -ieq $full.TrimEnd('\') })
+        $fullTrimmed = $full.TrimEnd('\')
+        $entry = @($policy.entries | Where-Object { [System.IO.Path]::GetFullPath([string]$_.capabilityRoot).TrimEnd('\') -ieq $fullTrimmed })
         $exists = Test-Path -LiteralPath $full -PathType Container
         $registered = $entry.Count -eq 1
         $item = [ordered]@{ Path = $full; Exists = $exists; Registered = $registered; Depth = $null; MinimumDepth = $null; Purpose = $null; EntryId = $null; Valid = $true }
@@ -192,7 +198,26 @@ function Get-CountdownSafeDeleteCheck {
                 $item.Valid = $false
                 if ($RequireClean) { $result.Failures += "构建目录 capability root 的策略用途/深度不适用于清理：$full" }
             }
-            if ($exists -and @($entry[0].deniedExactPaths | Where-Object { [System.IO.Path]::GetFullPath([string]$_).TrimEnd('\') -ieq $full.TrimEnd('\') }).Count -gt 0) {
+            if ($exists -and @($entry[0].deniedExactPaths | Where-Object { [System.IO.Path]::GetFullPath([string]$_).TrimEnd('\') -ieq $fullTrimmed }).Count -gt 0) {
+                $item.Valid = $false
+                if ($RequireClean) { $result.Failures += "构建目录命中 safe-delete denylist：$full" }
+            }
+        }
+        elseif ($runEvidenceEntry.Count -eq 1 -and $fullTrimmed.StartsWith($resolvedRunEvidencePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $registered = $true
+            $item.Registered = $true
+            $relativeSegments = @($fullTrimmed.Substring($resolvedRunEvidencePrefix.Length) -split '[\\/]' | Where-Object { $_ -ne '' })
+            $depth = $relativeSegments.Count
+            $item.EntryId = [string]$runEvidenceEntry[0].id; $item.MinimumDepth = [int]$runEvidenceEntry[0].minimumDescendantDepth; $item.Purpose = [string]$runEvidenceEntry[0].rootDeletionPurpose; $item.Depth = $depth
+            if ($exists -and $depth -lt $item.MinimumDepth) {
+                $item.Valid = $false
+                if ($RequireClean) { $result.Failures += "构建目录在 capability root 下的后代深度不足（depth=$depth, minimum=$($item.MinimumDepth)）：$full" }
+            }
+            $deniedAncestors = @($runEvidenceEntry[0].deniedExactPaths | Where-Object {
+                $denied = [System.IO.Path]::GetFullPath([string]$_).TrimEnd('\')
+                $fullTrimmed -ieq $denied -or $fullTrimmed.StartsWith($denied + '\', [System.StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($exists -and $deniedAncestors.Count -gt 0) {
                 $item.Valid = $false
                 if ($RequireClean) { $result.Failures += "构建目录命中 safe-delete denylist：$full" }
             }

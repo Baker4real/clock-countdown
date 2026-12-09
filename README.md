@@ -52,7 +52,7 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `src/MinminCountdown.Core`：设置 schema、校验、原子写入、跨进程 mutex、部署设置等价规则，以及基于固定 `Ical.Net 5.2.3` 的类型化日历 occurrence 计算
 - `src/MinminCountdown.Verification`：C# 设置契约、独立固定的部署等价快照与无窗口验证程序；只引用 Core，保持无窗口
 - `src/MinminCountdown.WindowVerification`：独立 WPF 窗口验证项目，引用产品程序集，终态承接全部 75 条独立窗口事实、完整 `ValidationReport`、exercise、视觉基线与窗口预检；仅由低影响 CSharp 等官方阶段在隔离桌面启动，不并入纯 C# runner，也不进入办公室载荷。产品 `app/MinminCountdown.exe` 不再接受 `--validate-only`，只保留正常启动、最小安装/测试启动支持和两个设置 CLI
-- `Build-CountdownApplication.ps1`：生成 self-contained 的应用、纯 C# 验证与独立窗口验证 EXE，并复制、校验发布契约声明的 14 个程序目录随包资源：9 个现役图片资产，以及 #275 起的随包节假日数据 `app\holiday-data\` 与图标 `app\countdown-icon.ico`（#231 起三张 floating-plush 派生姿态参考图只留在仓库作视觉基线 sourceBinding 输入，不再装进 `app`）
+- `Build-CountdownApplication.ps1`：生成 self-contained 的应用、纯 C# 验证与独立窗口验证 EXE，并复制、校验发布契约声明的 14 个程序目录随包资源：9 个现役图片资产，以及 #275 起的随包节假日数据 `app\holiday-data\` 与图标 `app\countdown-icon.ico`（#231 起三张 floating-plush 派生姿态参考图只留在仓库作视觉基线 sourceBinding 输入，不再装进 `app`）。`-Clean` 以单批跨根受管 `BatchPurge -AllowMultipleCapabilityRoots` 清理全部现存构建目录，先完成共享 `win-x64` 编译再并行执行 `SourceDllBuild`、`ApplicationPublish`、`VerificationPublish` 与 `WindowVerificationPublish`；`-Incremental` 关闭 R2R 并启用源码/资产输入指纹 + 全量产物磁盘 SHA-256 秒级复验缓存与还原状态复用
 - `app/MinminCountdown.exe`：生成的 C# WPF 应用
 - `verification/MinminCountdown.Verification.exe`：生成的设置契约验证程序
 - `window-verification/MinminCountdown.WindowVerification.exe`：生成的独立窗口验证程序；不是生产入口，不提供直跑方式。官方 CSharp 经 `MINMIN_WINDOW_VERIFICATION_PROGRESS` 让 runner 在事实边界写入有界 `START/END/ERROR` 进度，保存 `window-verification-progress.log`，并在 CSharp err 日志打印实际路径；runner 停滞时可从最后一个 `START` 定位场景，未设置该环境变量时不产生进度文件
@@ -177,7 +177,7 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Al
 
 标注：issue 关闭前按 [`docs/agents/issue-acceptance.md`](docs/agents/issue-acceptance.md) 生成结构化记录；`candidate`、`dry-run`、`deployed` 和 `live verified` 分开记录。`tools/Invoke-IssueWriteback.ps1` 不带 `-Apply` 时只生成评论和父票汇总计划，不发送 GitHub 请求。
 
-本地迭代使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage IncrementalBuild`；它保留增量编译，仍走隔离桌面与 BelowNormal。`Build` 始终表示受管 `-Clean` + R2R。开始正式收尾时，使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage Build,Core,CSharp,SourceValidation,InstallValidate -Closeout`：入口先用现有 `-RequireClean` 预检当前 checkout 的清理能力，失败就不启动长阶段；完成状态由五阶段结果及构建实际输出的 `CleanR2R` 回执共同判定。只有退出0但没有模式回执、增量构建或缺少任何必需阶段，都不能算正式收尾完成。回执另记程序目录的聚合哈希 `PayloadAggregateSha256`，新部署入口据此确认送出的就是套件测过的那份构建输出；这个字段之前跑出的套件记录没有它，部署前要用当前构建脚本重跑套件。
+本地迭代使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage IncrementalBuild`；它保留增量编译（非 R2R，源码与资产未变且磁盘产物 SHA-256 全匹配时秒级复验直返），仍走隔离桌面与 BelowNormal。`Build` 始终表示受管 `-Clean` + R2R（`CleanR2R`）。开始正式收尾时，使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage Build,Core,CSharp,SourceValidation,InstallValidate -Closeout`：入口先用现有 `-RequireClean` 预检当前 checkout 的清理能力，失败就不启动长阶段；完成状态由五阶段结果及构建实际输出的 `CleanR2R` 回执共同判定。只有退出0但没有模式回执、增量构建（非 R2R 或未 `-Clean`）或缺少任何必需阶段，都不能算正式收尾完成。回执另记程序目录的聚合哈希 `PayloadAggregateSha256`，新部署入口据此确认送出的就是套件测过的那份构建输出；这个字段之前跑出的套件记录没有它，部署前要用当前构建脚本重跑套件。
 
 启动器未覆盖的运行（`verification\MinminCountdown.Verification.exe` 直跑、`-InstanceActivationMatrix`、#288 真实安装验收 `tools/Invoke-CountdownRealInstallCheck.ps1 -Mode Run`）遵循同一前提；其中会渲染窗口的变体只在用户明确授权时前台运行（`-AllowForegroundWindowedSteps`）。真实安装验收的 `-Mode Run` 注册一个临时的真实计划任务，在当前用户桌面上显示悬浮窗并打开一次资源管理器窗口，只在用户当场同意后运行，同意的原话传给 `-Consent`（不给就拒绝）；`Prepare`、`DryRun`、`Cleanup` 不注册任务、不开窗口。下方为启动器转发的**实现细节**（不是复制模板；CSharp/SourceValidation 直跑会 fail-closed）：
 

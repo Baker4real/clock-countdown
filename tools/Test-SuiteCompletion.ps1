@@ -23,6 +23,8 @@ $PSNativeCommandUseErrorActionPreference=$priorNativePreference
 Check ($uiRejectionCode -ne 0 -and ($uiRejection -join ' ') -match '无效 Stage：Ui') 'ui-stage-is-rejected-before-any-test-execution'
 $stages[0].BuildReceipt=[pscustomobject]@{SchemaVersion=1;Mode='Incremental';Clean=$false;ReadyToRun=$true}
 Check (-not (Test-CountdownSuiteCompletion -Run $run).Valid) 'incremental-build-zero-cannot-complete-closeout'
+$stages[0].BuildReceipt=[pscustomobject]@{SchemaVersion=1;Mode='Incremental';Clean=$false;ReadyToRun=$false}
+Check (-not (Test-CountdownSuiteCompletion -Run $run).Valid) 'incremental-non-r2r-build-cannot-complete-closeout'
 $stages[0].BuildReceipt=[pscustomobject]@{SchemaVersion=1;Mode='CleanR2R';Clean=$true;ReadyToRun=$true}
 Check (Test-CountdownSuiteCompletion -Run $run).Valid 'clean-r2r-and-required-stages-complete-closeout'
 $stages[0].BuildReceipt=$null

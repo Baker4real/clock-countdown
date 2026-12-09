@@ -218,7 +218,7 @@ function Complete-SuiteOwnedProcess {
             $receipt = $receiptLines[0].Substring('COUNTDOWN_BUILD_RECEIPT='.Length) | ConvertFrom-Json
             if ($receipt.SchemaVersion -ne 1 -or $receipt.Mode -cne $stage.BuildMode -or
                 $receipt.Clean -isnot [bool] -or $receipt.Clean -ne ($stage.BuildMode -ceq 'CleanR2R') -or
-                $receipt.ReadyToRun -isnot [bool] -or -not $receipt.ReadyToRun) { throw 'Actual build receipt does not match the requested build mode.' }
+                $receipt.ReadyToRun -isnot [bool] -or ($stage.BuildMode -ceq 'CleanR2R' -and -not $receipt.ReadyToRun)) { throw 'Actual build receipt does not match the requested build mode.' }
             $stage.BuildReceipt = $receipt
         } catch { $Status='Failed';$ExitCode=1;$Failure=$_.Exception.Message }
     }

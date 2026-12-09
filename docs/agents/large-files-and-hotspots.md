@@ -36,6 +36,8 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/FloatingWindow.xaml.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.xaml.cs` |
 | `src/MinminCountdown/App.xaml.cs` | `rg -n '^\s*(public|private|internal|protected)\s+' src/MinminCountdown/App.xaml.cs` |
 | `Countdown.CSharp.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|WindowVerification|#' Countdown.CSharp.Tests.ps1` |
+| `Build-CountdownApplication.ps1` | `rg -n '^function |Write-BuildSegmentTiming|COUNTDOWN_BUILD_RECEIPT' Build-CountdownApplication.ps1` |
+| `tools/Countdown.SuiteRun.psm1` | `rg -n '^function ' tools/Countdown.SuiteRun.psm1` |
 | `Countdown.Installer.psm1` | `rg -n '^function ' Countdown.Installer.psm1` |
 | `Countdown.Deployer.psm1` | `rg -n '^function ' Countdown.Deployer.psm1` |
 | `tools/Test-CountdownTooling.ps1` | `rg -n 'Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1` |

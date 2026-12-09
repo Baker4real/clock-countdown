@@ -465,8 +465,8 @@ foreach ($contentRoot in $windowVerificationContentRoots) {
 }
 Write-BuildSegmentTiming -Name 'WindowVerificationPublish'
 
-Get-Item -LiteralPath $application, $verification, $windowVerification | Select-Object FullName, Length, LastWriteTime
-$assetResults
+(Get-Item -LiteralPath $application, $verification, $windowVerification | Select-Object FullName, Length, LastWriteTime | Format-Table -AutoSize | Out-String).TrimEnd()
+($assetResults | Format-Table -AutoSize | Out-String).TrimEnd()
 # 仅所有构建与资产校验成功后写出，套件据此区分实际全量收尾和增量开发。
 # 部署入口（#285）只送套件测过的那份构建输出：部署时程序目录的聚合哈希要等于这里记下的值。
 $buildReceipt = [ordered]@{

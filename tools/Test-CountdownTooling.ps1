@@ -1308,6 +1308,26 @@ function Get-SelectObjectPropertySignature {
     return ($props -join ',')
 }
 
+function Get-PsCustomObjectLiteralSignature {
+    param([Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Node)
+    if ($Node -isnot [System.Management.Automation.Language.ConvertExpressionAst]) { return $null }
+    if ($Node.Type.TypeName.Name -notmatch '^(?i)pscustomobject$') { return $null }
+    $ht = $Node.Child
+    if ($ht -is [System.Management.Automation.Language.ConvertExpressionAst] -and $ht.Type.TypeName.Name -match '^(?i)ordered$') {
+        $ht = $ht.Child
+    }
+    if ($ht -isnot [System.Management.Automation.Language.HashtableAst]) { return $null }
+    $keys = [System.Collections.Generic.List[string]]::new()
+    foreach ($kv in $ht.KeyValuePairs) {
+        if ($kv.Item1 -is [System.Management.Automation.Language.StringConstantExpressionAst]) {
+            $keys.Add($kv.Item1.Value.Trim().ToLowerInvariant())
+        }
+        else { return $null }
+    }
+    if ($keys.Count -eq 0) { return $null }
+    return ($keys -join ',')
+}
+
 function Get-MixedSelectObjectStreamIssues {
     param([Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast)
     $issues = [System.Collections.Generic.List[string]]::new()
@@ -1317,36 +1337,84 @@ function Get-MixedSelectObjectStreamIssues {
                 $node -is [System.Management.Automation.Language.NamedBlockAst]
             }, $true))
     foreach ($block in $blocks) {
+        $varSignatures = @{}
         $firstSig = $null
         $firstLine = 0
+        $firstHasSelect = $false
         foreach ($stmt in $block.Statements) {
+            if ($stmt -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $stmt.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                $varName = $stmt.Left.VariablePath.UserPath.ToLowerInvariant()
+                $assignedSig = $null
+                if ($stmt.Right -is [System.Management.Automation.Language.PipelineAst] -and
+                    $stmt.Right.PipelineElements.Count -gt 0 -and
+                    $stmt.Right.PipelineElements[-1] -is [System.Management.Automation.Language.CommandAst]) {
+                    $assignedSig = Get-SelectObjectPropertySignature -Command $stmt.Right.PipelineElements[-1]
+                }
+                if ([string]::IsNullOrWhiteSpace($assignedSig)) {
+                    $psNodes = @($stmt.Right.FindAll({
+                                param($n)
+                                $n -is [System.Management.Automation.Language.ConvertExpressionAst] -and
+                                $n.Type.TypeName.Name -match '^(?i)pscustomobject$'
+                            }, $false))
+                    $foundSigs = [System.Collections.Generic.HashSet[string]]::new()
+                    foreach ($pn in $psNodes) {
+                        $candidateSig = Get-PsCustomObjectLiteralSignature -Node $pn
+                        if (-not [string]::IsNullOrWhiteSpace($candidateSig)) { [void] $foundSigs.Add($candidateSig) }
+                    }
+                    if ($foundSigs.Count -eq 1) { $assignedSig = @($foundSigs)[0] }
+                }
+                if (-not [string]::IsNullOrWhiteSpace($assignedSig)) { $varSignatures[$varName] = $assignedSig }
+                else { [void] $varSignatures.Remove($varName) }
+                continue
+            }
             if ($stmt -isnot [System.Management.Automation.Language.PipelineAst]) { continue }
             if ($stmt.PipelineElements.Count -eq 0) { continue }
-            $lastElement = $stmt.PipelineElements[-1]
-            if ($lastElement -isnot [System.Management.Automation.Language.CommandAst]) { continue }
-            if ($lastElement.Redirections.Count -gt 0) { continue }
-            $sig = Get-SelectObjectPropertySignature -Command $lastElement
+            $sig = $null
+            $isSelect = $false
+            if ($stmt.PipelineElements.Count -eq 1 -and
+                $stmt.PipelineElements[0] -is [System.Management.Automation.Language.CommandExpressionAst] -and
+                $stmt.PipelineElements[0].Redirections.Count -eq 0) {
+                $expr = $stmt.PipelineElements[0].Expression
+                $sig = Get-PsCustomObjectLiteralSignature -Node $expr
+                if ([string]::IsNullOrWhiteSpace($sig) -and $expr -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                    $vn = $expr.VariablePath.UserPath.ToLowerInvariant()
+                    if ($varSignatures.ContainsKey($vn)) { $sig = $varSignatures[$vn] }
+                }
+            }
+            else {
+                $lastElement = $stmt.PipelineElements[-1]
+                if ($lastElement -is [System.Management.Automation.Language.CommandAst] -and $lastElement.Redirections.Count -eq 0) {
+                    $sig = Get-SelectObjectPropertySignature -Command $lastElement
+                    if (-not [string]::IsNullOrWhiteSpace($sig)) { $isSelect = $true }
+                }
+            }
             if ([string]::IsNullOrWhiteSpace($sig)) { continue }
             if ($null -eq $firstSig) {
                 $firstSig = $sig
                 $firstLine = $stmt.Extent.StartLineNumber
+                $firstHasSelect = $isSelect
             }
-            elseif ($sig -ne $firstSig) {
-                $issues.Add("第 $($stmt.Extent.StartLineNumber) 行与第 $firstLine 行在同一输出流混排不同属性集的 Select-Object（[$firstSig] vs [$sig]）")
+            elseif ($sig -ne $firstSig -and ($firstHasSelect -or $isSelect)) {
+                $issues.Add("第 $($stmt.Extent.StartLineNumber) 行与第 $firstLine 行在同一输出流混排不同属性集的 Select-Object/对象输出（[$firstSig] vs [$sig]）")
             }
         }
     }
     @($issues)
 }
 
+$mixedSelectSelfTestCases = @(
+    @{ Name = 'mixed-stream'; Issues = 1; Source = 'Get-ChildItem a | Select-Object -First 5 Name; Get-ChildItem b | Select-Object -First 5 FullName' },
+    @{ Name = 'select-and-pscustomobject-var'; Issues = 1; Source = '$rows = foreach ($x in 1..2) { [pscustomobject]@{ RelativePath = $x; Length = 1; SHA256 = "A" } }; Get-Item a | Select-Object FullName, Length, LastWriteTime; $rows' },
+    @{ Name = 'select-and-pscustomobject-literal'; Issues = 1; Source = 'Get-Item a | Select-Object FullName, Length; [pscustomobject]@{ Path = "b"; Hash = "C" }' },
+    @{ Name = 'same-properties'; Issues = 0; Source = 'Get-ChildItem a | Select-Object Name, Length; Get-ChildItem b | Select-Object Name, Length' },
+    @{ Name = 'expand-property'; Issues = 0; Source = 'Get-ChildItem a | Select-Object -First 5 Name; Get-ChildItem b | Select-Object -ExpandProperty FullName' },
+    @{ Name = 'captured-variables'; Issues = 0; Source = '$x = Get-ChildItem a | Select-Object Name; $y = Get-ChildItem b | Select-Object FullName' },
+    @{ Name = 'piped-to-json'; Issues = 0; Source = 'Get-ChildItem a | Select-Object Name | ConvertTo-Json; Get-ChildItem b | Select-Object FullName | ConvertTo-Json' },
+    @{ Name = 'formatted-out-string'; Issues = 0; Source = '$rows = [pscustomobject]@{ RelativePath = "a"; SHA256 = "B" }; (Get-Item a | Select-Object FullName, Length | Format-Table -AutoSize | Out-String).TrimEnd(); ($rows | Format-Table -AutoSize | Out-String).TrimEnd()' }
+)
 $mixedSelectSelfTestFailures = [System.Collections.Generic.List[string]]::new()
-foreach ($case in @(
-        @{ Name = 'mixed-stream'; Issues = 1; Source = 'Get-ChildItem a | Select-Object -First 5 Name; Get-ChildItem b | Select-Object -First 5 FullName' },
-        @{ Name = 'same-properties'; Issues = 0; Source = 'Get-ChildItem a | Select-Object Name, Length; Get-ChildItem b | Select-Object Name, Length' },
-        @{ Name = 'expand-property'; Issues = 0; Source = 'Get-ChildItem a | Select-Object -First 5 Name; Get-ChildItem b | Select-Object -ExpandProperty FullName' },
-        @{ Name = 'captured-variables'; Issues = 0; Source = '$x = Get-ChildItem a | Select-Object Name; $y = Get-ChildItem b | Select-Object FullName' },
-        @{ Name = 'piped-to-json'; Issues = 0; Source = 'Get-ChildItem a | Select-Object Name | ConvertTo-Json; Get-ChildItem b | Select-Object FullName | ConvertTo-Json' }
-    )) {
+foreach ($case in $mixedSelectSelfTestCases) {
     $tokens = $null
     $errors = $null
     $caseIssues = @(Get-MixedSelectObjectStreamIssues -Ast ([System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors))).Count
@@ -1362,7 +1430,7 @@ foreach ($scriptFile in $externalInvocationPaths) {
     }
 }
 $mixedSelectProblems = @($mixedSelectSelfTestFailures) + @($mixedSelectFailures)
-$mixedSelectDetail = if ($mixedSelectProblems.Count -eq 0) { "扫描 $($externalInvocationPaths.Count) 个脚本无同流异构 Select-Object 混排；自检 5 例通过" } else { $mixedSelectProblems -join ' | ' }
+$mixedSelectDetail = if ($mixedSelectProblems.Count -eq 0) { "扫描 $($externalInvocationPaths.Count) 个脚本无同流异构 Select-Object/对象混排；自检 $($mixedSelectSelfTestCases.Count) 例通过" } else { $mixedSelectProblems -join ' | ' }
 Add-ToolingCheck -Name 'powershell:mixed-select-object-stream' -Passed ($mixedSelectProblems.Count -eq 0) -Detail $mixedSelectDetail
 
 if ([string]::IsNullOrWhiteSpace($BaseCommit)) { $BaseCommit = 'origin/main' }

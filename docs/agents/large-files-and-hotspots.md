@@ -31,7 +31,14 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown.WindowVerification/ReminderCenterCreamPolishAndRightAxisScenario*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ReminderCenterCreamPolishAndRightAxisScenario*.cs'` |
 | `src/MinminCountdown.WindowVerification/ValidationReport.*.cs` | `rg -n '^\s*private\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationReport*.cs'` |
 | `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` | `rg -n 'public const string Version|CanonicalSourcePaths|CaptureSpecs' src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` |
+| `src/MinminCountdown.Verification/VerificationSuite.cs` | `rg -n '^\s*(private|public|internal)\s+static\s+' src/MinminCountdown.Verification/VerificationSuite.cs` |
+| `src/MinminCountdown.Core/SettingsContract.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class|record|enum|\S+\s+\w+\s*\()' src/MinminCountdown.Core/SettingsContract.cs` |
+| `src/MinminCountdown/FloatingWindow.xaml.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.xaml.cs` |
+| `src/MinminCountdown/App.xaml.cs` | `rg -n '^\s*(public|private|internal|protected)\s+' src/MinminCountdown/App.xaml.cs` |
 | `Countdown.CSharp.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|WindowVerification|#' Countdown.CSharp.Tests.ps1` |
+| `Countdown.Installer.psm1` | `rg -n '^function ' Countdown.Installer.psm1` |
+| `Countdown.Deployer.psm1` | `rg -n '^function ' Countdown.Deployer.psm1` |
+| `tools/Test-CountdownTooling.ps1` | `rg -n 'Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1` |
 | `tools/PopupValidationContract.cs` | `rg -n '^\s*(public|private|internal)\s+(static\s+)?' tools/PopupValidationContract.cs` |
 | `Countdown.Core.Tests.ReleaseContract.ps1` | `rg -n '^#\s|Assert-' Countdown.Core.Tests.ReleaseContract.ps1` |
 | `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节；直达 §11 现役基线锚点用 `rg -n '^当前状态|^1\. #189' DESIGN.md`，避开前段长篇历史重拍叙述触发单次字节上限截断） |
@@ -76,8 +83,8 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 ## 5. 套件日志与编排状态读取
 
-- `logs/suite-runs/<run>-run.json` 与 `-summary.json` 是阶段状态的权威回执；先读它们，再看阶段日志。launcher 文本编码与失败摘要按 README「本机验证」处理，不把 `invalid UTF-8 text` 或乱码路径当成阶段失败证据。
-- 构建与基线清单文件名区分：构建输出目录 `app/` 的载荷与构建提交清单固定为 `app/published-payload.json`（无 `app/payload-manifest.json`）；部署 ZIP 内全包清单为 `package-manifest.json`；双窗口视觉基线清单为 `assets/ui-references/*/*/<Version>/manifest.json`。
+- `logs/suite-runs/<run>-run.json` 与 `-summary.json` 是阶段状态的权威回执；先读它们，再看阶段日志。单份 JSON 内嵌 `Preflight` 与 `ScreenshotRetention.ConfirmationPlan.Targets` 可达 1,700+ 行，优先投影顶层 `RunId, Status, ExitCode, Source, Closeout` 及 `Stages[]` 的 `Stage, Status, ExitCode, ElapsedSeconds, BuildMode, BuildReceipt` 而非整份打印。`Countdown.Deployer.psm1` 的 `Find-CountdownDeploySuiteRun` 在同提交本 checkout 记录中按时间倒序取最新合格五阶段记录，后续单独运行 `-Stage Build` 或 `InstallValidate` 不会遮蔽既有五阶段收口证据（前提是当前 `app/` 聚合哈希仍匹配该收口的 `PayloadAggregateSha256`）。launcher 文本编码与失败摘要按 README「本机验证」处理，不把 `invalid UTF-8 text` 或乱码路径当成阶段失败证据。
+- 构建与基线清单文件名区分：构建输出目录 `app/` 含 400+ 个 self-contained 运行时文件，核查构建版本与聚合哈希只投影 `app/published-payload.json` 的顶层 `schemaVersion, commit, aggregateSha256` 与 `files.Count`（无 `app/payload-manifest.json`，不裸列 `app/` 或整份展开 `files`）；部署 ZIP 内全包清单为 `package-manifest.json`；双窗口视觉基线清单为 `assets/ui-references/*/*/<Version>/manifest.json`。
 - 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。
 - 大型 policy/门禁 JSON 先保存原始输出，再只投影 `ok`、候选 SHA、失败列表与在途计数。历史 terminal 明细可能很大，不把整份数组重复注入上下文。
 - 放在 `D:\agents\run-evidence\<任务>\<批次>\worktrees\<分支>`（后代深度 `>= 2`）下的隔离 worktree 已由 `Countdown.BuildPreflight.psm1` 与 `Build-CountdownApplication.ps1` 原生支持 `-Stage Build` 与 `-Closeout`；收尾移除多个 worktree 前清理 gitignored 构建/日志目录时，收集全部目标路径一次性传给 `invoke-safe-tree-delete.ps1 -Mode BatchPurge -TargetPaths <string[]> -CapabilityRoot 'D:\agents\run-evidence'`，避免逐目录循环串行争抢删除门全局锁。

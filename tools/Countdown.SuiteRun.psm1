@@ -486,6 +486,8 @@ function Invoke-SuiteRun {
             foreach ($stage in @($run.Stages | Where-Object Status -EQ 'Pending')) {
                 if ($ownedProcesses.Count -ge $MaxParallel) { break }
                 if ($gatePending -and $stage.Stage -notin @('Build','IncrementalBuild')) { continue }
+                # Tooling 比对仓库根和 logs 的测试目录快照；其他阶段的临时目录会被误判为泄漏。
+                if ($ownedProcesses.Count -gt 0 -and ($stage.Stage -eq 'Tooling' -or $ownedProcesses[0].Stage.Stage -eq 'Tooling')) { break }
                 $stage.Status = 'Starting'; $stage.StartedAtUtc = [datetime]::UtcNow.ToString('o')
                 Save-SuiteRun $run
                 try {

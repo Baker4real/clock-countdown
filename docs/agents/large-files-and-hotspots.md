@@ -85,6 +85,9 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 ## 5. 套件日志与编排状态读取
 
+- 在证据根查原始票据时限定到直属 Markdown（如 `rg -n -g '*.md' --max-depth 1 <模式> <批次目录>`）。递归查证据要排除 `worktrees/**`，否则每份临时 checkout 都会重复命中同一段源码或文档。
+- 改 `ValidationReport.Imaging.cs` 的 `CaptureVisual` 或 `WriteNewPng` 时，运行 `ValidationHarness`。`PopupValidationAssemblyResolver.Initialize` 在开窗前绑定这两个方法，`Test-CountdownTrayMenu.ps1` 在动效夹具初始化应用后拍摄菜单常态和键盘高亮。只编译夹具不会核对实际 runner 的签名。
+
 - `logs/suite-runs/<run>-run.json` 与 `-summary.json` 是阶段状态的权威回执；先读它们，再看阶段日志。单份 JSON 内嵌 `Preflight` 与 `ScreenshotRetention.ConfirmationPlan.Targets` 可达 1,700+ 行，优先投影顶层 `RunId, Status, ExitCode, Source, Closeout` 及 `Stages[]` 的 `Stage, Status, ExitCode, ElapsedSeconds, BuildMode, BuildReceipt` 而非整份打印。`Countdown.Deployer.psm1` 的 `Find-CountdownDeploySuiteRun` 在同提交本 checkout 记录中按时间倒序取最新合格五阶段记录，后续单独运行 `-Stage Build` 或 `InstallValidate` 不会遮蔽既有五阶段收口证据（前提是当前 `app/` 聚合哈希仍匹配该收口的 `PayloadAggregateSha256`）。launcher 文本编码与失败摘要按 README「本机验证」处理，不把 `invalid UTF-8 text` 或乱码路径当成阶段失败证据。
 - 构建与基线清单文件名区分：构建输出目录 `app/` 含 400+ 个 self-contained 运行时文件，核查构建版本与聚合哈希只投影 `app/published-payload.json` 的顶层 `schemaVersion, commit, aggregateSha256` 与 `files.Count`（无 `app/payload-manifest.json`，不裸列 `app/` 或整份展开 `files`）；部署 ZIP 内全包清单为 `package-manifest.json`；双窗口视觉基线清单为 `assets/ui-references/*/*/<Version>/manifest.json`。
 - 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。

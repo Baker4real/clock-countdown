@@ -66,6 +66,8 @@ pwsh -NoLogo -NoProfile -File ./tools/Invoke-IssueWriteback.ps1 -RecordPath <rec
 pwsh -NoLogo -NoProfile -File ./tools/Invoke-IssueWriteback.ps1 -RecordPath <records.json> -Apply -CloseSatisfied
 ```
 
+批量操作可加 `-SummaryOnly`：终端只输出一行 JSON，`IssueCount` 是记录数，`VerifiedCount` 和 `ClosedCount` 只统计实际回读及其中状态为关闭的票，预演均为 0。`ParentIssue` 单列汇总目标，不计入逐票数。按 `ResultPath`、`LedgerPath` 查看完整结果与账本；失败仍返回错误与可用的账本路径，并以非零码退出。摘要不能替代预演正文审核或父票独立验收。
+
 ## 回写与恢复
 
 `tools/Invoke-IssueWriteback.ps1` 默认生成正文和计划；只有 `-Apply` 才发请求，关闭票还须 `-CloseSatisfied`。`-Repo` 缺省时从当前仓库 `origin` 远端解析 `owner/repo`，解析失败即拒绝运行。每票在 POST 前保存意图、取得评论 ID 后立即保存，再独立回读正文和状态。父票在所有子票回读通过后处理。

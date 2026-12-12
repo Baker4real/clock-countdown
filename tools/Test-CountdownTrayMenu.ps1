@@ -196,7 +196,8 @@ public static class CountdownTrayMenuHarness
     private static readonly Color Danger = Color.FromRgb(0xB7, 0x4C, 0x39);
     private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFD, 0xFB);
 
-    public static TrayMenuVerificationEvidence Run(string assemblyPath, string validationAssemblyPath, string evidenceDirectory)
+    public static TrayMenuVerificationEvidence Run(string assemblyPath, string validationAssemblyPath, string evidenceDirectory,
+        Func<FrameworkElement, bool, RenderTargetBitmap> capture, Func<string, BitmapSource, string> writePng)
     {
         var result = new TrayMenuVerificationEvidence();
         Window owner = null;
@@ -235,10 +236,6 @@ public static class CountdownTrayMenuHarness
             pump = input.GetMethod("Pump", BindingFlags.Public | BindingFlags.Static);
             var pointer = input.GetMethod("RaisePickerPointer", StaticPrivate);
             var pointerState = input.GetNestedType("PickerPointerState", BindingFlags.NonPublic);
-            var capture = validation.GetType("MinminCountdown.ValidationReport", true)
-                .GetMethod("CaptureVisual", StaticPrivate);
-            var writePng = validation.GetType("MinminCountdown.ValidationReport", true)
-                .GetMethod("WriteNewPng", StaticPrivate);
             if (factory == null || pump == null || pointer == null || pointerState == null || capture == null || writePng == null)
                 throw new InvalidOperationException("当前构建缺少生产菜单工厂或既有输入/截图接口。");
 
@@ -526,20 +523,21 @@ public static class CountdownTrayMenuHarness
     }
 
     private static void TryCapture(
-        string state, ContextMenu menu, MenuItem[] items, MethodInfo capture, MethodInfo writePng,
+        string state, ContextMenu menu, MenuItem[] items,
+        Func<FrameworkElement, bool, RenderTargetBitmap> capture, Func<string, BitmapSource, string> writePng,
         string evidenceDirectory, TrayMenuVerificationEvidence result)
     {
         try
         {
-            // ContextMenu 已包含阴影槽；反射调用必须显式传入 includePopupSlot。
-            var bitmap = (BitmapSource)capture.Invoke(null, new object[] { menu, false });
+            // ContextMenu 已包含阴影槽，不重复扩边。
+            var bitmap = capture(menu, false);
             var path = Path.Combine(evidenceDirectory, state + ".png");
             var pixels = new Pixels(bitmap);
             var measured = new TrayMenuCaptureEvidence
             {
                 State = state,
                 Path = path,
-                SHA256 = (string)writePng.Invoke(null, new object[] { path, bitmap }),
+                SHA256 = writePng(path, bitmap),
                 Width = bitmap.PixelWidth,
                 Height = bitmap.PixelHeight,
                 NonTransparentPixels = pixels.NonTransparent,
@@ -694,7 +692,12 @@ public static class CountdownTrayMenuHarness
 '@
 }
 
-$measured = [CountdownTrayMenuHarness]::Run($resolvedAssembly, $resolvedValidationAssembly, $EvidenceDirectory)
+if (-not ('PopupValidationAssemblyResolver' -as [type])) {
+    Add-Type -ReferencedAssemblies $references -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PopupValidationContract.cs')))
+}
+[PopupValidationAssemblyResolver]::Initialize($resolvedAssembly, $resolvedValidationAssembly)
+$measured = [CountdownTrayMenuHarness]::Run($resolvedAssembly, $resolvedValidationAssembly, $EvidenceDirectory,
+    [PopupValidationAssemblyResolver]::CaptureVisual, [PopupValidationAssemblyResolver]::WriteNewPng)
 $reportPath = Join-Path $EvidenceDirectory 'tray-menu-report.json'
 $report = [pscustomobject]@{
     Suite = 'CountdownTrayMenu'

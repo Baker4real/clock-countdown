@@ -9,6 +9,7 @@ param(
     [switch] $CloseSatisfied,
     [switch] $SelfTest,
     [switch] $Json,
+    [switch] $SummaryOnly,
     [string] $OutputDirectory,
     [string] $ResumeFrom,
     [ValidateRange(1, 5)] [int] $GetAttempts = 3,
@@ -394,13 +395,27 @@ try {
     $validation = ($validationOutput -join [Environment]::NewLine) | ConvertFrom-Json -Depth 20 -ErrorAction Stop
     if (-not $validation.Valid) { throw "验收记录未通过 Test-IssueAcceptance：$($validation.Error)" }
     $result = Invoke-Writeback -Document $document
-    $result | ConvertTo-Json -Depth 30
+    if ($SummaryOnly) {
+        # 只缩短控制台输出。预演没有回读，父票汇总也不算一张已关闭的票。
+        $verified = @(if ($result.Applied) { $result.Issues | Where-Object phase -eq 'verified' })
+        [ordered]@{
+            Valid = $result.Valid
+            Applied = $result.Applied
+            IssueCount = $result.Issues.Count
+            VerifiedCount = $verified.Count
+            ClosedCount = @($verified | Where-Object issueState -eq 'closed').Count
+            ParentIssue = if ($result.Parent) { $result.Parent.number } else { $null }
+            ResultPath = $result.ResultPath
+            LedgerPath = $result.LedgerPath
+        } | ConvertTo-Json -Compress
+    }
+    else { $result | ConvertTo-Json -Depth 30 }
     exit 0
 }
 catch {
     if ($null -ne $script:ledger -and [string] $script:ledger.status -eq 'running') { $script:ledger.status = 'failed'; $script:ledger.finishedAtUtc = [DateTimeOffset]::UtcNow.ToString('o'); Write-Ledger }
     $failedResult = [pscustomobject]@{ Valid = $false; Error = $_.Exception.Message; OutputDirectory = $script:outputRoot; LedgerPath = if ($null -ne $script:outputRoot) { Join-Path $script:outputRoot 'ledger.json' } else { $null } }
     if ($null -ne $script:outputRoot) { Write-JsonFile -Path (Join-Path $script:outputRoot 'result.json') -Value $failedResult }
-    if ($Json) { $failedResult | ConvertTo-Json -Depth 10 } else { Write-Error "issue-writeback: $($_.Exception.Message)" }
+    if ($Json -or $SummaryOnly) { $failedResult | ConvertTo-Json -Depth 10 } else { Write-Error "issue-writeback: $($_.Exception.Message)" }
     exit 1
 }

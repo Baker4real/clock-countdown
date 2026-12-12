@@ -188,6 +188,16 @@ $stateValue = if ($mode -eq 'state-mismatch' -and $issueNumber -eq 101) { 'open'
     Assert-True (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) 'dry-run 意外访问 fake gh。'
     $results.Add([pscustomobject]@{ Name = 'dry-run-persistent-output'; Passed = $true })
 
+    $compactDir = Join-Path $testRoot 'compact-preview'
+    $compact = Invoke-WritebackTool -Arguments @('-RecordPath', $recordPath, '-Repo', 'fake/example', '-GhPath', $fakeGhPath, '-OutputDirectory', $compactDir, '-SummaryOnly', '-Json')
+    Assert-True ($compact.ExitCode -eq 0 -and $compact.Json.Valid -and -not $compact.Json.Applied -and
+        $compact.Json.IssueCount -eq 2 -and $compact.Json.VerifiedCount -eq 0 -and $compact.Json.ParentIssue -eq 900 -and
+        $null -eq $compact.Json.PSObject.Properties['Issues']) '简要预演不能把生成计划算作远端回读。'
+    $savedPreview = Get-Content -LiteralPath $compact.Json.ResultPath -Raw | ConvertFrom-Json
+    Assert-True ($savedPreview.Issues.Count -eq 2 -and $savedPreview.Parent.number -eq 900 -and
+        $savedPreview.Issues[0].bodySha256 -eq $dry.Json.Issues[0].bodySha256 -and !(Test-Path -LiteralPath $statePath)) '简要预演必须保留相同正文和完整结果且不联网。'
+    $results.Add([pscustomobject]@{ Name = 'summary-only-keeps-full-preview'; Passed = $true })
+
     $negativeRoot = Join-Path $testRoot 'negative-fixture'
     $negativeTools = Join-Path $negativeRoot 'tools'
     $negativeDocs = Join-Path $negativeRoot 'docs/agents'
@@ -259,10 +269,14 @@ $stateValue = if ($mode -eq 'state-mismatch' -and $issueNumber -eq 101) { 'open'
     $results.Add([pscustomobject]@{ Name = 'repo-missing-fails-closed'; Passed = $true })
 
     $successDir = Join-Path $testRoot 'success'
-    $success = Invoke-WritebackTool -Arguments @('-RecordPath', $recordPath, '-Repo', 'fake/example', '-GhPath', $fakeGhPath, '-Apply', '-CloseSatisfied', '-OutputDirectory', $successDir, '-Json') -Environment @{
+    $success = Invoke-WritebackTool -Arguments @('-RecordPath', $recordPath, '-Repo', 'fake/example', '-GhPath', $fakeGhPath, '-Apply', '-CloseSatisfied', '-OutputDirectory', $successDir, '-SummaryOnly', '-Json') -Environment @{
         ISSUE_WRITEBACK_FAKE_STATE = $statePath; ISSUE_WRITEBACK_FAKE_MODE = 'success'
     }
     Assert-True ($success.ExitCode -eq 0 -and $success.Json.Valid) '成功 Apply 未通过。'
+    $savedSuccess = Get-Content -LiteralPath $success.Json.ResultPath -Raw | ConvertFrom-Json -Depth 30
+    Assert-True ($success.Json.Applied -and $success.Json.VerifiedCount -eq 2 -and $success.Json.ClosedCount -eq 1 -and
+        $success.Json.ParentIssue -eq 900 -and $savedSuccess.Parent.issueState -eq 'open' -and $savedSuccess.Issues.Count -eq 2 -and
+        $null -eq $success.Json.PSObject.Properties['Issues']) '简要回执应按实际关闭数汇总，单列父票，文件仍须逐票回读。'
     $successLedger = Get-Content -LiteralPath (Join-Path $successDir 'ledger.json') -Raw | ConvertFrom-Json -Depth 30
     Assert-True (@($successLedger.issues | Where-Object status -ne 'processed').Count -eq 0 -and $successLedger.parent.status -eq 'processed') '成功 ledger 未记录逐票和父票 processed。'
     Assert-True (@($successLedger.issues | Where-Object { $_.commentId -le 0 -or -not $_.commentReadback.bodyMatches }).Count -eq 0) '成功 ledger 缺少评论 ID 或正文回读。'
@@ -301,10 +315,11 @@ $stateValue = if ($mode -eq 'state-mismatch' -and $issueNumber -eq 101) { 'open'
     )) {
         if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath -Force }
         $outDir = Join-Path $testRoot $case.Name
-        $attempt = Invoke-WritebackTool -Arguments @('-RecordPath', $recordPath, '-Repo', 'fake/example', '-GhPath', $fakeGhPath, '-Apply', '-CloseSatisfied', '-OutputDirectory', $outDir, '-Json') -Environment @{
+        $attempt = Invoke-WritebackTool -Arguments @('-RecordPath', $recordPath, '-Repo', 'fake/example', '-GhPath', $fakeGhPath, '-Apply', '-CloseSatisfied', '-OutputDirectory', $outDir, '-SummaryOnly', '-Json') -Environment @{
             ISSUE_WRITEBACK_FAKE_STATE = $statePath; ISSUE_WRITEBACK_FAKE_MODE = $case.Mode
         }
         Assert-True ($attempt.ExitCode -ne 0 -and -not $attempt.Json.Valid) "$($case.Name) 未失败闭锁。"
+        Assert-True ($attempt.Json.Error -and $attempt.Json.LedgerPath -eq (Join-Path $outDir 'ledger.json')) '简要模式失败仍须给出错误和账本。'
         Assert-True (Test-Path -LiteralPath (Join-Path $outDir 'ledger.json')) "$($case.Name) 未保留 ledger。"
         $ledger = Get-Content -LiteralPath (Join-Path $outDir 'ledger.json') -Raw | ConvertFrom-Json -Depth 30
         if ($case.Name -eq 'mid-failure') {
@@ -376,8 +391,12 @@ $stateValue = if ($mode -eq 'state-mismatch' -and $issueNumber -eq 101) { 'open'
         $results.Add([pscustomobject]@{ Name = "resume-chain-$mode"; Passed = $true })
     }
 
-    $result = [pscustomobject]@{ Valid = $true; Tests = @($results); FakeGhUsed = $true; NetworkWrites = $false; Root = $testRoot }
-    if ($Json) { $result | ConvertTo-Json -Depth 10 } else { $result | ConvertTo-Json -Depth 10 }
+    # 成功后仅清理本轮生成的临时夹具，失败时保留模拟账本和恢复现场。
+    $root = Get-Item -LiteralPath $testRoot -Force
+    if ($root.FullName -ne [IO.Path]::GetFullPath($testRoot) -or $root.LinkType -or
+        $root.Name -notmatch '^clock-countdown-issue-writeback-test-[0-9a-f]{32}$') { throw 'Unexpected writeback fixture root.' }
+    [IO.Directory]::Delete($root.FullName, $true)
+    [pscustomobject]@{ Valid = $true; Tests = @($results); FakeGhUsed = $true; NetworkWrites = $false; Root = $testRoot } | ConvertTo-Json -Depth 10
     exit 0
 }
 catch {

@@ -25,6 +25,9 @@ public static class PopupValidationAssemblyResolver
     private static Assembly _validation;
     private static bool _initialized;
 
+    public static Func<FrameworkElement, bool, RenderTargetBitmap> CaptureVisual { get; private set; }
+    public static Func<string, BitmapSource, string> WriteNewPng { get; private set; }
+
     public static void Initialize(string assemblyPath, string validationAssemblyPath)
     {
         var productPath = Path.GetFullPath(assemblyPath);
@@ -47,8 +50,23 @@ public static class PopupValidationAssemblyResolver
             .GetField("window", BindingFlags.Instance | BindingFlags.NonPublic);
         if (scenarioField == null || scenarioField.FieldType.Assembly != product)
             throw new InvalidOperationException("The popup runner resolved MainWindow from a different product assembly.");
-        _productPath = productPath;
+        // Bind the actual tray callbacks before exercising any windows. Optional arguments
+        // in the runner are still required by a delegate (and by MethodInfo.Invoke).
+        var report = _validation.GetType("MinminCountdown.ValidationReport", true);
+        CaptureVisual = Bind<Func<FrameworkElement, bool, RenderTargetBitmap>>(report, nameof(CaptureVisual));
+        WriteNewPng = Bind<Func<string, BitmapSource, string>>(report, nameof(WriteNewPng));
         _initialized = true;
+    }
+
+    private static T Bind<T>(Type report, string name) where T : Delegate
+    {
+        var signature = typeof(T).GetMethod("Invoke");
+        var parameters = signature.GetParameters().Select(p => p.ParameterType).ToArray();
+        var method = report.GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.ExactBinding,
+            null, parameters, null);
+        if (method == null || method.ReturnType != signature.ReturnType)
+            throw new MissingMethodException($"Invalid tray capture contract: {report.FullName}.{name} expected {signature}");
+        return method.CreateDelegate<T>();
     }
 
     public static Assembly LoadProduct(string assemblyPath)

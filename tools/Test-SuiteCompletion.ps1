@@ -56,6 +56,17 @@ try {
             $spec
         }
     }
+    # 同一次调度中，Tooling 前后都不能有其他阶段占用测试根；其余阶段仍能并行。
+    $mixedSpecs = foreach ($name in @("ValidationHarness", "Core", "Tooling", "SourceValidation")) {
+        @{ Stage = $name; FilePath = $pwsh; ArgumentList = @("-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "exit 0"); Isolated = $false }
+    }
+    $mixed = Invoke-SuiteRun -StageSpecs $mixedSpecs -RepositoryRoot $fixture -LogDirectory (Join-Path $fixture "mixed") -MaxParallel 3 6>$null
+    Check ($mixed.Status -eq "Completed" -and @($mixed.Stages | Where-Object Status -ne "Completed").Count -eq 0) "mixed-stages-complete"
+    $harness, $core, $tooling, $source = $mixed.Stages
+    Check ($harness.StartedAtUtc -lt $core.FinishedAtUtc -and $core.StartedAtUtc -lt $harness.FinishedAtUtc) "ordinary-stages-can-overlap"
+    Check ($tooling.StartedAtUtc -ge $harness.FinishedAtUtc -and $tooling.StartedAtUtc -ge $core.FinishedAtUtc -and
+        $source.StartedAtUtc -ge $tooling.FinishedAtUtc) "tooling-owns-test-roots-exclusively"
+
     $good=Invoke-SuiteRun -StageSpecs @(& $makeSpecs 'CleanR2R') -RepositoryRoot $fixture -LogDirectory (Join-Path $fixture 'good') -MaxParallel 1 -Closeout 6>$null
     if ($good.Status -cne 'Completed') { Write-Host ($good | Select-Object Status,Failure,@{Name='Stages';Expression={@($_.Stages | Select-Object Stage,Failure,Status)}} | ConvertTo-Json -Depth 5 -Compress) }
     Check ($good.Status -ceq 'Completed' -and $good.Closeout.Valid -and $good.Stages[0].BuildReceipt.Mode -ceq 'CleanR2R') 'real-clean-receipt-is-persisted-and-completes-closeout'

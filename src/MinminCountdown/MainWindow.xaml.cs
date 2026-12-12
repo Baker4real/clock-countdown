@@ -3165,7 +3165,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         var exit = desired && _noteSourceRows.TryGetValue(id, out var card)
-            ? NoteCompletionExit.Capture(card, NotesListRegion) : null;
+            ? NoteCompletionExit.Capture(card, NotesListRegion, checkBox) : null;
         var change = new SetNoteCompletionChange(id, desired);
         var result = desired
             ? _desktopWorkspace.ApplyWithUndo(change, WorkspaceUndoSurface.Main)

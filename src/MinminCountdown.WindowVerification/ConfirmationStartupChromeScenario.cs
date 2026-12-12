@@ -204,7 +204,7 @@ internal static class ConfirmationStartupChromeScenario
 
             foreach (var button in buttons)
             {
-                var borderKey = button.IsDefault ? "MainActionBrush" : "SecondaryCapsuleBorderBrush";
+                var borderKey = ReferenceEquals(button.Style, primary) ? "MainActionBrush" : "SecondaryCapsuleBorderBrush";
                 var surface = VisualDescendants<Border>(button).SingleOrDefault(border => border.Name == "Surface");
                 if (surface?.BorderBrush is not SolidColorBrush actual ||
                     actual.Color != ((SolidColorBrush)window.FindResource(borderKey)).Color ||

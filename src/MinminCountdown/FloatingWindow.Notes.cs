@@ -109,7 +109,7 @@ public sealed partial class FloatingWindow
         {
             var card = _noteDateStampStickyEntries.Select(entry => entry.Card)
                 .FirstOrDefault(candidate => candidate.Child is Grid grid && grid.Children.Contains(completion));
-            var exit = NoteCompletionExit.Capture(card, FloatingBodyScroller);
+            var exit = NoteCompletionExit.Capture(card, FloatingBodyScroller, completion);
             var result = _desktopWorkspace.ApplyWithUndo(
                 new SetNoteCompletionChange(note.Id, true),
                 WorkspaceUndoSurface.Floating);

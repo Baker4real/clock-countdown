@@ -208,7 +208,6 @@ public sealed partial class FloatingWindow
         var stampGuard = new SilentDecorativeBorder
         {
             Height = CalendarIndexCardVerticalInset + CalendarIndexDateStripHeight + 2,
-            Margin = new Thickness(0, 0, CalendarIndexBodyRightMargin, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,

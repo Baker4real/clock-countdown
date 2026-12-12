@@ -413,9 +413,8 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- #117 / #318：命令区整体限高 170（滚动热区最右 x=396 内）。收起态仅显示底部命令行，
-             高度低于限高、布局与现役视觉基线逐像素一致；展开态字段区在限高内滚动，“添加”动作行与
-             底部命令行固定在命令区底部不随字段滚动，出错多一行时“添加”仍完整位于视口内。 -->
+        <!-- #350：展开态 170 = 上下边框 2 + 顶壳 24 + 字段 99 + 分隔 1 + 固定底栏 44。
+             常驻命令与表单共用末行，不随字段滚动；收起时仅显示原命令与装饰。 -->
         <Grid x:Name="FloatingNotesCommandArea"
               Grid.Row="3"
               Margin="0,0,76,0"
@@ -423,14 +422,38 @@
               ClipToBounds="True"
               Visibility="Collapsed">
           <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
+          <!-- 撤销独占首行，有提示时仅压缩下方表单的滚动视口。 -->
+          <Grid x:Name="FloatingDeleteUndoLine"
+                Grid.Row="0"
+                Margin="9,0,0,0"
+                Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FloatingDeleteUndoText"
+                       Margin="{local:SpacingThickness Right=SpacingUnit}"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource FloatingMutedBrush}"
+                       FontSize="{DynamicResource TypeCaptionFontSize}"
+                       TextTrimming="CharacterEllipsis" />
+            <Button x:Name="FloatingDeleteUndoButton"
+                    Grid.Column="1"
+                    MinWidth="56"
+                    MinHeight="28"
+                    Padding="10,0"
+                    Content="撤销"
+                    Style="{DynamicResource SecondaryButton}"
+                    Visibility="Collapsed" />
+          </Grid>
           <Border x:Name="FloatingNoteEntry"
-                  Grid.Row="0"
+                  Grid.Row="1"
                   Width="319"
                   HorizontalAlignment="Left"
+                  VerticalAlignment="Bottom"
                   Margin="9,0,0,0"
                   Background="{DynamicResource PanelBrush}"
                   BorderBrush="{DynamicResource FloatingDayBorderBrush}"
@@ -465,7 +488,7 @@
               </Border>
           <ScrollViewer x:Name="FloatingNotesCommandScroller"
                         Grid.Row="1"
-                        MaxHeight="88"
+                        MaxHeight="99"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled"
                         Focusable="False">
@@ -550,12 +573,14 @@
             </Style>
           </ScrollViewer.Resources>
           <Border x:Name="FloatingNoteFields"
-                  Padding="2,6,2,6">
+                  Padding="2,3,2,6">
             <StackPanel>
               <Grid>
                 <TextBox x:Name="FloatingNoteText"
+                         MinHeight="42"
                          MaxHeight="88"
                          MaxLength="140"
+                         FontSize="{DynamicResource TypeCaptionFontSize}"
                          AcceptsReturn="True"
                          Foreground="{DynamicResource FloatingNoteInputTextBrush}"
                          TextWrapping="Wrap"
@@ -654,7 +679,7 @@
                   IsHitTestVisible="False" />
           <Border x:Name="FloatingNoteActionRow"
                   Grid.Row="3"
-                  Padding="10,1,10,1"
+                  Padding="4,3,4,3"
                   Background="{DynamicResource PanelBrush}"
                   BorderThickness="0"
                   CornerRadius="0,0,6,6">
@@ -662,50 +687,34 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <local:TagSelector x:Name="FloatingTags" HorizontalAlignment="Stretch" />
               <Button x:Name="FloatingAddNote"
                       Grid.Column="1"
-                      Width="68"
+                      Width="44"
+                      Padding="0"
                       Margin="{local:SpacingThickness Left=SpacingUnit}"
                       Content="添加"
                       Style="{DynamicResource PrimaryButton}" />
+              <!-- 常驻命令保留原有焦点树，在底栏右端预留同宽槽位。 -->
+              <FrameworkElement Grid.Column="2"
+                                Width="{Binding ActualWidth, ElementName=FloatingCommandButtons}"
+                                Margin="{local:SpacingThickness Left=SpacingUnit}" />
             </Grid>
           </Border>
             </Grid>
           </Border>
           <Grid x:Name="FloatingNotesCommandBar"
-                Grid.Row="2"
+                Grid.Row="1"
+                VerticalAlignment="Bottom"
                 Margin="9,4,0,6">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <!-- #214：悬浮窗删除后的短时撤销。常态 Collapsed，不进入基线帧。 -->
-            <Grid x:Name="FloatingDeleteUndoLine"
-                  Grid.Row="0"
-                  Visibility="Collapsed">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock x:Name="FloatingDeleteUndoText"
-                         Margin="{local:SpacingThickness Right=SpacingUnit}"
-                         VerticalAlignment="Center"
-                         Foreground="{DynamicResource FloatingMutedBrush}"
-                         FontSize="{DynamicResource TypeCaptionFontSize}"
-                         TextTrimming="CharacterEllipsis" />
-              <Button x:Name="FloatingDeleteUndoButton"
-                      Grid.Column="1"
-                      MinWidth="56"
-                      MinHeight="28"
-                      Padding="10,0"
-                      Content="撤销"
-                      Style="{DynamicResource SecondaryButton}"
-                      Visibility="Collapsed" />
-            </Grid>
-            <StackPanel Grid.Row="1"
+            <StackPanel x:Name="FloatingCommandButtons"
+                        Grid.Row="0"
                         HorizontalAlignment="Center"
                         Orientation="Horizontal">
               <Button x:Name="FloatingAddNoteToggle"
@@ -751,6 +760,7 @@
                 </Border>
               </Button>
               <Button x:Name="FloatingOpenSettings"
+                      MinWidth="38"
                       MinHeight="38"
                       Margin="{local:SpacingThickness Left=SpacingUnit}"
                       Padding="12,0"
@@ -774,7 +784,8 @@
                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                              StrokeThickness="1.1" />
                   </Grid>
-                  <TextBlock Text="设置"
+                  <TextBlock x:Name="FloatingSettingsLabel"
+                             Text="设置"
                              FontSize="{DynamicResource TypeCaptionFontSize}"
                              Margin="6,0,0,0"
                              VerticalAlignment="Center" />
@@ -782,7 +793,7 @@
               </Button>
             </StackPanel>
             <Grid x:Name="FloatingNotesDecoRow"
-                  Grid.Row="2"
+                  Grid.Row="1"
                   Margin="0,2,0,0">
               <!-- #156：悬浮窗手写体装饰退出控件朗读（SilentTextBlock 无自动化 peer，§4/#156 合同）。 -->
               <local:SilentTextBlock x:Name="FloatingNotesDecoTextLeft"

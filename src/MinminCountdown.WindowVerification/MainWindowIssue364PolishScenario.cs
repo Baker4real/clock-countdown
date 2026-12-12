@@ -31,7 +31,13 @@ internal static class MainWindowIssue364PolishScenario
             DualWindowValidationFixture.Run<bool>("issue-364-main-polish", fixture =>
             {
                 fixture.ShowWindows();
-                VerifyPaletteAndSwatches(fixture, failures);
+                // 只在色板几何与实时换色期间关闭弹层过渡，后续动效场景使用原偏好。
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    theme.Apply();
+                    VerifyPaletteAndSwatches(fixture, failures);
+                }
+                theme.Apply();
                 VerifySharedChips(fixture.Main, fixture.Floating, fixture.Workspace, failures);
                 VerifyGhostHeroEmptyAndStrike(fixture.Main, fixture.Workspace, failures);
                 VerifyFooterStatus(fixture.Main, fixture.Workspace, failures);
@@ -232,12 +238,28 @@ internal static class MainWindowIssue364PolishScenario
 
         var filter = Required<Popup>(main, "FilterPopup");
         Required<Button>(main, "FilterButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        SettleLayout(main);
+        var untagged = Required<ToggleButton>(main, "UntaggedOnly");
+        Check(untagged.IsVisible && !VisualDescendants<Border>(untagged)
+                .Any(border => border.Width == 10 && border.Height == 10),
+            "无标签筛选项不应展示颜色色块", failures);
         var options = Required<Panel>(main, "FilterTagOptions");
         VerifyOpenSurface(filter, "筛选芯片", tag =>
         {
             var option = options.Children.OfType<ToggleButton>().SingleOrDefault(item => item.Uid == tag.Id);
-            return option is null ? null : VisualDescendants<Border>(option)
+            if (option is null) return null;
+            var swatch = VisualDescendants<Border>(option)
                 .SingleOrDefault(border => border.Width == 10 && border.Height == 10);
+            var text = VisualDescendants<TextBlock>(option).SingleOrDefault(item => item.Text == tag.Name);
+            var color = tag.Color ?? ColorValues[0];
+            var index = Array.IndexOf(ColorValues, color);
+            var colorName = index >= 0 ? ColorNames[index] : color;
+            Check(Equals(option.Content, tag.Name) && AutomationProperties.GetName(option) == $"筛选标签 {tag.Name}" &&
+                  AutomationProperties.GetHelpText(option).Contains(colorName, StringComparison.Ordinal),
+                $"筛选芯片 {tag.Name} 应保留文字与可访问名称，并提供颜色 {colorName}", failures);
+            Check(swatch is not null && text is not null && Bounds(swatch, option).Right <= Bounds(text, option).Left,
+                $"筛选芯片 {tag.Name} 色块应在文字左侧", failures);
+            return swatch;
         });
 
         void VerifySelector(TagSelector selector)

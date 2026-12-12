@@ -595,6 +595,12 @@ internal static class Issue365ScrollContextScenario
         if (guards.Length == 1)
         {
             var guardBounds = Bounds(guards[0], root);
+            // #350：日期条和正文都让出右侧 8 DIP，护板须覆盖整个列槽。
+            var bodySlot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(body);
+            var columnBounds = target.Layout.TransformToAncestor(root).TransformBounds(bodySlot);
+            Check(Math.Abs(guardBounds.Right - columnBounds.Right) <= 0.5,
+                $"{state} sticky 护板右缘必须覆盖正文列留白且不侵入更多操作列：guard={guardBounds}，column={columnBounds}",
+                failures);
             Check(Math.Abs(guardBounds.Top - (cardBounds.Top + target.Card.BorderThickness.Top)) <= 0.5 &&
                   guardBounds.Left <= stampBounds.Left + 0.5 && guardBounds.Right >= stampBounds.Right - 0.5 &&
                   guardBounds.Bottom >= stampBounds.Bottom + 1.5,

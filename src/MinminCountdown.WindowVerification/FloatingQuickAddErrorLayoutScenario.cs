@@ -93,6 +93,14 @@ internal static class FloatingQuickAddErrorLayoutScenario
                 "顶壳应为 24 DIP 并固定 18x3 珊瑚短标，底栏前应有 1 DIP 暖粉分隔线。");
             Require(reminderSummary.Visibility == Visibility.Collapsed,
                 "零规则且无校验提示时静态提醒摘要必须折叠。");
+            Require(noteText.Text.Length == 0 && commandScroller.VerticalOffset <= 0.5,
+                $"快速新增首次展开应为空白且停在顶部：offset={commandScroller.VerticalOffset:0.##}。");
+            RequireCompletelyInsideClipViewport(noteText, commandScroller, root, "零规则首次展开的正文框");
+            RequireCompletelyInsideClipViewport(noteDate, commandScroller, root, "零规则首次展开的日期框");
+            RequireCompletelyInsideClipViewport(manageReminderRules, commandScroller, root, "零规则首次展开的提醒入口");
+            var emptyTextHeight = noteText.ActualHeight;
+            var captureDirectory = CreateCaptureDirectory();
+            Capture(floating, root, captureDirectory, "floating-quick-add-zero-rules.png");
             var reminderButtonText = VisualDescendants<TextBlock>(manageReminderRules)
                 .SingleOrDefault(text => text.Name == "FloatingManageReminderRulesText");
             Require(reminderButtonText is not null &&
@@ -112,8 +120,33 @@ internal static class FloatingQuickAddErrorLayoutScenario
             var expandedCommandLimitHeight = ResolveCommandOuterElement(commandArea, commandScroller).ActualHeight;
             Require(expandedCommandLimitHeight <= 170.5,
                 $"展开态命令区高度必须守住 170 DIP 限高，实际为 {expandedCommandLimitHeight:0.##}。");
-            RequireCompletelyVisibleAndClickable(addButton, root, taskCard, "展开常态下的“添加”按钮");
+            var footerButtons = new[] { tagsSelector.PopupTrigger, addButton, addToggle, searchButton, settingsButton };
+            var previousRight = Bounds(noteEntry, root).Left;
+            foreach (var button in footerButtons)
+            {
+                var label = AutomationProperties.GetName(button);
+                RequireCompletelyVisibleAndClickable(button, root, taskCard, label);
+                var bounds = Bounds(button, root);
+                Require(bounds.Width >= 37.5 && bounds.Left >= previousRight - 0.5 && bounds.Right <= 396.5,
+                    $"快速新增底栏按钮须完整分列且位于角色安全区内：{label}={bounds}，previousRight={previousRight:0.##}。");
+                previousRight = bounds.Right;
+            }
 
+            // #350：用真实行框测量两行高度，避免只检查首末行索引而漏掉半行裁切。
+            noteText.Text = "第一行\r\n第二行";
+            Settle(floating);
+            RequireCompletelyInsideClipViewport(noteText, commandScroller, root, "两行正文框");
+            var textHost = noteText.Template.FindName("PART_ContentHost", noteText) as ScrollViewer
+                ?? throw new InvalidOperationException("快速新增正文框缺少滚动宿主。");
+            var textViewport = Bounds(textHost, noteText);
+            var firstLine = noteText.GetRectFromCharacterIndex(0);
+            var secondLine = noteText.GetRectFromCharacterIndex(noteText.Text.Length - 1);
+            Require(!firstLine.IsEmpty && !secondLine.IsEmpty && secondLine.Top > firstLine.Top &&
+                    firstLine.Top >= textViewport.Top - 0.5 && secondLine.Bottom <= textViewport.Bottom + 0.5 &&
+                    secondLine.Bottom - firstLine.Top <= emptyTextHeight + 0.5,
+                $"快速新增正文框须能完整显示两行：blankHeight={emptyTextHeight:0.##}，viewport={textViewport}，first={firstLine}，second={secondLine}。");
+
+            Capture(floating, root, captureDirectory, "floating-quick-add-two-lines.png");
             var longText = new string('敏', 60);
             noteText.Text = longText;
             Settle(floating);
@@ -161,7 +194,6 @@ internal static class FloatingQuickAddErrorLayoutScenario
                 "快速新增顶部态应保留下方 0.10 渐隐且顶缘保持完全不透明。");
 
             // 2. 正文留空出错态：多出一行错误，“添加”仍完整位于视口内并可点击；错误文案与输入框同时可见。
-            var captureDirectory = CreateCaptureDirectory();
             noteText.Text = string.Empty;
             commandScroller.ScrollToHome();
             Settle(floating);

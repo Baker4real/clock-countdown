@@ -300,18 +300,15 @@ public sealed partial class FloatingWindow : Window
     internal void SetQuickAddExpanded(bool expanded, bool immediate = true)
     {
         var opening = expanded && !_quickAddExpanded;
+        var wasVisible = FloatingNoteEntry.IsVisible;
         _quickAddExpanded = expanded;
         // #366：只动画固定外壳；顶标、滚动字段和固定底栏不再分别显隐造成断口。
         HeightRevealMotion.SetExpanded(FloatingNoteEntry, expanded, immediate);
-        // The command bar remains reachable while the in-place editor is open;
-        // the search action is part of the notes workspace contract.
-        FloatingNotesCommandBar.Visibility = Visibility.Visible;
-        FloatingNotesCommandBar.Margin = expanded
-            ? new Thickness(9, 3, 0, 2)
-            : new Thickness(9, 4, 0, 6);
-        FloatingNotesDecoRow.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
-        // #149：展开后切换钮降级为次级「收起」，表单「添加」是该状态唯一实心粉钮。
-        ApplyQuickAddTogglePresentation(expanded);
+        // 收起动画期间仍与表单共用底栏，外壳真正折叠后再恢复居中命令。
+        if (expanded || !wasVisible)
+        {
+            ApplyQuickAddTogglePresentation(expanded);
+        }
         if (!expanded)
         {
             return;
@@ -340,6 +337,21 @@ public sealed partial class FloatingWindow : Window
     /// </summary>
     private void ApplyQuickAddTogglePresentation(bool expanded)
     {
+        // 同一组命令留在表单之后，Tab 顺序与焦点不变。展开时与动作行共用右、下内距。
+        FloatingNotesCommandBar.Margin = expanded
+            ? new Thickness(FloatingNoteEntry.Margin.Left, 0, 0,
+                FloatingNoteEntry.BorderThickness.Bottom + FloatingNoteActionRow.Padding.Bottom)
+            : new Thickness(9, 4, 0, 6);
+        FloatingNotesCommandBar.HorizontalAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        FloatingNotesCommandBar.Width = expanded
+            ? FloatingNoteEntry.Width - FloatingNoteEntry.BorderThickness.Right - FloatingNoteActionRow.Padding.Right
+            : double.NaN;
+        FloatingCommandButtons.HorizontalAlignment = expanded ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        FloatingNotesDecoRow.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        FloatingSettingsLabel.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        FloatingOpenSettings.ToolTip = expanded ? "设置" : "打开管理窗口";
+        FloatingOpenSettings.Padding = expanded ? new Thickness(0) : new Thickness(12, 0, 12, 0);
+        FloatingAddNoteToggle.Padding = expanded ? new Thickness(0) : new Thickness(14, 0, 14, 0);
         if (expanded)
         {
             FloatingAddNoteToggle.Style = (Style)FindResource("SecondaryButton");
@@ -759,6 +771,13 @@ public sealed partial class FloatingWindow : Window
         FloatingNoteText.TextChanged += (_, _) => ClearNoteFieldError(FloatingNoteTextError);
         FloatingManageReminderRules.Click += (_, _) => OpenFloatingReminderRulesEditor();
         FloatingAddNote.Click += (_, _) => AddNote();
+        FloatingNoteEntry.IsVisibleChanged += (_, args) =>
+        {
+            if (args.NewValue is false && !_quickAddExpanded)
+            {
+                ApplyQuickAddTogglePresentation(false);
+            }
+        };
         FloatingAddNoteToggle.PreviewKeyDown += (_, args) =>
         {
             if (args.Key is not (Key.Space or Key.Enter) || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)

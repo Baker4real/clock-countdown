@@ -29,11 +29,13 @@ internal static class MainWindowIssue364PolishScenario
         var failures = new List<string>();
         try
         {
+            var workArea = new Rect(0, 0, 1920, 1032);
             using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
-                new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
+                new MonitorWorkArea(workArea, 1, 1));
             DualWindowValidationFixture.Run<bool>("issue-364-main-polish", fixture =>
             {
-                fixture.ShowWindows();
+                // 逻辑工作区不改变 HWND 从真实桌面取得的最大跟踪尺寸。
+                fixture.ShowWindows(mainTrackingCapacity: workArea.Size);
                 // 只在色板几何与实时换色期间关闭弹层过渡，后续动效场景使用原偏好。
                 using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
                 {
@@ -245,8 +247,10 @@ internal static class MainWindowIssue364PolishScenario
                         Check(borders.Any(dot => dot.ActualWidth >= 16 && dot.CornerRadius.TopLeft >= dot.ActualHeight / 2 - 0.5 &&
                               BrushIs(dot.Background, system.Control) && BrushIs(dot.BorderBrush, system.WindowText)),
                             $"{name} 高对比圆点应为 Control 底、WindowText 边，不能使用 Window 底", failures);
-                        Check(borders.Count(border => BrushIs(border.BorderBrush, system.Highlight)) ==
-                              (radio.IsChecked == true ? 1 : 0), $"{name} 仅选中项应有单层 Highlight 轮廓", failures);
+                        var highlights = borders.Where(border => BrushIs(border.BorderBrush, system.Highlight)).ToArray();
+                        Check(highlights.Length == (radio.IsChecked == true ? 1 : 0),
+                            $"{name} 仅选中项应有单层 Highlight 轮廓，checked={radio.IsChecked}，hover={radio.IsMouseOver}，" +
+                            $"focus={radio.IsKeyboardFocused}，高亮层={string.Join(",", highlights.Select(border => border.Name))}", failures);
                     }
                 }
                 foreach (var (tag, swatch) in swatches)
@@ -963,7 +967,9 @@ internal static class MainWindowIssue364PolishScenario
         ICollection<string> failures)
     {
         input.Text = name;
-        create.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        // 经实际按钮完成指针手势，避免色板上一次点击的悬停轮廓混入静止态单选检查。
+        Check(WindowValidationInput.ClickForFocusValidation(create),
+            $"新建 {name} 时指针应能聚焦并激活新建按钮", failures);
         SettleLayout(main);
         var tag = workspace.Snapshot.Settings.Tags.SingleOrDefault(item => item.Name == name);
         Check(tag is not null && ColorsEqual(tag.Color, expectedColor) && input.Text.Length == 0,

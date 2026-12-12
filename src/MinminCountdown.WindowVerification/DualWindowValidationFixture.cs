@@ -16,6 +16,7 @@ internal sealed class DualWindowValidationFixture
     private readonly HashSet<string> _directories = new(StringComparer.OrdinalIgnoreCase);
     private HolidayCalendar? _calendar;
     private MainWindow? _main;
+    private IDisposable? _mainTracking;
     private FloatingWindow? _floating;
 
     private DualWindowValidationFixture(string scenario)
@@ -81,7 +82,10 @@ internal sealed class DualWindowValidationFixture
         }
     }
 
-    internal void ShowWindows(WorkspaceKind workspace = WorkspaceKind.Countdowns, string? assetRoot = null)
+    internal void ShowWindows(
+        WorkspaceKind workspace = WorkspaceKind.Countdowns,
+        string? assetRoot = null,
+        Size? mainTrackingCapacity = null)
     {
         if (_windows.Count != 0) throw new InvalidOperationException("双窗fixture只能构造一次窗口。");
         try
@@ -97,6 +101,10 @@ internal sealed class DualWindowValidationFixture
                 window.Left = -20_000;
                 window.Top = -20_000;
                 window.Opacity = 0;
+            }
+            if (mainTrackingCapacity is { } capacity)
+            {
+                _mainTracking = ValidationExercises.OverrideWindowTrackingCapacityForValidation(Main, capacity);
             }
             Main.Show();
             Floating.Show();
@@ -157,6 +165,7 @@ internal sealed class DualWindowValidationFixture
                 failures.Add(new InvalidOperationException($"{resource}清理失败。", exception));
             }
         }
+        if (_mainTracking is not null) Attempt("MainWindow 跟踪尺寸", _mainTracking.Dispose);
         foreach (var window in _windows.AsEnumerable().Reverse())
         {
             Attempt(window.GetType().Name, () =>

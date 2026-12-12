@@ -511,8 +511,9 @@ internal static partial class ValidationReport
         var noteCardReminderFonts = new List<MainNoteCardReminderFontMeasurement>();
         // 正式参考帧固定为 864×1000，不能继承宿主工作区不足时对产品窗口的夹取。
         // 只使用现有验证注入点，不改变产品运行时的 MonitorWorkAreaResolver 行为。
+        var workArea = new Rect(0, 0, captureWidth + 240, captureHeight + 240);
         using var referenceWorkArea = MonitorWorkAreaResolver.OverrideForValidation(
-            new MonitorWorkArea(new Rect(0, 0, captureWidth + 240, captureHeight + 240), 1, 1));
+            new MonitorWorkArea(workArea, 1, 1));
 
         try
         {
@@ -549,9 +550,17 @@ internal static partial class ValidationReport
                         Top = -20_000,
                         Opacity = 1
                     };
+                    using var tracking = ValidationExercises.OverrideWindowTrackingCapacityForValidation(
+                        validationMain, workArea.Size);
                     validationMain.Show();
                     PumpDispatcher();
                     validationMain.UpdateLayout();
+                    if (validationMain.ActualWidth != captureWidth || validationMain.ActualHeight != captureHeight)
+                    {
+                        throw new InvalidOperationException(
+                            $"管理窗口参考场景 {state} 需要 {captureWidth}×{captureHeight} DIP，" +
+                            $"实际为 {validationMain.ActualWidth}×{validationMain.ActualHeight} DIP。");
+                    }
                     if (validationMain.Content is not FrameworkElement root)
                     {
                         throw new InvalidOperationException("主窗口独立参考场景缺少根视觉。");

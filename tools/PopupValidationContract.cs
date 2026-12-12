@@ -2210,7 +2210,7 @@ public static class MotionValidationContractHarness
                 else
                 {
                     var entry = Trajectory(result, item.Name + "-opening", visual, values, animated,
-                        value => item.IsOpen() && Near(value, openRest, 0.000001), item.IsOpen);
+                        value => item.IsOpen() && !animated() && Near(value, openRest, 0.000001), item.IsOpen);
                     RequireEntryFromTriggerSide(result, item.Name + "-opening", entry, offset);
                     Require(entry.Any(frame => frame.HasAnimation && Intermediate(closedRest, frame.Values, openRest)),
                         item.Name + "：没有从触发点上方动画进入。");
@@ -2218,6 +2218,14 @@ public static class MotionValidationContractHarness
                 var placement = MeasurePlacement(result, item.Name + "-opened", visual, trigger);
                 Require(placement.Side > 0 && placement.SurfaceBottom <= placement.TriggerTop + 1,
                     item.Name + "：夹具贴工作区底部，WPF 应把弹层翻到触发点上方。");
+                if (result.Enabled)
+                {
+                    // 翻转定位测的是普通关闭。进入完成后让隔离桌面提交打开的画面，
+                    // 避免关闭时同步等待上一段的绘制。中途反转由 ExercisePopupMotion 验证。
+                    Settle(250);
+                    Require(item.IsOpen() && Immediate(values(), openRest, animated(), 0.000001),
+                        item.Name + "：关闭前没有保持打开静止位。");
+                }
                 item.Close();
                 if (!result.Enabled)
                 {
@@ -2486,7 +2494,7 @@ public static class MotionValidationContractHarness
 
             previous.IsOpen = true;
             Trajectory(result, "expired-previous-opening", previous, () => valuesOf(previous),
-                () => animatedOf(previous), value => previous.IsOpen && Near(value, openRest, 0.000001),
+                () => animatedOf(previous), value => previous.IsOpen && !animatedOf(previous) && Near(value, openRest, 0.000001),
                 () => previous.IsOpen);
             previous.IsOpen = false;
             Trajectory(result, "expired-previous-close", previous, () => valuesOf(previous),
@@ -2521,7 +2529,7 @@ public static class MotionValidationContractHarness
             Settle(ChainBetweenShowDelayMilliseconds + 200);
             previous.IsOpen = true;
             var reopened = Trajectory(result, "expired-previous-reopening", previous, () => valuesOf(previous),
-                () => animatedOf(previous), value => previous.IsOpen && Near(value, openRest, 0.000001),
+                () => animatedOf(previous), value => previous.IsOpen && !animatedOf(previous) && Near(value, openRest, 0.000001),
                 () => previous.IsOpen);
             Require(reopened.Any(frame => frame.HasAnimation && Intermediate(closedRest, frame.Values, openRest)),
                 "长延迟所有者的 BetweenShowDelay 过期后 ToolTip 没有恢复动画进入，连开状态卡住。");

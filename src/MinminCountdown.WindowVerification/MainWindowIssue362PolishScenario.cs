@@ -36,6 +36,7 @@ internal static class MainWindowIssue362PolishScenario
                 {
                     theme.Apply();
                     Probe("弹层可视右轴", () => VerifyPopupRightAxes(main, failures), failures);
+                    Probe("最小窗口弹层可视右轴", () => VerifyMinimumPopupRightAxes(main, failures), failures);
                     Probe("筛选激活与几何", () => VerifyFilterStateAndGeometry(main, fixture.Workspace, failures), failures);
                     Probe("显示设置取消与脏退出", () => VerifyPreferencesCancelAndDirtyDismiss(main, fixture, failures), failures);
                     Probe("页头与页签几何", () => VerifyHeaderAndTabs(main, failures), failures);
@@ -65,7 +66,32 @@ internal static class MainWindowIssue362PolishScenario
             : (false, $"{meaning}；{string.Join(" | ", failures)}");
     }
 
-    private static void VerifyPopupRightAxes(MainWindow main, ICollection<string> failures)
+    private static void VerifyMinimumPopupRightAxes(MainWindow main, ICollection<string> failures)
+    {
+        var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
+        var original = new Size(main.Width, main.Height);
+        try
+        {
+            main.Width = 720;
+            main.Height = 560;
+            Settle(main);
+            Check(Math.Abs(host.ActualWidth - 720) <= Tolerance && Math.Abs(host.ActualHeight - 560) <= Tolerance &&
+                  host.ScrollableWidth > 0,
+                $"最小客户区应为 720x560 且可横滚，actual={host.RenderSize}, scrollable={host.ScrollableWidth}", failures);
+            VerifyPopupRightAxes(main, failures, host);
+            VerifyPopupRightAxes(main, failures, host, scrollToRight: true);
+        }
+        finally
+        {
+            host.ScrollToHome();
+            main.Width = original.Width;
+            main.Height = original.Height;
+            Settle(main);
+        }
+    }
+
+    private static void VerifyPopupRightAxes(
+        MainWindow main, ICollection<string> failures, ScrollViewer? narrowHost = null, bool scrollToRight = false)
     {
         var layout = Required<Canvas>(main, "MainLayoutSurface");
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
@@ -78,8 +104,6 @@ internal static class MainWindowIssue362PolishScenario
             main.ShowWorkspace(workspace, immediateIndicator: true);
             Settle(main);
             var commandRight = Bounds(commandBar, layout).Right;
-            var commandScreenRight = ScreenRightDip(commandBar);
-            var commandScreenRightPixels = ScreenRightPixels(commandBar);
             Check(Math.Abs(commandRight - expectedRight) <= Tolerance,
                 $"{workspace} 命令栏右轴应为 {expectedRight} DIP，actual={commandRight:0.##}", failures);
 
@@ -91,6 +115,14 @@ internal static class MainWindowIssue362PolishScenario
             {
                 var popup = Required<Popup>(main, popupName);
                 var trigger = Required<Button>(main, triggerName);
+                if (narrowHost is not null)
+                {
+                    if (scrollToRight) narrowHost.ScrollToRightEnd();
+                    else narrowHost.ScrollToLeftEnd();
+                    SettleLayout(main);
+                    trigger.BringIntoView();
+                    SettleLayout(main);
+                }
                 OpenPopup(main, popup, trigger);
                 try
                 {
@@ -111,9 +143,28 @@ internal static class MainWindowIssue362PolishScenario
                         $"{workspace}/{popupName} 外槽与可视 Surface 未分别测量：surface={surface.RenderSize}, outer={outerSlot}", failures);
 
                     var surfaceRight = ScreenRightDip(surface);
+                    // 触发器聚焦也可能滚动。打开后再比较同一屏幕坐标系中的可视边，不计透明阴影槽。
+                    var commandScreenRightPixels = ScreenRightPixels(commandBar);
+                    var surfaceRightPixels = ScreenRightPixels(surface);
+                    if (narrowHost is not null)
+                    {
+                        var left = narrowHost.PointToScreen(new Point()).X;
+                        var right = narrowHost.PointToScreen(new Point(narrowHost.ViewportWidth, 0)).X;
+                        var surfaceLeft = surface.PointToScreen(new Point()).X;
+                        var label = $"720x560/{workspace}/{popupName} 横滚={narrowHost.HorizontalOffset:0.##}";
+                        Check(scrollToRight ? narrowHost.HorizontalOffset > 0 && commandScreenRightPixels <= right + 1
+                                            : commandScreenRightPixels > right + 1,
+                            $"{label} 未覆盖预期右轴位置，滚到底={scrollToRight}, command={commandScreenRightPixels}, viewport={right}", failures);
+                        Check(popup.IsOpen && surface.IsVisible && surfaceLeft >= left - 1 &&
+                              surfaceRightPixels <= Math.Min(right, commandScreenRightPixels) + 1,
+                            $"{label} 可视 Surface 越界，surface={surfaceLeft}..{surfaceRightPixels}, viewport={left}..{right}, command={commandScreenRightPixels}", failures);
+                    }
                     // 原生 Popup 屏幕 HWND 按物理像素取整；150% DPI 下最多允许 1px 的取整差，不放宽 DIP 工作区轴本身。
-                    Check(Math.Abs(ScreenRightPixels(surface) - commandScreenRightPixels) <= 1,
-                        $"{workspace}/{popupName} 可视 Surface 右缘应对齐工作区 {expectedRight} DIP 轴（原生≤1px 取整），actual={surfaceRight:0.##}, expectedScreen={commandScreenRight:0.##}", failures);
+                    if (narrowHost is null || scrollToRight)
+                    {
+                        Check(Math.Abs(surfaceRightPixels - commandScreenRightPixels) <= 1,
+                            $"{workspace}/{popupName} 可视 Surface 右缘应对齐工作区 {expectedRight} DIP 轴（原生≤1px 取整），actual={surfaceRight:0.##}, expectedScreen={ScreenRightDip(commandBar):0.##}", failures);
+                    }
 
                     if (VisualTreeHelper.GetParent(contentHost) is FrameworkElement popupRoot)
                     {
@@ -142,18 +193,36 @@ internal static class MainWindowIssue362PolishScenario
     {
         var button = Required<Button>(main, "FilterButton");
         var text = Required<TextBlock>(main, "FilterButtonText");
-        workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
-        Settle(main);
-        VerifyFilterButton(button, text, active: false, "无筛选", failures);
+        var interaction = button.Template.FindName("InteractionSurface", button) as FrameworkElement
+            ?? throw new InvalidOperationException("筛选按钮缺少 InteractionSurface。");
+        try
+        {
+            // 在切换筛选前固定指针状态，避免 MouseLeave 刷新表面掩盖筛选本身未生效。
+            MotionBehavior.SetInputForValidation(interaction, isMouseOver: false, isPressed: false);
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+            Settle(main);
+            VerifyFilterButton(button, text, active: false, "无筛选", failures);
 
-        workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active });
-        Settle(main);
-        VerifyFilterButton(button, text, active: true, "倒计时未到期筛选", failures);
-        Check(text.Text == "筛选 · 1", $"筛选摘要应显示 1 项，actual={text.Text}", failures);
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active });
+            Settle(main);
+            VerifyFilterButton(button, text, active: true, "倒计时未到期筛选", failures);
+            Check(text.Text == "筛选 · 1", $"筛选摘要应显示 1 项，actual={text.Text}", failures);
 
-        workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
-        Settle(main);
-        VerifyFilterButton(button, text, active: false, "清除后往返", failures);
+            MotionBehavior.SetInputForValidation(interaction, isMouseOver: true, isPressed: false);
+            Settle(main);
+            VerifyFilterContrast(FilterSurface(button), "激活悬停", failures);
+            MotionBehavior.SetInputForValidation(interaction, isMouseOver: false, isPressed: false);
+            Settle(main);
+            VerifyFilterButton(button, text, active: true, "悬停移出", failures);
+
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+            Settle(main);
+            VerifyFilterButton(button, text, active: false, "清除后往返", failures);
+        }
+        finally
+        {
+            MotionBehavior.ClearInputForValidation(interaction);
+        }
 
         main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
         Settle(main);
@@ -186,6 +255,12 @@ internal static class MainWindowIssue362PolishScenario
                 {
                     Check(stack.Children.IndexOf(separator) == stack.Children.IndexOf(reset) - 1,
                         "1 DIP 分隔线必须紧邻重置筛选上方", failures);
+                    var line = Bounds(separator, stack);
+                    var above = line.Top - Bounds(row, stack).Bottom;
+                    var below = Bounds(reset, stack).Top - line.Bottom;
+                    var gap = (double)stack.FindResource("SpacingBlockGap");
+                    Check(Math.Abs(above - gap) <= Tolerance && Math.Abs(below - gap) <= Tolerance,
+                        $"重置筛选分隔线上下应各留 {gap} DIP，actual={above:0.##}/{below:0.##}", failures);
                 }
                 else
                 {
@@ -199,6 +274,14 @@ internal static class MainWindowIssue362PolishScenario
             Settle(main);
         }
     }
+
+    private static Border FilterSurface(Button button) =>
+        button.Template.FindName("Surface", button) as Border
+        ?? throw new InvalidOperationException("筛选按钮缺少可视 Surface。");
+
+    private static void VerifyFilterContrast(Border surface, string label, ICollection<string> failures) =>
+        Check(ApplicationTheme.MeetsContrast(surface.Background, surface.BorderBrush, 3),
+            $"{label}：筛选 Surface 与描边对比度应至少为 3:1，actual={surface.Background}/{surface.BorderBrush}", failures);
 
     private static void VerifyFilterButton(
         Button button,
@@ -214,6 +297,12 @@ internal static class MainWindowIssue362PolishScenario
             $"{label}：筛选按钮画刷应为 {backgroundKey}/{borderKey}，actual={button.Background}/{button.BorderBrush}", failures);
         Check((text.FontWeight == FontWeights.SemiBold) == active,
             $"{label}：筛选文字 SemiBold 激活态错误，actual={text.FontWeight}", failures);
+        var surface = FilterSurface(button);
+        Check(surface.IsVisible && surface.BorderThickness.Left > 0 &&
+              BrushMatches(surface.Background, RequiredBrush(button, backgroundKey)) &&
+              BrushMatches(surface.BorderBrush, RequiredBrush(button, borderKey)),
+            $"{label}：筛选 Surface 应为 {backgroundKey}/{borderKey}，actual={surface.Background}/{surface.BorderBrush}", failures);
+        if (active) VerifyFilterContrast(surface, label, failures);
     }
 
     private static void VerifyPreferencesCancelAndDirtyDismiss(

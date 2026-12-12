@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -23,6 +25,9 @@ internal sealed class NoteCompletionExit : Adorner, IDisposable
     private readonly Dictionary<string, double> _previousTops;
     private readonly List<Displacement> _displacements = new();
     private BitmapSource? _snapshot;
+    private ExitCheckBox? _check;
+    private Rect _checkBounds;
+    private IDisposable? _tickMotion;
     private Storyboard? _storyboard;
     private bool _started;
     private bool _disposed;
@@ -57,7 +62,7 @@ internal sealed class NoteCompletionExit : Adorner, IDisposable
     internal static void SetCompletionIdentity(FrameworkElement element, string identity) =>
         element.SetValue(CompletionIdentityProperty, identity);
 
-    public static NoteCompletionExit? Capture(FrameworkElement? card, FrameworkElement viewport)
+    public static NoteCompletionExit? Capture(FrameworkElement? card, FrameworkElement viewport, CheckBox? completion = null)
     {
         if (!ApplicationTheme.ClientAreaAnimationEnabled || card is null || !card.IsVisible ||
             card.RenderSize.Width <= 0 || card.RenderSize.Height <= 0 ||
@@ -84,14 +89,56 @@ internal sealed class NoteCompletionExit : Adorner, IDisposable
             dpi.PixelsPerInchX,
             dpi.PixelsPerInchY,
             PixelFormats.Pbgra32);
-        bitmap.Render(drawing);
+        // 指针完成时原行会在提交内消失。只从位图排除勾选框，以相同模板和视口坐标接替，避免双绘。
+        var pointerCheck = completion is { IsLoaded: true, IsVisible: true } &&
+            CheckBoxTickMotion.TakePointerCheck(completion) ? completion : null;
+        var opacity = pointerCheck?.Opacity ?? 1;
+        try
+        {
+            pointerCheck?.SetCurrentValue(OpacityProperty, 0d);
+            bitmap.Render(drawing);
+        }
+        finally
+        {
+            pointerCheck?.SetCurrentValue(OpacityProperty, opacity);
+        }
         bitmap.Freeze();
-        return new NoteCompletionExit(
+        var exit = new NoteCompletionExit(
             viewport,
             layer,
             bitmap,
             card.TransformToAncestor(viewport).TransformBounds(new Rect(size)),
             previousTops);
+        if (pointerCheck is not null)
+        {
+            exit._checkBounds = pointerCheck.TransformToAncestor(viewport).TransformBounds(new Rect(pointerCheck.RenderSize));
+            exit._check = new ExitCheckBox { Style = pointerCheck.Style, IsChecked = true };
+            exit.AddVisualChild(exit._check);
+        }
+        return exit;
+    }
+
+    private sealed class ExitCheckBox : CheckBox
+    {
+        internal ExitCheckBox()
+        {
+            Focusable = false;
+            IsTabStop = false;
+            IsHitTestVisible = false;
+        }
+
+        protected override AutomationPeer? OnCreateAutomationPeer() => null;
+    }
+
+    protected override int VisualChildrenCount => _check is null ? 0 : 1;
+
+    protected override Visual GetVisualChild(int index) =>
+        index == 0 && _check is not null ? _check : throw new ArgumentOutOfRangeException(nameof(index));
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        _check?.Arrange(_checkBounds);
+        return finalSize;
     }
 
     public void Start()
@@ -114,6 +161,7 @@ internal sealed class NoteCompletionExit : Adorner, IDisposable
         _viewport.UpdateLayout();
         if (_disposed) return;
         ApplyDisplacements();
+        if (_check is not null) _tickMotion = CheckBoxTickMotion.PlayExitTick(_check);
 
         var storyboard = new Storyboard();
         storyboard.Children.Add(CreateAnimation(this, new PropertyPath(OpacityProperty), 1));
@@ -258,6 +306,13 @@ internal sealed class NoteCompletionExit : Adorner, IDisposable
         _disposed = true;
         _storyboard?.Remove(this);
         _storyboard = null;
+        _tickMotion?.Dispose();
+        _tickMotion = null;
+        if (_check is not null)
+        {
+            RemoveVisualChild(_check);
+            _check = null;
+        }
         BeginAnimation(OpacityProperty, null);
         foreach (var displacement in _displacements)
         {

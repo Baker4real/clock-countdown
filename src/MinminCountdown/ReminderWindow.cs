@@ -211,7 +211,7 @@ internal sealed class ReminderCenterWindow : Window
         _scroller.ScrollChanged += OnScrollerViewportOrVisibilityChanged;
         _scroller.SizeChanged += OnScrollerViewportOrVisibilityChanged;
         _scroller.LayoutUpdated += OnScrollerLayoutUpdated;
-        _scrollContextHint = new ScrollContextHint(_scroller);
+        _scrollContextHint = new ScrollContextHint(_scroller, presenter => ScrollContextHint.RowSpan(presenter, _itemsHost));
 
         var layout = new Grid { Margin = new Thickness(14) };
         layout.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");

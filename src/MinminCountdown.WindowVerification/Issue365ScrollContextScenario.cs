@@ -94,12 +94,16 @@ internal static class Issue365ScrollContextScenario
         floating.ShowWorkspace(WorkspaceKind.Countdowns);
         Settle(main);
         VerifyOverflowSurface("main-countdowns", main, mainCountdowns, false, evidenceDirectory, failures);
+        VerifyNearBottom("main-countdowns", main, mainCountdowns,
+            Required<Panel>(main, "CountdownRows").Children.OfType<Border>().Last(), false, failures);
         VerifyOverflowSurface("floating-countdowns", floating, floatingBody, false, evidenceDirectory, failures);
 
         main.ShowWorkspace(WorkspaceKind.Notes);
         floating.ShowWorkspace(WorkspaceKind.Notes);
         Settle(main);
         VerifyOverflowSurface("main-notes", main, mainNotes, false, evidenceDirectory, failures);
+        VerifyNearBottom("main-notes", main, mainNotes,
+            VisualDescendants<NoteSelectionCard>(mainNotes).Last(card => card.IsVisible), false, failures);
         VerifyOverflowSurface("floating-notes", floating, floatingBody, true, evidenceDirectory, failures);
 
         // 主角只进入倒计时区；便签工作区不得复用“最近期待”徽章。
@@ -131,6 +135,22 @@ internal static class Issue365ScrollContextScenario
         Settle(main);
         CheckNoOverflow("main-notes-to-0", mainNotes, failures);
         CheckNoOverflow("floating-notes-to-0", floatingBody, failures);
+
+        floating.SetQuickAddExpanded(true);
+        var draft = Required<TextBox>(floating, "FloatingNoteText");
+        try
+        {
+            draft.Text = new string('敏', 60);
+            Settle(floating);
+            var fields = Required<Border>(floating, "FloatingNoteFields");
+            VerifyNearBottom("floating-quick-add", floating, Required<ScrollViewer>(floating, "FloatingNotesCommandScroller"),
+                (FrameworkElement)fields.Child, false, failures);
+        }
+        finally
+        {
+            draft.Clear();
+            floating.CollapseQuickAddForValidation();
+        }
 
         VerifyReminderCenter(evidenceDirectory, failures);
         VerifyRulesEditor(evidenceDirectory, failures);
@@ -169,6 +189,8 @@ internal static class Issue365ScrollContextScenario
             center.UpdateTime(FixtureUtc);
             Settle(center);
             VerifyOverflowSurface("reminder-center", center, scroller, false, evidenceDirectory, failures);
+            VerifyNearBottom("reminder-center", center, scroller,
+                VisualDescendants<Border>(scroller).Last(card => card.Tag is ActiveReminderOccurrenceKey), false, failures);
         }
         finally
         {
@@ -209,6 +231,9 @@ internal static class Issue365ScrollContextScenario
             var scroller = VisualDescendants<ScrollViewer>(editor).Single(candidate =>
                 AutomationProperties.GetName(candidate) == "已配置提醒规则");
             VerifyOverflowSurface("rules-editor", editor, scroller, false, evidenceDirectory, failures);
+            // 规则列表末卡无尾距，同样的 5 DIP 仍是卡片本身，不能一律关掉下缘渐隐。
+            VerifyNearBottom("rules-editor", editor, scroller,
+                ((Panel)scroller.Content).Children.OfType<Border>().Last(), true, failures);
         }
         finally
         {
@@ -307,6 +332,29 @@ internal static class Issue365ScrollContextScenario
         }
         Settle(window);
         ExpectMask(label + "-contrast-restored", window, scroller, true, true, stickyProfile, null, null, failures);
+    }
+
+    private static void VerifyNearBottom(
+        string label,
+        Window window,
+        ScrollViewer scroller,
+        FrameworkElement lastItem,
+        bool contentBelow,
+        ICollection<string> failures)
+    {
+        scroller.ScrollToVerticalOffset(scroller.ScrollableHeight - 5);
+        Settle(window);
+        var presenter = Presenter(scroller) ?? throw new InvalidOperationException($"{label} 缺少实际滚动内容呈现器。");
+        var remaining = scroller.ScrollableHeight - scroller.VerticalOffset;
+        var bottom = Bounds(lastItem, presenter).Bottom;
+        Check(Math.Abs(remaining - 5) <= 0.5 && lastItem.IsVisible && bottom > 0 &&
+              (contentBelow ? bottom > presenter.ActualHeight + 0.5 : bottom <= presenter.ActualHeight + 0.5),
+            $"{label} 距底 5 DIP 场景不符：剩余={remaining:0.##}，末项底={bottom:0.##}，视口高={presenter.ActualHeight:0.##}。",
+            failures);
+
+        // 必须等到上缘渐隐出现，不能把滚动后短暂的无遮罩当作下缘已清除。
+        ExpectMask(label + (contentBelow ? "-trailing-content" : "-trailing-blank"),
+            window, scroller, true, contentBelow, false, null, null, failures);
     }
 
     private static void ExpectMask(

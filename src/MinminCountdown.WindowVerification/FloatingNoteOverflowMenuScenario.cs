@@ -164,22 +164,32 @@ internal static class FloatingNoteOverflowMenuScenario
                     Settle(floating);
                 }
 
-                Check(failures, "首项「编辑」获焦高亮使用 MainActionBrush / MainActionTextBrush",
+                static bool IconFollowsText(MenuItem item) =>
+                    item.Icon is System.Windows.Shapes.Path { Stroke: SolidColorBrush stroke } &&
+                    item.Foreground is SolidColorBrush text && stroke.Color == text.Color;
+
+                bool DeleteHighlighted(Color background, Color foreground) =>
+                    menu.IsOpen && deleteItem.IsKeyboardFocused && deleteItem.IsHighlighted &&
+                    deleteItem.Background is SolidColorBrush fill && fill.Color == background &&
+                    deleteItem.Foreground is SolidColorBrush text && text.Color == foreground &&
+                    IconFollowsText(deleteItem);
+
+                Check(failures, "首项「编辑」获焦高亮使用 MainActionBrush / MainActionTextBrush 且铅笔同色",
                     editItem.IsKeyboardFocused &&
                     editItem.IsHighlighted &&
                     BrushColorEquals(editItem.Background, "MainActionBrush") &&
-                    BrushColorEquals(editItem.Foreground, "MainActionTextBrush"));
-                Check(failures, "次项「删除」未高亮时使用 DangerBrush 且背景全透明",
+                    BrushColorEquals(editItem.Foreground, "MainActionTextBrush") && IconFollowsText(editItem));
+                Check(failures, "次项「删除」未高亮时图文使用 DangerBrush 且背景全透明",
                     !deleteItem.IsHighlighted &&
                     deleteItem.Background is SolidColorBrush dangerRestBackground && dangerRestBackground.Color.A == 0 &&
-                    BrushColorEquals(deleteItem.Foreground, "DangerBrush"));
+                    BrushColorEquals(deleteItem.Foreground, "DangerBrush") && IconFollowsText(deleteItem));
 
                 WindowValidationInput.RaiseKey(editItem, Key.Down);
                 Settle(floating);
-                Check(failures, "危险项聚焦使用 DangerBrush / 浅白字且对比度至少 4.5:1",
-                    deleteItem.IsKeyboardFocused && deleteItem.IsHighlighted &&
-                    BrushColorEquals(deleteItem.Background, "DangerBrush") &&
-                    BrushColorEquals(deleteItem.Foreground, "MainActionTextBrush") &&
+                var dayDanger = ApplicationTheme.DayColorFor("DangerBrush");
+                var dayHighlightText = ApplicationTheme.DayColorFor("MainActionTextBrush");
+                Check(failures, "危险项聚焦使用 DangerBrush / 浅白图文且对比度至少 4.5:1",
+                    DeleteHighlighted(dayDanger, dayHighlightText) &&
                     ApplicationTheme.MeetsContrast(deleteItem.Background, deleteItem.Foreground, 4.5));
                 WindowValidationInput.RaiseKey(deleteItem, Key.Up);
                 Settle(floating);
@@ -188,7 +198,7 @@ internal static class FloatingNoteOverflowMenuScenario
 
                 // 高对比度打开期间实时切换并拍图。
                 var dayBackgroundColor = ((SolidColorBrush)menu.Background).Color;
-                using (ApplicationTheme.OverrideHighContrastForValidation(true))
+                using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
                 {
                     Settle(floating);
                     Check(failures, "打开期间跟随系统高对比度切换表面与高亮系统色",
@@ -196,11 +206,27 @@ internal static class FloatingNoteOverflowMenuScenario
                         editItem.Background is SolidColorBrush hcHighlight && hcHighlight.Color == SystemColors.HighlightColor &&
                         editItem.Foreground is SolidColorBrush hcHighlightText && hcHighlightText.Color == SystemColors.HighlightTextColor &&
                         deleteItem.Foreground is SolidColorBrush hcText && hcText.Color == SystemColors.WindowTextColor &&
+                        IconFollowsText(editItem) && IconFollowsText(deleteItem) &&
                         surfaceBorder is not null && surfaceBorder.Effect is null &&
                         surfaceBorder.BorderBrush is SolidColorBrush hcBorder && hcBorder.Color == SystemColors.WindowTextColor);
                     CaptureMenuVisual(menu, captureDirectory, "floating-note-overflow-menu-high-contrast-open", isHighContrast: true);
+
+                    WindowValidationInput.RaiseKey(editItem, Key.Down);
+                    Settle(floating);
+                    Check(failures, "高对比下「删除」获焦时使用系统高亮底与高亮图文色",
+                        DeleteHighlighted(SystemColors.HighlightColor, SystemColors.HighlightTextColor));
+                    var palette = new ApplicationTheme.SystemContrastPalette(
+                        Colors.Black, Colors.White, Colors.Navy, Colors.White, Colors.Yellow, Colors.Black, Colors.Silver);
+                    contrast.ChangeColors(palette);
+                    Settle(floating);
+                    Check(failures, "「删除」保持聚焦时随系统换色同步更新底色、文字与垃圾桶描边",
+                        DeleteHighlighted(palette.Highlight, palette.HighlightText));
                 }
 
+                Settle(floating);
+                Check(failures, "关闭高对比时「删除」保持聚焦并自动恢复砖红底与浅白图文",
+                    DeleteHighlighted(dayDanger, dayHighlightText));
+                WindowValidationInput.RaiseKey(deleteItem, Key.Up);
                 theme.Apply();
                 Settle(floating);
                 Check(failures, "关闭系统高对比度后恢复暖粉日间配色",

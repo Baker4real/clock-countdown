@@ -13,7 +13,11 @@ public sealed partial class FloatingWindow
 
     private void UpdateQuickAddScrollContextHint()
     {
-        _quickAddScrollContextHintController ??= new ScrollContextHint(FloatingNotesCommandScroller);
+        _quickAddScrollContextHintController ??= new ScrollContextHint(FloatingNotesCommandScroller, presenter =>
+        {
+            var fields = (FrameworkElement)FloatingNoteFields.Child;
+            return ScrollContextHint.LayoutSpan(presenter, fields, fields);
+        });
         _quickAddScrollContextHintController.Refresh();
     }
 
@@ -61,18 +65,8 @@ public sealed partial class FloatingWindow
             Consider(FloatingEncouragement);
         }
 
-        if (first is null || last is null)
-        {
-            return null;
-        }
-
-        return (LayoutTop(first, presenter), LayoutTop(last, presenter) + last.ActualHeight);
+        return ScrollContextHint.LayoutSpan(presenter, first, last);
     }
-
-    private static double LayoutTop(FrameworkElement element, Visual presenter) =>
-        VisualTreeHelper.GetParent(element) is Visual parent
-            ? parent.TransformToVisual(presenter).Transform((Point)VisualTreeHelper.GetOffset(element)).Y
-            : 0;
 
     private Rect? StickyDateStampViewportRect(Visual presenter)
     {

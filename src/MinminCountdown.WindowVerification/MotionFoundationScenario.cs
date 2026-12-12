@@ -3,9 +3,11 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
+using WpfPath = System.Windows.Shapes.Path;
 
 namespace MinminCountdown;
 
@@ -16,11 +18,11 @@ internal static class MotionFoundationScenario
     {
         try
         {
-            using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
+            return DualWindowValidationFixture.Run("motion-foundation", fixture =>
             {
-                theme.Apply();
-                return DualWindowValidationFixture.Run("motion-foundation", fixture =>
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
                 {
+                    theme.Apply();
                     var note = fixture.Workspace.Apply(new SaveNoteChange(
                         null,
                         "动效接线便签",
@@ -32,9 +34,17 @@ internal static class MotionFoundationScenario
                     fixture.ShowWindows();
                     VerifyWorkspaceEntries(fixture);
                     VerifyDedicatedCheckBoxTemplates(fixture);
-                    return true;
-                });
-            }
+                    fixture.Floating.ShowWorkspace(WorkspaceKind.Notes);
+                    VerifyNoteCompletions(fixture, pointer: false);
+                }
+                foreach (var enabled in new[] { false, true })
+                {
+                    using var preference = ApplicationTheme.OverrideAnimationPreferenceForValidation(enabled);
+                    theme.Apply();
+                    VerifyNoteCompletions(fixture, pointer: true);
+                }
+                return true;
+            });
         }
         finally
         {
@@ -125,6 +135,70 @@ internal static class MotionFoundationScenario
         RequireImmediateTickNextFrame(probe, check, tick, expectedChecked: true, label + " 键盘 Space");
         check.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
         RequireImmediateTickNextFrame(probe, check, tick, expectedChecked: false, label + " 程序刷新");
+    }
+
+    // #354：真实完成会同步重建列表。指针中间帧必须来自离场层原勾选位置，已脱树的模板不算。
+    private static void VerifyNoteCompletions(DualWindowValidationFixture fixture, bool pointer)
+    {
+        var noteId = fixture.Workspace.Snapshot.Settings.Notes.Single().Id;
+        var enabled = ApplicationTheme.ClientAreaAnimationEnabled;
+        var missing = new List<string>();
+        foreach (var surface in new[] { WorkspaceUndoSurface.Main, WorkspaceUndoSurface.Floating })
+        {
+            var main = surface == WorkspaceUndoSurface.Main;
+            Window window = main ? fixture.Main : fixture.Floating;
+            var viewport = main ? fixture.Main.NotesListRegion : fixture.Floating.FloatingBodyScroller;
+            var label = (main ? "管理窗" : "悬浮窗") + (!pointer ? " Space" : enabled ? "指针" : "关闭动画指针");
+            window.Activate();
+            WindowValidationInput.Pump(window.Dispatcher);
+            var check = WindowScenarioAccess.VisualDescendants<CheckBox>(viewport)
+                .Single(box => box.Tag as string == noteId && box.IsVisible);
+            check.BringIntoView();
+            Keyboard.Focus(check);
+            WindowValidationInput.Pump(window.Dispatcher);
+            var slot = check.TransformToAncestor(viewport).TransformBounds(new Rect(check.RenderSize));
+            var original = (WpfPath)check.Template.FindName("Tick", check);
+            var checkmark = original.Data;
+            if (pointer) PointerToggle(check);
+            else
+            {
+                WindowValidationInput.RaisePreviewKey(check, Key.Space);
+                WindowValidationInput.RaiseKey(check, Key.Space);
+            }
+
+            // 首次泵帧前即应完成事务和落盘；不能靠延迟提交保住旧行。
+            Require(fixture.Workspace.Snapshot.Settings.Notes.Single().IsCompleted &&
+                new SettingsStore().Load(fixture.SettingsPath).Settings.Notes.Single().IsCompleted,
+                label + "：便签完成没有在输入返回前提交并写盘。");
+            var sampled = WindowValidationInput.PumpRenderedFrames(window.Dispatcher, 300, () =>
+            {
+                var exit = AdornerLayer.GetAdornerLayer(viewport)?.GetAdorners(viewport)?
+                    .OfType<NoteCompletionExit>().SingleOrDefault();
+                var tick = exit is null ? null : WindowScenarioAccess.VisualDescendants<WpfPath>(exit)
+                    .SingleOrDefault(path => ReferenceEquals(path.Data, checkmark));
+                if (!pointer || !enabled)
+                {
+                    Require((enabled || exit is null) && AtRest(original) && (tick is null || AtRest(tick)),
+                        label + "：完成首帧仍有对勾缩放或活动时钟。");
+                    return true;
+                }
+
+                if (exit is not { IsVisible: true, Opacity: > 0 } ||
+                    tick is not { IsVisible: true, Opacity: > 0, ActualWidth: > 0, ActualHeight: > 0, Stroke: { Opacity: > 0 } } ||
+                    tick.RenderTransformOrigin != new Point(0.5, 0.5) ||
+                    Scale(tick) is not { HasAnimatedProperties: true, ScaleX: > 0.65 and < 1, ScaleY: > 0.65 and < 1 })
+                    return false;
+                var bounds = tick.TransformToAncestor(exit).TransformBounds(new Rect(tick.RenderSize));
+                return slot.Contains(bounds) && new Rect(exit.RenderSize).Contains(bounds);
+            });
+            if (!sampled.Completed) missing.Add(label);
+            Require(fixture.Workspace.Undo(surface).Succeeded, label + "：无法撤销完成以复原夹具。");
+        }
+        Require(missing.Count == 0, string.Join("、", missing) + (pointer && enabled
+            ? "：便签提交后原勾选位置没有可见的 0.65→1 对勾中间帧。"
+            : "：未取得便签完成首帧。"));
+
+        static bool AtRest(WpfPath path) => Scale(path) is null or { ScaleX: 1, ScaleY: 1, HasAnimatedProperties: false };
     }
 
     private static void RequireIntermediate(FrameworkElement entering, double expectedFromX, string label)

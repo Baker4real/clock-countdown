@@ -2004,7 +2004,7 @@
                                   </Border>
                                   <TextBlock x:Name="ActiveNotesLabel"
                                              Grid.Column="1"
-                                             Margin="7,0,0,0"
+                                             Margin="6,0,0,0"
                                              FontSize="{DynamicResource TypeBodyFontSize}"
                                              Text="未完成"
                                              VerticalAlignment="Center">
@@ -2089,7 +2089,7 @@
                                   </Border>
                                   <TextBlock x:Name="CompletedNotesLabel"
                                              Grid.Column="1"
-                                             Margin="7,0,0,0"
+                                             Margin="6,0,0,0"
                                              FontSize="{DynamicResource TypeBodyFontSize}"
                                              Text="已完成"
                                              VerticalAlignment="Center">

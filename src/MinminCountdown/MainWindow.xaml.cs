@@ -909,7 +909,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
         {
+            var previousCount = RecordCountText.Text;
             RenderCountdowns(nowUtc);
+            if (!string.Equals(previousCount, RecordCountText.Text, StringComparison.Ordinal))
+            {
+                RenderStatusFilterSummary();
+            }
             return;
         }
 
@@ -2976,7 +2981,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearPreferenceFieldErrors();
         if (StatusText.Text.StartsWith("设置保存失败：", StringComparison.Ordinal))
         {
-            UiAccessibility.Announce(StatusText, string.Empty);
+            SetMessage(StatusText, string.Empty, isError: false);
         }
 
         PopupMotionBehavior.Close(PreferencesPopup, immediate: true);
@@ -3633,11 +3638,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         ToggleButton? restoreFocus = null;
+        var contentTemplate = (DataTemplate)MainContentProjection.FindResource("FilterTagContentTemplate");
+        var colorNames = NewTagColorRadios().ToDictionary(
+            radio => ApplicationTheme.DayHexFor((string)radio.Tag),
+            radio => AutomationProperties.GetName(radio), StringComparer.OrdinalIgnoreCase);
         foreach (var tag in tags)
         {
             var option = new ToggleButton
             {
                 Content = tag.Name,
+                ContentTemplate = contentTemplate,
+                Padding = new Thickness(7, 0, 7, 0),
                 IsChecked = !filter.UntaggedOnly &&
                     filter.SelectedTagIds.Contains(tag.Id, StringComparer.OrdinalIgnoreCase),
                 Tag = tag.Id,
@@ -3646,7 +3657,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 Margin = new Thickness(0, 0, chipGap, chipGap),
                 Style = (Style)FindResource("TagToggleButton")
             };
+            // 共用筛选模板仍负责勾号；每枚芯片的内容模板只在名称前展示自己的色块。
+            option.Resources["FilterTagColorSwatch"] = TagColorSwatch.Create(this, tag, "FilterTagColorSwatch");
             NameControl(option, $"筛选标签 {tag.Name}");
+            var color = tag.Color ?? ApplicationTheme.DayHexFor("TagBrush");
+            AutomationProperties.SetHelpText(option, $"标签颜色：{colorNames.GetValueOrDefault(color, color)}");
             option.Click += (_, _) =>
             {
                 if (option.IsChecked == true)
@@ -3809,7 +3824,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     }
 
                     var result = _desktopWorkspace.Apply(new DeleteTagChange(tagId));
-                    if (!result.Succeeded)
+                    if (result.Succeeded)
+                    {
+                        SelectDefaultNewTagColor();
+                    }
+                    else
                     {
                         SetMessage(TagManagerMessage, result.Error, true);
                     }

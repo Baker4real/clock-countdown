@@ -2186,8 +2186,6 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
                                     BorderThickness="0"
-                                    Focusable="False"
-                                    KeyboardNavigation.IsTabStop="False"
                                     Visibility="Collapsed"
                                     Style="{StaticResource MainIconButton}"
                                     AutomationProperties.Name="清除便签搜索"

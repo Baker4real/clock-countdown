@@ -60,7 +60,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `InputSlotBrush` / `InputSlotBorderBrush` / `InputSlotInsetBrush` | 三级边界第三级：纯白输入内槽、玫瑰陶土细边与顶缘 1 DIP 微内凹层 |
 | `InputSlotHoverBorderBrush` | 输入槽悬停边；有效键盘焦点由 `MainActionFocusBrush` 承担 |
 | `ActiveBrush` | 悬停与按压反馈、非输入控件的键盘焦点边界、复选与单选的选中图形 |
-| `ActiveHoverBrush` | 未选中控件及文本框、下拉框、日期框悬停时替换桃色结构线的更深暖边（§4「基础控件状态契约」） |
+| `ActiveHoverBrush` | 未选中页签、已激活的筛选命令等悬停时的深暖边；输入槽悬停用 `InputSlotHoverBorderBrush` |
 | `SelectionBrush` | 文本选区高亮（独立语义色，#151）：按 `0.4` SelectionOpacity 合成在白纸输入面上肉眼可辨；不得复用 1px 结构线色 |
 | `WorkspacePanelBrush` | 主窗口装饰带以外的透明面板底（不遮挡装饰图） |
 | `WorkspacePanelLineBrush` | 同上，透明面板边界 |
@@ -88,7 +88,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `PeachTintBrush` | 便签页激活分段胶囊底 |
 | `SegmentSelectedBrush` | 分段选中底；#217 筛选选项使用 PeachTint 与矢量勾号 |
 | `SegmentSelectedForegroundBrush` | 分段选中文字 |
-| `PeachRailBrush` | 激活分段胶囊左强调轨、`#` 标签芯片暖橙描边、日期分组标题圆点 |
+| `PeachRailBrush` | 激活分段胶囊左强调轨、已激活的筛选命令边框、选中筛选芯片的描边与勾号、日期分组标题圆点 |
 | `PeachBadgeBrush` | 激活分段数量徽章底（文字 `InkBrush`） |
 | `PeachBadgeMutedBrush` | 未激活分段数量徽章底（文字 `BodyBrush`） |
 
@@ -107,7 +107,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 | `InlineActionEditBrush` / `InlineActionDangerBrush` | 管理行「编辑 / 删除」双幽灵动作及提醒中心第二行「完成便签 / 打开来源」幽灵延伸动作的常态暖灰棕与危险砖红图文；常态透明零外框，hover/focus 才浮现各自胶囊 |
 | `ExpiredBrush` | 已到期倒计时弱化底 |
 | `TagBrush` | 默认标签芯片底（无持久化颜色时） |
-| `TagChipTextBrush` | 标签芯片文字 |
+| `TagChipTextBrush` / `TagChipBorderBrush` | 记录上的共享标签芯片文字与 1 DIP 暖边，系统对比度下均映射 `WindowText` |
 | `WarningAccentBrush` | 提醒中心发生项相对时间文字与矢量时钟图标（#223） |
 | `WarningTintBrush` | 提醒中心发生项相对时间徽章底（#223） |
 | `ReminderCardBrush` | 提醒中心条目卡清透暖瓷白底（`#FFFFFDFA`），配 1 DIP `WhisperBorderBrush` 容器柔边（#372） |
@@ -126,7 +126,9 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 装饰带与玩偶层的像素不受以上 token 约束；它们是随包版本化的 raster 资产。现役净化合同只覆盖四张目标图：悬浮外壳中央两条烘焙白槽（含 x=380..445 残框）填回 `#FDF3EB`，空白标题栏左侧暗斑修净为 `#FFF6DF → #FDECC8` 水平柔光，管理双场景左右 1–2 px 残线清除、底部耳尖补全并以 16 px alpha 羽化消除拼缝；毛绒云朵边、三只角色像素和锚点不变。四图都纳入视觉基线 `sourceBinding`，完整性只由官方 Build/Deployer 派生清单证明，不恢复 `IntegrityHashes`。
 
-标签颜色规则：新建默认色板严格为暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB` 四色单选圆点，提供中文颜色可访问名并按现有标签数轮换；标签管理与选择器显示 10 × 10 DIP 色块。任何已持久化的标签颜色保持原值，不迁移、不强制改写。
+标签颜色规则：新标签名称下方依次列出暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB` 四个单选圆点。每色有中文可访问名，可点击或用方向键切换，选中标记与键盘焦点分别可辨。新建时保存所选颜色；打开管理弹层、新建或删除成功后按现有标签数重算默认色，不改写历史颜色。
+
+标签管理行、筛选中的具体标签和三处标签选择器（倒计时、便签、悬浮快速新增）在名称前显示 `10 × 10 DIP` 色块，圆角 3 DIP、`ControlBorderBrush` 细边 1 DIP。色块按已保存颜色填充，缺失或无法解析时回退 `TagBrush`；筛选的「无标签」没有色块，具体标签的帮助文本说明颜色。系统对比度下，色块和单选圆点统一用系统控件底、窗口文字边，选中轮廓用系统高亮。
 
 ## 3. 排版规则
 
@@ -172,14 +174,14 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 管理窗口有两处同构控件：命令栏的「倒计时 / 便签」工作区页签，以及便签列表工具条的「未完成 / 已完成」状态分段。两者统一采用**对称暖边容器槽 + 底层滑动全圆角胶囊**，不再在胶囊外绘制底部指示条。
 
-- 容器槽：两处都使用 `CardAltBrush` 浅槽底、`1 DIP` `WhisperBorderBrush` 容器柔边与 `RadiusControl`（9 DIP）圆角，上下内边距完全对称。命令栏外部最小高度保持 `51 DIP`，页签槽为 `216 DIP × 50 DIP` 以容纳 14 × 14 DIP 共享时钟/便签前导图标，`Padding="3,2,2,2"`；便签状态槽四边为 `Padding="2"`，所在工具条外部总高保持 `42 DIP`。槽内文字与胶囊严格垂直居中，外部命令栏、装饰带、编辑卡和列表视口的坐标与高度零漂移。
+- 容器槽：两处都使用 `CardAltBrush` 浅槽底、`1 DIP` `PeachLineBrush` 暖边与 `RadiusControl`（9 DIP）圆角，上下内边距对称。命令栏最小高度 `51 DIP`，页签槽 `216 × 50 DIP`，`Padding="3,2,2,2"`；槽内倒计时段宽 112 DIP、间隔 2 DIP、便签段宽 95 DIP。两段各用 `14 × 14 DIP` 共享时钟或便签描边图标，跟随文字前景，图文相隔 6 DIP。便签状态槽四边为 `Padding="2"`，所在工具条总高 `42 DIP`。槽内图文与胶囊垂直居中，不挤压右侧命令。
 - 滑动胶囊：独立的底层视觉胶囊与当前激活段模板 `Surface` 的真实布局矩形重合，不可命中、退出自动化树，不参与兄弟排版。工作区页签使用 `PinkTintBrush`，便签状态分段使用 `PeachTintBrush`；按钮自身选中态 `Surface` 的底与边保持透明，不在滑动过程中提前闪出静态选中底。胶囊圆角取自身短边一半，位置与宽度按 §9 过渡，不再使用横向缩放，也不存在 `3 DIP` 直角底条。
 - 状态与焦点：未激活段透明无底无边，文字 `InkBrush`，仅悬停时由按钮自身表面浮现 `CardAltBrush` 与 `ActiveHoverBrush` 暖边；选中段不叠第二层悬停底或边。按压缩放与单层常驻 `2 DIP` 键盘焦点环保留，鼠标点击后不残留焦点环。日间滑动胶囊边框为 0；系统对比度主题下为 `2 DIP` `ActiveBrush`（映射 `Highlight`）轮廓，关闭后恢复暖粉/暖蜜桃无边框填充。
 - 页签几何：页签模板 Surface 高 `38 DIP`、圆角 `19 DIP`（外环 `44 DIP`、圆角 `22 DIP`）。页签右侧稳定显示设置齿轮、`筛选`、`标签` 命令按钮与一个数量文字（`N 个倒计时` / `N 个待办`），数量不换行。#304：齿轮（`41 × 41`）、`筛选`（`99 × 41`）与 `标签`（`98 × 41`）三枚命令按钮统一 `41 DIP` 高度并在命令栏内垂直居中（按钮间 8 DIP、距数量 12 DIP），数量文字与它们共用同一垂直中线；命令栏右缘对齐当前工作区内容区右缘（倒计时页 `835` / 便签页 `829`），命中区不低于既有下限。
-- 便签状态几何与内部标记：分段模板 Surface 高 `32 DIP`、圆角 `16 DIP`（外环 `36 DIP`、圆角 `18 DIP`）。激活段保留左缘 `3 DIP` 宽、`12 DIP` 高、左距 `11 DIP`、圆角 `1.5 DIP` 的 `PeachRailBrush` 圆头短轨，完全落入半圆弧安全区，文字 `InkBrush` SemiBold；表面常态与选中态边框均显式透明，不得泄漏 `#707070` 冷灰边。激活段徽章底 `PeachBadgeBrush`、文字 `InkBrush`（#148 换绑，实测 8.69）；未激活段徽章底 `PeachBadgeMutedBrush`、文字 `BodyBrush`（#148 换绑，实测 6.09）。徽章文字不换行，数量位数变化时滑动胶囊即时贴合最新激活段位置与宽度。
+- 便签状态几何与内部标记：分段模板 Surface 高 `32 DIP`、圆角 `16 DIP`（外环 `36 DIP`、圆角 `18 DIP`）。激活段保留左缘 `3 DIP` 宽、`12 DIP` 高、左距 `11 DIP`、圆角 `1.5 DIP` 的 `PeachRailBrush` 圆头短轨，完整落在半圆弧内，与 `InkBrush` 半粗文字相隔 6 DIP，对 `PeachTintBrush` 的对比度为 3.44:1。表面常态与选中态边框均显式透明，不得泄漏 `#707070` 冷灰边。激活段徽章底 `PeachBadgeBrush`、文字 `InkBrush`（#148 换绑，实测 8.69）；未激活段徽章底 `PeachBadgeMutedBrush`、文字 `BodyBrush`（#148 换绑，实测 6.09）。徽章文字不换行，数量位数变化时滑动胶囊即时贴合最新激活段位置与宽度。
 - 两段必须并排同屏可见、同时可点击；不再使用“点击标题切换、另一段隐藏”的单标题形态。状态分段只切换列表视图，不改变未完成/已完成两个平行章节彼此独立收放的语义（见 §5）；两处的可访问名称、选中切换状态与 Tab 顺序不变。
 - 悬浮窗工作区切换（倒计时/便签）继续使用既有实心胶囊：激活段底 `PinkAccentStrongBrush`、文字白 SemiBold，未激活段无底、文字 `InkBrush`；高 `36 DIP`、圆角 `18 DIP`。以 AI 便签稿为准，AI 倒计时稿中较浅的胶囊底不采用（见 §12）。
-- `RadiusPill`（19）继续专指 38 DIP 高的底部命令胶囊，不为每个分段高度增设新 token；短边一半只约束激活胶囊与滑动胶囊，容器槽消费 `RadiusControl`。
+- 底部命令胶囊和记录上的共享标签芯片用 `RadiusPill`；滑动胶囊随实际高度取短边一半，容器槽用 `RadiusControl`。
 
 ### 提醒规则单选组
 
@@ -192,9 +194,10 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 ### 输入框图标与占位文
 
-- 每个输入框左缘内嵌一个 `20 DIP` 图标，图标与文字间距约 `12 DIP`；图标为单色描边风格，颜色 `MutedBrush`。
+- 只给需要图形提示的字段预留前导槽。管理窗口的倒计时名称、截止时刻和便签搜索从 `36 DIP` 起排，悬浮窗展开搜索从 `32 DIP` 起排，图标不碰光标或首字。月薪、上下班时间、标签新建/改名/搜索、两窗便签正文、规则时刻与数值、自定义稍后时刻不留图标槽，正文从 `11–12 DIP` 起排。
 - 占位文一律 `MutedBrush`，常态文字 `InkBrush`；文本框、下拉触发器与单框日期选择器统一使用 `InputSlotBrush` 纯白内槽、`InputSlotBorderBrush` 玫瑰陶土细边及 `InputSlotInsetBrush` 顶缘微内凹层，圆角与控件同等。悬停边用 `InputSlotHoverBorderBrush`，有效焦点为单层 2 DIP `MainActionFocusBrush`。文本选区高亮使用独立语义色 `SelectionBrush`（#151），不复用结构线色。
-- 共享 TextBox 的 `PART_ContentHost.Padding=0`，只由外层单次消费水平/垂直内边距：无前导图标正文与占位左起点为 11–12 DIP，带前导图标为 36±1 DIP，悬浮搜索为 32 DIP；按钮可见 Surface `Margin=0`，2 DIP 焦点环以 `Margin=-3` 外扩，同行可见顶/底缘差不超过 0.5 DIP。
+- 共享文本框由 `PART_ContentHost.Margin` 一次承接控件的水平与垂直内边距，宿主自身 `Padding=0`。空值未聚焦、空值聚焦、输入首字三态下，静默占位文、光标与首字左缘偏差不超过 1 DIP，输入后占位文消失，光标高度与纵向位置不变。`TextBoxSinglePaddingAndPlaceholderAlignment` 量真实文本视图和字符矩形，不以声明的内边距代替。
+- 按钮可见 Surface `Margin=0`，2 DIP 焦点环以 `Margin=-3` 外扩，同行可见顶/底缘差不超过 0.5 DIP。
 - 字段标签在输入框上方，文字 `BodyBrush`。
 - 规定的图标与占位文：
 
@@ -251,27 +254,32 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 - 便签卡圆角 `8px`，1px 边界；黄卡底 `NoteBrush`、边界 `NoteLineBrush`，白卡底 `NoteWhiteBrush`、边界 `PeachLineBrush`。内边距 14px，卡间距 8px（#153：两者分别消费 `SpacingCardPadding` 与 `SpacingUnit`，日期章节间距消费 `SpacingBlockGap`，不再写字面量）。
 - 卡内组织（#249）：便签卡分三列——完成勾选、内容列、右上动作槽，标签不再占与正文争宽的独立中列。内容列自上而下连续排列正文、提醒摘要与标签：摘要紧接正文（间隔 3），与正文同为 13/18 行高，随内容列宽度换行，时钟图标对齐摘要首行；标签在其下 6 DIP 处起排、与正文左对齐，在内容列内先折行再省略，折行后的芯片行之间留 4。正文吸收动作槽以左的全部宽度，内容列与动作槽相隔 12（内容列右缘 `SpacingUnit` 加动作自带的左间距 4）。完成勾选框、正文首行与 `编辑` / `删除` 以动作高度 33 为首行带，共用同一中线；动作槽顶对齐，在每张卡停在同一右上位置，不随正文高度、选择或提醒来源强调移动（来源强调边界加粗到 2px 时内边距同步收 1px）。`NoteRowContentGeometryBehavior`（`GeometryPreflight` 的 `NoteRowContentGeometry`）在无标签短正文、140 字长正文、提醒摘要、五枚标签与 30 字长标签、未完成出现纵向滚动条、搜索、多选、提醒来源与已完成的排布下钉住：不裁切、不重叠、内容不伸进动作槽、动作不被滚动条遮挡，选择前后卡内几何不变；打开提醒来源时整张来源卡（不只是获焦的编辑所在首行带）滚进列表视口。
 - 便签正文显式消费 `TypeCaptionFontSize`（#237 由 body 随管理窗口降一档），带显式行高 18（`BlockLineHeight`，与悬浮窗 13/18 一致，#153）；多行正文与「下次提醒」摘要之间保持可扫读的间隔，摘要消费 `TypeCaptionFontSize`，不得大于正文（#227，主窗口真实 DIP 直接渲染）。
-- 标签芯片（#153）：芯片文字单行不折字（`NoWrap`），芯片集合由 `WrapPanel` 先折行；单枚芯片最大宽 148 DIP（#237 由 200 设计坐标等比收缩），超长以省略号收尾并通过 `ToolTip` 提供完整标签名；芯片文字对比与配色维持 §2 `TagChipTextBrush` 合同。
+- 标签芯片（#364）：管理窗口倒计时行、便签卡与悬浮便签卡共用 `SharedTagChip`。文字为 `# 标签名`，水平内边距 8 DIP、垂直 2 DIP，`RadiusPill` 全圆角、1 DIP `TagChipBorderBrush` 暖边、`TagChipTextBrush` 深暖墨字。日间使用已保存颜色或 `TagBrush`，系统对比度下用控件底、窗口文字与边。集合先折行，单枚最大宽 148 DIP、不折字，超长以省略号收尾并由 `ToolTip` 提供全名。
 - 管理窗口便签行命令只保留 `编辑`、`删除`，移除重复的 `…`（#227）。倒计时行与便签行统一由 `InlineActionButton` 创建双幽灵动作：常态全透明、零外框，`编辑` 使用 `InlineActionEditBrush` 图文，`删除` 使用 `InlineActionDangerBrush` 图文；hover/focus 分别浮现暖蜜桃胶囊与柔红胶囊/危险细边，常驻单层 2 DIP 焦点环保留。键盘可依次到达两项，Enter 打开对应记录或安全默认的删除确认，取消确认后焦点返回删除按钮；确认与撤销合同保留，几何与状态语言见 §4「主窗可操作性与紧凑命中」。
 - 悬浮窗的 `…` 菜单继续保留，但自 #319 起改为懒创建并跨卡复用的原生 `ContextMenu` / `MenuItem`（消费 `SharedMenuStyles` 与 `PopupMotionBehavior`，详见 §10）；筛选、标签管理、显示设置与标签选择器继续由 `PopupFocusLifecycle` 统一管理弹层焦点生命周期（打开聚焦首项、层内 Tab 循环、Esc 关闭归还触发按钮）。删除主窗口重复菜单不改变这些弹层的合同。
 - 未完成便签按跨日期组的全局可见行索引黄白交替，第一行黄、第二行白；筛选或删除后按新顺序重算，不用记录 ID 决定颜色。已完成卡片统一白底（#227）。
-- 状态与日期已经由上级章节表达，不在无提醒卡片内重复；已完成正文降低到 `MutedBrush` 并保留删除线。
-- 便签页移除只有一个选项的 `按日期分组` 占位下拉，继续按日期分组。搜索位于状态列表区域上方，不属于新增/编辑表单；Ctrl+F 继续聚焦该输入（#227）。#251：搜索与「未完成 / 已完成」分段同处列表卡顶部的固定工具条（分段在左、搜索在右，「搜索便签」标签在输入框左侧），不随列表滚动，见 §4「工作台密度与列表工具条」。编辑已有便签时显示 `编辑便签` 标题，取消后返回新增态；提醒规则摘要与字段列左对齐。
+- 状态与日期已经由上级章节表达，不在无提醒卡片内重复；已完成正文用 `MutedBrush`，叠加 `CompletedNoteStrikeDecoration` 自定义 1 DIP 像素对齐细删除线。日间为半透明暖灰棕，系统对比度下随配色切换为不透明窗口文字色。
+- 便签页直接按日期分组，不放单一选项的下拉框。搜索属于列表卡顶部的固定工具条，Ctrl+F 聚焦搜索框。编辑已有便签时显示 `编辑便签` 标题，取消后返回新增态；次行提醒摘要和搜索清除见 §4「工作台密度与列表工具条」。
 - 状态区分组标题卡使用 `NoteBrush` 暖黄底，左侧 `PeachRailBrush` 圆点，`M月d日 · 周X` 标题与右侧 `N 条` 数量加展开箭头。
-- 空态与筛选弹层（#153 / #305 / #360）：倒计时与便签的空态文案统一允许换行（`TextWrapping=Wrap`），长文案不裁切；筛选弹层的便签日期筛选带可见字段标签 `日期`（`BodyBrush`），不是无名空下拉。显示设置、筛选、标签管理与共享标签选择四个业务弹层，以及共享下拉、日历浮层和原生菜单，统一在外层预留左右 10、上 6、下 14 DIP 透明阴影安全槽，内部可视 Surface 使用 `OverlaySurfaceBrush` 纯暖瓷白、1 DIP `OverlayBorderBrush` 暖瓷细边、`RadiusOverlay` 圆角和 `OverlayDiffuseShadow`（`#1E3B190D`、模糊 20、深度 6、方向 270°）弥散投影；系统对比度下去除投影并映射 1 DIP 系统硬边。弹层定位与 835/829 右轴只量可视 Surface，不把透明槽误算为边框。筛选弹层将「无标签」置于与具体标签芯片相同的 `FilterTagOptions` 芯片组内（保持与具体标签的互斥语义与 `0,0,8,8` 间距），「匹配方式」（`任一匹配` / `全部匹配`，默认 `任一匹配`）仅在已选不少于两个具体标签时显示并可聚焦；已选 0 个、1 个具体标签或选中「无标签」时完全折叠（`Visibility.Collapsed`），不可见且不可经 Tab 或直接聚焦到达；任一匹配、全部匹配与无标签的定义及筛选结果不变。四个弹层均保持打开聚焦首项（筛选弹层首项为标签芯片组首项 `无标签`）、层内 Tab 循环与 Esc 关闭归还触发按钮的焦点生命周期。由独立窗口验证项目产出 `OverlaySurfaceBordersMeetContrastWithoutShadow`（仅为兼容保留的事实 ID，现断言纯暖瓷表面与弥散阴影）与 `FilterMatchModeDisclosureAndOverlayFocusLifecycle` 验证事实。
+- 空态与条目标题：倒计时与便签的空态文案统一允许换行（`TextWrapping=Wrap`），长文案不裁切。管理窗口倒计时列表条目标题与便签列表组头用 `TypeBodyFontSize`（16 DIP），「新增倒计时」「显示设置」区块标题用 `TypeH2FontSize`（20 DIP）。
+
+### 业务弹层与筛选
+
+- 显示设置、筛选、标签管理与共享标签选择四个业务弹层，以及共享下拉、日历浮层和原生菜单，统一在外层预留左右 10、上 6、下 14 DIP 透明阴影安全槽。内部可视 Surface 使用 `OverlaySurfaceBrush` 纯暖瓷白、1 DIP `OverlayBorderBrush` 暖瓷细边、`RadiusOverlay` 圆角和 `OverlayDiffuseShadow`（`#1E3B190D`、模糊 20、深度 6、方向 270°）弥散投影；系统对比度下去除投影并映射 1 DIP 系统硬边。`OverlaySurfaceBordersMeetContrastWithoutShadow` 是兼容事实名，验收的是这套暖瓷表面与投影，不对装饰细边套用控件的 3:1 门槛。
+- 定位只量可视 Surface，不把透明槽算进边框。筛选和标签管理弹层右缘对齐当前命令栏内容右缘（首选尺寸下倒计时页 `835 DIP`、便签页 `829 DIP`）。窄窗横滚时，取命令栏右缘与当前滚动视口右缘中靠左的一条，保证 `720 × 560 DIP` 下可视表面也不越出客户区。
+- 命令栏「筛选」按已应用条件数即时切换。非零时显示半粗 `筛选 · N`，用 `PeachTintBrush` 浅底与 `PeachRailBrush` 强调边（3.44:1，系统对比度下为高亮轮廓），悬停保留激活底并加深边线；归零时恢复次级外观和「筛选」。只更新文字与可访问名，保留漏斗图标。
+- 「无标签」与具体标签同在 `FilterTagOptions` 芯片组，彼此互斥、间距 `0,0,8,8`。仅选中至少两个具体标签时显示「匹配方式」（默认「任一匹配」，另可选「全部匹配」），否则完全折叠且不能聚焦。便签日期行的 `日期` 标签用 `BodyBrush`；单框日期选择器与右侧「清除」同高 40 DIP、垂直对齐。「重置筛选」上方的 1 DIP `PeachLineBrush` 分隔线上下各留 `SpacingBlockGap`。
+- 四个业务弹层打开聚焦首项（筛选为「无标签」）、层内 Tab 循环、Esc 关闭并归还焦点。`FilterMatchModeDisclosureAndOverlayFocusLifecycle` 与 `MainWindowPopupAxesFilterPreferencesHeaderAndMotion` 分别核对焦点路径、可视右轴、筛选状态与显示设置的取消行为。标签色板与色块见 §2。
 - 标签管理弹层行内改名与删除（#308/#313）：新建标签区块（`新标签名称` 输入框与 `新建` 按钮）继续按原布局呈现，提交空名、重名或保存失败时同样为 `NewTagInput` 挂接 `InputErrorState.HasError`（1/2 DIP `DangerBrush` 零位移）、同步 `AutomationProperties.HelpText` 并将焦点放回 `NewTagInput`，修正输入或关闭弹层后立即清除；每个已有标签行移除「保存」按钮，仅保留名称输入框（`TextBox`，上限 30 字符）与行内「删除」按钮（`InlineActionButton` `TagManager`/`Delete`，`DangerButton`，65×39/7 DIP）。改名由名称输入框按 `Enter` 或失焦（`LostKeyboardFocus`）自动提交一次，且仅在去除首尾空白后的名称确实变化时才提交，未变化（含仅增删首尾空白）不产生提交也不重建行；提交成功后同步倒计时行、便签卡、筛选标签与两处标签选择器（#298），并保持键盘焦点落回当前行或目标控件。重名或空名（含纯空白）校验失败时，错误行贴在该标签行输入框正下方（`DangerBrush`、`TypeCaptionFontSize`、上边距 `SpacingUnit`、`TextWrapping=Wrap`、礼貌直播区），来源输入框挂上 `InputErrorState.HasError` 错误边框与同步帮助文本，保留用户输入文本并把键盘焦点放回该输入框；用户修正输入时该行错误与错误边框立即清除。按 `Esc` 关闭弹层前先放弃所有未提交改名与行内错误、归位原标签名再关层并归还焦点给 `TagManagerButton`，不得因关层失焦误提交；点击「删除」保持取消为安全默认的确认框与「只解除关联、不删记录」语义，行内存在未提交或无效编辑时点击删除不陷入焦点循环也不抢先改名。由独立窗口验证项目产出 `TagManagerAutoSaveOnEnterAndBlur`、`TagManagerRenameErrorsEscDiscardAndDelete` 与 `MainAndFloatingFormErrorBordersSpread` 验证事实。
-- 列表条目标题层级（#153/#197，#237 管理窗口降档）：管理窗口倒计时列表条目标题消费 `TypeBodyFontSize`（16px）；「新增倒计时」「显示设置」区块标题消费 `TypeH2FontSize`（20px），便签列表组头同样落 body 阶梯。
 
 ### 悬浮窗底部命令区
 
-便签工作区的底部命令区固定为：
+便签工作区的底部命令区限高 `170 DIP`，滚动热区和所有操作都在 `x ≤ 396` 的可用范围内。快速新增默认收起，展开时与常驻命令共用底栏。
 
-- 居中主按钮 `＋ 添加便签`：`PinkAccentStrongBrush` 实心胶囊、白字、左侧白色加号圆圈图标。
-- 展开态单一实心主行动（#149）：点击 `＋ 添加便签` 原地展开表单后，该切换钮降级为次级「收起」（次级样式、可见文字「收起」、可访问名「收起快速新增便签表单」），表单内「添加」是展开态唯一实心粉钮；收起态切换钮恢复实心胶囊「＋ 添加便签」。两态命中高度均保持 38px。
-- 其右侧次级按钮 `设置`：`PanelBrush` 底、`PeachLineBrush` 边、齿轮图标加文字，点击打开主窗口。齿轮是 15x15 框内 1.1px 描边的 6 齿外轮廓加中心孔，外轮廓与孔同心于框中心 (7.5, 7.5)，运行态由 `FloatingSettingsGearConcentric` 钉住。
-- 搜索按钮（可访问名称“搜索便签”，仅便签工作区可见）常驻该命令区，不随快速新增表单收起而隐藏；其形态、三态搜索槽与 Tab 契约见 §10「便签：pastel 分格索引」。
-- 内嵌快速新增表单默认收起，从列表底部移除；点击 `＋ 添加便签` 后**原地展开**该表单，再次点击或提交后收起，展开/收起由可中断高度揭示驱动。展开时不改变列表滚动偏移。命令区整体限高 170（滚动热区不越出右侧安全区）；外层 `FloatingNoteEntry` 是宽 319 DIP、纯暖白底、1 DIP 完整四边暖边、6 DIP 圆角的固定闭环外壳。顶部 24 DIP 槽内的 18 × 3 DIP 珊瑚短标不随字段滚走；中间 `FloatingNotesCommandScroller` 限高字段区接入共享滚动边缘渐隐，底部由 1 DIP 分隔线与固定「选择标签 / 添加」动作行闭合，出错多出一行时“添加”仍完整可达。每次从收起展开都先滚回顶部，`FloatingQuickAddToggleScenariosPass` 的 `QuickAddReopensAtTop` 分别守住「收起」、提交以及共享探针中途抛错后的异常收尾路径；外层 `finally` 在任何异常路径都先 `ScrollToHome()` 再收起和清理。
-- 表单保留正文、日期、标签、添加按钮以及带铃铛和动态条数的紧凑“提醒规则”入口；零规则且无校验提示时静态摘要行折叠零占高，复杂规则表单只在共享次级窗口展开。
+- 收起时居中排列实心胶囊「＋ 添加便签」、搜索与设置。点击主按钮原地展开表单，它变为次级「收起」（可访问名「收起快速新增便签表单」），此时只有表单内的「添加」用实心主行动。点击「收起」或添加成功后收起；高度揭示可中断，外壳完全折叠后才恢复居中命令。
+- 「搜索便签」和「设置」在两态都可用。搜索的三态与焦点路径见 §10。设置齿轮为 `15 × 15 DIP` 框内的 1.1 DIP 描边六齿轮廓，外轮廓与孔同心（`FloatingSettingsGearConcentric`）；紧凑显示时仍须能辨认并操作「设置」，打开管理窗口的显示设置弹层。
+- 展开时，`FloatingNoteEntry` 左距 9 DIP、宽 319 DIP，暖白底、四边 1 DIP 暖边闭合、圆角 6 DIP。顶槽高 24 DIP，内含 `18 × 3 DIP` 珊瑚短标。底部 1 DIP 分隔线下，**选择标签、添加、收起、搜索、设置**共用一行；只有两者之间的字段区 `FloatingNotesCommandScroller` 随内容滚动，接入共享边缘渐隐。滚到底或出现校验错误时，顶边、短标和操作行均固定，操作互不遮挡；有撤销提示时仍可操作。
+- 每次展开先将字段区滚回顶部，不重置便签列表的滚动位置。常态零规则首次展开时，正文框、日期框和提醒入口完整可见，正文框至少显示两行。日期与带铃铛的「提醒规则」同行；有规则时按钮显示「提醒规则 N」，下方显示「已配置 N 条提醒规则」，清零后摘要折叠、按钮不带数字。校验错误在对应字段旁单独显示。`FloatingQuickAddActionPinnedInErrorState` 核对实际可见区域与命中，`QuickAddReopensAtTop` 覆盖手动收起和提交后重开。
 
 ### 提醒中心的条目与处置
 
@@ -299,7 +307,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 确认框在窗口资源作用域内把 WPF-UI 的 MessageBox、按钮和危险色资源键映射回本设计系统的暖粉 token（`BackgroundBrush`、`InkBrush`、`CardBrush`、`PeachLineBrush`、`MainAction*`、`DangerColor` 等），因此不会引入默认 WPF 蓝色或独立色板。标题栏不再重复显示标题文字，正文里的 `ConfirmationHeading` 是可见树里唯一的标题，而窗口 `Title` 与窗口可访问名保持原标题；WPF-UI 的 Primary 按钮承载「取消」，并在真实模板加载后设置 `IsDefault` + `IsCancel`；Secondary 按钮承载参数化的确认文案。`ConfirmationCancelButton`、`ConfirmationConfirmButton`、正文和滚动容器的自动化 ID 保持既有契约，调用方继续使用同步 `Show` / `ShowDialog` / `Close` seam。
 
-确认框 HWND 初始化同样接入原生圆角、投影和 1 DIP 暖边；不支持时仅由内容根回退一层暖边，不再绘制嵌套圆角外框。标题左侧为退出自动化朗读树的装饰语义圆标：危险删除/退出使用砖红警示，普通完成使用暖珊瑚对勾；正文行高 24 DIP，引用的对象名称统一使用中文直角引号「」。系统对比度下装饰优雅适配或隐藏，Enter/Esc 安全默认与焦点归还契约不变。
+确认框 HWND 初始化后请求原生圆角、投影和 1 DIP 暖边。系统接管边框时内容根为直角、无边框、内留 1 DIP；不支持时仅由内容根绘制 1 DIP 暖边、圆角 8 DIP，不嵌第二层外框。标题左侧的 22 DIP 装饰圆标不可命中、不进入自动化树，危险删除和退出用砖红警示，普通完成用暖珊瑚对勾，系统对比度下隐藏。正文行高 24 DIP，引用的对象名称统一使用中文直角引号「」。Enter/Esc 安全默认与焦点归还契约不变。
 
 ### 辅助技术与快捷键（#156）
 
@@ -308,7 +316,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 - **一处数量状态区域**：命令栏数量文字（`N 个待办` / `N 个倒计时`）是唯一的数量 polite 直播区（`AutomationLiveSetting.Polite`），#222 以无框纯文字呈现，不带卡片底、边框或图标；文字只在数值真正变化时更新，分钟级刷新不空播；分段徽章数字、分段名与筛选结果消息不再各自承担数量播报。工作区由页签选中状态与可访问名称表达，切页不再显示或重复播报“当前工作区”；筛选结果和业务操作消息保持各自原有语义。
 - **讲述人播报（#216）**：直播区文本只经 `UiAccessibility.Announce` 更新。文本真正变化后，对该元素的自动化 peer 触发 `LiveRegionChanged`；相同文本不播报。播报级别仍是元素上既有的 `AutomationLiveSetting`：状态消息、字段错误、筛选结果和数量文字为礼貌，提醒送达失败为强制。悬浮窗底部在鼓励语模式下退出自动化树；金额模式与日历状态模式留在树中，可访问名等于当前底部文案。#229 金额隐藏时使用“今日已赚 ¥••••”，提供 Invoke 和键盘操作，但整个自动化子树不得含未遮罩金额。
 - **Ctrl+F 分工**：主窗口便签页 Ctrl+F 聚焦便签搜索（与悬浮窗「Ctrl+F 搜索便签」的记忆一致）；倒计时页没有正文搜索，Ctrl+F 仍打开筛选弹层；悬浮窗 Ctrl+F 保持既有行为（切到便签工作区、展开并聚焦搜索）。
-- **输入与提交（#224 / #308 / #328）**：管理窗现有 Ctrl+1/2/F/T/M/S、Ctrl+Shift+S 在文本输入焦点下生效；Ctrl+S 按当前工作区保存倒计时或便签。弹层或模态框打开时，全局快捷键不穿透。倒计时名称、截止时刻、新标签名称、月薪及工时单行字段 Enter 提交各自表单；设置与标签弹层使用局部 Enter，仍复用既有校验并聚焦首个无效字段；标签管理行名称输入框取消行内「保存」按钮，按局部 Enter 或失焦在内容确实变化时自动提交一次改名，失败时错误贴在该行、保留输入并归还焦点，Esc 关闭弹层时放弃未提交改名并返焦触发按钮（#308）。两窗便签正文 Enter 换行，Ctrl+Enter 提交；主窗正文保持68 DIP输入槽并允许内部纵向滚动，悬浮正文保持88 DIP上限。主要操作按钮 ToolTip 标示真实快捷键。
+- **输入与提交（#224 / #308 / #328）**：管理窗现有 Ctrl+1/2/F/T/M/S、Ctrl+Shift+S 在文本输入焦点下生效；Ctrl+S 按当前工作区保存倒计时或便签。弹层或模态框打开时，全局快捷键不穿透。倒计时名称、截止时刻、新标签名称、月薪及工时单行字段 Enter 提交各自表单；设置与标签弹层使用局部 Enter，仍复用既有校验并聚焦首个无效字段。行内改名与放弃见「业务弹层与筛选」。两窗便签正文 Enter 换行，Ctrl+Enter 提交；管理窗口正文槽高 46 DIP，悬浮快速新增正文高 42–88 DIP，长正文可在输入框内纵向滚动。主要操作按钮 ToolTip 标示真实快捷键。
 - **行删除与文本编辑（#224）**：管理窗倒计时/便签行和悬浮便签行内控件聚焦时，Delete 进入该记录既有删除确认，取消为安全默认；确认后仍提供撤销。文本焦点 Delete 保留字符编辑，Ctrl+A/C/V/X/Z 保留文本编辑语义；仅离开文本输入且当前窗口无弹层时，Ctrl+Z 才消费删除撤销。
 - **筛选清除的可访问名**：筛选弹层便签日期「清除」按钮的可访问名为「清除便签日期筛选」，不是只读一个「清除」。
 - **窗口复位/贴边入口**：悬浮窗提供两个非拖动入口——托盘菜单「复位窗口位置」与悬浮窗内 `Ctrl+R`；两者共用同一复位实现（隐藏或最小化先恢复为可见正常态，再把窗口夹回工作区；`Reanchor` 只在越界时移动，未越界的手动位置保持不变）。完成任务不依赖拖无边框窗，不做方向键微移。
@@ -317,13 +325,17 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 次级提醒规则编辑器沿用 `CanvasBrush`、`NoteBrush`、`PeachLineBrush`、`InkBrush`、`MutedBrush` 和 `DangerBrush`，取消时不改变主表单草稿。窗口内仅窗口级「完成」使用实心主行动（`PrimaryButton`），表单内的「添加规则 / 保存修改 / 保存副本」与「取消编辑」、窗口级「取消」均使用次级样式（`SecondaryButton`）；表单存在未提交输入时点「完成」自动校验并提交该规则，校验失败时拦住关闭并保留未提交输入，不悄悄丢弃（#322）。规则列表按内容取高，超过列表上限或剩余窗口空间时在列表内纵向滚动，表单以 `SpacingBlockGap`（12 DIP）紧随列表之后，规则少或手动拉高窗口时均不拉开列表与表单间的空白；末尾规则卡不再追加底部外边距（#322）。日历模式使用频率、间隔、开始日期、本地时刻和类型化选择器：周选择星期，月选择日期或最后一天，年选择月份及日期或最后一天；无效间隔与选择器分别归位到对应控件；所有日历控件保持连续 Tab 顺序；不显示自由格式 RRULE、例外日期、次数或截止日期。主题化日历的翻月按钮可访问名称固定为「上一个月」和「下一个月」。日历月视图固定为 7 个星期标题加 6 行 × 7 列日期格、年与十年视图为 3 × 4，同一视图的格子尺寸一致，日期格不小于 `32 × 30 DIP`，由 `DatePickerCalendarMonthGridLaidOut` 钉住。
 
-规则编辑器头部保留标题与 `0 / 8 条` 计数胶囊，右侧 36 × 36 DIP 关闭按钮与底部「取消」及 Esc 共用放弃草稿路径，拖拽区避开按钮命中。空列表显示暖白引导浅卡；规则编辑表单与「添加规则 / 保存修改 / 取消编辑」收入独立 `PanelBrush` 圆角卡片，以 1 DIP 容器柔边和 `RadiusOverlay` 与窗口级「完成 / 取消」底栏分层。按月/按年重复的月份、日期下拉显示「选择月份 / 选择日期」静默占位；固定间隔、倒计时提前分钟及日历周期输入右侧显示垂直居中的「分钟」或随周期切换的「天 / 周 / 个月 / 年」。内容取高布局在 688、826、1032 DIP 三档工作区高度保持全部动作可达，规则列表与提醒中心列表都接入共享滚动边缘渐隐。
+规则编辑器分三层：
+
+- 顶栏左侧是「提醒规则」与 `N / 8 条` 计数胶囊，右侧是 `36 × 36 DIP` 无框矢量关闭按钮（「关闭提醒规则编辑器」），拖拽区避开按钮。关闭和底部「取消」都放弃整份规则草稿。下拉或日历打开时，Esc 先收起当前弹层；没有弹层消费时，Esc 即使在编辑某条规则也直接放弃草稿并关闭窗口。只想退出单条编辑用「取消编辑」。
+- 规则列表为空时显示铃铛与两行引导：“当前不提醒”“在下方设置提醒方式，再选择「添加规则」。”添加后换成规则卡。表单与「添加规则 / 保存修改 / 保存副本」及「取消编辑」放在同一张独立暖白卡上。引导卡与表单卡均为 `PanelBrush` 底、1 DIP `PeachLineBrush` 边、`RadiusOverlay` 圆角，四边内距 14 DIP。月份和日期下拉未选时显示「选择月份」「选择日期」静默占位，选中隐藏、清空恢复。固定间隔与提前量右侧标「分钟」，日历间隔单位随周期切换为「天 / 周 / 个月 / 年」。
+- 窗口级「完成 / 取消」靠右固定在卡片外的画布底部。工作区高 `688 / 826 / 1032 DIP` 时核对底栏与缩放手柄可达；手动缩小到最小 `560 × 300 DIP` 时，给列表预留空间，列表与表单各自纵向滚动，字段、错误和单条操作都能滚入视口，顶栏和窗口级操作不随之滚走。规则列表与提醒中心列表均接入共享滚动边缘渐隐。
 
 便签编辑区只显示“管理提醒规则”命令和规则数量摘要；倒计时编辑区改用「提醒规则单选组」（见 §4），不再提供独立的“管理提醒规则”入口，规则数量摘要也不显示。绝对一次、固定间隔、日历重复、新增、编辑、复制与删除集中在共享次级窗口；由倒计时进入时额外显示“倒计时相对”和提前分钟输入，错误紧邻该输入。
 
-设置恢复与激活失败这类可能先于任何窗口初始化出现的系统对话框，统一使用不透明无边框 OS 窗（`WindowStyle.None`、`AllowsTransparency=false`）。首个 HWND 创建后经共享 `DwmWindowChrome` 请求原生圆角、柔和投影与 1 DIP 暖粉边；不支持或调用失败时由内容根回退绘制 1 DIP 暖边，标题区可拖动且避开按钮。主次按钮复用当前 `PrimaryButton` 珊瑚渐变与 `SecondaryButton` 暖奶油软胶囊、`RadiusControl` 9 DIP，不再保存 `#C23E68`、`#A87866` 或透明窗底静态副本。系统对比度下表面、边框、正文与按钮映射系统配色，自动化名称、焦点归还和安全退出不变；字号继续消费 `SecondaryWindow*FontSize`。
+设置恢复窗与单实例激活失败提示窗先确保配色资源就绪，再创建不透明无边框 OS 窗（`WindowStyle.None`、`AllowsTransparency=false`）。首个 HWND 创建后经共享 `DwmWindowChrome` 请求原生圆角、投影与 1 DIP 暖边；与确认框一样，系统接管时不叠边，不支持或调用失败时由内容根回退为单层 1 DIP 暖边、8 DIP 圆角。标题区可拖动且避开按钮。主次按钮复用 `PrimaryButton` 与 `SecondaryButton`、`RadiusControl` 9 DIP，次级常态边为 `SecondaryCapsuleBorderBrush`（日间 `#EBCAC0`）。系统对比度下表面、边框、正文与按钮映射系统配色，自动化名称、焦点归还和安全退出不变；字号消费 `SecondaryWindow*FontSize`。
 
-#228 文案合同：规则编辑器类型与行摘要使用“提醒一次 / 每隔一段时间 / 截止前提醒 / 按日历重复”，保留具体日期、时刻、间隔和提前量；便签不暴露“截止前提醒”，类型化领域记录、稳定 rule ID 与持久化 JSON 不随文案变化。恢复选择窗显示备份的北京时间，正文使用 `BodyBrush` 的静态副本且对比度至少 4.5:1；按钮为“恢复备份并继续 / 不改设置，退出”，关闭和 Esc 仍退出，失败时退出为唯一默认。选择前只承诺恢复时若原文件可读会逐字节另存；成功回读后浮窗列表顶部按真实恢复结果显示已另存或无法读取而未另存，正常启动该状态行折叠，不替代日历状态或撤销入口。状态行使用正文色、自动换行、真实可访问名和一次礼貌播报。激活失败说明先从任务栏或托盘打开已有窗口，关闭提示后重试；持续无响应时保存其他工作后正常重启电脑，不建议强杀进程。
+#228 文案合同：规则编辑器类型与行摘要使用“提醒一次 / 每隔一段时间 / 截止前提醒 / 按日历重复”，保留具体日期、时刻、间隔和提前量；便签不暴露“截止前提醒”，类型化领域记录、稳定 rule ID 与持久化 JSON 不随文案变化。恢复选择窗显示备份的北京时间，正文动态绑定 `BodyBrush`，对比度至少 4.5:1；按钮为“恢复备份并继续 / 不改设置，退出”，关闭和 Esc 仍退出，失败时退出为唯一默认。选择前只承诺恢复时若原文件可读会逐字节另存；成功回读后浮窗列表顶部按真实恢复结果显示已另存或无法读取而未另存，正常启动该状态行折叠，不替代日历状态或撤销入口。状态行使用正文色、自动换行、真实可访问名和一次礼貌播报。激活失败说明先从任务栏或托盘打开已有窗口，关闭提示后重试；持续无响应时保存其他工作后正常重启电脑，不建议强杀进程。
 
 #323 规则编辑器日常字段词表与实时一句话预览：表单不再出现“日历频率 / 重复间隔 / 日历选择”等实现用语，改为日常说法并与字段可访问名及 `AutomationProperties.LabeledBy` 标签关系保持一致；每日周期无须选择具体哪几天时「具体哪几天」行收起（存在选择错误时仍展示错误）。表单底部常驻「规则预览」只读行（`CardBrush` 底 + 1px `PeachLineBrush` 边 + `RadiusCard` 圆角 + `SecondaryWindowMinorFontSize`），随任一输入变化实时更新，并与保存后规则行摘要共用同一套 `ReminderRulesEditorViewModel.Describe(ReminderRule)` 文案生成（有效草稿用 `InkBrush`，输入未补全或越界时以 `MutedBrush` 显示「请完善上方设置以生成预览」，系统对比度下自动映射到系统配色）；四个规则类型名称、类型化领域记录、规则 ID 与持久化 JSON 不变：
 
@@ -343,7 +355,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 倒计时页以列表为先（#221）：新增默认只显示名称、日期、添加按钮与展开入口；展开后显示截止时刻（可键入单框 `HH:mm:ss`，#328）、标签及提醒规则，编辑现有记录自动展开并显示「编辑倒计时」，取消返回折叠新增。收起、切页和隐藏管理窗口保留未保存草稿，保存与取消沿用各自既有重置语义。列表占据编辑区以下的剩余高度，首选尺寸至少完整显示三行；窗口增高时列表可视高度随之增长。最小内容高度由身份区、命令栏、状态栏、实际编辑卡高度和列表最小可读视口共同决定，低于该高度保留外层滚动，控件和字体不缩放。
 
-显示精度、月薪、上下班时间与保存按钮位于命令栏齿轮的设置 Popup（宽 `444 DIP`，#237 由 `600` 等比收缩），不占列表页面高度。打开先聚焦显示精度，Tab 在层内循环，Esc 关闭并归还齿轮焦点；关闭弹层不丢草稿。错误贴字段显示并镜像状态栏，保存成功显示「设置已保存」。悬浮便签页的「设置」直接打开管理窗口的同一弹层。倒计时行的「M 月 d 日 HH:mm 截止」北京时区截止与标签同处名称下方的辅助带（#247，排布见 §4「主窗可操作性与紧凑命中」）；删除使用危险色文字与图标，无红色边框，确认与撤销合同不变。
+命令栏齿轮与悬浮便签页的「设置」打开同一显示设置弹层（可视面宽 `444 DIP`），不占列表高度。先聚焦显示精度，Tab 在层内循环。右下角并排放次级「取消」与主行动「保存设置」。显式取消才还原已保存的显示精度、月薪和上下班时间，清除字段错误及对应底栏错误，关层并返焦齿轮；Esc 或点击层外只收起，保留草稿供下次编辑和退出检查。窗口置顶独立生效，不属于偏好草稿。校验错误贴字段显示并镜像到底栏，保存成功显示「设置已保存」。
 
 主窗口倒计时编辑区与设置区的文本框、日期框和下拉框统一为 `41 DIP` 高（#237 由 `56` 等比收缩），字段标签消费 `TypeCaptionFontSize`（13px SemiBold），输入内容消费 `TypeBodyFontSize`（16px），内部横向留白 `12 DIP`（由 `16` 等比收缩；名称、截止日期与截止时刻的前导图标位为 `36`）。名称和日期继续按内容职责分配宽度；#328 起截止时刻收口为单一可键入 `HH:mm:ss` 文本框（宽 `200 DIP`、表格数字、禁用 IME、复用 `TimeInputBehavior` 并支持光标所在时/分/秒分段上下键步进与边界回绕，新增默认当前北京时间，编辑原样回填），替代原三联时/分/秒下拉框，不再将时、分、秒拆成三个下拉并排比较；#329 将同一可键入 `TimeInputBehavior`（`HourMinute` / `HH:mm`，同样支持直接键入、上下键分段步进、失焦/提交校验、`InputErrorState.HasError` 暖粉错误边界与 `LabeledBy`）铺到规则编辑器规则时间（首次提醒/本地时刻）、提醒中心懒创建自定义稍后时间与显示设置上下班时间（`WorkStart` / `WorkEnd`），三处既有领域值、默认值、校验规则（含自定义稍后严格晚于当前北京时间、下班时间晚于上班时间）与错误位置均保持不变，并由独立窗口验证项目产出 `RuleEditorTimeInputTypingValidationAndPreview`、`ReminderCenterCustomSnoozeTypeableTimeInput` 与 `MainWorkHoursTypeableTimeInputAndValidation` 验证事实。相邻的标签选择器、保存与取消动作与输入行同高，不制造额外视觉台阶。日期框宽度是等比收缩的例外：共享单框日期模板的 `36 DIP` 箭头列（#312 与 `ComboBox` 统一，外框圆角 `RadiusControl`、内槽留 1 DIP 边框位）不随管理窗口收缩，16px 正文下「2031 年 12 月 31 日」连同 `36/12` 留白约需 `236 DIP`，因此倒计时截止日期框与便签日期框统一 `242 DIP`、筛选弹层日期框与提醒中心自定义稍后日期框（默认 `11` 留白）均为 `216 DIP`，名称列与便签内容列让出宽度；规则编辑器日期框在默认 `640 DIP` 与最小 `560 DIP` 宽度下与相邻可键入时间框保留 `SpacingUnit`（8 DIP）间距并仍完整容纳最长日期；全部六处生产日期框均由 CSharp 套件的日期框裁切几何断言（`DatePickerTextFits`）与独立窗口验证事实守住（#190 / #237 / #312）。
 
@@ -354,7 +366,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 - 字段级校验按字段拆开：名称、截止日期、截止时刻（失焦或提交时校验 `HH:mm:ss`，#328）的校验错误分别以独立错误行出现在对应字段下方，文字 `DangerBrush`、字号消费 `TypeCaptionFontSize`（13px，管理窗口降档后）、可换行、不裁切；提交失败聚焦第一个无效控件（若截止时刻出错且编辑区已收起则先自动展开再落焦）；字段值修正后对应错误立即清除。#303 给来源输入增加自己的错误边界：有效且有焦点为 2 DIP `MainActionFocusBrush`，出错无焦点为 1 DIP `DangerBrush`，出错有焦点为 2 DIP `DangerBrush`；三种边界共用既有输入槽，状态切换不改变控件或兄弟元素几何。系统对比度下暖珊瑚焦点映射 `Highlight`、错误映射 `WindowText`，并继续以边厚及可见错误行提供非颜色线索。错误行的名称与帮助文本携带完整消息，来源控件帮助文本同步，错误行以礼貌直播区播报（与悬浮窗快速新增同一套语义）。#313 将同一规则铺到全应用其余全部具备校验错误的表单表面：管理窗口便签编辑（新增与编辑态 `NoteText` / `NoteDate`）、显示设置弹层（`MonthlySalary` / `WorkStart` / `WorkEnd`）、标签管理（`NewTagInput` 与各行改名输入）、跨主窗与浮窗复用的 `TagSelector`（`CountdownTags` / `NoteTags` / `FloatingTags` 新建失败态）、悬浮窗快速新增（`FloatingNoteText` / `FloatingNoteDate`；悬浮窗搜索 `FloatingNoteSearch` 为实时筛选无校验错误态，保持暖珊瑚 2 DIP 焦点边与系统对比度 `Highlight`）、提醒规则编辑器全部可出错输入（模式、首次提醒日期/时刻、固定/自定义间隔、相对偏移、日历周期/间隔/月份/具体日期）以及提醒中心自定义稍后（日期与时间）；由独立窗口验证项目产出 `MainAndFloatingFormErrorBordersSpread` 与 `SecondaryWindowsFormErrorBordersSpread` 验证事实。
 - 唯一错误行（保存失败等工作区级错误）不设固定高度、不使用省略号，长错误完整换行可见；错误出现时同步在唯一错误行镜像首个字段错误消息。
 - 偏好（月薪、上下班时间，#329 上下班时间接入 `TimeInputBehavior` `HH:mm` 与上下键步进及失焦/提交校验）格式及范围错误出现在对应字段下方，同时为所有出错字段挂接 `InputErrorState.HasError`（提交失败聚焦首个出错字段并镜像首错到底部状态栏）；不再只出现在窗口底栏。错误同样在对应字段修正后立即清除。
-- 每页一枚实心主行动：倒计时页是「＋ 添加倒计时」，便签页是「＋ 添加」，均使用当前 `MainActionGradientBrush` + 浅白文字；设置 Popup 底部为右对齐次级「取消」与主行动「保存设置」，显式取消还原已持久化值、清错、关闭并归还齿轮焦点，Esc/窗外轻触仍保留未保存草稿。
+- 每页一枚实心主行动：倒计时页是「＋ 添加倒计时」，便签页是「＋ 添加」，均使用当前 `MainActionGradientBrush` + 浅白文字；显示设置弹层内的主行动为「保存设置」。
 - 底部状态栏消费状态条表面：`MainStatusBarSurface` 以 `StatusBarBrush` 为底、1px `PeachLineBrush` 边、圆角消费 `RadiusOverlay`、内边距 `10,6`（#237 由间距节奏 `14,8` 等比收缩）；#217 错误字 `DangerBrush` 在该表面实测 4.92 ≥ 4.5 信息文本门槛，不达标时改用更深文字色而不放宽门槛。
 - 排版与间距：编辑卡与偏好卡区块标题落 `TypeH2FontSize`（20px，#197 收敛标题阶梯后随管理窗口降一档）；字段行组间距消费 `SpacingFieldRow`（10px），错误行上间距消费 `SpacingUnit`（8px），不再使用与节奏无关的随机边距。
 
@@ -370,10 +382,13 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 - 回收的是空白，不是可读性：13 DIP 文字下限、2px 焦点环、24/28 DIP 紧凑命中与 36 DIP 分段 / 搜索输入都不变，不恢复整窗 `Viewbox` 或 `LayoutTransform`，`864 x 1000` 首选尺寸、`720 x 560` 最小尺寸、工作区夹回与窗口级滚动兜底照旧。
 - 倒计时编辑卡：折叠新增态卡内只剩上下 13 DIP 内边距（加 1px 边框）。标题与首个字段行之间的 `SpacingFieldRow`（10）挂在 `CountdownEditorHeading` 下沿、随标题收起；唯一消息行 `CountdownMessage` 没有文本时收起（`MainEditorMessage`，写入仍只经 `UiAccessibility.Announce`，出错时出现并照常播报）。编辑卡到列表消费 `SpacingBlockGap`（18 → 12）。列表与页面下缘之间的 21 DIP 是右下手写体装饰的位置，日间态不回收；系统对比度隐藏手写装饰时其中 16 DIP 占位收起，与状态栏保持 `SpacingBlockGap`（12 DIP）（#304）。首选尺寸下倒计时列表视口由 v71 的约 490 DIP 回收到不低于 525 DIP（下限由 `MainWorkbenchDensityReclaimed` 守）。
-- 便签编辑卡按内容取高（固定 215 行改为 `Auto`；#363 字段标签统一为无小图标的纯文字，多行正文槽 Min/MaxHeight 均为 46 DIP，日期、保存与取消统一 41 DIP，管理提醒规则带铃铛且与标签选择器同高，规则摘要内联在次行第四列，不再独占第四行）：卡内上下各 10 DIP、左右对称 18 DIP 内边距（#304），空的 `NoteMessage` 同样收起；编辑态标题与字段错误不再被固定行高裁掉，列表卡随之让出高度。主输入行与字段标签共用同一 `Grid` 列定义，便签正文列以 `Width="*"` 在新增态与编辑态吸收剩余宽度，便签日期保持 `242 DIP` 且日期标签随其同步对齐；编辑态「取消」按钮不写死压缩宽度或窄内边距，直接继承 `MainSecondaryButton` 的统一内边距（`13,0`），新增态与编辑态行尾留白均等于行首留白（#304）。编辑卡到列表卡、列表卡到状态栏都是 `SpacingBlockGap`（14 / 18 → 12），日间态 `NotesWorkspaceBody` 有效内容高保持 634（含可收起装饰带占位 87 DIP 时总高 721），系统对比度隐藏装饰带后占位收起、列表区扩展（#304）。
-- 便签列表工具条 `NotesListToolbar`：「未完成 / 已完成」分段（`NotesStatusHeader`）靠左、搜索靠右，同一行固定在 `NotesListRegion` 之上，`15,9,15,0` 外边距沿用原搜索行，外部总高保持 `42 DIP`。状态分段容器采用 `CardAltBrush` 浅槽底、`1 DIP` `PeachLineBrush` 暖边、`RadiusControl` 圆角与四边对称 `Padding="2"`，按 `1 + 2 + 36 + 2 + 1 = 42 DIP` 占位；槽内只有底层滑动全圆角胶囊，不再为底部指示条保留额外下沿，列表视口高度与坐标不变。搜索标签「搜索便签」改在输入框左侧（`LabeledBy` 不变），`36 DIP` 输入框与分段按钮共用同一水平中线。长列表滚动、搜索、标签筛选与多选时，状态分段与搜索都留在原位；多选操作条出现在工具条与列表之间。Tab 顺序随视觉从左到右：标签 → 未完成 → 已完成 → 搜索便签 → 列表；分段有独立的自动化 ID（`ActiveNotesSegment` / `CompletedNotesSegment`）。首选尺寸下列表首屏给便签行的视口由 v71 的约 276 DIP 回收到不低于 345 DIP。
-- 多选时工具条与列表之间出现暖蜜桃横幅：1 DIP 暖粉边、6 × 6 DIP 圆点、SemiBold「已选择 N 条」直播计数，以及带共享对勾/垃圾桶图标的紧凑动作；「删除所选」常态透明并配危险图文。横幅与状态/日期分组都使用可中断高度揭示，键盘或关闭客户区动画时即时切换。
-- 首条未到期倒计时使用 `MainPrimaryCountdownTopBrush → MainPrimaryCountdownBottomBrush` 极浅樱花渐变、3.5 DIP 圆头强调轨和不可命中的「最近期待」徽章（直接跟在首行标题文本后；完整 30 字标题不换行、不裁切，标题与徽章均不侵入固定剩余时间列）；已到期首项不套用。双工作区空态角色为 120 × 84 DIP，衬 136 × 136 DIP 光晕；已完成正文使用 `CompletedNoteStrikeBrush` 的 1 DIP 像素对齐细删除线。管理窗口底部外行为 732 + 52 DIP，无筛选/搜索且没有瞬时消息时右侧静默，筛选或搜索显示「已筛选：」计数，成功用 `StatusSuccessBrush` 停留 3 秒再经 200ms 淡出，错误常驻。
+- 便签编辑卡按内容取高，字段标签用纯文字。首行多行正文槽固定 46 DIP，日期、添加或保存、编辑态「取消」均高 41 DIP，顶边齐平。日期列宽 242 DIP，正文列吸收剩余宽度；标签与输入共用列定义，「取消」继承 `MainSecondaryButton` 的 `13,0` 内边距。次行「管理提醒规则」（宽 150 DIP，左嵌 `14 × 14 DIP` 描边铃铛）与标签选择器同高 41 DIP，规则数量摘要在第四列靠左、垂直居中，允许换行，不另占一行。
+- 卡内上下各 10 DIP、左右各 18 DIP，空的 `NoteMessage` 收起；编辑态标题与字段错误出现时列表让出高度。编辑卡到列表卡、列表卡到状态栏均留 `SpacingBlockGap`。日间态 `NotesWorkspaceBody` 总高 721 DIP，除去 87 DIP 装饰带占位后有效内容高 634 DIP；系统对比度下收起占位，扩大列表区。
+- 便签列表工具条 `NotesListToolbar` 固定在 `NotesListRegion` 之上，外边距 `15,9,15,0`。左侧「未完成 / 已完成」分段（`ActiveNotesSegment` / `CompletedNotesSegment`）高 42 DIP，右侧「搜索便签」标签和 36 DIP 搜索框与分段共用水平中线。长列表滚动、搜索、筛选和多选时工具条保持原位。首选尺寸下列表首屏给便签行的视口由 v71 的约 276 DIP 回收到不低于 345 DIP。
+- 搜索框左右各留 36 DIP。文本非空时，右缘显示 `24 × 24 DIP` 无框「清除便签搜索」按钮，Tab 从搜索框可到达；点击或键盘激活即清空、刷新列表并返焦搜索框。空文本时按钮折叠，Tab 跳过它，直接进入下一可见操作或列表。
+- 多选时在工具条与列表间显示 `PeachTintBrush` 横幅，1 DIP `PeachLineBrush` 暖边、`RadiusControl` 圆角，外边距 `15,6,15,0`、内边距 `10,4`。左侧 `6 × 6 DIP` 圆点与半粗「已选择 N 条」直播计数，右侧为带对勾的「完成所选」、带垃圾桶的「删除所选」与「取消选择」；删除常态透明、图文用危险色。横幅与状态/日期分组使用可中断高度揭示，键盘或关闭客户区动画时即时切换。
+- 首条未到期倒计时使用 `MainPrimaryCountdownTopBrush → MainPrimaryCountdownBottomBrush` 极浅樱花渐变、3.5 DIP 圆头强调轨和不可命中的「最近期待」徽章（直接跟在首行标题文本后；完整 30 字标题不换行、不裁切，标题与徽章均不侵入固定剩余时间列）；已到期首项不套用。双工作区空态角色为 120 × 84 DIP，衬 136 × 136 DIP 光晕。
+- 底部两行按 `732 + 52 DIP` 布局，首选尺寸下状态栏距窗底约 12 DIP。右侧无已应用条件、无操作消息时留空；有筛选或有效便签搜索词时用 `BodyBrush` 显示「已筛选：」加命令栏当前记录计数，倒计时到期使结果数改变时同步刷新。操作反馈优先：成功才用 `StatusSuccessBrush`，停留 3 秒后经 200ms 淡出，悬停或聚焦暂停；错误保留到处理为止。消息清除后按当前条件恢复摘要或留空，取消写盘失败的显示设置也遵循此规则。
 - 验证：`MainWorkbenchDensityReclaimed`（窗口短验证里的 `MainWorkbenchDensity`）在首选、工作区缩小（864×802 / 864×664）、720×560 与真实 WM_DPICHANGED 五个隔离窗口里装入十二条倒计时与十四张便签，量编辑卡内留白、区块间距、首选尺寸两个列表的视口下限（倒计时 ≥ 525、便签行 ≥ 345），滚动时编辑卡与分段原位不动，以及顶部、滚到底、搜索、标签筛选、多选五种状态下分段、搜索与批量操作不越出列表卡、不落进滚动视口、互不重叠、文字不低于 13 DIP、命中不低于 28 DIP，并逐个滚进窗口可视区后完整可见；同时确认布局链上没有 `Viewbox` 或非单位 `LayoutTransform`。源码树模式下首选、最小与 DPI 档的五种状态实拍写进 `logs\ui-captures\<时间戳>-density\`，只供核对、不进门禁。
 
 ### 基础控件状态契约（#133）
@@ -388,7 +403,7 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 | 键盘焦点 | 仅键盘导航设置自定义 `FocusVisualState.IsKeyboardFocusVisible` 后显示焦点边；文本框、下拉框、日期框用 `MainActionFocusBrush`，其余常规控件用 `ActiveBrush`；主操作按钮、浮窗选中胶囊与已勾选置顶沿用 `MainActionFocusBrush` | 单层 2 DIP 环以 -3 DIP 外扩，鼠标点击取得焦点不残留环 |
 | 禁用 | 整体 `Opacity` 0.45 | 全控件统一取值 |
 
-- 覆盖范围：`Button`（含 Primary/Secondary/FloatingAccent/Danger/IconButton/CalendarNavigationButton）、`ToggleButton`（SegmentButton 族、FloatingHeaderSegmentButton、FilterOptionButton、TagToggleButton）、`CheckBox`、`RadioButton`（#133 新增隐式样式，视觉语言按 §4 提醒规则单选组；未显式套样的单选钮不再落系统默认外观）、`ComboBox`（悬停边 `ActiveHoverBrush`，展开态与键盘焦点边 `MainActionFocusBrush`，出错边 `DangerBrush`）、`DatePicker`（悬停 `ActiveHoverBrush` / 展开与键盘焦点 `MainActionFocusBrush` / 出错 `DangerBrush` / 禁用态；焦点环用 `FocusBorderThickness`）、`TextBox`（同上三类状态边界）、`ToolTip`（非交互控件，只承担主题化常态，无悬停/按压/焦点/禁用态）。Calendar 系列维持既有 token 化状态。
+- 覆盖范围：`Button`（含 Primary/Secondary/FloatingAccent/Danger/IconButton/CalendarNavigationButton）、`ToggleButton`（SegmentButton 族、FloatingHeaderSegmentButton、FilterOptionButton、TagToggleButton）、`CheckBox`、`RadioButton`（隐式样式见 §4 提醒规则单选组）、`ComboBox`、`DatePicker`、`TextBox` 和 `ToolTip`。三类输入槽共用 `InputSlotHoverBorderBrush` 悬停边、`MainActionFocusBrush` 有效键盘焦点边和 `DangerBrush` 错误边；下拉与日期框展开时也点亮焦点边。`ToolTip` 非交互，只承担主题化常态。
 - 反馈节奏：hover 颜色使用 `MotionHoverDuration`（120ms）ease-out，按压缩放使用 `MotionPressDuration`（100ms）ease-out；焦点反馈仍即时生效。除 §9 独立画布层滑动胶囊的 `Width` 例外，过渡只作用于颜色、透明度或 `RenderTransform`，不改布局属性；该例外也不参与兄弟排版。颜色对比与状态几何由 `MainHoverStateContrastIsPerceivable`、`MainPressedStateGeometryStable`、`MainMouseClickDoesNotLeaveFocusRing`、`MainKeyboardFocusRingShowsOnTab` 和 `MainSelectedTabWeightDominates` 五项验证字段钉住。
 - 分段控件选中或取消选中时，前景与底色在同一帧切换到目标色，避免白字先出现于尚未变深的底色、深字先出现于尚未退去的深粉底。此规则不改变悬停与按压过渡；管理窗口的底层滑动胶囊按 §9 同时过渡位置与宽度，按钮自身选中表面保持透明。
 - MainWindow 本地样式（`MainSegmentButton`、`MainNotesSegmentButton`、`MainReminderModeRadio`、`MainTopmostCheck`、`MainNoteCompletionCheck`、`MainReminderHelpButton`、`MainNoteDateDisclosureButton`）沿用窗口内模板：#133 仅对其中两处激活页签文字执行 §13.4 换绑。#152 已补齐遗留缺口：`MainSegmentButton`/`MainNotesSegmentButton`/`MainReminderHelpButton`/`MainReminderModeRadio`/`MainNoteDateDisclosureButton` 具备按压（环换 `ActiveBrush`，与键盘焦点同语言）与禁用（整体 `Opacity` 0.45）外观；`MainPrimaryButton`/`MainSecondarySolidButton`/`MainTopmostCheck`/`MainNoteCompletionCheck` 的焦点/按压改为常驻环变色（见下方「主窗可操作性」）。
@@ -397,6 +412,8 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 - #217/#306 滚动条：共享滚动条（`App.xaml` 隐式 `ScrollBar` 样式，覆盖管理窗口的两个列表与窗口级滚动、提醒中心、规则编辑器及弹层内滚动）通过 `SharedScrollBarHitRail` 保持 `10 DIP` 命中轨（纵向右缘对齐、横向底缘对齐，与浮窗 #157 同样以模板轨隔离系统滚动条列宽）。静止时 `ThumbSurface` 通过 `ScaleTransform` 呈 `4 DIP` 可见宽度，指针进入命中轨或拖动滑块时展开至 `10 DIP`（拖动中指针离轨仍保持 `10 DIP`）；颜色角色与对比度不变——静止与悬停均为不透明 `ControlBorderBrush`（对 Background/Canvas/Card/Panel/CardAlt/Note/NoteWhite/ReminderPage 对比度 `3.38–3.76 ≥ 3:1`），拖动为不透明 `ActiveBrush`（`3.27–3.63 ≥ 3:1`），系统高对比度下自动随语义画刷映射。展开与收起由 `ScrollBarMotionBehavior` 仅驱动 `ScaleTransform`、消费 `MotionHoverDuration`（120ms）与 `MotionEaseOut` 并以 `SnapshotAndReplace` 支持中途反向，系统关闭客户区动画时直接到位；滚轮、拖动滑块、键盘翻页和点击轨道翻页（含横向左右翻页）照常可用。由独立窗口验证项目 `SharedScrollBarRestingThinAndExpandBehavior` 与 `SharedScrollBarMotionAndInteractionsWork` 两项验证事实守住。悬浮窗既有局部 4px thumb 滚动条不变：继续使用不透明的 1px `ControlBorderBrush` 边、内部填充 normal/hover/drag 的 0.52/0.78/0.96 透明度与 10px 命中轨及内容安全区，运行态按实际 `TaskCard` 外侧邻色测量 alpha 合成后边界 ≥3:1。
 
 ### 日期与下拉接入（#206 / #312）
+
+下拉列表和日历外框沿用「业务弹层与筛选」的 1 DIP 暖瓷边与弥散投影。未选中的下拉项与日历日、月、年格悬停用 `OverlayHoverBrush` 暖蜜桃浅底。选中态优先：下拉项保留 `SegmentSelectedBrush` 蜜桃底和 `SegmentSelectedForegroundBrush` 深字，日历格保留 `MainActionBrush` 珊瑚底和 `MainActionTextBrush` 浅字，今日描边不被悬停覆盖。系统对比度下浮层用窗口底与窗口文字边，悬停和选中均用高亮底与高亮文字。`ThemeLayeredControlSurfacesAndContrast` 在实际打开的列表和日历各级视图中核对。
 
 日期框与下拉继承 WPF-UI 4.3.0 对原生 WPF 控件提供的样式，暖粉模板继续使用本节的现役色彩、状态和箭头几何。#312 将共享 `DatePicker` 模板收口为与 `ComboBox` 同构的单一外框（`Surface` 外框 + 固定 1 DIP 边框位的 `ContentSlot` + `RadiusControl` 圆角 + `MinHeight 40` + 右侧 `36 DIP` 箭头列与 `0,9,9,0` `ArrowSurface`），全应用六处日期框（管理窗口倒计时截止日期、便签日期、筛选日期，悬浮窗快速新增便签日期，规则编辑器首次提醒/开始日期，提醒中心自定义稍后日期）同步采用：文本区在左、日历下拉箭头位于同一外框边界之内、无缝隙、无内层双边，`PART_TextBox` 与 `PART_Button` 不再各自绘制独立边框与底色；规则编辑器日期框与相邻可键入时间框保留 `SpacingUnit`（8 DIP）间距。整框键盘焦点仅由外层 `Surface` 绘制单层边界（有效态 2 DIP 暖金 `MainActionFocusBrush`，出错无焦点 1 DIP / 出错有焦点 2 DIP `DangerBrush`，系统对比度映射 `Highlight` / `WindowText`，禁用态由 `DisabledStateBehavior` 统一驱动 `Surface,ContentSlot`，均无布局位移），箭头按钮 `PART_Button` 保持 `FocusVisualStyle={x:Null}` 与 `HostDrawsFocus=True` 且仍为键盘 Tab 停靠点。点击文字区（释放时打开）与点击箭头均可打开主题化日历，只读中文日期格式（`yyyy 年 M 月 d 日`）、Esc 取消并还原旧日期、日历方向键与 `7 + 6×7` 月视图网格及焦点归还均保持不变，最长日期「2031 年 12 月 31 日」在全部六处（含规则编辑器与提醒中心最小宽）完整显示不裁切。既有 `DatePickerTextFits` 与 `DatePickerCalendarMonthGridLaidOut` 保留原名并覆盖全部六处及 `32 × 30 DIP` 格尺寸，新行为由独立窗口验证项目产出 `DatePickerSingleBoxGeometryAndFocus` 与 `DatePickerSingleBoxInteractionAndLongestDateFit` 两项验证事实。历史基线条目描述当时实现，当前源码与重新捕获的视觉基线分别验收。
 
@@ -418,7 +435,7 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 - **页签在装饰带之上（#135 工作台骨架裁决）**：倒计时方向稿中「装饰带在页签之上」的构图不作为实现目标；实现保持 §5 工作台骨架——命令栏（倒计时/便签页签、筛选、标签、数量）位于内容投影层（`MainContentProjection`，ZIndex 2），装饰 raster 层（`MainReferenceDecorationLayer`，ZIndex 1）在其下且不可命中。运行态由 `TabsRenderAboveDecorationBand` 探针钉住。
 - **矢量窗铬**：管理窗口最小化/关闭按钮与悬浮窗头部命令使用同一套矢量路径语言（12x12 坐标系、2px 圆头描边、描边绑定按钮前景——关闭为 `DangerBrush`）：最小化 `M 2,10 L 12,10`，关闭 `M 2,2 L 12,12 M 12,2 L 2,12`；不再是 `−`/`×` 文本字形。运行态由 `MainWindowChromeButtonsUseVectorPaths` 探针钉住。
 - **矢量命令图标**：命令栏设置齿轮（`PreferencesButton`）与折叠新增行展开入口（`CountdownEditorExpandButton`）同样使用矢量路径，填充或描边绑定按钮前景。齿轮与悬浮窗「设置」同为 6 齿，18x18 坐标系实心齿轮加同心孔——纯图标按钮需要比悬浮窗 1.1px 描边更重的分量，也与相邻的实心筛选漏斗一致；展开入口沿用便签日期分组箭头的 V 形（`M 3,5.5 L 8,10.5 L 13,5.5`，2px 圆头描边），收起态朝下、展开态转 180°。两个按钮内边距归零：共享按钮左右 13 的内边距会把 41/36 宽按钮的内容区挤到 9/4 DIP，比图标还窄，图标会被布局裁切。不再用 `⚙`/`⌄`/`⌃` 文本字形——v52–v57 参考帧里它们正是这样被裁得只剩一截或一个点。运行态由 `MainCommandIconsUseVectorPaths` 探针钉住（比较按钮留给内容的布局槽与图标尺寸）。
-- **图标几何唯一真源与文本字形矢量化（#307）**：全部图标几何集中为 `App.xaml` 内 25 份带 `po:Freeze="True"` 的共享冻结 `StreamGeometry` 资源（`IconMinimizeGeometry`、`IconCloseGeometry`、`IconDropdownTriangleGeometry`、`IconCalendarGeometry`、`IconChevronDownGeometry`、`IconClockGeometry`、`IconTagGeometry`、`IconPencilGeometry`、`IconCheckmarkGeometry`、`IconMainGearGeometry`、`IconFloatingGearOutlineGeometry`、`IconPlusGeometry`、`IconHomeGeometry`、`IconTitleHeartGeometry`、`IconTitleHouseGeometry`、`IconFilterFunnelGeometry`、`IconUpArrowGeometry`、`IconBellOutlineGeometry`、`IconBellFilledGeometry`、`IconStickyNoteGeometry`、`IconReminderNoteDocumentGeometry`、`IconSearchGeometry`、`IconTrashGeometry`、`IconExternalLinkGeometry`、`IconOverflowDotsGeometry`），XAML 一律以 `{StaticResource}`、C# 一律经 `IconGeometries.Resolve` 复用同一冻结实例，产品源码不再保留手写内联 `Data="M ..."` 或 `Geometry.Parse(...)` 副本；管理窗 18×18 实心齿轮（`IconMainGearGeometry`）与悬浮窗 15×15 描边齿轮加同心孔（`IconFloatingGearOutlineGeometry`）两套刻意不同的设计继续各自保留独立共享几何。同时将四处既有文本字形图标改为共享矢量 `Path`（全部 `IsHitTestVisible="False"`、描边绑定按钮 `Foreground` 以跟随日间/悬停/禁用/系统高对比度，且命中区、可访问名、Tab 顺序与提示不变）：
+- **图标几何唯一真源与文本字形矢量化（#307）**：时钟、便签、铃铛、铅笔、垃圾桶、收尾卡四芒星等图标几何集中在 `App.xaml` 的共享冻结 `StreamGeometry` 资源（`po:Freeze="True"`）。XAML 以 `{StaticResource}`、C# 经 `IconGeometries.Resolve` 复用同一冻结实例，不保留手写内联 `Data="M ..."` 或 `Geometry.Parse(...)` 副本。管理窗 18×18 实心齿轮（`IconMainGearGeometry`）与悬浮窗 15×15 描边齿轮加同心孔（`IconFloatingGearOutlineGeometry`）保留独立共享几何。以下四处使用共享矢量 `Path`（`IsHitTestVisible="False"`、描边绑定按钮 `Foreground` 以跟随日间/悬停/禁用/系统高对比度，命中区、可访问名、Tab 顺序与提示不变）：
   1. **日历翻月**（`App.xaml` `CalendarItem` 的 `PART_PreviousButton` / `PART_NextButton`）：复用 `IconChevronDownGeometry`（`16 × 16`、`StrokeThickness=2`、圆头圆角，`RotateTransform` 分别旋转 `+90°` 向左 / `-90°` 向右），取代 `‹`/`›` 文本字形，保持 `36 × 36` 命中区、`上一个月`/`下一个月` 可访问名与提示。
   2. **悬浮窗搜索清除**（`FloatingWindow.xaml` `FloatingNoteSearchHintClear`）：复用 `IconCloseGeometry`（`11 × 11` Uniform、`StrokeThickness=1.8`、圆头），取代 `✕` 文本字形，保持 `36 × 36` 命中区、`清除搜索` 可访问名及词钮之后的 Tab 顺序。
   3. **主窗口添加按钮加号**（`MainWindow.xaml` / `MainWindow.xaml.cs` `SaveCountdownButton` 与 `SaveNoteButton`）：通过 `MainPrimaryButton` 触发器挂载 `MainAddButtonContentTemplate` 复用 `IconPlusGeometry`（`11 × 11` Uniform、`StrokeThickness=1.8`、圆头、右距 `6 DIP`），取代 `＋` 文本字形；按钮 `Content` 保持纯字符串（新增态 `添加倒计时`/`添加`，编辑态切回 `保存修改`/`保存` 并自动隐藏加号），保持 `133 × 41` / `98 × 41` 命中区、`保存倒计时`/`保存便签` 可访问名、快捷键提示与 Tab 顺序。
@@ -454,7 +471,7 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 暖粉日间的结构基因：
 
 1. 使用 1px 的 whisper 边界，映射为 `PeachLineBrush` / `NoteLineBrush`，让分隔线只承担结构职责。
-2. 卡片圆角使用 `RadiusCard`（8 DIP），常规按钮、输入与分段容器使用 `RadiusControl`（9 DIP）。只有分段与页签的激活胶囊、数字色块和底部命令胶囊使用全圆角（短边一半）；常规按钮不改成胶囊。芯片、弹层等其他角色按 §13.3 对应 token 执行（#253）。
+2. 管理窗口列表卡使用 `RadiusCard`（8 DIP），常规按钮、输入与分段容器使用 `RadiusControl`（9 DIP）。激活胶囊按短边一半取圆角，数字色块按短边约四分之一取圆角。共享标签芯片、悬浮矢量卡、提醒中心卡和弹层按 §13.3 对应角色执行。
 3. 使用 `8px` 基准间距与暖中性色层级；状态章节 10px、日期章节 12px、卡间 8px 都从该节奏派生。
 4. 采用低存在感的多层暖色深度：静态卡片优先用容器柔边、背景角色和留白，四大业务弹层、下拉、日历与共享菜单才使用统一参数的纯暖瓷弥散阴影；主行动按钮不另加投影。
 
@@ -508,6 +525,8 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 双工作区与对勾（#361）：指针点击管理窗口或悬浮窗页签时，新进入工作区执行 110ms 不透明度 0.35→1 与 4 DIP 同向微滑；Ctrl+1/2、初始化与关闭动画时首帧终态。共享复选框、悬浮完成、窗口置顶与管理便签完成的对勾路径只在指针勾选为真时执行 100ms 中心缩放 0.65→1；取消勾选、数据绑定、键盘空格和关闭动画均即时。
 
+两窗指针勾选完成后，提交会同步重建列表。离场位图不重复绘制勾选框，由离场层在原位置用同一模板接续对勾反馈，随快照一起淡出、清理；这枚临时勾选框不参与命中、焦点或自动化。`WorkspaceAndDedicatedCheckboxMotionWired` 必须在真实提交后看见原位 `0.65 < 缩放值 < 1` 的中间帧，不能只量已离开可视树的旧控件。即时路径首帧即为终态，不留活动缩放时钟。
+
 便签完成离场为淡出加补位（#233/#243），`NoteCompletionExit` 是完成过渡的唯一负责者，管理窗口便签列表与悬浮窗便签工作区共用。领域事务提交前，它截取完成卡片本身的只读快照（位图像素为卡片尺寸乘 DPI）与原位，并按稳定身份记录列表可见条目（不含折叠分组与隐藏分段）相对视口的纵向位置：便签用便签 ID，日期分组用便签日期键，未设置日期用固定键。列表在提交中同步重建后，先完成布局，再在首帧渲染前让前后都存在、且旧位置或新位置与视口相交的条目带上「旧位置减新位置」的纵向 `RenderTransform` 位移；从视口下方补位进入的条目同样从旧位置移入。快照 1→0 淡出与位移归零是同一 Storyboard 的子时间线，共用 `MotionNoteCompletionExitDuration` 和同一缓动，同时开始、同时结束。没有旧位置的新条目、旧新位置都在视口外的条目和零位移条目不动，横向差值忽略；日期分组整体补位时组内卡片随分组移动，不叠加位移。补位期间命中区域随位移移动。快照不参与布局、命中或焦点；完成事务、写盘时机、唯一最近操作槽和 10 秒撤销时限不变。撤销、切换工作区、隐藏、最小化、整表重建（签名变化）、卸载或系统关闭客户区动画都立即撤下快照并清零位移；tick 就地更新不算打断。系统关闭客户区动画时不截取快照、不产生位移。批量完成（#235）不加离场动画。
 
 现行动效分为九类（hover、press、popup、indicator、reveal、workspace、check tick、完成离场、成功淡出），共 11 个时长 token：
@@ -550,7 +569,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 - 列表第一项始终是唯一主项，使用 `PinkTintSoftBrush` 底、`FloatingDayPrimaryCountdownAccentBrush` 粉红窄强调轨和 §4 的数字色块分格；“距离下班”在无筛选约束时存在则固定排在首行并完整继承主项的字体、强调色、色块和效果，筛选激活时不参与悬浮窗列表，**距离下班与下班收尾均不存在时，第一个普通倒计时仍是唯一视觉主项**。主项标题下方的截止行只显示 `M 月 d 日 HH:mm`（数字与「月」「日」之间留空格、表格数字），不追加“北京时间”标签；无论列表是否出现滚动条，截止时间都必须完整显示。主项标题最多两行；主项同行右侧可显示一枚粉色心形装饰，属装饰层。
 - #229：`超期待！` 徽章与截止日期同行，规则见 §4；截止行跨主项可用正文宽度，剩余时间仍是固定 `194 DIP` 右对齐列。
 - #236/#317/#366：真实工作日到达设置的下班时刻后，直到北京时间次日零点，主项替换成“下班啦”收尾卡；使用 `WorkdayCompletionGlowTopBrush → WorkdayCompletionGlowBottomBrush` 暖金奶油微光与 1 DIP `WhisperBorderBrush` 柔边，保留 `54 DIP` 角色安全区，标题右侧点缀不可命中的「辛苦啦 ♡」蜜桃胶囊（1 DIP `SecondaryCapsuleBorderBrush` 暖边）与 10 × 10 DIP 共享凹弧四芒星矢量（`IconSparkleGeometry`）。当前排版为标题 24、徽章 15、左对齐副文案「今天 HH:mm 已下班 · 好好休息一下吧」13 DIP（不得低于父票 13 DIP 字号底线）；系统对比度隐藏渐变和徽章。不显示倒计时分格、截止日期或编辑/提醒操作。后续用户倒计时仍按原顺序作次项；收尾不计用户数量，任意筛选激活或日历未就绪时退出。收尾卡显示期间（倒计时工作区无筛选且日历覆盖当年），悬浮窗底部状态改为既有的手写体鼓励文案（`FloatingEncouragement`）并按 #316 鼓励语规则退出自动化树，不再重复显示金额；隐私遮罩入口保留在收尾卡内的金额上，与非收尾时段及便签页底栏共用 #229 运行期遮罩（支持指针点击及移出取消、键盘 Tab/Enter/空格与自动化 Invoke，键盘聚焦显示 `2 DIP` `ActiveBrush` 暖边、鼠标点击不残留焦点环，遮罩态整个自动化子树与 ToolTip 不含未遮罩金额，状态不持久化）。月薪为零时收尾卡折叠金额行，不复读底栏鼓励文案、不伪造金额且不暴露金额遮罩按钮，使「加油！美好的事情正在靠近 ~」唯一呈现在底栏手写装饰行。跨下班和午夜重新建立系统展示；收尾期间 tick 保留行实例。正式浮窗 inventory 新增 `floating-workday-complete-day` 场景，原四帧保留。
-- 后续项目采用 `FloatingVectorCardBrush` 半透明暖白矢量衬底（12 DIP 圆角 + 1 DIP `WhisperBorderBrush`），左缘加 2.5 × 20 DIP、55% 不透明度的暖棕短导轨；数字仍用 `SecondaryBlockBrush`，不重复卡片阴影，标题单行省略，194 DIP 剩余时间列和角色安全区不变。
+- 后续项目采用 `FloatingVectorCardBrush` 半透明暖白矢量衬底（12 DIP 圆角 + 1 DIP `WhisperBorderBrush`）。左缘短导轨 `2.5 × 20 DIP`、圆角 1.25 DIP，不参与命中；日间用 55% 不透明度的暖灰棕，系统对比度下改为完全不透明的窗口文字色，关闭后恢复。数字仍用 `SecondaryBlockBrush`，不重复卡片阴影，标题单行省略，194 DIP 剩余时间列和角色安全区不变。
 - 主项与次项的剩余时间都使用固定 `194px` 列右对齐，必须单行显示且不得省略。
 - 动态内容右侧至少保留 `54px` 角色安全区，装饰背景、强调轨和规则线都不参与命中测试。
 - #229：主项标题仍按 `20 DIP` 行高最多两行，保持 16 DIP 正文和 13 DIP 截止行；“距离下班”四字标题完整单行。固定参考场景的主卡实测 `78 DIP`，次卡随主卡底边移动；归一化主卡高度为 `0.2000`、次卡 Y 为 `0.5795`。外壳、面板、标题栏、卡片宽度、次卡高度、玩偶锚点及 `0.007` 容差不变。
@@ -566,11 +585,12 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 - #226：无筛选空态为“还没有待办便签。”，顶栏左侧显示北京时间月日锚点而不复读页签名，不暗示只展示今日记录。浮窗与管理窗共享领域排序：未完成先于已完成，每个状态内日期从新到旧、同日按添加顺序从新到旧、无日期最后；浮窗只展示其中未完成的便签，不为历史日期引入逾期语义。
 - 每条便签是固定宽度 `319px` 的规则线纸面（#335 方案 B：`319 = 2px 左右边框 + 36px 复选框槽位 + 245px 正文列 + 36px「…」列`，正文列右侧留 `8px` 间距，可用文字宽 `237 DIP`，较原右侧 `48px` 印记列方案拓宽 `48 DIP`）。卡片必须完整收在滚动内容视口内；卡片、日期条和滚动热区最右都不得超过 `x=396`。
 - 正文列上缘放置 `18px` 高、宽 `237 DIP`（右留 `8px`）的单行圆角日期条（`RadiusChip` 5 DIP、与下方正文静止间距 `4 DIP`、左右内边距 `7px` + `1px` 边框形成 `8px` 左文字缩进），按条目 pastel 轮换：粉（`StampPinkBrush` 底、`StampPinkTextBrush` 文字）→ 蓝（`StampBlueBrush` / `StampBlueTextBrush`）→ 绿（`StampGreenBrush` / `StampGreenTextBrush`），按列表顺序循环；日间边框同色融于 pastel 圆角条，系统对比度主题开启时映射到 `ControlBorderBrush`（`WindowText`）。日期条以 `TypeCaptionFontSize`（13 DIP）、Regular、表格数字、左对齐单行省略显示 `M 月 d 日 · 周X`（如 `7 月 15 日 · 周一`），无日期历史便签完整显示 `无日期`。长卡顶部滚出视口时，单行日期条按卡片布局位置（不含完成补位的过渡位移，#243）在卡片可见条带内粘性置顶并夹紧在卡片底内边距之前，始终不覆盖搜索槽、底部命令区、复选框、`…` 菜单或相邻卡片；未滚出顶部的卡片位移归零并保持 `4 DIP` 静止间距；日期条继续不可点击、不可聚焦（#149/#335）。
-- 粘性防漏与遮罩解耦（#365）：`FloatingNoteDateStampGuard` 与日期条同步位移，使用合成后的不透明同卡底色，铺满正文列并覆盖卡片内顶沿至日期条下沿外 2 DIP，不可命中/聚焦，封堵圆角外侧残字。顶部存在粘性日期条时，18 DIP 上缘渐隐只作用于日期条底沿以下的滚动正文，日期条自身始终 100% 不透明；到顶/到底、无真实溢出或系统高对比时相应渐隐立即移除，关闭高对比后按真实溢出恢复。
+- 粘性防漏与渐隐分开处理：`FloatingNoteDateStampGuard` 用卡面与底色合成的不透明同卡色，系统对比度下随窗口底色更新。护板铺满正文列及右留白，顶沿固定在卡片内容顶边，底沿跟随日期条，盖过条底 2 DIP 并另留 1 DIP 光栅化余量。条顶与圆角外侧不得漏出残字；护板不可命中、不可聚焦，不盖住两侧的完成勾选与「…」。渐隐从日期条下沿开始，日期条始终完全不透明。
 - 便签列表滚动内容以 `12 DIP` 尾随内边距收尾（#149）：滚到底时末卡与底部状态行、命令区之间保留稳定空隙，不视觉顶住。
 - 便签卡使用 `FloatingVectorCardBrush` 半透明暖白矢量衬底、12 DIP 圆角与 1 DIP 容器柔边，不再依赖外壳烘焙白槽；pastel 只保留在日期条和小芯片。正文/提醒下方的标签使用与管理窗口一致的 `SharedTagChip`：`# ` 前缀、水平 8 / 垂直 2 DIP 内边距、1 DIP 暖边和深暖墨字，空标签集合不加入布局、零占高。
 - 日期印记只帮助扫读，不是侧栏、筛选器或新导航；它不可点击、不可聚焦，也不能覆盖复选框、正文、提醒或 `…` 菜单。
-- 每条便签右侧保留 `36 × 36` 的 `…` 触发按钮（#307 起改用共享冻结三圆点矢量路径 `IconOverflowDotsGeometry`、2px 圆头描边绑定按钮前景，不再使用 `…` 文本字形），不再为每张便签卡预先创建弹层与菜单按钮（#319）；首次打开时懒创建并跨卡复用单一原生 `ContextMenu`（`MotionContextMenu`）及两项 `MenuItem`（`编辑` / `删除`），经 `SharedMenuStyles.Apply`（#309）套用共享暖粉样式（表面圆角 `RadiusOverlay`、项高亮圆角 `RadiusControl`、`删除` 常态消费 `SharedDangerMenuItemStyle` 的 `DangerBrush`、高亮与键盘焦点切到 `MainActionBrush` / `MainActionTextBrush`、打开期间跟随系统高对比度切换，且关闭原生 `MenuPopupAnimationKey` 避免叠加动效）。自动化角色为原生 `Menu` 与 `MenuItem`，名称随当前目标便签同步更新并包含动作与对象（「更多操作：编辑或删除便签 {正文}」/「编辑便签 {正文}」/「删除便签 {正文}」）。方向键上下移动，Enter 或空格激活（`编辑` 复用主窗口编辑流程；`删除` 仍走以取消为安全默认的 `ConfirmationDialog` 与 10 秒撤销；卡片上按 `Delete` 行为不变且菜单打开时不穿透），Esc 立即关闭并把焦点归还触发按钮，点击外部关闭。指针打开消费既有 `PopupMotionBehavior` 进入（140ms）与退出（90ms）动效，键盘打开（Enter / 空格 / Down）、Esc 关闭及系统关闭客户区动画时直接到位；切换工作区或重建列表时自动关闭并清空 `PlacementTarget`。由独立窗口验证项目产出 `FloatingNoteOverflowMenuNativeAndLazy` 与 `FloatingNoteOverflowMenuInteractionsAndMotion` 验证事实。
+- 每条便签右侧的 `36 × 36 DIP`「…」按钮首次打开时才创建原生 `MotionContextMenu`，跨卡复用「编辑」和「删除」两项。铅笔与垃圾桶随菜单文字换色：「删除」常态为 `DangerBrush` 图文，日间悬停或键盘高亮为 `DangerBrush` 实底配 `MainActionTextBrush` 浅白图文；系统对比度下两项都用系统高亮底和高亮文字（§13.3）。自动化角色为原生 `Menu` 与 `MenuItem`，名称随目标便签更新，包含动作与对象（「更多操作：编辑或删除便签 {正文}」/「编辑便签 {正文}」/「删除便签 {正文}」）。
+- 方向键上下移动，Enter 或空格激活。「编辑」复用管理窗口编辑流程；「删除」仍须确认，取消为安全默认，成功后可在 10 秒内撤销。菜单打开时 `Delete` 不穿透；Esc 立即关闭并返焦触发按钮，点击外部关闭。指针打开消费 `PopupMotionBehavior` 进入（140ms）与退出（90ms）动效，关闭原生 `MenuPopupAnimationKey` 避免叠加。键盘打开（Enter / 空格 / Down）、Esc 关闭及系统关闭客户区动画时直接到位；切换工作区或重建列表时自动关闭并清空 `PlacementTarget`。由 `FloatingNoteOverflowMenuNativeAndLazy` 与 `FloatingNoteOverflowMenuInteractionsAndMotion` 验收。
 - 正文和提醒允许自然换行；列表与便签正文继续只使用既有 `FloatingBodyScroller`，不新增内部滚动容器。快速新增输入框允许内部滚动；快速新增展开态字段区的滚动容器（`FloatingNotesCommandScroller`）同为该条例外。
 - 悬浮便签正文和提醒摘要均消费 `TypeCaptionFontSize`（当前 `13 DIP`）；正文行高为 `18 DIP`、提醒摘要行高为 `17 DIP`，均使用显式 `BlockLineHeight`，不得继承主窗口的正文排版尺寸。
 - 快速新增区使用 §4 的 319 DIP 固定闭环暖白外壳、6 DIP 圆角与 18 × 3 DIP 固定珊瑚短标；字段区与固定底部分隔，零规则摘要折叠，展开/收起使用共享高度揭示。
@@ -608,16 +628,18 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 - 命中轨与滚动条列的区分（#157 写入合同）：模板 `FloatingScrollBarHitRail`（`Width=10`）是设计的命中热区几何；WPF 滚动条列的实际宽度可被系统滚动条度量撑得更宽（100% 缩放 17 DIP、125% 缩放 17.6 DIP），超出的部分透明、不可见、不参与可视构图。视口右缘的探针比较以「滚动内容槽右缘 − 设计命中轨宽」为确定性基准，不以随系统度量漂移的列宽为基准；可见 thumb 仍右缘对齐、不得覆盖正文。
 - 滚动条、卡片和日期印记最右不得超过 `x=396`，thumb 在任一状态都不能覆盖正文。
 - 鼠标滚轮与真实 thumb 拖动必须改变同一个 `FloatingBodyScroller` 的偏移；便签列表与便签卡正文不得新增内部滚动容器，快速新增输入框内部滚动与快速新增展开态字段区滚动（`FloatingNotesCommandScroller`）除外。
-- 共享滚动上下文提示（#251/#365）：`ScrollContextHint` 统一接入悬浮主列表与快速新增字段区、管理窗口倒计时/便签列表、提醒中心及规则编辑器列表。只按真实业务内容 span 判断溢出，悬浮首尾固定留白不算内容；新方向的提示在滚动约 1.2 秒后出现。普通共享列表的上缘由边缘 alpha 0.18 在 18 DIP 处过渡至全不透明，下缘由 18 DIP 前全不透明过渡至边缘 alpha 0.10，不另加 22 DIP 挡板或 28 DIP 延长段。到顶、到底、无溢出或一屏容纳时对应遮罩立即归零，不等 reveal 定时器。悬浮 sticky 是独立合成而非共享挡板：18 DIP / 40% 渐隐仅从日期条下沿开始，日期条和上方区域由独立不透明护板保持完全不透明。系统高对比下所有共享遮罩立即清除，关闭后按当前 offset/viewport/extent 恢复；遮罩不改布局、命中、滚动、焦点或 `x=396` 正文右界。`FloatingStickyDateStripAndSharedScrollContextHint` 与 `FloatingScrollContextHintFollowsOverflow` 分别覆盖共享 18 DIP、sticky 18 DIP 与护板、六个真实表面、虚拟化 0→30→0、顶部/中段/底部、快速新增、菜单和高对比往返，实拍只供人工复核。
+- 共享滚动上下文提示（#365）：`ScrollContextHint` 接入悬浮主列表与快速新增字段区、管理窗口倒计时和便签列表、提醒中心及规则编辑器列表。加载、视口尺寸或偏移变化时按实际业务内容判断各方向是否溢出。首尾留白、伸出末卡的日期轨道和补位动画的位移都不算内容；末组折叠时量到组头为止。仅剩底部留白时，即使滚动条尚未到底也撤下下缘提示。
+- 新方向的提示约 1.2 秒后出现。普通视口上、下各用 18 DIP 线性渐隐，从上缘 18%、下缘 10% 不透明度向内过渡至完全不透明；有粘性日期条时，上缘改从条底以 40% 起渐变 18 DIP，条面与护板不参与渐隐。到边或无溢出立即撤下对应遮罩，系统对比度下全部撤下，关闭后按当前位置恢复。遮罩不改变布局、命中、滚动或焦点。`FloatingStickyDateStripAndSharedScrollContextHint` 与 `FloatingScrollContextHintFollowsOverflow` 覆盖六处真实视口、首尾留白、粘性区像素、虚拟化 `0→30→0` 与系统对比度往返。
 
 ### 小尺寸命中区合同（#143）
 
-`520 x 390` 外壳内全部快速操作的命中区按 `36px` 下限执行，相邻命令按钮横向间距 `8px`：
+`520 x 390` 外壳内常规快速操作的命中区下限为 `36 DIP`，相邻命令按钮横向间距 `8 DIP`。紧凑例外见下：
 
 - 头部：托盘/管理/退出图标按钮 `36 x 36`；倒计时/便签页签命中高度 `36`。头部三枚图标按钮之间保持既有紧凑 `3px` 间距例外：目标已达 `36 x 36` 尺寸口径（WCAG 2.5.8 尺寸口径达标），加宽间距会挤压标题列实测可用宽度（现仅约 `3px` 余量）造成标题裁切。
 - 便签卡：完成复选框命中槽位 `36px`（不覆盖日期条或正文）；右侧 `…` 菜单触发器 `36 x 36`，中间正文列为 `245px`（含上缘 `18px` 单行日期条与 `8px` 右留白，正文可用宽 `237px`；固定 `319px` 卡宽不变，#335）。滚动条 `10px` 命中热区维持 §10「局部滚动条」的例外口径。
-- 底部命令区与搜索槽：`＋ 添加便签` / `搜索便签` / `设置` 保持 `38px` 命中高度，搜索输入行与提示行（词钮、清除钮）`36px` 且两态等高；`便签→托盘`、`搜索→设置`、`词钮→清除钮` 等相邻命令间距 `8px`。
-- 几何值由 `Countdown.CSharp.Tests.ps1` 的 #143 源码契约断言钉住；改动上述任一数值须同步该断言块。
+- 底部命令保持 38 DIP 命中高度。快速新增展开时，§4 所列五个操作共用固定末行，逐一检查完整可见、互不重叠、可以点击且右缘不超过 `x=396`；字段区的可见范围按实际滚动视口量，不能把顶槽、分隔线或操作行算进去。
+- 搜索输入行与收起后的提示行均高 36 DIP。提示行的清除钮为 `36 × 36 DIP`，与词钮相隔 8 DIP；展开时的框内清除钮为 `28 × 28 DIP`，输入框右侧留 44 DIP，不遮挡正文。撤销按钮最小命中高度为 28 DIP。
+- `Countdown.CSharp.Tests.ps1` 的 #143 源码契约与真实窗口的可见范围、命中和焦点检查共同验收。
 
 ### 验收边界
 
@@ -639,9 +661,11 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 本节是主窗口与提醒中心的可见元素清单，供实现与验收逐项核对。
 
-主窗口倒计时页：窗口标题 `敏敏子的时光小屋`（标题后带心形装饰，与副标题左缘对齐，#304）与副标题 `重要时刻和今日努力，都在这里慢慢长大`；右上 `窗口置顶` 开关、最小化与关闭；命令栏（`倒计时`、`便签`、等高居中的设置齿轮、`筛选`、`标签` 与同中线的无框纯文字 `N 个倒计时`，右缘对齐内容区，#304）；折叠新增行（名称、截止日期、`＋ 添加倒计时`、展开入口），展开后含标题、截止时刻（可键入 `HH:mm:ss`，#328）、标签与提醒规则；设置 Popup（显示精度、月薪、上下班时间、`保存设置`）；倒计时列表（首行标题与剩余时间分格，首条未到期标题旁带不可命中的「最近期待」微章；次行 `M 月 d 日 HH:mm 截止`、标签、铅笔图标加文字编辑、危险色图标加文字删除）；底部只保留北京时间与业务状态消息及其撤销操作。#222 移除“日间”“当前主题：日间”和“当前工作区”冗余文案；置顶由勾选状态单向驱动，首次打开与之后切换均与实际 Topmost 一致，不新增持久化偏好。两段手写装饰继续不参与布局与命中，顶部装饰落在装饰带波浪线下、编辑卡之上，底部装饰随内容高度落在列表以下；系统对比度开启时装饰带占位收起不留空白（#304）。
+管理窗口共用：主标题 `敏敏子的时光小屋` 与副标题 `重要时刻和今日努力，都在这里慢慢长大` 左缘固定在 `x=30`。标题后分别放 `24 × 21 DIP` 描边心形与 `24 × 22 DIP` 暖粉描边、极淡蜜桃内填的小屋，两者均为 2 DIP 描边，不参与命中或朗读。右上保留 `窗口置顶`、最小化与关闭。命令栏含时钟与便签图文页签、设置齿轮、可显示已应用条件数的 `筛选`、`标签` 和无框记录数，右缘对齐当前内容区。设置弹层含显示精度、月薪、上下班时间、`取消` 和 `保存设置`。底部保留北京时间，右侧按 §4 的静默、筛选摘要、操作反馈与撤销规则显示。系统对比度开启时装饰带占位收起不留空白。
 
-主窗口便签页：头部同倒计时页（标题保持同一水平位置，标题后带小屋装饰，#304）；标签栏激活段为 `便签`，右侧显示 `N 个待办`（命令栏右缘对齐便签内容区，#304）；装饰带（含手写体 `今天也要加油呀！♡`，系统对比度开启时占位收起不留空白）；新增/编辑便签区块（对称 18 DIP 左右留白；正文列吸收剩余宽度、便签日期 `242 DIP`、`＋ 添加`或`保存`、编辑态显示`编辑便签`与同次级按钮内边距的`取消`，#304；次行提醒规则、标签）；状态列表区块（顶部固定工具条：左侧并排分段控件 `未完成 N` / `已完成 N`、右侧搜索便签（#251）；日期分组标题、便签卡与 `编辑` / `删除`）；底部状态条（#227）。
+倒计时页：命令栏显示 `N 个倒计时`；折叠新增行含名称、截止日期、`＋ 添加倒计时` 和展开入口，展开后含标题、可键入的截止时刻 `HH:mm:ss`、标签与提醒规则。列表首行是标题与剩余时间分格，首条未到期标题旁带不可命中的「最近期待」微章；次行是 `M 月 d 日 HH:mm 截止`、标签芯片与「编辑 / 删除」双幽灵动作。两段手写装饰不参与布局与命中，分别落在装饰带波浪线下、编辑卡之上和列表以下。
+
+便签页：命令栏显示 `N 个待办`，装饰带含手写体 `今天也要加油呀！♡`。新增/编辑卡左右各留 18 DIP，首行是正文、便签日期、`＋ 添加` 或 `保存`，编辑时显示 `编辑便签` 与 `取消`；次行是带铃铛的提醒规则入口、标签选择器与规则摘要。列表顶部固定工具条左侧为 `未完成 N` / `已完成 N` 分段，右侧为搜索便签及非空时的清除按钮。选择便签后在工具条下显示批量操作横幅。日期分组内的便签卡保留完成勾选、正文、提醒、标签芯片与「编辑 / 删除」双幽灵动作。
 
 提醒中心：窗口标题 `提醒中心（N 条）`（显示在任务栏，#215）与头部 `提醒中心` 标题、`N 条` 暖粉圆角计数胶囊（`ReminderCenterCountBadge`）；紧凑次级胶囊 `全部知道了` 与轻量幽灵 `收起` 按钮；暖奶油窗底与外置窄轨纵向滚动列表内的 `12 DIP` 清透暖瓷条目卡（`8 DIP` 来源图标块、来源标签 `便签` 或 `倒计时`、H2 来源正文或名称及超两行展开入口、无前导重复时钟图标的 `计划：YYYY 年 M 月 d 日 HH:mm（北京时间）`、四档向下取整相对时间胶囊徽章、`1 DIP` 容器柔边分隔线、`34 DIP` 主处置行与 `30 DIP` 轻量幽灵延伸行，#370）。
 
@@ -819,19 +843,25 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `SpacingFieldRow` | 10 | 区块内字段行距（§5：管理窗倒计时编辑区与规则编辑器表单行距） |
 | `SpacingBlockGap` | 12 | 区块间纵向节奏（§5：管理窗工作区顶距与编辑卡-列表槽、便签日期章节间距、悬浮便签列表底距、规则编辑器区块间距、提醒卡片内容-动作分隔距） |
 | `SpacingCardPadding` | 14 | Level 2 条目卡片内边距（§4/§6：管理窗便签卡、提醒中心条目卡） |
-| `RadiusPill` | 19 | 全圆角胶囊（短边 38 的一半） |
-| `RadiusOverlay` | 12 | 区块表面（管理窗口编辑区、列表区、状态栏）、提醒中心条目卡（#372）与 Popup / 下拉 / 日历浮层、悬浮便签 `…` 菜单 |
+| `RadiusPill` | 19 | 38 DIP 底部主命令胶囊与 `SharedTagChip` 全圆角标签芯片 |
+| `RadiusOverlay` | 12 | 管理窗口编辑区、列表区与状态栏，提醒中心条目卡、规则编辑器引导卡与表单卡，业务弹层、下拉、日历和原生菜单外框 |
 | `RadiusControl` | 9 | 按钮及其焦点环、输入框、分段控件、页签与状态分段容器、单选焦点环 |
-| `RadiusCard` | 8 | 卡片圆角（§5 卡片刻度）：倒计时与便签条目卡、悬浮倒计时行底、提醒中心 40 × 40 来源图标方块（#372 同心圆角内层）、规则行，及确认框的窗口外壳（提醒中心条目外层卡自 #372 起升至 `RadiusOverlay` 12；提醒中心与规则编辑器外壳自 #324 起改由 DWM 原生圆角承担，内容根 Border 保持直角 0） |
-| `RadiusChip` | 5 | 复选框（含置顶开关与便签完成勾选）、标签芯片、悬浮便签上缘日期条（#335）、日历日、小芯片、ToolTip |
+| `RadiusCard` | 8 | 管理窗口倒计时与便签条目卡、悬浮倒计时主行底、提醒中心 40 × 40 来源图标方块、规则行 |
+| `RadiusChip` | 5 | 复选框（含置顶开关与便签完成勾选）、悬浮便签上缘日期条、日历日、小芯片、ToolTip |
 | `RadiusThumb` | 4 | 滚动条 thumb |
 | `FocusBorderThickness` | 2 | 键盘焦点/按压边粗细（`Thickness` 资源，可直接绑定 `BorderThickness`） |
 
-间距 token 以 `sys:Double` 网格值在 `App.xaml` 声明，全应用共享单一真源（#311）：XAML 中经 `SpacingThickness` / `SpacingGridLength` 标记扩展直接引用（不再在 XAML 另写副本字面量），C# 经 `SpacingTokens.Resolve` / `FindResource` 读取；缺失 token 失败闭锁。四个 token 均有真实生产消费方（主窗口、悬浮窗、提醒中心、规则编辑器与共享 `TagSelector`），由独立窗口验证事实 `SpacingTokensWiredAcrossWindows` 通过临时覆写资源并检验实际控件属性变化守住。只在「数值相等且语义一致」的位置改用 token；碰巧同值但语义不同的字面量（图标/箭头矢量尺寸、圆角、10 DIP 滚动条命中轨、控件自身内边距/图文间距、光学微调偏移、悬浮窗 raster 贴图拟合边距、水平列槽与预主题静态恢复窗边距）保持字面量，不强行绑定间距 token。焦点语义沿用 §6：文本框、下拉框、日期框的键盘焦点用 `MainActionFocusBrush`；其他常规非输入控件用 `ActiveBrush`，主操作按钮、浮窗选中胶囊与已勾选置顶继续用 `MainActionFocusBrush`；不得引入默认系统蓝。圆角与焦点资源主要由 App.xaml 的控件模板消费，其他固定布局尺寸仍按对应章节定义，不宣称所有几何均已 token 化（#232）。
+间距 token 以 `sys:Double` 网格值在 `App.xaml` 声明，全应用共享单一真源（#311）：XAML 中经 `SpacingThickness` / `SpacingGridLength` 标记扩展直接引用，C# 经 `SpacingTokens.Resolve` / `FindResource` 读取；缺失 token 失败闭锁。四个 token 均有真实生产消费方（主窗口、悬浮窗、提醒中心、规则编辑器与共享 `TagSelector`），由独立窗口验证事实 `SpacingTokensWiredAcrossWindows` 通过临时覆写资源并检验实际控件属性变化守住。只在「数值相等且语义一致」的位置改用 token；图标尺寸、圆角、10 DIP 滚动条命中轨、控件内边距与图文间距、光学微调、悬浮窗贴图拟合边距、水平列槽与启动窗边距按各自几何定义。键盘焦点按 §4「基础控件状态契约」取色，不引入默认系统蓝。
 
-#250：区块表面、条目卡、输入与按钮、芯片的圆角只消费上表 token，不另写近义值。归并前的原值：管理窗口倒计时编辑区与工作区底（12）、便签编辑区外层（30）、便签编辑与列表表面（12）、显示设置浮层（12）、筛选与标签管理浮层（9）、标签选择浮层（8）、悬浮便签 `…` 菜单（12）归入 `RadiusOverlay`；管理窗口倒计时条目卡（13）、悬浮次倒计时行底（6），以及原先写字面 8 的便签卡、悬浮主行底与便签卡、提醒卡、规则行和三个次级窗口外壳归入 `RadiusCard`（提醒中心条目外层卡自 #372 起升至 `RadiusOverlay` 12，左上 `40 × 40` 来源图标方块同步由字面 10 收正为 `RadiusCard` 8 以建立外 12 内 8 同心圆角）；管理窗口主行动与实心次级按钮的焦点环和表面（12/10、12/9）、便签日期组头按钮（5/3）、页签容器（10）、状态分段容器（13）、提醒方式单选焦点环归入 `RadiusControl`；置顶开关（6）、便签完成勾选（4）、标签芯片（7）归入 `RadiusChip`。以下圆角由自身几何或其他章节合同决定，不算近义 token，本次不动：底层滑动胶囊、其他激活胶囊、命令胶囊与圆形帮助按钮取短边一半（§4，含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块取短边约 1/4（§4；提醒来源图标自 #372 起由字面 10 改绑 `RadiusCard` 8）；徽章胶囊（提醒中心顶栏待处理计数胶囊 9、提醒相对时间 9、悬浮行数徽章 8）；强调轨 1.5；滚动条 thumb；`ComboBoxItem` 7 与下拉/日期框箭头区 `0,9,9,0`（#312）；悬浮窗外壳 28 / 24 / 16 与快速新增区 6px（§10 外壳与快速新增合同）；主窗装饰带 `22,22,0,0` 与玩偶托座 13；焦点装饰层 `MainKeyboardFocusVisual` 6 与悬浮收入焦点环 8；设置恢复与激活失败窗是主题加载前的静态副本（§7），仍写 8；提醒中心与规则编辑器外壳自 #324 起改为不透明无边框窗口并交由 DWM 绘制系统圆角与投影，内容根 `Border` 保持直角 0 以避免回退时出现死角。验证事实 `SharedSurfaceRadiiFollowTokens`（`GeometryPreflight` 的 `SharedSurfaceRadii`）在主窗、悬浮窗、提醒中心与规则编辑器的真实模板上按区块、卡片、次级窗口外壳（0）、控件、芯片核对，任一样本不在对应口径上即报出元素名与实际值。
+圆角按上表语义取用，不增设近义 token。`SharedSurfaceRadiiFollowTokens`（`GeometryPreflight` 的 `SharedSurfaceRadii`）在管理窗口、悬浮窗、提醒中心与规则编辑器的真实模板上按区块、卡片、次级窗口外壳、控件与芯片核对，偏离时报告元素名与实际值。以下几何单独约定：
 
-#232/#303/#309/#319/#320/#360：原生菜单的共享 `ContextMenu` / `MenuItem` 样式独立放在 `SharedMenuStyles.xaml`，由 `SharedMenuStyles.Apply` 接线。可视表面使用纯暖瓷、1 DIP 暖瓷边和透明安全槽内的弥散阴影；未选中项全透明、零边框、上下外边距 1 DIP、内边距 12 × 8 DIP，常规 hover/focus 点亮珊瑚胶囊，危险项点亮砖红并保证浅白图文对比度。前导图标槽为 14 × 14 DIP，悬浮便签「…」补齐铅笔/垃圾桶；不可聚焦 1 DIP 分隔线位于稍后「明天 09:00」与「自定义」、托盘「复位窗口位置」与「退出」之间。托盘四项、顺序、文案和单击恢复不变，但「退出」使用危险样式，旧直角 0 特例已移除并统一圆角。打开期间跟随系统配色变化，`FocusVisualStyle` 置空，键盘焦点沿用原生菜单高亮。悬浮窗快速新增局部输入、错误语义和视觉基线的底部状态/节假日日历绑定保持不变。
+- 滑动胶囊、激活胶囊与圆形帮助按钮按短边一半取圆角（含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块取短边约 1/4。提醒中心顶栏计数与相对时间徽章 9 DIP、悬浮行数徽章 8 DIP、下班收尾的蜜桃徽章 10 DIP；状态短轨 1.5 DIP、次级倒计时导轨 1.25 DIP、标签色块 3 DIP。
+- `ComboBoxItem` 7 DIP，下拉与日期框箭头区 `0,9,9,0`；悬浮窗外壳 28 / 24 / 16 DIP、快速新增区 6 DIP。悬浮次级倒计时与便签矢量卡日间为 12 DIP，系统对比度下改为直角。管理窗口装饰带 `22,22,0,0`、玩偶托座 13 DIP、焦点装饰层 `MainKeyboardFocusVisual` 6 DIP、悬浮收入焦点环 8 DIP。
+- 原生窗铬接管边框时内容根保持直角、无边。回退为单层内容暖边时，提醒中心与规则编辑器保持直角，确认框、设置恢复窗和单实例激活失败窗取 8 DIP 圆角（§4）。
+
+原生菜单的 `ContextMenu` / `MenuItem` 样式由 `SharedMenuStyles.Apply` 统一接入，托盘、稍后提醒与悬浮便签菜单共用 `RadiusOverlay` 暖瓷外框和 `RadiusControl` 高亮圆角。菜单项常态透明、零边框，上下外距各 1 DIP、内距 `12,8`。有图标时前导槽为 `14 × 14 DIP`，与文字相隔 8 DIP；无图标时整槽折叠。指针悬停与键盘聚焦共用原生高亮，不另叠焦点框：普通项用珊瑚底，悬浮「删除」与托盘「退出」由砖红图文切到砖红实底，浅白图文对比度至少 4.5:1。系统对比度下两类均切到高亮底和高亮文字，打开期间实时响应配色变化。
+
+「明天 09:00」与「自定义」之间、托盘「复位窗口位置」与「退出」之间各留一条 1 DIP `PeachLineBrush` 分隔线，系统对比度下为窗口文字色，上下各留 4 DIP。分隔线不可聚焦，方向键跳过，不计入菜单命令数；托盘四项的顺序、文案与单击恢复行为不变。
 
 ### 13.3.1 动效 token 与系统开关
 

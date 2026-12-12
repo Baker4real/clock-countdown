@@ -527,7 +527,7 @@ internal static partial class ValidationReport
                 throw new InvalidOperationException("弹层未在 300ms 内完成入场。");
             }
 
-            return CompositeOverOpaqueBackground(CaptureVisual(child), OpaqueBackdrop());
+            return CompositeOverOpaqueBackground(CapturePopupVisual(child, out _), OpaqueBackdrop());
         }
 
         void FocusFor(Window window, Control target)

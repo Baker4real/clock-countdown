@@ -378,8 +378,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.Attach(FilterPopup, FilterButton, FilterInitialFocusTarget);
         PopupFocusLifecycle.Attach(TagManagerPopup, TagManagerButton, () => NewTagInput, DiscardPendingTagManagerEdits);
         PopupFocusLifecycle.Attach(PreferencesPopup, PreferencesButton, () => DisplayPrecision);
-        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainLayoutSurface, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainLayoutSurface, MainCommandBarZone);
+        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainWindowScrollHost, MainCommandBarZone);
+        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost);
         PopupFocusLifecycle.ClipToCanvas(NoteTags.Popup, MainLayoutSurface);
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
@@ -4261,6 +4261,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         FilterButtonText.Text = count == 0 ? "筛选" : $"筛选 · {count}";
         FilterButton.SetResourceReference(Control.BackgroundProperty, count > 0 ? "PeachTintBrush" : "SecondaryCapsuleBrush");
         FilterButton.SetResourceReference(Control.BorderBrushProperty, count > 0 ? "PeachRailBrush" : "SecondaryCapsuleBorderBrush");
+        MotionBehavior.SetCommandActive(FilterButton, count > 0);
         FilterButtonText.FontWeight = count > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         AutomationProperties.SetName(FilterButton, count == 0 ? "打开筛选" : $"打开筛选，已应用 {count} 项");
         RenderStatusFilterSummary();

@@ -2186,8 +2186,6 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
                                     BorderThickness="0"
-                                    Focusable="False"
-                                    KeyboardNavigation.IsTabStop="False"
                                     Visibility="Collapsed"
                                     Style="{StaticResource MainIconButton}"
                                     AutomationProperties.Name="清除便签搜索"
@@ -2578,11 +2576,11 @@
                   </StackPanel>
                   <Border x:Name="FilterResetSeparator"
                           Height="1"
-                          Margin="0,9,0,0"
+                          Margin="{local:SpacingThickness Top=SpacingBlockGap}"
                           Background="{DynamicResource PeachLineBrush}"
                           IsHitTestVisible="False" />
                   <Button x:Name="ClearFilterButton"
-                          Margin="0,9,0,0"
+                          Margin="{local:SpacingThickness Top=SpacingBlockGap}"
                           HorizontalAlignment="Right"
                           Content="重置筛选"
                           Style="{DynamicResource SecondaryButton}" />

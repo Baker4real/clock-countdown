@@ -826,6 +826,21 @@ internal static class MotionBehavior
             typeof(MotionBehavior),
             new PropertyMetadata(null));
 
+    private static readonly DependencyProperty IsCommandActiveProperty = DependencyProperty.RegisterAttached(
+        "IsCommandActive", typeof(bool), typeof(MotionBehavior), new PropertyMetadata(false));
+
+    internal static void SetCommandActive(Button button, bool active)
+    {
+        if ((bool)button.GetValue(IsCommandActiveProperty) == active) return;
+        button.SetValue(IsCommandActiveProperty, active);
+        // 控制器在 Surface 上写入本地画刷；命令状态变化不能等下一次鼠标移入才刷新。
+        if (button.IsLoaded && button.Template?.FindName("InteractionSurface", button) is FrameworkElement host &&
+            host.ReadLocalValue(ControllerProperty) is MotionController controller)
+        {
+            controller.RefreshSelection();
+        }
+    }
+
     public static void SetIsEnabled(DependencyObject element, bool value) =>
         element.SetValue(IsEnabledProperty, value);
 
@@ -1041,7 +1056,9 @@ internal static class MotionBehavior
         private void OnMouseLeave(object sender, System.Windows.Input.MouseEventArgs args) =>
             OnStateChanged(sender, EventArgs.Empty);
 
-        private void OnCheckedChanged(object? sender, EventArgs args)
+        private void OnCheckedChanged(object? sender, EventArgs args) => RefreshSelection();
+
+        public void RefreshSelection()
         {
             if (_control is null || _surface is null)
             {
@@ -1109,13 +1126,14 @@ internal static class MotionBehavior
                 return;
             }
 
+            var commandActive = (bool)_control.GetValue(IsCommandActiveProperty);
             var targetBackground = ResolveTargetBrush(
-                GetHoverBackgroundResourceKey(_host) ?? "CardAltBrush",
+                commandActive ? null : GetHoverBackgroundResourceKey(_host) ?? "CardAltBrush",
                 GetPressedBackgroundResourceKey(_host),
                 GetCheckedBackgroundResourceKey(_host),
                 _control.Background);
             var targetBorder = ResolveTargetBrush(
-                GetHoverBorderBrushResourceKey(_host) ?? "ActiveHoverBrush",
+                commandActive ? "ActiveHoverBrush" : GetHoverBorderBrushResourceKey(_host) ?? "ActiveHoverBrush",
                 null,
                 GetCheckedBorderBrushResourceKey(_host),
                 _control.BorderBrush);

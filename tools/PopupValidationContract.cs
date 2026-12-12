@@ -61,7 +61,7 @@ public static class PopupValidationAssemblyResolver
     public static Type Type(Assembly product, string name)
     {
         var rootName = name.Split('+')[0];
-        if (rootName is "WindowValidationInput" or "ValidationReport" or "ApplicationValidation" or
+        if (rootName is "WindowValidationInput" or "WindowScenarioAccess" or "ValidationReport" or "ApplicationValidation" or
             "ValidationExercises" or "MonitorGeometryValidation" or "VisualReferenceBaseline")
             return _validation.GetType("MinminCountdown." + name, true);
         return product.GetType("MinminCountdown." + name, true);
@@ -192,12 +192,29 @@ public static class PopupValidationContractHarness
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void OpenOverflowTriggerOnce(WeakReference triggerRef, Dispatcher dispatcher, MethodInfo pump)
+    private static void CheckOverflowMenuIcons(WeakReference triggerRef, Window window, MethodInfo pump, MethodInfo findMenu)
     {
-        if (triggerRef.Target is Button trigger)
+        if (triggerRef.Target is not Button trigger)
+            throw new InvalidOperationException("Note overflow trigger disappeared before opening.");
+        trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        pump.Invoke(null, new object[] { window.Dispatcher });
+        if (findMenu.Invoke(null, new object[] { window }) is not ContextMenu menu ||
+            !menu.IsOpen || !ReferenceEquals(menu.PlacementTarget, trigger))
+            throw new InvalidOperationException("Expected the note overflow menu for the clicked trigger.");
+
+        var items = menu.Items.OfType<MenuItem>().ToArray();
+        if (items.Length != 2)
+            throw new InvalidOperationException("Expected edit and delete commands in the note overflow menu.");
+        CheckIcon(items[0], "编辑", "IconPencilGeometry");
+        CheckIcon(items[1], "删除", "IconTrashGeometry");
+
+        static void CheckIcon(MenuItem item, string header, string geometryKey)
         {
-            trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            pump.Invoke(null, new object[] { dispatcher });
+            if (!Equals(item.Header, header) || item.Icon is not System.Windows.Shapes.Path icon ||
+                !item.IsAncestorOf(icon) || !icon.IsVisible || icon.ActualWidth <= 0 || icon.ActualHeight <= 0 ||
+                icon.Width != 14 || icon.Height != 14 || icon.Stroke == null || icon.StrokeThickness <= 0 ||
+                !ReferenceEquals(icon.Data, Application.Current.FindResource(geometryKey)))
+                throw new InvalidOperationException(header + " must show the shared 14x14 " + geometryKey + " outline.");
         }
     }
 
@@ -258,7 +275,8 @@ public static class PopupValidationContractHarness
                     throw new InvalidOperationException("Expected two live note overflow triggers.");
                 if (index == 0)
                 {
-                    OpenOverflowTriggerOnce(batch[1], window.Dispatcher, pump);
+                    var findMenu = AppType("WindowScenarioAccess").GetMethod("FindActiveNoteOverflowMenu", staticFlags);
+                    CheckOverflowMenuIcons(batch[1], window, pump, findMenu);
                 }
                 retired.AddRange(batch);
                 // Stable ticks intentionally reuse note rows. A real workspace

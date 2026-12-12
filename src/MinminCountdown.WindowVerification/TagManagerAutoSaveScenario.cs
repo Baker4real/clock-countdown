@@ -485,6 +485,26 @@ internal static class TagManagerAutoSaveScenario
 
                 // 5) 含未提交/无效输入时点击“删除”：不陷入焦点死循环、不意外提交改名，
                 // 保持取消为安全默认的确认框，以及确认后“只解除关联、不删记录”语义。
+                void CheckDefaultColor(string stage, string expected)
+                {
+                    if (PopupMotionBehavior.IsClosing(popup))
+                    {
+                        Check(failures, "等待标签弹层关闭", WindowValidationInput.WaitForPopupClosed(popup), stage);
+                    }
+                    if (!popup.IsOpen)
+                    {
+                        OpenTagManager(main, popup, trigger, newTagInput, failures);
+                    }
+
+                    var selected = VisualDescendants<RadioButton>(popup.Child)
+                        .Where(radio => radio.IsVisible && radio.IsChecked == true)
+                        .Select(radio => AutomationProperties.GetName(radio)).ToArray();
+                    Check(failures, $"{stage}按现有标签数默认选中{expected}",
+                        selected.Length == 1 && selected[0] == expected,
+                        $"selected={string.Join(",", selected)}");
+                }
+
+                CheckDefaultColor("删除前", "便签黄色");
                 Keyboard.Focus(workInput);
                 SettleLayout(main);
                 workInput.Text = string.Empty;
@@ -513,16 +533,14 @@ internal static class TagManagerAutoSaveScenario
                     $"dialogVerified={cancelDialogVerified}, stateChanged={stateChangedCount}, tags={afterCancel.Tags.Count}");
 
                 // 确认删除：仅删除标签并从倒计时/便签解除关联，不删除倒计时与便签记录。
-                if (!popup.IsOpen)
-                {
-                    OpenTagManager(main, popup, trigger, newTagInput, failures);
-                }
+                CheckDefaultColor("取消删除后", "便签黄色");
                 workRow = FindTagRowByTagId(rows, workTag.Id);
                 workDelete = RowDeleteButton(workRow);
                 ValidationExercises.QueueConfirmationDialogResponse(main, confirm: true);
                 SimulateDeleteMouseClick(workDelete);
                 SettleLayout(main);
 
+                CheckDefaultColor("确认删除后", "蜜桃色");
                 var finalMemory = workspace.Snapshot.Settings;
                 var finalDisk = DesktopWorkspace.Load(settingsPath).Snapshot.Settings;
                 Check(

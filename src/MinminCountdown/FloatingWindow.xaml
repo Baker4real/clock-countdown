@@ -425,9 +425,11 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
-          <!-- 撤销独占首行，有提示时仅压缩下方表单的滚动视口。 -->
+          <!-- 收起态撤销独占首行；展开态同一入口落在短标右侧，仍保持原键盘顺序。 -->
           <Grid x:Name="FloatingDeleteUndoLine"
                 Grid.Row="0"
+                Panel.ZIndex="1"
+                VerticalAlignment="Top"
                 Margin="9,0,0,0"
                 Visibility="Collapsed">
             <Grid.ColumnDefinitions>
@@ -450,8 +452,10 @@
                     Visibility="Collapsed" />
           </Grid>
           <Border x:Name="FloatingNoteEntry"
-                  Grid.Row="1"
+                  Grid.Row="0"
+                  Grid.RowSpan="2"
                   Width="319"
+                  MaxHeight="{Binding MaxHeight, ElementName=FloatingNotesCommandArea}"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Bottom"
                   Margin="9,0,0,0"
@@ -470,12 +474,21 @@
               </Grid.RowDefinitions>
               <Border x:Name="FloatingQuickAddTopShell"
                       Grid.Row="0"
-                      Height="24"
                       Background="{DynamicResource PanelBrush}"
                       BorderBrush="{DynamicResource PeachLineBrush}"
                       BorderThickness="0,0,0,1"
                       CornerRadius="6,6,0,0"
                       IsHitTestVisible="False">
+                <Border.Style>
+                  <Style TargetType="Border">
+                    <Setter Property="Height" Value="24" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Visibility, ElementName=FloatingDeleteUndoButton}" Value="Visible">
+                        <Setter Property="Height" Value="29" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
                 <Border x:Name="FloatingQuickAddShortMarker"
                         Width="18"
                         Height="3"
@@ -572,8 +585,18 @@
               </Setter>
             </Style>
           </ScrollViewer.Resources>
-          <Border x:Name="FloatingNoteFields"
-                  Padding="2,3,2,6">
+          <Border x:Name="FloatingNoteFields">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Padding" Value="2,3,2,6" />
+                <Style.Triggers>
+                  <!-- 顶壳为 28 DIP 撤销按钮和分隔线多用 5 DIP，仅从字段的尾部留白借回。 -->
+                  <DataTrigger Binding="{Binding Visibility, ElementName=FloatingDeleteUndoButton}" Value="Visible">
+                    <Setter Property="Padding" Value="2,3,2,1" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
             <StackPanel>
               <Grid>
                 <TextBox x:Name="FloatingNoteText"
@@ -766,7 +789,7 @@
                       Padding="12,0"
                       Style="{DynamicResource SecondaryButton}"
                       ToolTip="打开管理窗口">
-                <StackPanel Orientation="Horizontal">
+                <StackPanel x:Name="FloatingSettingsContent" Orientation="Horizontal">
                   <!-- 齿轮外轮廓与居中的孔同心于 15x15 框的 (7.5,7.5)：外轮廓曾以 (7.5,6) 为中心，孔偏下 1.5 DIP。 -->
                   <Grid Width="15"
                         Height="15"

@@ -789,7 +789,7 @@ internal static class Program
             RunFact(
                 TextBoxSinglePaddingFactName,
                 TextBoxSinglePaddingFactMeaning,
-                () => ControlBoxModelScenario.RunTextPadding(TextBoxSinglePaddingFactMeaning));
+                () => ControlBoxModelScenario.RunTextPadding(theme, TextBoxSinglePaddingFactMeaning));
             RunFact(MotionFoundationFactName, MotionFoundationFactMeaning, () =>
             {
                 var passed = MotionFoundationScenario.Run(theme);

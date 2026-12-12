@@ -136,18 +136,21 @@ internal static class Issue365ScrollContextScenario
         CheckNoOverflow("main-notes-to-0", mainNotes, failures);
         CheckNoOverflow("floating-notes-to-0", floatingBody, failures);
 
-        floating.SetQuickAddExpanded(true);
         var draft = Required<TextBox>(floating, "FloatingNoteText");
+        var commandScroller = Required<ScrollViewer>(floating, "FloatingNotesCommandScroller");
         try
         {
+            floating.SetQuickAddExpanded(true);
             draft.Text = new string('敏', 60);
             Settle(floating);
             var fields = Required<Border>(floating, "FloatingNoteFields");
-            VerifyNearBottom("floating-quick-add", floating, Required<ScrollViewer>(floating, "FloatingNotesCommandScroller"),
+            VerifyNearBottom("floating-quick-add", floating, commandScroller,
                 (FrameworkElement)fields.Child, false, failures);
         }
         finally
         {
+            commandScroller.ScrollToHome();
+            Settle(floating);
             draft.Clear();
             floating.CollapseQuickAddForValidation();
         }
@@ -342,19 +345,28 @@ internal static class Issue365ScrollContextScenario
         bool contentBelow,
         ICollection<string> failures)
     {
-        scroller.ScrollToVerticalOffset(scroller.ScrollableHeight - 5);
-        Settle(window);
-        var presenter = Presenter(scroller) ?? throw new InvalidOperationException($"{label} 缺少实际滚动内容呈现器。");
-        var remaining = scroller.ScrollableHeight - scroller.VerticalOffset;
-        var bottom = Bounds(lastItem, presenter).Bottom;
-        Check(Math.Abs(remaining - 5) <= 0.5 && lastItem.IsVisible && bottom > 0 &&
-              (contentBelow ? bottom > presenter.ActualHeight + 0.5 : bottom <= presenter.ActualHeight + 0.5),
-            $"{label} 距底 5 DIP 场景不符：剩余={remaining:0.##}，末项底={bottom:0.##}，视口高={presenter.ActualHeight:0.##}。",
-            failures);
+        var originalOffset = scroller.VerticalOffset;
+        try
+        {
+            scroller.ScrollToVerticalOffset(scroller.ScrollableHeight - 5);
+            Settle(window);
+            var presenter = Presenter(scroller) ?? throw new InvalidOperationException($"{label} 缺少实际滚动内容呈现器。");
+            var remaining = scroller.ScrollableHeight - scroller.VerticalOffset;
+            var bottom = Bounds(lastItem, presenter).Bottom;
+            Check(Math.Abs(remaining - 5) <= 0.5 && lastItem.IsVisible && bottom > 0 &&
+                  (contentBelow ? bottom > presenter.ActualHeight + 0.5 : bottom <= presenter.ActualHeight + 0.5),
+                $"{label} 距底 5 DIP 场景不符：剩余={remaining:0.##}，末项底={bottom:0.##}，视口高={presenter.ActualHeight:0.##}。",
+                failures);
 
-        // 必须等到上缘渐隐出现，不能把滚动后短暂的无遮罩当作下缘已清除。
-        ExpectMask(label + (contentBelow ? "-trailing-content" : "-trailing-blank"),
-            window, scroller, true, contentBelow, false, null, null, failures);
+            // 必须等到上缘渐隐出现，不能把滚动后短暂的无遮罩当作下缘已清除。
+            ExpectMask(label + (contentBelow ? "-trailing-content" : "-trailing-blank"),
+                window, scroller, true, contentBelow, false, null, null, failures);
+        }
+        finally
+        {
+            scroller.ScrollToVerticalOffset(originalOffset);
+            Settle(window);
+        }
     }
 
     private static void ExpectMask(

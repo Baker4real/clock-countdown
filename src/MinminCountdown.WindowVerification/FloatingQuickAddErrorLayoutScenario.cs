@@ -21,6 +21,11 @@ internal static class FloatingQuickAddErrorLayoutScenario
 {
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
+    private sealed class UndoClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = FixtureUtc;
+    }
+
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
     {
         var settingsPath = Path.Combine(
@@ -29,9 +34,8 @@ internal static class FloatingQuickAddErrorLayoutScenario
         FloatingWindow? floating = null;
         try
         {
-            var workspace = DesktopWorkspace.Load(
-                settingsPath,
-                new SettingsStore(clock: new FixedClock(FixtureUtc)));
+            var clock = new UndoClock();
+            var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
             var today = workspace.Snapshot.BeijingNow.Date;
             SeedNote(workspace, "下午和同事同步下周安排。", today);
             SeedNote(workspace, "核对本周版本清单与发布准备。", today.AddDays(-1));
@@ -72,6 +76,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Require(addToggle.ActualHeight >= 37.5 && searchButton.ActualHeight >= 37.5 && settingsButton.ActualHeight >= 37.5,
                 $"收起态底部命令三按钮命中高度必须保持 38 DIP：toggle={addToggle.ActualHeight:0.##}，search={searchButton.ActualHeight:0.##}，settings={settingsButton.ActualHeight:0.##}。");
             var collapsedBarBounds = Bounds(commandBar, root);
+            RequireSettingsContent(settingsButton, "收起态");
             var collapsedCommandHeight = Math.Max(commandArea.ActualHeight, commandScroller.ActualHeight);
             Require(collapsedCommandHeight <= 170.5,
                 $"收起态命令区高度不应超过 170 DIP：actual={collapsedCommandHeight:0.##}。");
@@ -121,6 +126,10 @@ internal static class FloatingQuickAddErrorLayoutScenario
             Require(expandedCommandLimitHeight <= 170.5,
                 $"展开态命令区高度必须守住 170 DIP 限高，实际为 {expandedCommandLimitHeight:0.##}。");
             var footerButtons = new[] { tagsSelector.PopupTrigger, addButton, addToggle, searchButton, settingsButton };
+            var tagText = VisualDescendants<TextBlock>(tagsSelector.PopupTrigger).Single(text => text.Text == "选择标签");
+            var tagBounds = Bounds(tagText, tagsSelector.PopupTrigger);
+            Require(tagText.IsVisible && tagBounds.Left >= 0 && tagBounds.Right <= tagsSelector.PopupTrigger.ActualWidth + 0.5,
+                $"选择标签文案被裁切：text={tagBounds}, button={tagsSelector.PopupTrigger.RenderSize}。");
             var previousRight = Bounds(noteEntry, root).Left;
             foreach (var button in footerButtons)
             {
@@ -147,6 +156,8 @@ internal static class FloatingQuickAddErrorLayoutScenario
                 $"快速新增正文框须能完整显示两行：blankHeight={emptyTextHeight:0.##}，viewport={textViewport}，first={firstLine}，second={secondLine}。");
 
             Capture(floating, root, captureDirectory, "floating-quick-add-two-lines.png");
+            VerifyUndoLayout(floating, workspace, clock, root, footerButtons);
+            RequireSettingsContent(settingsButton, "展开态");
             var longText = new string('敏', 60);
             noteText.Text = longText;
             Settle(floating);
@@ -298,10 +309,87 @@ internal static class FloatingQuickAddErrorLayoutScenario
         {
             if (floating is not null)
             {
+                floating.FloatingNotesCommandScroller.ScrollToHome();
+                floating.SetQuickAddExpanded(false);
                 floating.Close();
                 WindowValidationInput.Pump(floating.Dispatcher);
             }
+            theme.Apply();
             DeleteSettingsFiles(settingsPath);
+        }
+    }
+
+    private static void RequireSettingsContent(Button settings, string state)
+    {
+        var text = VisualDescendants<TextBlock>(settings).Single(item => item.Text == "设置");
+        var gear = VisualDescendants<Grid>(settings).Single(grid => grid.Width == 15 && grid.Height == 15);
+        var bounds = Bounds(text, settings);
+        var icon = Bounds(gear, settings);
+        var hit = new Rect(settings.RenderSize);
+        hit.Inflate(0.5, 0.5);
+        Require(text.IsVisible && gear.IsVisible && bounds.Width > 0 && hit.Contains(bounds) && hit.Contains(icon) &&
+                (icon.Right <= bounds.Left || icon.Bottom <= bounds.Top) && AutomationProperties.GetName(settings) == "设置",
+            $"{state}设置图文应完整分列：button={settings.RenderSize}, text={bounds}。");
+    }
+
+    private static void VerifyUndoLayout(FloatingWindow floating, DesktopWorkspace workspace, UndoClock clock,
+        FrameworkElement root, Button[] footerButtons)
+    {
+        var viewer = floating.FloatingNotesCommandScroller;
+        var undo = floating.FloatingDeleteUndoButton;
+        var id = workspace.Snapshot.Settings.Notes.First().Id;
+        var failures = new List<string>();
+        var originalFocus = Keyboard.FocusedElement;
+        try
+        {
+            ActivateForKeyboard(floating);
+            Keyboard.Focus(floating.FloatingNoteText);
+            Require(workspace.ApplyWithUndo(new SetNoteCompletionChange(id, true), WorkspaceUndoSurface.Floating).Succeeded,
+                "快速新增夹具未能完成便签。");
+            CheckLayout("完成", true);
+            Click(undo, floating);
+            Require(workspace.Snapshot.Settings.Notes.Any(note => note.Id == id && !note.IsCompleted), "撤销完成未恢复便签。");
+            CheckLayout("撤销后", false);
+            Require(workspace.ApplyWithUndo(new DeleteNoteChange(id), WorkspaceUndoSurface.Floating).Succeeded,
+                "快速新增夹具未能删除便签。");
+            CheckLayout("删除", true);
+            clock.UtcNow = clock.UtcNow.AddSeconds(10);
+            workspace.ExpireUndoIfDue();
+            Require(workspace.UndoOffer is null, "删除撤销未在十秒后到期。");
+            CheckLayout("到期后", false);
+            Require(failures.Count == 0, string.Join(" | ", failures));
+        }
+        finally
+        {
+            floating.DismissDeleteUndoForValidation();
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
+            viewer.ScrollToHome();
+            Settle(floating);
+        }
+
+        void CheckLayout(string state, bool offered)
+        {
+            Settle(floating);
+            var viewport = Bounds(viewer, root);
+            var action = Bounds(undo, root);
+            var message = Bounds(floating.FloatingDeleteUndoText, root);
+            var marker = Bounds(floating.FloatingQuickAddShortMarker, root);
+            Require(floating.FloatingDeleteUndoText.IsVisible && message.Width > 0 && message.Left >= marker.Right &&
+                    message.Bottom <= viewport.Top && message.Right <= (offered ? action.Left : 396.5),
+                $"{state}提示文字与短标、操作或字段重叠：message={message}, marker={marker}, undo={action}。");
+            var fields = new FrameworkElement[] { floating.FloatingNoteText, floating.FloatingNoteDate, floating.FloatingManageReminderRules };
+            if (floating.FloatingNotesCommandArea.ActualHeight > 170.5 || !floating.FloatingNoteText.IsKeyboardFocusWithin ||
+                fields.Any(field => !field.IsVisible || Bounds(field, root).Top < viewport.Top - 0.5 ||
+                    Bounds(field, root).Bottom > viewport.Bottom + 0.5) || undo.IsVisible != offered ||
+                offered && (action.Height < 27.5 || action.Right > 396.5 || action.Bottom > viewport.Top + 0.5 ||
+                    root.InputHitTest(new Point(action.Left + action.Width / 2, action.Top + action.Height / 2))
+                        is not DependencyObject hit || !IsSameOrDescendant(hit, undo)))
+            {
+                failures.Add($"{state}字段或撤销不可达：viewport={viewport}, date={Bounds(floating.FloatingNoteDate, root)}, undo={action}, focus={floating.FloatingNoteText.IsKeyboardFocusWithin}");
+            }
+            foreach (var button in footerButtons)
+                RequireCompletelyVisibleAndClickable(button, root, floating.TaskCard, state + AutomationProperties.GetName(button));
         }
     }
 

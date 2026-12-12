@@ -347,8 +347,11 @@ public sealed partial class FloatingWindow : Window
             ? FloatingNoteEntry.Width - FloatingNoteEntry.BorderThickness.Right - FloatingNoteActionRow.Padding.Right
             : double.NaN;
         FloatingCommandButtons.HorizontalAlignment = expanded ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        FloatingDeleteUndoLine.Margin = expanded ? new Thickness(48, 1, 22, 0) : new Thickness(9, 0, 0, 0);
         FloatingNotesDecoRow.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
-        FloatingSettingsLabel.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        // 展开底栏只有 38 DIP 宽的设置槽；图文纵排，保留选择标签和各按钮的原有命中区。
+        FloatingSettingsContent.Orientation = expanded ? Orientation.Vertical : Orientation.Horizontal;
+        FloatingSettingsLabel.Margin = expanded ? new Thickness(0, 1, 0, 0) : new Thickness(6, 0, 0, 0);
         FloatingOpenSettings.ToolTip = expanded ? "设置" : "打开管理窗口";
         FloatingOpenSettings.Padding = expanded ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         FloatingAddNoteToggle.Padding = expanded ? new Thickness(0) : new Thickness(14, 0, 14, 0);

@@ -20,6 +20,9 @@ internal static class MainWindowIssue364PolishScenario
 {
     private static readonly string[] ColorNames = ["暖白色", "蜜桃色", "便签黄色", "珊瑚色"];
     private static readonly string[] ColorValues = ["#FFF7E8", "#FBAE90", "#FEF5DC", "#F9DFDB"];
+    private static readonly ApplicationTheme.SystemContrastPalette ContrastPalette = new(
+        Color.FromRgb(8, 12, 20), Colors.White, Color.FromRgb(18, 28, 42), Colors.White,
+        Colors.Yellow, Colors.Black, Colors.Silver);
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)
     {
@@ -64,6 +67,49 @@ internal static class MainWindowIssue364PolishScenario
     {
         var main = fixture.Main;
         var floating = fixture.Floating;
+        var originalMain = main.CurrentWorkspace;
+        var originalFloating = WindowScenarioAccess.CurrentWorkspace(floating);
+        var originalFocus = Keyboard.FocusedElement;
+        var editorExpanded = main.MainCountdownTimeTagRow.IsVisible;
+        var quickAddExpanded = floating.FloatingNoteEntry.IsVisible;
+        var originalTags = fixture.Workspace.Snapshot.Settings.Tags.Select(tag => tag.Id).ToHashSet();
+        var completed = false;
+        try
+        {
+            ProbePaletteAndSwatches(fixture, failures);
+            completed = true;
+        }
+        finally
+        {
+            foreach (var popup in new[] { main.TagManagerPopup, main.FilterPopup, main.CountdownTags.Popup,
+                         main.NoteTags.Popup, floating.FloatingTags.Popup })
+            {
+                if (popup.IsOpen) WindowValidationInput.ClosePopupForCleanup(popup);
+            }
+            floating.FloatingNotesCommandScroller.ScrollToHome();
+            floating.ShowWorkspace(originalFloating);
+            if (quickAddExpanded) floating.SetQuickAddExpanded(true);
+            main.ShowWorkspace(originalMain, immediateIndicator: true);
+            main.SetCountdownEditorExpanded(editorExpanded);
+            // 后续五芯片换行只复用成功路径创建的前四枚标签；中途抛错则清理全部新增项。
+            foreach (var tag in fixture.Workspace.Snapshot.Settings.Tags.ToArray())
+            {
+                if (originalTags.Contains(tag.Id)) continue;
+                if (completed && tag.Name is "暖白标签" or "指针珊瑚" or "键盘便签黄" or "轮换珊瑚") continue;
+                Apply(fixture.Workspace, new DeleteTagChange(tag.Id), main.Dispatcher);
+            }
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
+            SettleLayout(main);
+        }
+    }
+
+    private static void ProbePaletteAndSwatches(
+        DualWindowValidationFixture fixture,
+        ICollection<string> failures)
+    {
+        var main = fixture.Main;
+        var floating = fixture.Floating;
         var workspace = fixture.Workspace;
         var popup = Required<Popup>(main, "TagManagerPopup");
         var trigger = Required<Button>(main, "TagManagerButton");
@@ -81,7 +127,6 @@ internal static class MainWindowIssue364PolishScenario
             $"新建区应提供四个中文可访问名单选圆点，actual={palette.Length}", failures);
         if (palette.Length != 4)
         {
-            WindowValidationInput.ClosePopupForCleanup(popup);
             return;
         }
 
@@ -158,9 +203,7 @@ internal static class MainWindowIssue364PolishScenario
                 $"从磁盘重读 {name} 应保留颜色 {color ?? "null"}", failures);
         }
 
-        var system = new ApplicationTheme.SystemContrastPalette(
-            Color.FromRgb(8, 12, 20), Colors.White, Color.FromRgb(18, 28, 42), Colors.White,
-            Colors.Yellow, Colors.Black, Colors.Silver);
+        var system = ContrastPalette;
         void VerifyOpenSurface(Popup surface, string label, Func<TagRecord, Border?> findSwatch)
         {
             SettleLayout(main);
@@ -278,12 +321,9 @@ internal static class MainWindowIssue364PolishScenario
             });
         }
 
-        var expand = Required<Button>(main, "CountdownEditorExpandButton");
-        var wasExpanded = Required<FrameworkElement>(main, "MainCountdownTimeTagRow").IsVisible;
-        if (!wasExpanded) expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        main.SetCountdownEditorExpanded(true);
         SettleLayout(main);
         VerifySelector(Required<TagSelector>(main, "CountdownTags"));
-        if (!wasExpanded) expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
         SettleLayout(main);
         VerifySelector(Required<TagSelector>(main, "NoteTags"));
@@ -291,15 +331,6 @@ internal static class MainWindowIssue364PolishScenario
         floating.SetQuickAddExpanded(true);
         SettleFloating(floating);
         VerifySelector(Required<TagSelector>(floating, "FloatingTags"));
-        floating.SetQuickAddExpanded(false);
-        floating.ShowWorkspace(WorkspaceKind.Countdowns);
-        main.ShowWorkspace(WorkspaceKind.Countdowns, immediateIndicator: true);
-
-        // 还原后续 #364 五芯片换行场景的四个初始标签。
-        foreach (var tag in tags.Where(tag => tag.Name is "键盘蜜桃" or "旧色" or "未设色"))
-        {
-            Apply(workspace, new DeleteTagChange(tag.Id), main.Dispatcher);
-        }
     }
 
     private static void VerifySharedChips(
@@ -407,9 +438,7 @@ internal static class MainWindowIssue364PolishScenario
                 $"panel={noTagPanel is not null}, children={noTagPanel?.Children.Count}, height={noTagPanel?.ActualHeight}）", failures);
         }
 
-        var palette = new ApplicationTheme.SystemContrastPalette(
-            Color.FromRgb(8, 12, 20), Colors.White, Color.FromRgb(18, 28, 42), Colors.White,
-            Colors.Yellow, Colors.Black, Colors.Silver);
+        var palette = ContrastPalette;
         using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
         {
             contrast.ChangeColors(palette);

@@ -195,7 +195,7 @@ internal static class ControlBoxModelScenario
         return Result(meaning, failures);
     }
 
-    internal static (bool Passed, string Explanation) RunTextPadding(string meaning)
+    internal static (bool Passed, string Explanation) RunTextPadding(ApplicationTheme theme, string meaning)
     {
         var failures = new List<string>();
         var tempRoot = NewTempRoot("text-padding");
@@ -204,9 +204,10 @@ internal static class ControlBoxModelScenario
         ReminderRulesEditorWindow? editor = null;
         ReminderCenterWindow? center = null;
         HolidayCalendar? calendar = null;
-        using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
         try
         {
+            using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+            theme.Apply();
             var workspace = LoadWorkspace(tempRoot);
             var createTag = workspace.Apply(new CreateTagChange("工作", "#F4B183"));
             if (!createTag.Succeeded)
@@ -355,6 +356,7 @@ internal static class ControlBoxModelScenario
         }
         finally
         {
+            theme.Apply();
             if (center is not null)
             {
                 center.ForceClose();

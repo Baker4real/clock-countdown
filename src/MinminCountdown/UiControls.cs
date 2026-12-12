@@ -802,6 +802,13 @@ internal static class PopupFocusLifecycle
                 if (rightAxisTarget is not null && canvas is ScrollViewer { ViewportWidth: > 0 } host)
                 {
                     rightAxisOnCanvas = Math.Min(rightAxisOnCanvas, host.ViewportWidth);
+                    // 先让长标签按可见宽度换行，再用重新测量的表面宽度贴齐右轴。
+                    var availableWidth = Math.Max(surface.MinWidth, rightAxisOnCanvas);
+                    if (surface.MaxWidth != availableWidth)
+                    {
+                        surface.MaxWidth = availableWidth;
+                        surface.UpdateLayout();
+                    }
                 }
                 desired = canvas.PointToScreen(new Point(rightAxisOnCanvas, 0));
                 targetLeft = target.PointToScreen(new Point(0, 0));

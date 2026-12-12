@@ -171,6 +171,9 @@ internal static class FloatingNoteOverflowMenuScenario
                 bool DeleteHighlighted(Color background, Color foreground) =>
                     menu.IsOpen && deleteItem.IsKeyboardFocused && deleteItem.IsHighlighted &&
                     deleteItem.Background is SolidColorBrush fill && fill.Color == background &&
+                    deleteItem.Template.FindName("Surface", deleteItem) is Border
+                        { IsVisible: true, ActualWidth: > 0, ActualHeight: > 0, Background: SolidColorBrush visibleFill } &&
+                    visibleFill.Color == background &&
                     deleteItem.Foreground is SolidColorBrush text && text.Color == foreground &&
                     IconFollowsText(deleteItem);
 

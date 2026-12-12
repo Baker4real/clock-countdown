@@ -36,7 +36,7 @@ internal static class MainWindowIssue362PolishScenario
                 {
                     theme.Apply();
                     Probe("弹层可视右轴", () => VerifyPopupRightAxes(main, failures), failures);
-                    Probe("最小窗口弹层可视右轴", () => VerifyMinimumPopupRightAxes(main, failures), failures);
+                    Probe("最小窗口弹层可视右轴", () => VerifyMinimumPopupRightAxes(main, fixture.Workspace, failures), failures);
                     Probe("筛选激活与几何", () => VerifyFilterStateAndGeometry(main, fixture.Workspace, failures), failures);
                     Probe("显示设置取消与脏退出", () => VerifyPreferencesCancelAndDirtyDismiss(main, fixture, failures), failures);
                     Probe("页头与页签几何", () => VerifyHeaderAndTabs(main, failures), failures);
@@ -66,10 +66,14 @@ internal static class MainWindowIssue362PolishScenario
             : (false, $"{meaning}；{string.Join(" | ", failures)}");
     }
 
-    private static void VerifyMinimumPopupRightAxes(MainWindow main, ICollection<string> failures)
+    private static void VerifyMinimumPopupRightAxes(MainWindow main, DesktopWorkspace workspace, ICollection<string> failures)
     {
         var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
         var original = new Size(main.Width, main.Height);
+        var originalWorkspace = main.CurrentWorkspace;
+        var originalOffset = new Point(host.HorizontalOffset, host.VerticalOffset);
+        var originalFocus = Keyboard.FocusedElement;
+        var originalTags = workspace.Snapshot.Settings.Tags.Select(tag => tag.Id).ToHashSet();
         try
         {
             main.Width = 720;
@@ -80,26 +84,51 @@ internal static class MainWindowIssue362PolishScenario
                 $"最小客户区应为 720x560 且可横滚，actual={host.RenderSize}, scrollable={host.ScrollableWidth}", failures);
             VerifyPopupRightAxes(main, failures, host);
             VerifyPopupRightAxes(main, failures, host, scrollToRight: true);
+
+            for (var index = 0; index < 16; index++)
+            {
+                var name = new string('测', 28) + index.ToString("00", CultureInfo.InvariantCulture);
+                Apply(workspace, new CreateTagChange(name, null), main.Dispatcher);
+            }
+            VerifyPopupRightAxes(main, failures, host, scrollToRight: true, longTags: true);
         }
         finally
         {
-            host.ScrollToHome();
+            foreach (var tag in workspace.Snapshot.Settings.Tags.Where(tag => !originalTags.Contains(tag.Id)).ToArray())
+                Apply(workspace, new DeleteTagChange(tag.Id), main.Dispatcher);
+            main.ShowWorkspace(originalWorkspace, immediateIndicator: true);
             main.Width = original.Width;
             main.Height = original.Height;
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
+            host.ScrollToHorizontalOffset(originalOffset.X);
+            host.ScrollToVerticalOffset(originalOffset.Y);
             Settle(main);
         }
     }
 
     private static void VerifyPopupRightAxes(
-        MainWindow main, ICollection<string> failures, ScrollViewer? narrowHost = null, bool scrollToRight = false)
+        MainWindow main, ICollection<string> failures, ScrollViewer? narrowHost = null, bool scrollToRight = false,
+        bool longTags = false)
     {
         var layout = Required<Canvas>(main, "MainLayoutSurface");
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
-        foreach (var (workspace, expectedRight) in new[]
-                 {
-                     (WorkspaceKind.Countdowns, 835d),
-                     (WorkspaceKind.Notes, 829d)
-                 })
+        var originalWorkspace = main.CurrentWorkspace;
+        var originalFocus = Keyboard.FocusedElement;
+        try
+        {
+            VerifyWorkspace(WorkspaceKind.Countdowns, 835);
+            VerifyWorkspace(WorkspaceKind.Notes, 829);
+        }
+        finally
+        {
+            main.ShowWorkspace(originalWorkspace, immediateIndicator: true);
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
+            Settle(main);
+        }
+
+        void VerifyWorkspace(WorkspaceKind workspace, double expectedRight)
         {
             main.ShowWorkspace(workspace, immediateIndicator: true);
             Settle(main);
@@ -113,6 +142,7 @@ internal static class MainWindowIssue362PolishScenario
                          ("TagManagerPopup", "TagManagerButton")
                      })
             {
+                if (longTags && popupName != "FilterPopup") continue;
                 var popup = Required<Popup>(main, popupName);
                 var trigger = Required<Button>(main, triggerName);
                 if (narrowHost is not null)
@@ -123,9 +153,9 @@ internal static class MainWindowIssue362PolishScenario
                     trigger.BringIntoView();
                     SettleLayout(main);
                 }
-                OpenPopup(main, popup, trigger);
                 try
                 {
+                    OpenPopup(main, popup, trigger);
                     if (popup.Child is not FrameworkElement contentHost)
                     {
                         Check(false, $"{workspace}/{popupName} 缺少 Popup.Child 内容宿主", failures);
@@ -152,12 +182,34 @@ internal static class MainWindowIssue362PolishScenario
                         var right = narrowHost.PointToScreen(new Point(narrowHost.ViewportWidth, 0)).X;
                         var surfaceLeft = surface.PointToScreen(new Point()).X;
                         var label = $"720x560/{workspace}/{popupName} 横滚={narrowHost.HorizontalOffset:0.##}";
+                        if (longTags) label += " 30 字长标签";
                         Check(scrollToRight ? narrowHost.HorizontalOffset > 0 && commandScreenRightPixels <= right + 1
                                             : commandScreenRightPixels > right + 1,
                             $"{label} 未覆盖预期右轴位置，滚到底={scrollToRight}, command={commandScreenRightPixels}, viewport={right}", failures);
                         Check(popup.IsOpen && surface.IsVisible && surfaceLeft >= left - 1 &&
                               surfaceRightPixels <= Math.Min(right, commandScreenRightPixels) + 1,
                             $"{label} 可视 Surface 越界，surface={surfaceLeft}..{surfaceRightPixels}, viewport={left}..{right}, command={commandScreenRightPixels}", failures);
+                        if (longTags)
+                        {
+                            var viewer = VisualDescendants<ScrollViewer>(surface).First();
+                            var last = Required<WrapPanel>(main, "FilterTagOptions").Children.OfType<ToggleButton>()
+                                .Last(option => option.Content is string { Length: 30 });
+                            try
+                            {
+                                last.BringIntoView();
+                                SettleLayout(main);
+                                var bounds = Bounds(last, viewer);
+                                Check(viewer.VerticalOffset > 0 && last.IsVisible && last.IsEnabled &&
+                                      bounds.Left >= -Tolerance && bounds.Right <= viewer.ViewportWidth + Tolerance &&
+                                      bounds.Top >= -Tolerance && bounds.Bottom <= viewer.ViewportHeight + Tolerance,
+                                    $"{label} 末项未能滚入视口，item={bounds}, viewport={viewer.ViewportWidth}x{viewer.ViewportHeight}", failures);
+                            }
+                            finally
+                            {
+                                viewer.ScrollToHome();
+                                SettleLayout(main);
+                            }
+                        }
                     }
                     // 原生 Popup 屏幕 HWND 按物理像素取整；150% DPI 下最多允许 1px 的取整差，不放宽 DIP 工作区轴本身。
                     if (narrowHost is null || scrollToRight)
@@ -193,6 +245,10 @@ internal static class MainWindowIssue362PolishScenario
     {
         var button = Required<Button>(main, "FilterButton");
         var text = Required<TextBlock>(main, "FilterButtonText");
+        var popup = Required<Popup>(main, "FilterPopup");
+        var originalFilter = workspace.Snapshot.Filter;
+        var originalWorkspace = main.CurrentWorkspace;
+        var originalFocus = Keyboard.FocusedElement;
         var interaction = button.Template.FindName("InteractionSurface", button) as FrameworkElement
             ?? throw new InvalidOperationException("筛选按钮缺少 InteractionSurface。");
         try
@@ -218,18 +274,10 @@ internal static class MainWindowIssue362PolishScenario
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
             Settle(main);
             VerifyFilterButton(button, text, active: false, "清除后往返", failures);
-        }
-        finally
-        {
-            MotionBehavior.ClearInputForValidation(interaction);
-        }
 
-        main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
-        Settle(main);
-        var popup = Required<Popup>(main, "FilterPopup");
-        OpenPopup(main, popup, button);
-        try
-        {
+            main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
+            Settle(main);
+            OpenPopup(main, popup, button);
             var date = Required<DatePicker>(main, "NoteDateFilter");
             var clearDate = Required<Button>(main, "ClearNoteDateFilter");
             var reset = Required<Button>(main, "ClearFilterButton");
@@ -270,7 +318,12 @@ internal static class MainWindowIssue362PolishScenario
         }
         finally
         {
+            MotionBehavior.ClearInputForValidation(interaction);
             WindowValidationInput.ClosePopupForCleanup(popup);
+            workspace.ApplyFilter(originalFilter);
+            main.ShowWorkspace(originalWorkspace, immediateIndicator: true);
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
             Settle(main);
         }
     }

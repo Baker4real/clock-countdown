@@ -158,15 +158,19 @@ internal static class MainWindowIssue363PolishScenario
             return;
         }
 
-        main.Activate();
-        Keyboard.Focus(search);
-        SettleLayout(main);
-        Check(!clear.IsVisible, "空搜索词时清除按钮必须折叠", failures);
+        var originalFocus = Keyboard.FocusedElement;
+        var originalFilter = workspace.Snapshot.Filter;
+        var list = Required<ScrollViewer>(main, "NotesListRegion");
+        var originalOffset = list.VerticalOffset;
         var stateChanges = 0;
         EventHandler onStateChanged = (_, _) => stateChanges++;
-        workspace.StateChanged += onStateChanged;
         try
         {
+            main.Activate();
+            Keyboard.Focus(search);
+            SettleLayout(main);
+            Check(!clear.IsVisible, "空搜索词时清除按钮必须折叠", failures);
+            workspace.StateChanged += onStateChanged;
             search.Text = "编辑卡";
             SettleLayout(main);
             var searchHost = search.Parent as Grid
@@ -206,13 +210,18 @@ internal static class MainWindowIssue363PolishScenario
 
             var movedToList = search.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
             SettleLayout(main);
-            Check(movedToList && Required<ScrollViewer>(main, "NotesListRegion").IsKeyboardFocusWithin,
+            Check(movedToList && list.IsKeyboardFocusWithin,
                 $"搜索词清空后 Tab 必须跳过清除按钮直接进入便签列表，focus={Keyboard.FocusedElement}", failures);
         }
         finally
         {
             workspace.StateChanged -= onStateChanged;
-            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+            workspace.ApplyFilter(originalFilter);
+            search.Text = originalFilter.NoteSearch ?? string.Empty;
+            SettleLayout(main);
+            if (originalFocus is not null) Keyboard.Focus(originalFocus);
+            else Keyboard.ClearFocus();
+            list.ScrollToVerticalOffset(originalOffset);
             SettleLayout(main);
         }
     }

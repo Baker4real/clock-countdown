@@ -13,7 +13,7 @@ namespace MinminCountdown;
 
 internal static class WindowValidationInput
 {
-    public static bool ClickForFocusValidation(Control target)
+    public static bool ClickForFocusValidation(Control target, bool pumpAfterRelease = true)
     {
         target.BringIntoView();
         Pump(target.Dispatcher);
@@ -22,7 +22,7 @@ internal static class WindowValidationInput
         Pump(target.Dispatcher);
         var focusedOnPress = target.IsKeyboardFocusWithin;
         var released = RaisePickerPointer(target, UIElement.PreviewMouseLeftButtonUpEvent);
-        Pump(target.Dispatcher);
+        if (pumpAfterRelease) Pump(target.Dispatcher);
         return pressed && released && focusedOnPress;
     }
 

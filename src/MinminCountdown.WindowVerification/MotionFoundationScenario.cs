@@ -1,5 +1,4 @@
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -257,12 +256,9 @@ internal static class MotionFoundationScenario
 
     private static void PointerToggle(CheckBox check)
     {
-        check.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
-        {
-            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
-        });
-        typeof(ToggleButton).GetMethod("OnToggle", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(check, null);
+        // 释放后由调用方先核对同步提交，再观察第一个 Rendering 帧。
+        Require(WindowValidationInput.ClickForFocusValidation(check, pumpAfterRelease: false),
+            "复选框未处理真实指针按下、获焦与释放。");
     }
 
     private static TranslateTransform? Translation(FrameworkElement element) =>

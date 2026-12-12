@@ -37,10 +37,10 @@ internal static class ThemeLayeredControlSurfaceScenario
             Path.GetTempPath(),
             $"MinminCountdown-theme-layers-{Guid.NewGuid():N}.settings.json");
         var diagnosticPath = settingsPath + ".diagnostic.jsonl";
-        using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
-        theme.Apply();
         try
         {
+            using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+            theme.Apply();
             VerifyDayResources(theme, failures);
             VerifyAmendedMeasurementsAndNegativeControls(failures);
             main = CreateMainWindow(settingsPath, diagnosticPath);
@@ -96,6 +96,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
         finally
         {
+            theme.Apply();
             if (reminderCenter is not null)
             {
                 reminderCenter.ForceClose();
@@ -120,7 +121,6 @@ internal static class ThemeLayeredControlSurfaceScenario
                 main.Close();
                 WindowValidationInput.Pump(main.Dispatcher);
             }
-            theme.Apply();
             DeleteSettingsFiles(settingsPath);
             if (File.Exists(diagnosticPath)) File.Delete(diagnosticPath);
         }

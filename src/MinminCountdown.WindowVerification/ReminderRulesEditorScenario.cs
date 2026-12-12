@@ -287,8 +287,10 @@ internal static class ReminderRulesEditorScenario
                 ?? throw new InvalidOperationException("编辑态未找到日期弹层。");
             CheckIssue367(date.IsDropDownOpen, "编辑态未打开日期弹层。", failures);
             PressEscape(calendar);
+            var calendarClosed = editor.IsVisible && PopupClosed(date);
+            // OnCalendarClosed 在 ContextIdle 返焦箭头，等弹层真正关闭后再处理返焦，避免抢走下一次输入。
             SettleWindow(editor);
-            CheckIssue367(editor.IsVisible && PopupClosed(date) && !date.IsDropDownOpen && cancelEdit.IsVisible,
+            CheckIssue367(calendarClosed && editor.IsVisible && !date.IsDropDownOpen && cancelEdit.IsVisible,
                 "日历打开时 Esc 应只关闭日历，保留单条编辑态。", failures);
             if (!editor.IsVisible) return;
 
@@ -297,7 +299,7 @@ internal static class ReminderRulesEditorScenario
             time.Text = "18:30";
             SettleWindow(editor);
             CheckIssue367(time.IsKeyboardFocusWithin && cancelEdit.IsVisible,
-                "未进入时刻框获焦的单条规则编辑态。", failures);
+                $"未进入时刻框获焦的单条规则编辑态：焦点={Keyboard.FocusedElement?.GetType().Name}，日期获焦={date.IsKeyboardFocusWithin}，窗口激活={editor.IsActive}，取消编辑可见={cancelEdit.IsVisible}。", failures);
 
             PressEscape(time);
             SettleWindow(editor);

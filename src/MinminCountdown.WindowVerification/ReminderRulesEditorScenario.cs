@@ -252,26 +252,54 @@ internal static class ReminderRulesEditorScenario
 
     private static void CheckEscapeWhileEditingDiscardsDraft(List<string> failures)
     {
+        // 经 WPF 输入管线分派，控件未消费的 Esc 才能走 IsCancel 的默认路径。
+        static void PressEscape(UIElement target) => InputManager.Current.ProcessInput(new KeyEventArgs(
+            Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, Environment.TickCount, Key.Escape)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            Source = target
+        });
+
+        static bool PopupClosed(Control picker) =>
+            picker.Template?.FindName("PART_Popup", picker) is Popup popup && WindowValidationInput.WaitForPopupClosed(popup);
+
         ReminderRule[] initial = [new AbsoluteOnceReminderRule("escape-edit", FixtureUtc.AddHours(3))];
         var result = RunModal(initial, new FixedClock(FixtureUtc), null, editor =>
         {
             editor.Activate();
             InvokeButton(editor, VisualDescendants<Button>(editor).Single(button => Equals(button.Content, "编辑")));
+            var cancelEdit = FindByAutomationId<Button>(editor, "CancelReminderRuleEditButton");
+            var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            mode.Focus();
+            mode.IsDropDownOpen = true;
+            SettleWindow(editor);
+            CheckIssue367(mode.IsDropDownOpen, "编辑态未打开规则类型下拉。", failures);
+            PressEscape(mode);
+            SettleWindow(editor);
+            CheckIssue367(editor.IsVisible && PopupClosed(mode) && !mode.IsDropDownOpen && cancelEdit.IsVisible,
+                "下拉打开时 Esc 应只关闭下拉，保留单条编辑态。", failures);
+            if (!editor.IsVisible) return;
+
+            var date = FindByAutomationId<DatePicker>(editor, "ReminderRuleFirstDueDate");
+            date.IsDropDownOpen = true;
+            SettleWindow(editor);
+            var calendar = PickerTemplateParts.GetCalendar(date)
+                ?? throw new InvalidOperationException("编辑态未找到日期弹层。");
+            CheckIssue367(date.IsDropDownOpen, "编辑态未打开日期弹层。", failures);
+            PressEscape(calendar);
+            SettleWindow(editor);
+            CheckIssue367(editor.IsVisible && PopupClosed(date) && !date.IsDropDownOpen && cancelEdit.IsVisible,
+                "日历打开时 Esc 应只关闭日历，保留单条编辑态。", failures);
+            if (!editor.IsVisible) return;
+
             var time = FindByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime");
             time.Focus();
             time.Text = "18:30";
             SettleWindow(editor);
-            CheckIssue367(time.IsKeyboardFocusWithin &&
-                FindByAutomationId<Button>(editor, "CancelReminderRuleEditButton").IsVisible,
+            CheckIssue367(time.IsKeyboardFocusWithin && cancelEdit.IsVisible,
                 "未进入时刻框获焦的单条规则编辑态。", failures);
 
-            // 经 WPF 输入管线分派，未被预览阶段消费时仍能走 IsCancel 的默认 Esc 路径。
-            InputManager.Current.ProcessInput(new KeyEventArgs(
-                Keyboard.PrimaryDevice, PresentationSource.FromVisual(time)!, Environment.TickCount, Key.Escape)
-            {
-                RoutedEvent = Keyboard.PreviewKeyDownEvent,
-                Source = time
-            });
+            PressEscape(time);
             SettleWindow(editor);
             if (editor.IsVisible)
             {
@@ -746,11 +774,19 @@ internal static class ReminderRulesEditorScenario
             .. Enum.GetValues<DayOfWeek>().Select(day => $"ReminderRuleCalendarWeekday{day}"),
             "SaveReminderRuleButton", "CancelReminderRuleEditButton", "AcceptReminderRulesButton", "CancelReminderRulesButton"
         ];
-        foreach (var id in ids)
+        var lastEdit = VisualDescendants<Button>(FindRulesScroller(editor)).Last(button => Equals(button.Content, "编辑"));
+        var accept = FindByAutomationId<Button>(editor, "AcceptReminderRulesButton");
+        var cancel = FindByAutomationId<Button>(editor, "CancelReminderRulesButton");
+        var footer = (Bounds(accept, editor), Bounds(cancel, editor));
+        foreach (var control in ids.Select(id => FindByAutomationId<Control>(editor, id)).Prepend(lastEdit))
         {
-            var control = FindByAutomationId<Control>(editor, id);
+            var id = control == lastEdit ? "末条规则编辑" : AutomationProperties.GetAutomationId(control);
             control.BringIntoView();
             SettleWindow(editor);
+            if ((Bounds(accept, editor), Bounds(cancel, editor)) != footer)
+            {
+                failures.Add($"最小尺寸下滚到 {id} 时窗口级完成、取消未保持原位。");
+            }
 
             // 窗口内的矩形仍可能被中间滚动视口裁切；从窗口命中，不能只对控件自身做命中测试。
             var bounds = Bounds(control, editor);

@@ -430,6 +430,7 @@ internal sealed class ReminderRulesEditorWindow : Window
             MinHeight = 0,
             Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             ToolTip = "放弃草稿并关闭"
@@ -559,6 +560,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         {
             Content = "取消",
             MinWidth = 88,
+            // 未被日期或下拉弹层消费的 Esc 交给窗口级取消，不在预览阶段拦截。
             IsCancel = true,
             Margin = new Thickness(unitSpacing, 0, 0, 0)
         };
@@ -585,7 +587,6 @@ internal sealed class ReminderRulesEditorWindow : Window
         var formCard = new Border
         {
             Child = formCardContent,
-            Margin = new Thickness(0, blockGap, 0, 0),
             Padding = new Thickness(14),
             BorderThickness = new Thickness(1)
         };
@@ -593,11 +594,20 @@ internal sealed class ReminderRulesEditorWindow : Window
         formCard.SetResourceReference(Border.BackgroundProperty, "PanelBrush");
         formCard.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
         AutomationProperties.SetAutomationId(formCard, "ReminderRuleFormCard");
+        var formScroller = new ScrollViewer
+        {
+            Content = formCard,
+            Margin = new Thickness(0, blockGap, 0, 0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false
+        };
+        AutomationProperties.SetName(formScroller, "提醒规则表单");
 
         var layout = new RuleEditorLayoutPanel(
             _dragHeader,
             scroller,
-            formCard,
+            formScroller,
             dialogActions,
             () => SizeToContent == SizeToContent.Height,
             RuleListMaxContentHeight + blockGap,
@@ -858,14 +868,6 @@ internal sealed class ReminderRulesEditorWindow : Window
                 !ReferenceEquals(args.NewFocus, _cancelDraftButton))
             {
                 _viewModel.ValidateFirstDueTimeOnBlur();
-            }
-        };
-        PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key == Key.Escape && _viewModel.EditingRuleId is not null)
-            {
-                _viewModel.CancelRuleEditCommand.Execute(null);
-                args.Handled = true;
             }
         };
         SizeChanged += (_, _) => ClampToCurrentWorkArea();
@@ -1170,10 +1172,12 @@ internal sealed class ReminderRulesEditorWindow : Window
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowLong(IntPtr windowHandle, int index, int value);
 
-    // #322：规则列表按内容取高，超上限或窗口受工作区约束时在列表内滚动，表单紧随其后不拉大空白，
-    // 且固定区块与底部动作始终保持可见。
+    // #322：规则列表按内容取高，超上限或窗口受工作区约束时在列表内滚动，表单紧随其后不拉大空白。
+    // #353：手动缩小时列表与表单独立滚动，标题栏和窗口级动作留在视口内。
     private sealed class RuleEditorLayoutPanel : Panel
     {
+        // 单条规则的操作行 38 + 卡片两侧内边距和边框 30 + 列表上间距 12。
+        private const double MinimumListSlotHeight = 80;
         private readonly UIElement _header;
         private readonly UIElement _ruleList;
         private readonly UIElement _form;
@@ -1209,15 +1213,19 @@ internal sealed class ReminderRulesEditorWindow : Window
         {
             var infiniteHeight = new Size(availableSize.Width, double.PositiveInfinity);
             _header.Measure(infiniteHeight);
-            _form.Measure(infiniteHeight);
             _dialogActions.Measure(infiniteHeight);
+
+            var autoSizing = _isAutoSizing();
+            // 自动取高仍按表单自然高度计算。手动缩小时先给列表预留一行，其余空间才是表单上限。
+            var bodyHeight = Math.Max(0, availableSize.Height - _header.DesiredSize.Height - _dialogActions.DesiredSize.Height);
+            var listReserve = Math.Min(MinimumListSlotHeight, bodyHeight / 2);
+            _form.Measure(autoSizing ? infiniteHeight : new Size(availableSize.Width, bodyHeight - listReserve));
 
             var fixedHeight =
                 _header.DesiredSize.Height +
                 _form.DesiredSize.Height +
                 _dialogActions.DesiredSize.Height;
 
-            var autoSizing = _isAutoSizing();
             var effectiveHeightLimit = availableSize.Height;
             if (autoSizing)
             {
@@ -1272,10 +1280,9 @@ internal sealed class ReminderRulesEditorWindow : Window
             _ruleList.Arrange(new Rect(0, y, width, listHeight));
             y += listHeight;
 
-            _form.Arrange(new Rect(0, y, width, _form.DesiredSize.Height));
-            y += _form.DesiredSize.Height;
-
-            var dialogY = Math.Max(y, finalSize.Height - _dialogActions.DesiredSize.Height);
+            var dialogY = Math.Max(0, finalSize.Height - _dialogActions.DesiredSize.Height);
+            var formHeight = Math.Min(_form.DesiredSize.Height, Math.Max(0, dialogY - y));
+            _form.Arrange(new Rect(0, y, width, formHeight));
             _dialogActions.Arrange(new Rect(0, dialogY, width, _dialogActions.DesiredSize.Height));
 
             return finalSize;

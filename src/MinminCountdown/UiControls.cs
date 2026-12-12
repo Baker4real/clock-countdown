@@ -798,6 +798,11 @@ internal static class PopupFocusLifecycle
                 var rightAxisOnCanvas = rightAxisTarget is null
                     ? canvas.ActualWidth - 8
                     : rightAxisTarget.TranslatePoint(new Point(rightAxisTarget.ActualWidth, 0), canvas).X;
+                // 窄窗横滚时命令栏右端可能尚未进入视口；滚到右侧后仍对齐原工作区轴。
+                if (rightAxisTarget is not null && canvas is ScrollViewer { ViewportWidth: > 0 } host)
+                {
+                    rightAxisOnCanvas = Math.Min(rightAxisOnCanvas, host.ViewportWidth);
+                }
                 desired = canvas.PointToScreen(new Point(rightAxisOnCanvas, 0));
                 targetLeft = target.PointToScreen(new Point(0, 0));
             }

@@ -649,6 +649,56 @@ internal static class MainWindowIssue364PolishScenario
         }
         Check(workspace.Snapshot.Settings.Notes.Count == 3,
             "底栏探针的真实保存事务应恰好新增三条便签", failures);
+
+        VerifyCountdownFooterTransitions(failures);
+    }
+
+    private sealed class FooterClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
+    }
+
+    private static void VerifyCountdownFooterTransitions(ICollection<string> failures)
+    {
+        var clock = new FooterClock();
+        DualWindowValidationFixture.Run("issue-349-filtered-expiry", fixture =>
+        {
+            fixture.ShowWindows();
+            var main = fixture.Main;
+            var workspace = fixture.Workspace;
+            SaveCountdown(workspace, "底栏到期探针", 1, main.Dispatcher);
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active });
+            SettleLayout(main);
+            var status = Required<TextBlock>(main, "StatusText");
+            var count = Required<TextBlock>(main, "RecordCountText");
+            var gap = main.ActualHeight - Bounds(Required<Border>(main, "MainStatusBarSurface"), main).Bottom;
+            Check(Math.Abs(gap - 12) <= 3,
+                $"首选尺寸下底栏距窗底应约为 12 DIP，actual={gap:0.##}", failures);
+            Check(count.Text == "1 个倒计时" && status.Text == "已筛选：1 个倒计时",
+                $"到期前应有一条未到期记录，顶部={count.Text}，底栏={status.Text}", failures);
+
+            clock.UtcNow = clock.UtcNow.AddDays(1);
+            main.UpdateTime(workspace.Snapshot.BeijingNow);
+            SettleLayout(main);
+            Check(count.Text == "0 个倒计时" && status.Text == "已筛选：0 个倒计时" &&
+                  BrushMatchesResource(status.Foreground, main, "BodyBrush"),
+                $"倒计时到期后底栏应随顶部计数归零，顶部={count.Text}，底栏={status.Text}", failures);
+
+            fixture.WriteTemporaryFile("settings.json.tmp/blocked-write", "fixture");
+            Required<Button>(main, "PreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Required<TextBox>(main, "MonthlySalary").Text = "12345";
+            Required<Button>(main, "SavePreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Check(status.Text.StartsWith("设置保存失败：", StringComparison.Ordinal) &&
+                  BrushMatchesResource(status.Foreground, main, "DangerBrush"),
+                $"设置写盘失败应提示错误，底栏={status.Text}", failures);
+            Required<Button>(main, "CancelPreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Check(status.Text == "已筛选：0 个倒计时" && BrushMatchesResource(status.Foreground, main, "BodyBrush"),
+                $"写盘失败后取消设置应恢复当前筛选摘要，底栏={status.Text}", failures);
+            return true;
+        }, store: new SettingsStore(clock: clock));
     }
 
     private static void SaveNoteFromToolbar(MainWindow main, string text)

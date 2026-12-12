@@ -215,7 +215,7 @@ internal static partial class ValidationReport
         return RenderVisualToBitmap(visual, width, height);
     }
 
-    private static RenderTargetBitmap CaptureVisual(FrameworkElement visual)
+    private static RenderTargetBitmap CaptureVisual(FrameworkElement visual, bool includePopupSlot = false)
     {
         PinDeterministicTextOptions(visual);
         var window = Window.GetWindow(visual);
@@ -227,16 +227,26 @@ internal static partial class ValidationReport
         }
 
         visual.UpdateLayout();
-        var width = Math.Max(1, (int)Math.Ceiling(visual.ActualWidth));
-        var height = Math.Max(1, (int)Math.Ceiling(visual.ActualHeight));
+        // Popup.Child 的 Margin 是透明阴影槽。按内框重排会压窄滚动视口，还会裁掉右边和底边。
+        var size = includePopupSlot
+            ? OverlaySurfaceMaterial.MeasureOuterSlot(visual)
+            : new Size(visual.ActualWidth, visual.ActualHeight);
+        var width = Math.Max(1, (int)Math.Ceiling(size.Width));
+        var height = Math.Max(1, (int)Math.Ceiling(size.Height));
         var scrollStates = Descendants<ScrollViewer>(visual)
             .Select(scroll => (Scroll: scroll, Horizontal: scroll.HorizontalOffset, Vertical: scroll.VerticalOffset))
             .ToArray();
-        _ = CaptureVisualAtFixedSize(visual, width, height);
-        foreach (var state in scrollStates)
+        try
         {
-            state.Scroll.ScrollToHorizontalOffset(state.Horizontal);
-            state.Scroll.ScrollToVerticalOffset(state.Vertical);
+            _ = CaptureVisualAtFixedSize(visual, width, height);
+        }
+        finally
+        {
+            foreach (var state in scrollStates)
+            {
+                state.Scroll.ScrollToHorizontalOffset(state.Horizontal);
+                state.Scroll.ScrollToVerticalOffset(state.Vertical);
+            }
         }
 
         PumpDispatcher();
@@ -297,7 +307,7 @@ internal static partial class ValidationReport
             return composited;
         }
 
-        return CompositePopupOverlay(composited, visual, overlayPopup, background.Color);
+        return CompositePopupOverlay(composited, visual, overlayPopup);
     }
 
     // #134：高 DPI 捕获。按 DIP 坐标显式 Measure/Arrange 后渲染进指定 DPI 的目标位图，
@@ -335,11 +345,36 @@ internal static partial class ValidationReport
         return CompositeOverOpaqueBackground(bitmap, background.Color);
     }
 
+    private static BitmapSource CapturePopupVisual(FrameworkElement child, out Rect face)
+    {
+        PinDeterministicTextOptions(child);
+        child.UpdateLayout();
+        var layout = child.RenderSize;
+        var bitmap = CaptureVisual(child, includePopupSlot: true);
+        // 铺底前只量完全不透明的面板，与取图前的布局比，避免重排缩窄后自证通过。
+        var (pixels, stride) = GetBgra32Pixels(bitmap);
+        var bounds = FindAlphaBounds(pixels, stride,
+            new Int32Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight), byte.MaxValue - 1);
+        var slot = (Thickness)Application.Current.FindResource(OverlaySurfaceMaterial.SafetySlotResourceKey);
+        face = bounds ?? Rect.Empty;
+        if (face.IsEmpty ||
+            Math.Abs(face.Left - slot.Left) > 1 || Math.Abs(face.Top - slot.Top) > 1 ||
+            Math.Abs(bitmap.PixelWidth - face.Right - slot.Right) > 1 ||
+            Math.Abs(bitmap.PixelHeight - face.Bottom - slot.Bottom) > 1 ||
+            Math.Abs(face.Width - layout.Width) > 1 || Math.Abs(face.Height - layout.Height) > 1)
+        {
+            throw new InvalidOperationException(
+                $"弹层实拍未完整保留可视表面与四边阴影槽：bitmap={bitmap.PixelWidth}x{bitmap.PixelHeight}，" +
+                $"面板像素范围={bounds}，布局={layout}，安全槽={slot}。");
+        }
+
+        return bitmap;
+    }
+
     private static BitmapSource CompositePopupOverlay(
         BitmapSource surface,
         FrameworkElement host,
-        Popup popup,
-        Color backdrop)
+        Popup popup)
     {
         if (!popup.IsOpen)
         {
@@ -365,53 +400,32 @@ internal static partial class ValidationReport
             throw new InvalidOperationException("筛选弹层参考帧未在 300ms 内完成入场。");
         }
 
-        GeneralTransform transform;
-        try
-        {
-            transform = target.TransformToAncestor(host);
-        }
-        catch (InvalidOperationException exception)
+        // 不同 HWND 的实际可视面经屏幕坐标对齐。位图已含四边外槽，不能再把 Margin 加到触发点上。
+        var topRight = host.PointFromScreen(child.PointToScreen(new Point(child.ActualWidth, 0)));
+        var expectedRight = target.TranslatePoint(new Point(), host).X + popup.HorizontalOffset + child.ActualWidth;
+        var overlay = CapturePopupVisual(child, out var face);
+        var destination = new Rect(
+            Math.Round(topRight.X - face.Right), Math.Round(topRight.Y - face.Top),
+            overlay.PixelWidth, overlay.PixelHeight);
+        var frame = new Rect(0, 0, surface.PixelWidth, surface.PixelHeight);
+        if (!frame.Contains(destination) || Math.Abs(destination.Left + face.Right - expectedRight) > 1 ||
+            Math.Abs(destination.Top + face.Top - topRight.Y) > 1)
         {
             throw new InvalidOperationException(
-                "筛选弹层打开态无法把 PlacementTarget 映射到主窗口根视觉。",
-                exception);
+                $"筛选弹层合成越界或偏离命令栏定位：宿主={frame}，外槽={destination}，" +
+                $"可视面右上角={topRight}，目标右缘={expectedRight}。");
         }
 
-        var origin = transform.Transform(new Point(0, target.ActualHeight));
-        origin.X += popup.HorizontalOffset + child.Margin.Left;
-        origin.Y += popup.VerticalOffset + child.Margin.Top;
-        var overlay = CompositeOverOpaqueBackground(CaptureVisual(child), backdrop);
-        var (pixels, stride) = GetBgra32Pixels(surface);
-        var (overlayPixels, overlayStride) = GetBgra32Pixels(overlay);
-        var destX = Math.Clamp((int)Math.Round(origin.X), 0, surface.PixelWidth);
-        var destY = Math.Clamp((int)Math.Round(origin.Y), 0, surface.PixelHeight);
-        var copyWidth = Math.Min(overlay.PixelWidth, surface.PixelWidth - destX);
-        var copyHeight = Math.Min(overlay.PixelHeight, surface.PixelHeight - destY);
-        for (var y = 0; y < copyHeight; y++)
+        // 直接把带 alpha 的阴影与圆角叠在宿主原像素上，独立弹层实拍才铺主题底色。
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
         {
-            for (var x = 0; x < copyWidth; x++)
-            {
-                var sourceIndex = (y * overlayStride) + (x * 4);
-                var destIndex = ((destY + y) * stride) + ((destX + x) * 4);
-                pixels[destIndex] = overlayPixels[sourceIndex];
-                pixels[destIndex + 1] = overlayPixels[sourceIndex + 1];
-                pixels[destIndex + 2] = overlayPixels[sourceIndex + 2];
-                pixels[destIndex + 3] = overlayPixels[sourceIndex + 3];
-            }
+            drawing.DrawImage(surface, frame);
+            drawing.DrawImage(overlay, destination);
         }
 
-        var bitmap = new WriteableBitmap(
-            surface.PixelWidth,
-            surface.PixelHeight,
-            96,
-            96,
-            PixelFormats.Bgra32,
-            null);
-        bitmap.WritePixels(
-            new Int32Rect(0, 0, surface.PixelWidth, surface.PixelHeight),
-            pixels,
-            stride,
-            0);
+        var bitmap = new RenderTargetBitmap(surface.PixelWidth, surface.PixelHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
     }

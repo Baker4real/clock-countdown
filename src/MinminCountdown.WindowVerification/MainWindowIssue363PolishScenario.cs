@@ -187,8 +187,14 @@ internal static class MainWindowIssue363PolishScenario
             SettleLayout(main);
             Check(workspace.Snapshot.Filter.NoteSearch == "编辑卡",
                 "清除前置条件必须已通过 Enter 应用非空共享筛选", failures);
+            var movedToClear = search.IsKeyboardFocused &&
+                search.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            SettleLayout(main);
+            Check(movedToClear && clear.IsKeyboardFocused && KeyboardFocusPolicy.KeyboardFocusDrawnOnce(clear),
+                $"搜索词非空时 Tab 必须从搜索框到达清除按钮并显示单层焦点环，focus={Keyboard.FocusedElement}", failures);
+
             stateChanges = 0;
-            clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            KeyboardSpace(clear);
             SettleLayout(main);
             Check(string.IsNullOrEmpty(search.Text) &&
                   string.IsNullOrEmpty(workspace.Snapshot.Filter.NoteSearch) &&
@@ -197,6 +203,11 @@ internal static class MainWindowIssue363PolishScenario
             _ = WindowValidationInput.WaitUntil(main.Dispatcher, () => false, 240);
             Check(stateChanges == 1 && ReferenceEquals(Keyboard.FocusedElement, search),
                 $"清除后不得发生 debounce 双渲染或焦点漂移，changes={stateChanges}", failures);
+
+            var movedToList = search.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            SettleLayout(main);
+            Check(movedToList && Required<ScrollViewer>(main, "NotesListRegion").IsKeyboardFocusWithin,
+                $"搜索词清空后 Tab 必须跳过清除按钮直接进入便签列表，focus={Keyboard.FocusedElement}", failures);
         }
         finally
         {
@@ -218,8 +229,13 @@ internal static class MainWindowIssue363PolishScenario
                 () => main.VisibleSegmentIndicatorsSettledForCapture, 1000);
             var rail = Required<Border>(main,
                 showCompleted ? "CompletedNotesSegmentRail" : "ActiveNotesSegmentRail");
+            var label = Required<TextBlock>(main,
+                showCompleted ? "CompletedNotesLabel" : "ActiveNotesLabel");
             var pillBounds = Bounds(indicator, host);
             var railBounds = Bounds(rail, host);
+            var labelGap = Bounds(label, host).Left - railBounds.Right;
+            Check(label.IsVisible && Math.Abs(labelGap - 6) <= Tolerance,
+                $"{label.Text}短轨右缘到文字左缘应为 6 DIP，actual={labelGap:0.##}", failures);
             Check(rail.IsVisible && Math.Abs(rail.ActualHeight - 12) <= Tolerance &&
                   Math.Abs(rail.ActualWidth - 3) <= Tolerance && Math.Abs(rail.Margin.Left - 11) <= Tolerance,
                 $"选中短轨必须为 3x12、左距 11 DIP，actual={rail.ActualWidth:0.##}x{rail.ActualHeight:0.##}, left={rail.Margin.Left}", failures);

@@ -798,6 +798,11 @@ internal static class PopupFocusLifecycle
                 var rightAxisOnCanvas = rightAxisTarget is null
                     ? canvas.ActualWidth - 8
                     : rightAxisTarget.TranslatePoint(new Point(rightAxisTarget.ActualWidth, 0), canvas).X;
+                // 窄窗横滚时命令栏右端可能尚未进入视口；滚到右侧后仍对齐原工作区轴。
+                if (rightAxisTarget is not null && canvas is ScrollViewer { ViewportWidth: > 0 } host)
+                {
+                    rightAxisOnCanvas = Math.Min(rightAxisOnCanvas, host.ViewportWidth);
+                }
                 desired = canvas.PointToScreen(new Point(rightAxisOnCanvas, 0));
                 targetLeft = target.PointToScreen(new Point(0, 0));
             }
@@ -1691,7 +1696,7 @@ internal static class SecondaryWindowChrome
 }
 
 // #365：共享滚动上下文提示。所有方向判断都来自 ScrollViewer 的实际 offset/viewport/extent；
-// 悬浮窗可另供业务内容 span 以排除首尾固定留白，并提供 sticky 不透明区。
+// 非虚拟列表可另供业务内容 span 以排除首尾固定留白，悬浮窗还可提供 sticky 不透明区。
 internal sealed class ScrollContextHint : IDisposable
 {
     private static readonly TimeSpan RevealDelay = TimeSpan.FromSeconds(1.2);
@@ -1730,6 +1735,30 @@ internal sealed class ScrollContextHint : IDisposable
         _scroller.Unloaded += OnUnloaded;
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         BeginReveal();
+    }
+
+    // 非虚拟列表直接取首尾行的布局边界，不计外边距，也不跟随完成补位的渲染位移。
+    internal static (double Top, double Bottom)? RowSpan(Visual presenter, Panel rows) =>
+        rows.Children.Count == 0 ? null : LayoutSpan(presenter,
+            (FrameworkElement)rows.Children[0], (FrameworkElement)rows.Children[^1]);
+
+    internal static (double Top, double Bottom)? LayoutSpan(
+        Visual presenter, FrameworkElement? first, FrameworkElement? last)
+    {
+        if (first is not { IsVisible: true, ActualHeight: > 0 } ||
+            last is not { IsVisible: true, ActualHeight: > 0 })
+        {
+            return null;
+        }
+
+        static double LayoutTop(FrameworkElement element, Visual presenter) =>
+            VisualTreeHelper.GetParent(element) is Visual parent
+                ? parent.TransformToVisual(presenter).Transform((Point)VisualTreeHelper.GetOffset(element)).Y
+                : 0;
+
+        var top = LayoutTop(first, presenter);
+        var lastTop = ReferenceEquals(first, last) ? top : LayoutTop(last, presenter);
+        return (top, lastTop + last.ActualHeight);
     }
 
     internal void Refresh()
@@ -1875,6 +1904,10 @@ internal sealed class ScrollContextHint : IDisposable
             }
             above = span.Top < -0.5;
             below = span.Bottom > height + 0.5;
+            if (!above && !below)
+            {
+                return default;
+            }
         }
 
         Rect? sticky = above ? _stickyRect?.Invoke(presenter) : null;

@@ -413,6 +413,20 @@ internal static class CheckBoxTickMotion
     private static readonly DependencyProperty ControllerProperty = DependencyProperty.RegisterAttached(
         "Controller", typeof(CheckBoxTickController), typeof(CheckBoxTickMotion), new PropertyMetadata(null));
 
+    private static CheckBoxTickController? ControllerFor(CheckBox check) =>
+        (check.Template?.FindName("Tick", check) as FrameworkElement)?.ReadLocalValue(ControllerProperty)
+            as CheckBoxTickController;
+
+    internal static bool TakePointerCheck(CheckBox check) => ControllerFor(check)?.TakePointerCheck() == true;
+
+    internal static IDisposable? PlayExitTick(CheckBox check)
+    {
+        check.ApplyTemplate();
+        var controller = ControllerFor(check);
+        controller?.Start(animate: true);
+        return controller;
+    }
+
     public static void SetIsEnabled(DependencyObject element, bool value) => element.SetValue(IsEnabledProperty, value);
     public static bool GetIsEnabled(DependencyObject element) => (bool)element.GetValue(IsEnabledProperty);
 
@@ -489,7 +503,16 @@ internal static class CheckBoxTickMotion
         {
             var animate = _pointerInitiated;
             _pointerInitiated = false;
-            Start(animate);
+            Start(animate && _checkBox is { IsLoaded: true, IsVisible: true });
+        }
+
+        // #354：完成处理与模板可能以任一顺序收到 Checked，只移交一次尚未消费或刚启动的指针反馈。
+        internal bool TakePointerCheck()
+        {
+            if (!_pointerInitiated && _scaleAnimation is null) return false;
+            _pointerInitiated = false;
+            Complete();
+            return true;
         }
 
         private void OnUnchecked(object sender, RoutedEventArgs args)
@@ -498,15 +521,13 @@ internal static class CheckBoxTickMotion
             Complete();
         }
 
-        private void Start(bool animate)
+        internal void Start(bool animate)
         {
             var current = _scaleAnimation is not null ? _scale.ScaleX : animate ? 0.65 : 1;
             _version++;
             DetachActiveAnimation();
             ClearClocks();
-            var duration = animate && _checkBox?.IsLoaded == true && _checkBox.IsVisible
-                ? ResolveDuration()
-                : TimeSpan.Zero;
+            var duration = animate ? ResolveDuration() : TimeSpan.Zero;
             if (duration <= TimeSpan.Zero || Math.Abs(current - 1) <= 0.0001)
             {
                 Complete();
@@ -805,6 +826,21 @@ internal static class MotionBehavior
             typeof(MotionBehavior),
             new PropertyMetadata(null));
 
+    private static readonly DependencyProperty IsCommandActiveProperty = DependencyProperty.RegisterAttached(
+        "IsCommandActive", typeof(bool), typeof(MotionBehavior), new PropertyMetadata(false));
+
+    internal static void SetCommandActive(Button button, bool active)
+    {
+        if ((bool)button.GetValue(IsCommandActiveProperty) == active) return;
+        button.SetValue(IsCommandActiveProperty, active);
+        // 控制器在 Surface 上写入本地画刷；命令状态变化不能等下一次鼠标移入才刷新。
+        if (button.IsLoaded && button.Template?.FindName("InteractionSurface", button) is FrameworkElement host &&
+            host.ReadLocalValue(ControllerProperty) is MotionController controller)
+        {
+            controller.RefreshSelection();
+        }
+    }
+
     public static void SetIsEnabled(DependencyObject element, bool value) =>
         element.SetValue(IsEnabledProperty, value);
 
@@ -1020,7 +1056,9 @@ internal static class MotionBehavior
         private void OnMouseLeave(object sender, System.Windows.Input.MouseEventArgs args) =>
             OnStateChanged(sender, EventArgs.Empty);
 
-        private void OnCheckedChanged(object? sender, EventArgs args)
+        private void OnCheckedChanged(object? sender, EventArgs args) => RefreshSelection();
+
+        public void RefreshSelection()
         {
             if (_control is null || _surface is null)
             {
@@ -1088,13 +1126,14 @@ internal static class MotionBehavior
                 return;
             }
 
+            var commandActive = (bool)_control.GetValue(IsCommandActiveProperty);
             var targetBackground = ResolveTargetBrush(
-                GetHoverBackgroundResourceKey(_host) ?? "CardAltBrush",
+                commandActive ? null : GetHoverBackgroundResourceKey(_host) ?? "CardAltBrush",
                 GetPressedBackgroundResourceKey(_host),
                 GetCheckedBackgroundResourceKey(_host),
                 _control.Background);
             var targetBorder = ResolveTargetBrush(
-                GetHoverBorderBrushResourceKey(_host) ?? "ActiveHoverBrush",
+                commandActive ? "ActiveHoverBrush" : GetHoverBorderBrushResourceKey(_host) ?? "ActiveHoverBrush",
                 null,
                 GetCheckedBorderBrushResourceKey(_host),
                 _control.BorderBrush);

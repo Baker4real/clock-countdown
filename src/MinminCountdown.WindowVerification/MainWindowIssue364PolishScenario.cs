@@ -31,7 +31,13 @@ internal static class MainWindowIssue364PolishScenario
             DualWindowValidationFixture.Run<bool>("issue-364-main-polish", fixture =>
             {
                 fixture.ShowWindows();
-                VerifyPaletteAndSwatches(fixture.Main, fixture.Workspace, failures);
+                // 只在色板几何与实时换色期间关闭弹层过渡，后续动效场景使用原偏好。
+                using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+                {
+                    theme.Apply();
+                    VerifyPaletteAndSwatches(fixture, failures);
+                }
+                theme.Apply();
                 VerifySharedChips(fixture.Main, fixture.Floating, fixture.Workspace, failures);
                 VerifyGhostHeroEmptyAndStrike(fixture.Main, fixture.Workspace, failures);
                 VerifyFooterStatus(fixture.Main, fixture.Workspace, failures);
@@ -53,10 +59,12 @@ internal static class MainWindowIssue364PolishScenario
     }
 
     private static void VerifyPaletteAndSwatches(
-        MainWindow main,
-        DesktopWorkspace workspace,
+        DualWindowValidationFixture fixture,
         ICollection<string> failures)
     {
+        var main = fixture.Main;
+        var floating = fixture.Floating;
+        var workspace = fixture.Workspace;
         var popup = Required<Popup>(main, "TagManagerPopup");
         var trigger = Required<Button>(main, "TagManagerButton");
         var input = Required<TextBox>(main, "NewTagInput");
@@ -124,34 +132,174 @@ internal static class MainWindowIssue364PolishScenario
         SettleLayout(main);
         Check(palette[2].IsChecked == true,
             "键盘 Left 应从珊瑚色返回便签黄色", failures);
+        Check(palette[2].IsKeyboardFocused && KeyboardFocusPolicy.KeyboardFocusDrawnOnce(palette[2]),
+            "方向键切换后便签黄色应有单层键盘焦点环", failures);
         CreateTag(main, workspace, input, create, "键盘便签黄", "#FEF5DC", failures);
 
         CreateTag(main, workspace, input, create, "轮换珊瑚", "#F9DFDB", failures);
         Check(palette[0].IsChecked == true,
             "四个既有标签后默认应回绕到暖白色", failures);
 
+        Keyboard.Focus(palette[0]);
+        WindowValidationInput.RaiseKey(palette[0], Key.Right);
+        Check(palette[1].IsChecked == true, "回绕后可从暖白切换到蜜桃", failures);
+        CreateTag(main, workspace, input, create, "键盘蜜桃", "#FBAE90", failures);
+        Apply(workspace, new CreateTagChange("旧色", "#A8C7E8"), main.Dispatcher);
+        Apply(workspace, new CreateTagChange("未设色", null), main.Dispatcher);
+        var tags = DesktopWorkspace.Load(fixture.SettingsPath).Snapshot.Settings.Tags;
+        var expectedTags = new Dictionary<string, string?>
+        {
+            ["暖白标签"] = "#FFF7E8", ["指针珊瑚"] = "#F9DFDB", ["键盘便签黄"] = "#FEF5DC",
+            ["轮换珊瑚"] = "#F9DFDB", ["键盘蜜桃"] = "#FBAE90", ["旧色"] = "#A8C7E8", ["未设色"] = null
+        };
+        foreach (var (name, color) in expectedTags)
+        {
+            Check(tags.Any(tag => tag.Name == name && tag.Color == color),
+                $"从磁盘重读 {name} 应保留颜色 {color ?? "null"}", failures);
+        }
+
+        var system = new ApplicationTheme.SystemContrastPalette(
+            Color.FromRgb(8, 12, 20), Colors.White, Color.FromRgb(18, 28, 42), Colors.White,
+            Colors.Yellow, Colors.Black, Colors.Silver);
+        void VerifyOpenSurface(Popup surface, string label, Func<TagRecord, Border?> findSwatch)
+        {
+            SettleLayout(main);
+            if (!surface.IsOpen || surface.Child is not UIElement root)
+            {
+                failures.Add($"{label} 弹层未实际打开");
+                return;
+            }
+
+            root.UpdateLayout();
+            var swatches = tags.Select(tag => (Tag: tag, Swatch: findSwatch(tag))).ToArray();
+            foreach (var (tag, swatch) in swatches)
+            {
+                if (swatch is null)
+                {
+                    failures.Add($"{label} {tag.Name} 缺少色块");
+                    continue;
+                }
+                CheckSwatch(swatch, tag.Color ?? ColorValues[0], $"{label} {tag.Name}", failures);
+                Check(swatch is { IsVisible: true, ActualWidth: 10, ActualHeight: 10 } &&
+                      swatch.CornerRadius == new CornerRadius(3) &&
+                      BrushMatchesResource(swatch.BorderBrush, main, "ControlBorderBrush") &&
+                      ApplicationTheme.MeetsContrast((Brush)main.FindResource("OverlaySurfaceBrush"), swatch.BorderBrush, 3),
+                    $"{label} {tag.Name} 应渲染 10x10、圆角 3 DIP 和至少 3:1 的控件边界", failures);
+            }
+
+            using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                contrast.ChangeColors(system);
+                SettleLayout(main);
+                root.UpdateLayout();
+                if (surface == popup)
+                {
+                    Check(palette.Count(radio => radio.IsChecked == true) == 1, "高对比下应保持单选", failures);
+                    foreach (var radio in palette)
+                    {
+                        var borders = VisualDescendants<Border>(radio).Where(border => border.IsVisible).ToArray();
+                        var name = AutomationProperties.GetName(radio);
+                        Check(borders.Any(dot => dot.ActualWidth >= 16 && dot.CornerRadius.TopLeft >= dot.ActualHeight / 2 - 0.5 &&
+                              BrushIs(dot.Background, system.Control) && BrushIs(dot.BorderBrush, system.WindowText)),
+                            $"{name} 高对比圆点应为 Control 底、WindowText 边，不能使用 Window 底", failures);
+                        Check(borders.Count(border => BrushIs(border.BorderBrush, system.Highlight)) ==
+                              (radio.IsChecked == true ? 1 : 0), $"{name} 仅选中项应有单层 Highlight 轮廓", failures);
+                    }
+                }
+                foreach (var (tag, swatch) in swatches)
+                {
+                    if (swatch is null) continue;
+                    Check(swatch.IsVisible && BrushIs(swatch.Background, system.Control) &&
+                          BrushIs(swatch.BorderBrush, system.WindowText),
+                        $"{label} {tag.Name} 高对比色块应为 Control 底、WindowText 边", failures);
+                }
+            }
+
+            SettleLayout(main);
+            foreach (var (tag, swatch) in swatches)
+            {
+                if (swatch is null) continue;
+                Check(swatch.IsVisible &&
+                      BrushIs(swatch.Background, ParseColor(tag.Color ?? ColorValues[0])),
+                    $"{label} {tag.Name} 关闭高对比后应恢复原色或默认暖白", failures);
+            }
+            WindowValidationInput.ClosePopupForCleanup(surface);
+        }
+
+        Keyboard.Focus(input);
         var managerRows = Required<Panel>(main, "TagManagerRows");
-        var selector = Required<TagSelector>(main, "CountdownTags");
-        var selectorChecks = LogicalDescendants<CheckBox>(selector.Popup.Child).ToArray();
-        foreach (var tag in workspace.Snapshot.Settings.Tags)
+        VerifyOpenSurface(popup, "标签管理行", tag =>
         {
             var managerRow = managerRows.Children.OfType<Grid>().SingleOrDefault(row =>
                 row.Children.OfType<Button>().Any(button => string.Equals(button.Tag as string, tag.Id, StringComparison.Ordinal)));
-            var managerSwatch = managerRow is null ? null : LogicalDescendants<Border>(managerRow)
+            return managerRow is null ? null : LogicalDescendants<Border>(managerRow)
                 .SingleOrDefault(border => AutomationProperties.GetAutomationId(border) == "TagManagerColorSwatch");
-            CheckSwatch(managerSwatch, tag.Color, $"标签管理行 {tag.Name}", failures);
+        });
 
-            var check = selectorChecks.SingleOrDefault(item => string.Equals(item.Uid, tag.Id, StringComparison.Ordinal));
-            var selectorSwatch = check is null ? null : LogicalDescendants<Border>(check)
-                .SingleOrDefault(border => AutomationProperties.GetAutomationId(border) == "TagSelectorColorSwatch");
-            CheckSwatch(selectorSwatch, tag.Color, $"共享选择器 {tag.Name}", failures);
-            Check(check?.Content is StackPanel content &&
-                  content.Children.OfType<TextBlock>().Any(text => text.Text == tag.Name),
-                $"共享选择器 {tag.Name} 应保留标签文字并把色块放在左侧", failures);
+        var filter = Required<Popup>(main, "FilterPopup");
+        Required<Button>(main, "FilterButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        SettleLayout(main);
+        var untagged = Required<ToggleButton>(main, "UntaggedOnly");
+        Check(untagged.IsVisible && !VisualDescendants<Border>(untagged)
+                .Any(border => border.Width == 10 && border.Height == 10),
+            "无标签筛选项不应展示颜色色块", failures);
+        var options = Required<Panel>(main, "FilterTagOptions");
+        VerifyOpenSurface(filter, "筛选芯片", tag =>
+        {
+            var option = options.Children.OfType<ToggleButton>().SingleOrDefault(item => item.Uid == tag.Id);
+            if (option is null) return null;
+            var swatch = VisualDescendants<Border>(option)
+                .SingleOrDefault(border => border.Width == 10 && border.Height == 10);
+            var text = VisualDescendants<TextBlock>(option).SingleOrDefault(item => item.Text == tag.Name);
+            var color = tag.Color ?? ColorValues[0];
+            var index = Array.IndexOf(ColorValues, color);
+            var colorName = index >= 0 ? ColorNames[index] : color;
+            Check(Equals(option.Content, tag.Name) && AutomationProperties.GetName(option) == $"筛选标签 {tag.Name}" &&
+                  AutomationProperties.GetHelpText(option).Contains(colorName, StringComparison.Ordinal),
+                $"筛选芯片 {tag.Name} 应保留文字与可访问名称，并提供颜色 {colorName}", failures);
+            Check(swatch is not null && text is not null && Bounds(swatch, option).Right <= Bounds(text, option).Left,
+                $"筛选芯片 {tag.Name} 色块应在文字左侧", failures);
+            return swatch;
+        });
+
+        void VerifySelector(TagSelector selector)
+        {
+            selector.PopupTrigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            VerifyOpenSurface(selector.Popup, selector.Name, tag =>
+            {
+                var check = VisualDescendants<CheckBox>(selector.Popup.Child).SingleOrDefault(item => item.Uid == tag.Id);
+                var swatch = LogicalDescendants<Border>(check)
+                    .SingleOrDefault(border => AutomationProperties.GetAutomationId(border) == "TagSelectorColorSwatch");
+                var text = (check?.Content as StackPanel)?.Children.OfType<TextBlock>().SingleOrDefault();
+                Check(check is not null && text is not null && text.Text == tag.Name && swatch is not null &&
+                      Bounds(swatch, check).Right <= Bounds(text, check).Left,
+                    $"{selector.Name} {tag.Name} 应保留标签文字并把色块放在左侧", failures);
+                return swatch;
+            });
         }
 
-        WindowValidationInput.ClosePopupForCleanup(popup);
+        var expand = Required<Button>(main, "CountdownEditorExpandButton");
+        var wasExpanded = Required<FrameworkElement>(main, "MainCountdownTimeTagRow").IsVisible;
+        if (!wasExpanded) expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         SettleLayout(main);
+        VerifySelector(Required<TagSelector>(main, "CountdownTags"));
+        if (!wasExpanded) expand.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
+        SettleLayout(main);
+        VerifySelector(Required<TagSelector>(main, "NoteTags"));
+        floating.ShowWorkspace(WorkspaceKind.Notes);
+        floating.SetQuickAddExpanded(true);
+        SettleFloating(floating);
+        VerifySelector(Required<TagSelector>(floating, "FloatingTags"));
+        floating.SetQuickAddExpanded(false);
+        floating.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns, immediateIndicator: true);
+
+        // 还原后续 #364 五芯片换行场景的四个初始标签。
+        foreach (var tag in tags.Where(tag => tag.Name is "键盘蜜桃" or "旧色" or "未设色"))
+        {
+            Apply(workspace, new DeleteTagChange(tag.Id), main.Dispatcher);
+        }
     }
 
     private static void VerifySharedChips(
@@ -649,6 +797,56 @@ internal static class MainWindowIssue364PolishScenario
         }
         Check(workspace.Snapshot.Settings.Notes.Count == 3,
             "底栏探针的真实保存事务应恰好新增三条便签", failures);
+
+        VerifyCountdownFooterTransitions(failures);
+    }
+
+    private sealed class FooterClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
+    }
+
+    private static void VerifyCountdownFooterTransitions(ICollection<string> failures)
+    {
+        var clock = new FooterClock();
+        DualWindowValidationFixture.Run("issue-349-filtered-expiry", fixture =>
+        {
+            fixture.ShowWindows();
+            var main = fixture.Main;
+            var workspace = fixture.Workspace;
+            SaveCountdown(workspace, "底栏到期探针", 1, main.Dispatcher);
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active });
+            SettleLayout(main);
+            var status = Required<TextBlock>(main, "StatusText");
+            var count = Required<TextBlock>(main, "RecordCountText");
+            var gap = main.ActualHeight - Bounds(Required<Border>(main, "MainStatusBarSurface"), main).Bottom;
+            Check(Math.Abs(gap - 12) <= 3,
+                $"首选尺寸下底栏距窗底应约为 12 DIP，actual={gap:0.##}", failures);
+            Check(count.Text == "1 个倒计时" && status.Text == "已筛选：1 个倒计时",
+                $"到期前应有一条未到期记录，顶部={count.Text}，底栏={status.Text}", failures);
+
+            clock.UtcNow = clock.UtcNow.AddDays(1);
+            main.UpdateTime(workspace.Snapshot.BeijingNow);
+            SettleLayout(main);
+            Check(count.Text == "0 个倒计时" && status.Text == "已筛选：0 个倒计时" &&
+                  BrushMatchesResource(status.Foreground, main, "BodyBrush"),
+                $"倒计时到期后底栏应随顶部计数归零，顶部={count.Text}，底栏={status.Text}", failures);
+
+            fixture.WriteTemporaryFile("settings.json.tmp/blocked-write", "fixture");
+            Required<Button>(main, "PreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Required<TextBox>(main, "MonthlySalary").Text = "12345";
+            Required<Button>(main, "SavePreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Check(status.Text.StartsWith("设置保存失败：", StringComparison.Ordinal) &&
+                  BrushMatchesResource(status.Foreground, main, "DangerBrush"),
+                $"设置写盘失败应提示错误，底栏={status.Text}", failures);
+            Required<Button>(main, "CancelPreferencesButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            SettleLayout(main);
+            Check(status.Text == "已筛选：0 个倒计时" && BrushMatchesResource(status.Foreground, main, "BodyBrush"),
+                $"写盘失败后取消设置应恢复当前筛选摘要，底栏={status.Text}", failures);
+            return true;
+        }, store: new SettingsStore(clock: clock));
     }
 
     private static void SaveNoteFromToolbar(MainWindow main, string text)

@@ -378,15 +378,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.Attach(FilterPopup, FilterButton, FilterInitialFocusTarget);
         PopupFocusLifecycle.Attach(TagManagerPopup, TagManagerButton, () => NewTagInput, DiscardPendingTagManagerEdits);
         PopupFocusLifecycle.Attach(PreferencesPopup, PreferencesButton, () => DisplayPrecision);
-        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainLayoutSurface, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainLayoutSurface, MainCommandBarZone);
+        PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainWindowScrollHost, MainCommandBarZone);
+        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost);
         PopupFocusLifecycle.ClipToCanvas(NoteTags.Popup, MainLayoutSurface);
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
         LoadCharacterAssets(assetRoot);
         ConfigureControls();
-        _ = new ScrollContextHint(CountdownListRegion);
-        _ = new ScrollContextHint(NotesListRegion);
+        _ = new ScrollContextHint(CountdownListRegion, presenter => ScrollContextHint.RowSpan(presenter, CountdownRows));
+        _ = new ScrollContextHint(NotesListRegion, NoteListContentSpan);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();
@@ -909,7 +909,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
         {
+            var previousCount = RecordCountText.Text;
             RenderCountdowns(nowUtc);
+            if (!string.Equals(previousCount, RecordCountText.Text, StringComparison.Ordinal))
+            {
+                RenderStatusFilterSummary();
+            }
             return;
         }
 
@@ -2155,6 +2160,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         AutomationProperties.SetName(segment, $"查看{status}便签，共 {count} 条");
     }
 
+    private (double Top, double Bottom)? NoteListContentSpan(Visual presenter)
+    {
+        var sections = (_displayedCompletedNotes ? CompletedNoteRows : ActiveNoteRows).Children;
+        return sections.Count == 0 ? null : ScrollContextHint.LayoutSpan(presenter,
+            (FrameworkElement)sections[0], ((NoteDateSection)sections[^1]).LastContent);
+    }
+
+    // 日期轨道延伸到卡片外边距，不能用轨道底端判断最后一条便签是否仍被裁切。
+    private sealed class NoteDateSection(Button heading, StackPanel cards) : Grid
+    {
+        internal FrameworkElement LastContent => cards.IsVisible ? (FrameworkElement)cards.Children[^1] : heading;
+    }
+
     private void AddNotesGroupedByDay(
         Panel target,
         IReadOnlyList<NoteRecord> notes,
@@ -2267,7 +2285,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             content.Children.Add(sectionToggle);
             content.Children.Add(sectionRows);
 
-            var section = new Grid
+            var section = new NoteDateSection(sectionToggle, sectionContent)
             {
                 Uid = "NoteDateTimelineSection",
                 // #153：日期章节间距消费 §13.3 SpacingBlockGap（12，§5 日期章节 12px 节奏）。
@@ -2963,7 +2981,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearPreferenceFieldErrors();
         if (StatusText.Text.StartsWith("设置保存失败：", StringComparison.Ordinal))
         {
-            UiAccessibility.Announce(StatusText, string.Empty);
+            SetMessage(StatusText, string.Empty, isError: false);
         }
 
         PopupMotionBehavior.Close(PreferencesPopup, immediate: true);
@@ -3165,7 +3183,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         var exit = desired && _noteSourceRows.TryGetValue(id, out var card)
-            ? NoteCompletionExit.Capture(card, NotesListRegion) : null;
+            ? NoteCompletionExit.Capture(card, NotesListRegion, checkBox) : null;
         var change = new SetNoteCompletionChange(id, desired);
         var result = desired
             ? _desktopWorkspace.ApplyWithUndo(change, WorkspaceUndoSurface.Main)
@@ -3620,11 +3638,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         ToggleButton? restoreFocus = null;
+        var contentTemplate = (DataTemplate)MainContentProjection.FindResource("FilterTagContentTemplate");
+        var colorNames = NewTagColorRadios().ToDictionary(
+            radio => ApplicationTheme.DayHexFor((string)radio.Tag),
+            radio => AutomationProperties.GetName(radio), StringComparer.OrdinalIgnoreCase);
         foreach (var tag in tags)
         {
             var option = new ToggleButton
             {
                 Content = tag.Name,
+                ContentTemplate = contentTemplate,
+                Padding = new Thickness(7, 0, 7, 0),
                 IsChecked = !filter.UntaggedOnly &&
                     filter.SelectedTagIds.Contains(tag.Id, StringComparer.OrdinalIgnoreCase),
                 Tag = tag.Id,
@@ -3633,7 +3657,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 Margin = new Thickness(0, 0, chipGap, chipGap),
                 Style = (Style)FindResource("TagToggleButton")
             };
+            // 共用筛选模板仍负责勾号；每枚芯片的内容模板只在名称前展示自己的色块。
+            option.Resources["FilterTagColorSwatch"] = TagColorSwatch.Create(this, tag, "FilterTagColorSwatch");
             NameControl(option, $"筛选标签 {tag.Name}");
+            var color = tag.Color ?? ApplicationTheme.DayHexFor("TagBrush");
+            AutomationProperties.SetHelpText(option, $"标签颜色：{colorNames.GetValueOrDefault(color, color)}");
             option.Click += (_, _) =>
             {
                 if (option.IsChecked == true)
@@ -3796,7 +3824,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     }
 
                     var result = _desktopWorkspace.Apply(new DeleteTagChange(tagId));
-                    if (!result.Succeeded)
+                    if (result.Succeeded)
+                    {
+                        SelectDefaultNewTagColor();
+                    }
+                    else
                     {
                         SetMessage(TagManagerMessage, result.Error, true);
                     }
@@ -4248,6 +4280,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         FilterButtonText.Text = count == 0 ? "筛选" : $"筛选 · {count}";
         FilterButton.SetResourceReference(Control.BackgroundProperty, count > 0 ? "PeachTintBrush" : "SecondaryCapsuleBrush");
         FilterButton.SetResourceReference(Control.BorderBrushProperty, count > 0 ? "PeachRailBrush" : "SecondaryCapsuleBorderBrush");
+        MotionBehavior.SetCommandActive(FilterButton, count > 0);
         FilterButtonText.FontWeight = count > 0 ? FontWeights.SemiBold : FontWeights.Normal;
         AutomationProperties.SetName(FilterButton, count == 0 ? "打开筛选" : $"打开筛选，已应用 {count} 项");
         RenderStatusFilterSummary();

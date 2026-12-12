@@ -202,6 +202,7 @@ internal static class ControlBoxModelScenario
         MainWindow? main = null;
         FloatingWindow? floating = null;
         ReminderRulesEditorWindow? editor = null;
+        ReminderCenterWindow? center = null;
         HolidayCalendar? calendar = null;
         using var animation = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
         try
@@ -216,7 +217,20 @@ internal static class ControlBoxModelScenario
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             main = CreateMainWindow(workspace, calendar, tempRoot);
             ShowWindow(main);
-            VerifyIconInput(main, Required<TextBox>(main, "CountdownName"), "名称", "例如：生日、考试、旅行…", failures);
+            var name = Required<TextBox>(main, "CountdownName");
+            const string nameHint = "例如：生日、考试、旅行…";
+            using (ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                Settle(main);
+                var hint = FindSiblingText(name, nameHint);
+                if (hint is not { IsVisible: true, Foreground: SolidColorBrush hintBrush } ||
+                    hintBrush.Color != SystemColors.WindowTextColor ||
+                    name.Foreground is not SolidColorBrush textBrush || textBrush.Color != SystemColors.WindowTextColor)
+                {
+                    failures.Add("系统对比度下倒计时名称的可见占位与正文必须使用 WindowText。");
+                }
+            }
+            VerifyIconInput(main, name, "名称", nameHint, failures);
             main.SetCountdownEditorExpanded(true);
             Settle(main);
             VerifyIconInput(main, Required<TextBox>(main, "CountdownTime"), "10:20:30", "HH:mm:ss", failures);
@@ -274,7 +288,8 @@ internal static class ControlBoxModelScenario
                 failures,
                 expectedLeft: 32);
 
-            editor = new ReminderRulesEditorWindow(Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc))
+            editor = new ReminderRulesEditorWindow(
+                Array.Empty<ReminderRule>(), new FixedClock(FixtureUtc), countdownTargetUtc: FixtureUtc.AddDays(1))
             {
                 Owner = main
             };
@@ -286,7 +301,7 @@ internal static class ControlBoxModelScenario
                 editor,
                 ByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime"),
                 "10:30",
-                placeholderText: null,
+                "HH:mm",
                 failures);
             mode.SelectedIndex = 1;
             Settle(editor);
@@ -298,7 +313,15 @@ internal static class ControlBoxModelScenario
                 "25",
                 placeholderText: null,
                 failures);
-            mode.SelectedIndex = 2;
+            mode.SelectedIndex = 2; // 倒计时规则比便签规则多一项「截止前提醒」。
+            Settle(editor);
+            VerifyPlainInput(
+                editor,
+                ByAutomationId<TextBox>(editor, "ReminderRuleRelativeOffsetMinutes"),
+                "15",
+                placeholderText: null,
+                failures);
+            mode.SelectedIndex = 3;
             Settle(editor);
             ByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency").SelectedIndex = 0;
             var calendarInterval = ByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
@@ -310,6 +333,21 @@ internal static class ControlBoxModelScenario
                 "2",
                 placeholderText: null,
                 failures);
+
+            center = new ReminderCenterWindow();
+            var key = new ActiveReminderOccurrenceKey("padding-snooze", FixtureUtc);
+            center.AddEntry(new ReminderCenterItem(key,
+                new NoteRecord("padding-note", "稍后时刻", "2038-07-08", false, [], NoReminder.Instance), 0, 0));
+            ShowWindow(center);
+            center.SetDeliveryReady(key);
+            Settle(center);
+            var snooze = ByAutomationId<Button>(center, "ReminderEntrySnoozeButton");
+            ValidationExercises.SelectReminderSnoozeMenuItem(center, snooze,
+                snooze.ContextMenu ?? throw new InvalidOperationException("提醒中心缺少稍后菜单。"),
+                ReminderSnoozeOption.Custom);
+            Settle(center);
+            VerifyPlainInput(center, ByAutomationId<TextBox>(center, "ReminderEntryCustomSnoozeTime"),
+                "10:30", "HH:mm", failures);
         }
         catch (Exception exception)
         {
@@ -317,6 +355,11 @@ internal static class ControlBoxModelScenario
         }
         finally
         {
+            if (center is not null)
+            {
+                center.ForceClose();
+                WindowValidationInput.Pump(center.Dispatcher);
+            }
             if (editor is not null)
             {
                 editor.Close();
@@ -501,28 +544,63 @@ internal static class ControlBoxModelScenario
         FocusVisualState.SetIsKeyboardFocusVisible(button, false);
     }
 
-    private static void VerifyPlainInput(
+    private static double VerifyTextTransition(
         Window window,
         TextBox input,
         string sample,
         string? placeholderText,
-        ICollection<string> failures)
+        ICollection<string> failures,
+        double? expectedHintLeft = null)
     {
         var label = Label(input);
+        if (placeholderText is not null && input.IsKeyboardFocused) Keyboard.ClearFocus();
         input.Text = string.Empty;
         Settle(window);
         var emptyGeometry = MeasureTextGeometry(input, label, failures);
-        var placeholder = placeholderText is null ? null : FindSiblingText(input, placeholderText);
         double? placeholderLeft = null;
         if (placeholderText is not null)
         {
-            if (placeholder is null)
+            var placeholder = FindSiblingText(input, placeholderText)
+                ?? throw new InvalidOperationException($"{label} 缺少占位提示 {placeholderText}。");
+            if (input.IsKeyboardFocused || input.Text.Length != 0 || !placeholder.IsVisible)
             {
-                failures.Add($"{label}：找不到占位提示「{placeholderText}」。");
+                failures.Add($"{label}：未能观察到空值未聚焦的占位提示。");
             }
-            else
+            var idleLeft = OffsetFromInput(input, placeholder);
+            placeholderLeft = idleLeft;
+            if (expectedHintLeft is { } expected && Math.Abs(idleLeft - expected) > GeometryTolerance)
             {
-                placeholderLeft = OffsetFromInput(input, placeholder);
+                failures.Add($"{label}：占位提示实测左起点 {idleLeft:0.###} DIP，不是 {expected:0.###} DIP。");
+            }
+
+            Keyboard.Focus(input);
+            Settle(window);
+            var focused = MeasureTextGeometry(input, label, failures);
+            var focusedLeft = OffsetFromInput(input, placeholder);
+            if (!input.IsKeyboardFocused || !KeyboardFocusPolicy.KeyboardFocusDrawnOnce(input) ||
+                input.Text.Length != 0 || !placeholder.IsVisible)
+            {
+                failures.Add($"{label}：空值聚焦时缺少键盘焦点、单层描边或占位提示。");
+            }
+
+            // 先只输入一个字符，防止完整样本掩盖首个字符触发的布局变化。
+            input.Text = sample[..1];
+            input.CaretIndex = 0;
+            Settle(window);
+            var first = MeasureTextGeometry(input, label, failures);
+            if (!input.IsKeyboardFocused || input.Text != sample[..1] || placeholder.IsVisible)
+            {
+                failures.Add($"{label}：首字符输入后焦点丢失、文本错误或占位未隐藏。");
+            }
+            var leftEdges = new[] { idleLeft, focusedLeft, focused.Caret.Left, first.Caret.Left };
+            if (leftEdges.Max() - leftEdges.Min() > 1)
+            {
+                failures.Add($"{label}：占位未聚焦/聚焦、光标、首字符左缘不齐：{idleLeft}/{focusedLeft}/{focused.Caret.Left}/{first.Caret.Left} DIP。");
+            }
+            if (Math.Abs(focused.Caret.Height - first.Caret.Height) > GeometryTolerance ||
+                Math.Abs(focused.Caret.Top - first.Caret.Top) > GeometryTolerance)
+            {
+                failures.Add($"{label}：首字符输入前后光标高度或纵向位置变化：{focused.Caret} -> {first.Caret}。");
             }
         }
 
@@ -530,11 +608,8 @@ internal static class ControlBoxModelScenario
         input.CaretIndex = 0;
         Settle(window);
         var textGeometry = MeasureTextGeometry(input, label, failures);
-        var textLeft = textGeometry.CharacterLeft ?? textGeometry.ViewLeft;
-        if (textLeft < 10.95 || textLeft > 12.05)
-        {
-            failures.Add($"{label}：无图标正文实测左起点 {textLeft:0.###} DIP，不在 11..12 DIP。");
-        }
+        var textLeft = textGeometry.Caret.Left;
+        if (input.Text.Length == 0) failures.Add($"{label}：样本文字为空，无法验证正文左缘。");
         if (Math.Abs(emptyGeometry.ViewLeft - textGeometry.ViewLeft) > 0.05)
         {
             failures.Add($"{label}：空态到首字符的文本视图原点跳动 {emptyGeometry.ViewLeft:0.###} -> {textGeometry.ViewLeft:0.###} DIP。");
@@ -542,6 +617,21 @@ internal static class ControlBoxModelScenario
         if (placeholderLeft is { } hint && Math.Abs(hint - textLeft) > 1.0)
         {
             failures.Add($"{label}：正文与占位左起点不重合：placeholder={hint:0.###}，text={textLeft:0.###} DIP。");
+        }
+        return textLeft;
+    }
+
+    private static void VerifyPlainInput(
+        Window window,
+        TextBox input,
+        string sample,
+        string? placeholderText,
+        ICollection<string> failures)
+    {
+        var textLeft = VerifyTextTransition(window, input, sample, placeholderText, failures);
+        if (textLeft < 10.95 || textLeft > 12.05)
+        {
+            failures.Add($"{Label(input)}：无图标正文实测左起点 {textLeft:0.###} DIP，不在 11..12 DIP。");
         }
     }
 
@@ -554,29 +644,10 @@ internal static class ControlBoxModelScenario
         double expectedLeft = 36)
     {
         var label = Label(input);
-        input.Text = string.Empty;
-        Settle(window);
-        var emptyGeometry = MeasureTextGeometry(input, label, failures);
-        var placeholder = FindSiblingText(input, placeholderText)
-            ?? throw new InvalidOperationException($"{label} 缺少占位提示 {placeholderText}。");
-        var placeholderLeft = OffsetFromInput(input, placeholder);
-        if (Math.Abs(placeholderLeft - expectedLeft) > 0.5)
+        var textLeft = VerifyTextTransition(window, input, sample, placeholderText, failures, expectedLeft);
+        if (Math.Abs(textLeft - expectedLeft) > 1.0)
         {
-            failures.Add($"{label}：占位提示实测左起点 {placeholderLeft:0.###} DIP，不是 {expectedLeft:0.###} DIP。");
-        }
-
-        input.Text = sample;
-        input.CaretIndex = 0;
-        Settle(window);
-        var textGeometry = MeasureTextGeometry(input, label, failures);
-        var textLeft = textGeometry.CharacterLeft ?? textGeometry.ViewLeft;
-        if (Math.Abs(textLeft - expectedLeft) > 1.0 || Math.Abs(textLeft - placeholderLeft) > 1.0)
-        {
-            failures.Add($"{label}：带图标正文/{expectedLeft:0.###} DIP 占位不重合：placeholder={placeholderLeft:0.###}，text={textLeft:0.###} DIP。");
-        }
-        if (Math.Abs(emptyGeometry.ViewLeft - textGeometry.ViewLeft) > 0.05)
-        {
-            failures.Add($"{label}：空态到首字符的文本视图原点跳动 {emptyGeometry.ViewLeft:0.###} -> {textGeometry.ViewLeft:0.###} DIP。");
+            failures.Add($"{label}：带图标正文实测左起点 {textLeft:0.###} DIP，预期 {expectedLeft:0.###} DIP。");
         }
 
         var icon = VisualTreeHelper.GetParent(input) is DependencyObject parent
@@ -602,8 +673,7 @@ internal static class ControlBoxModelScenario
         input.UpdateLayout();
         if (input.Template?.FindName("PART_ContentHost", input) is not ScrollViewer host)
         {
-            failures.Add($"{label}：缺少 ScrollViewer PART_ContentHost。");
-            return new TextGeometry(double.NaN, null);
+            throw new InvalidOperationException($"{label}：缺少 ScrollViewer PART_ContentHost。");
         }
         if (host.Padding != default)
         {
@@ -613,12 +683,18 @@ internal static class ControlBoxModelScenario
             .FirstOrDefault(element => string.Equals(element.GetType().Name, "TextBoxView", StringComparison.Ordinal));
         if (view is null)
         {
-            failures.Add($"{label}：真实视觉树没有 TextBoxView。");
-            return new TextGeometry(double.NaN, null);
+            throw new InvalidOperationException($"{label}：真实视觉树没有 TextBoxView。");
         }
         var origin = view.TransformToAncestor(input).Transform(new Point());
-        var firstCharacter = input.GetRectFromCharacterIndex(0);
-        return new TextGeometry(origin.X, firstCharacter.IsEmpty ? null : firstCharacter.Left);
+        // 位置 0 的插入矩形才是实际左缘；视图原点只用于检查布局稳定性。
+        var caret = input.GetRectFromCharacterIndex(0);
+        if ((input.Text.Length != 0 || input.IsKeyboardFocused) &&
+            (caret.IsEmpty || !double.IsFinite(caret.Left) || !double.IsFinite(caret.Top) ||
+             !double.IsFinite(caret.Height) || caret.Height <= 0))
+        {
+            throw new InvalidOperationException($"{label}：无法测量首字符或光标矩形（长度 {input.Text.Length}，聚焦 {input.IsKeyboardFocused}）。");
+        }
+        return new TextGeometry(origin.X, caret);
     }
 
     private static void RequireAlignedRow(
@@ -868,7 +944,7 @@ internal static class ControlBoxModelScenario
             ? (true, meaning)
             : (false, $"{meaning}；失败 {failures.Count} 项：{string.Join(" | ", failures)}");
 
-    private sealed record TextGeometry(double ViewLeft, double? CharacterLeft);
+    private sealed record TextGeometry(double ViewLeft, Rect Caret);
 
     private sealed record ButtonStyleCase(string Name, Style Style, string FocusBrushKey);
 

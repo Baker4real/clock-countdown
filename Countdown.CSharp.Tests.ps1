@@ -2572,7 +2572,7 @@ exit 23
         FloatingNoteSearchExpandsAndFocusesWithoutReentry = '悬浮窗从 Ctrl+F、搜索按钮和提示条词钮展开搜索都在布局后聚焦输入框，连续触发不在入口返回前重入；#366 补齐 14x14 放大镜、32 DIP 文本/占位、非空 28x28 清除与清空保焦、28 DIP 底栏蜜桃激活槽、140 字无断行词末尾可达且不被清除钮遮碰、101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变'
         ReminderCenterRendersAndFindsAcknowledgeAll = '提醒中心在隔离桌面完成首帧，并能按自动化标识找到“全部知道了”按钮（#297）'
         ReminderCenterLongTitleDisclosure = '长标题在真实提醒中心收起为两行省略，键盘展开/收起显示全文并同步可访问名，整行保留完整正文；相对时间原位更新不改展开状态、焦点或滚动（#321）'
-        ReminderCenterTwoRowLayoutAndLazyCustomSnooze = '提醒中心在默认 460 与最小 400 DIP 宽度下动作区恰为两行、互不重叠不裁切且第二行居中不拉伸；条目不预创建自定义稍后控件，首次选「自定义」才创建并展开日期、时分与确认按钮，无效自定义时间错误紧邻其下（#320）'
+        ReminderCenterTwoRowLayoutAndLazyCustomSnooze = '提醒中心在默认 460 与最小 400 DIP 宽度下动作区恰为两行，两行左缘对齐、互不重叠且不裁切，第二行保持固有宽度；条目不预创建自定义稍后控件，首次选「自定义」才创建并展开日期、时分与确认按钮，无效自定义时间错误紧邻其下（#320）'
         ReminderCenterSnoozeMenuBehaviorAndDomainSemantics = '提醒中心稍后提醒菜单应用 #360 纯暖瓷 Surface/透明安全槽/暖棕阴影与菜单项透明零框，五项齐全且「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 暖粉分隔线；角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦，选预设一次完成稍后；送达、失败重试与关闭语义不变（#320/#360）'
         ReminderCenterLeftAxisFlowAndMotionMenu = '提醒中心便签来源 40x40 DIP 容器带 1 DIP 暖边，文档 18x18 等比居中，打开来源 14x14 等比缩放；原计划时间在 460 DIP 同行、400 DIP 将「（北京时间）」整体换行，标题、计划时间、两行动作与自定义稍后表单共享左轴；稍后菜单使用 MotionContextMenu，真实 140/90ms 锚定缩放与淡入淡出、顶层 HWND、键盘 Enter/Esc 回焦及 reduced-motion 即时路径均通过（#367）'
         ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock = '提醒中心采用暖奶油窗底与清透暖瓷卡片色温层级、顶栏计数胶囊与幽灵收起、12/8 DIP 同心圆角、紧凑主次与第二行幽灵延伸动作及 460x520 首屏双卡容量；外置窄轨纵向滚动槽按可见性动态同步 12/2 DIP 右边距，使单条无溢出与十条以上溢出在 460/400 DIP 宽度下卡片右外缘均与收起按钮右外缘对齐在 0.5 DIP 内，静止浅陶土滑块保 8 DIP 间隙、悬停命中轨或拖动展开点亮强调色并适配系统对比度与边缘渐隐（#370/#375）'

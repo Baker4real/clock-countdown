@@ -814,6 +814,12 @@
                 </Setter.Value>
               </Setter>
             </Style>
+            <DataTemplate x:Key="FilterTagContentTemplate">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ContentPresenter Content="{DynamicResource FilterTagColorSwatch}" Margin="0,0,6,0" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
             <Style x:Key="MainNewTagColorRadio" TargetType="{x:Type RadioButton}">
               <Setter Property="Width" Value="28" />
               <Setter Property="Height" Value="28" />
@@ -827,12 +833,15 @@
                               BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusPill}" />
                       <Border x:Name="SelectionRing" Margin="2" BorderBrush="Transparent" BorderThickness="2"
                               CornerRadius="{DynamicResource RadiusPill}">
-                        <Border Width="18" Height="18" CornerRadius="9"
+                        <Border x:Name="ColorDot" Width="18" Height="18" CornerRadius="9"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" />
                       </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
+                      <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                        <Setter TargetName="ColorDot" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
+                      </Trigger>
                       <Trigger Property="IsChecked" Value="True">
                         <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
                       </Trigger>
@@ -2004,7 +2013,7 @@
                                   </Border>
                                   <TextBlock x:Name="ActiveNotesLabel"
                                              Grid.Column="1"
-                                             Margin="7,0,0,0"
+                                             Margin="6,0,0,0"
                                              FontSize="{DynamicResource TypeBodyFontSize}"
                                              Text="未完成"
                                              VerticalAlignment="Center">
@@ -2089,7 +2098,7 @@
                                   </Border>
                                   <TextBlock x:Name="CompletedNotesLabel"
                                              Grid.Column="1"
-                                             Margin="7,0,0,0"
+                                             Margin="6,0,0,0"
                                              FontSize="{DynamicResource TypeBodyFontSize}"
                                              Text="已完成"
                                              VerticalAlignment="Center">
@@ -2186,8 +2195,6 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
                                     BorderThickness="0"
-                                    Focusable="False"
-                                    KeyboardNavigation.IsTabStop="False"
                                     Visibility="Collapsed"
                                     Style="{StaticResource MainIconButton}"
                                     AutomationProperties.Name="清除便签搜索"
@@ -2578,11 +2585,11 @@
                   </StackPanel>
                   <Border x:Name="FilterResetSeparator"
                           Height="1"
-                          Margin="0,9,0,0"
+                          Margin="{local:SpacingThickness Top=SpacingBlockGap}"
                           Background="{DynamicResource PeachLineBrush}"
                           IsHitTestVisible="False" />
                   <Button x:Name="ClearFilterButton"
-                          Margin="0,9,0,0"
+                          Margin="{local:SpacingThickness Top=SpacingBlockGap}"
                           HorizontalAlignment="Right"
                           Content="重置筛选"
                           Style="{DynamicResource SecondaryButton}" />

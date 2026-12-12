@@ -202,6 +202,18 @@ internal static class ConfirmationStartupChromeScenario
                 failures.Add($"{label} 主次按钮共享样式或 9 DIP 真实模板圆角不符。");
             }
 
+            foreach (var button in buttons)
+            {
+                var borderKey = ReferenceEquals(button.Style, primary) ? "MainActionBrush" : "SecondaryCapsuleBorderBrush";
+                var surface = VisualDescendants<Border>(button).SingleOrDefault(border => border.Name == "Surface");
+                if (surface?.BorderBrush is not SolidColorBrush actual ||
+                    actual.Color != ((SolidColorBrush)window.FindResource(borderKey)).Color ||
+                    surface.BorderThickness != new Thickness(1))
+                {
+                    failures.Add(label + "：" + button.Content + " 的实际模板边框不是 1 DIP " + borderKey + "。");
+                }
+            }
+
             var secondaryButton = buttons.SingleOrDefault(button => ReferenceEquals(button.Style, secondary));
             if (secondaryButton is not null &&
                 !Equals(secondaryButton.Background, window.FindResource("SecondaryCapsuleBrush")))

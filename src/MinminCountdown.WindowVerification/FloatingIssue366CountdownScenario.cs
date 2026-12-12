@@ -89,15 +89,32 @@ internal static class FloatingIssue366CountdownScenario
                         File.ReadAllBytes(fixture.SettingsPath).SequenceEqual(savedBytes) &&
                         workspace.Snapshot.Settings.Countdowns.Count == 1);
 
+                    // 筛选会重建行，配色切换则应就地更新当前可见的导轨。
+                    var dayRail = Named<System.Windows.Shapes.Rectangle>(floating, "FloatingSecondaryCountdownRail");
+                    var dayColor = ApplicationTheme.DayColorFor("MutedBrush");
+                    void CheckRail(string stage, Color color, double opacity)
+                    {
+                        var rail = Named<System.Windows.Shapes.Rectangle>(floating, "FloatingSecondaryCountdownRail");
+                        Check(failures, $"{stage}次级导轨保持原节点且可见",
+                            ReferenceEquals(rail, dayRail) && rail.IsVisible);
+                        Check(failures, $"{stage}次级导轨颜色应为 {color}，实为 {rail.Fill}",
+                            rail.Fill is SolidColorBrush fill && fill.Color == color);
+                        Check(failures, $"{stage}次级导轨不透明度应为 {opacity}，实为 {rail.Opacity}",
+                            rail.Opacity == opacity);
+                    }
+
+                    CheckRail("日间", dayColor, 0.55);
                     using (ApplicationTheme.OverrideHighContrastForValidation(true))
                     {
                         Settle(floating);
+                        CheckRail("系统对比度下", SystemColors.WindowTextColor, 1);
                         var glow = VisualDescendants<Border>(rows).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionGlow");
                         var badge = VisualDescendants<Border>(rows).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionBadge");
                         Check(failures, "系统对比度隐藏微光与蜜桃徽章",
                             glow?.Visibility == Visibility.Collapsed && badge?.Visibility == Visibility.Collapsed);
                     }
                     Settle(floating);
+                    CheckRail("关闭系统对比度后", dayColor, 0.55);
                     Check(failures, "关闭系统对比度后恢复微光与徽章",
                         VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionGlow" && item.IsVisible) &&
                         VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionBadge" && item.IsVisible));

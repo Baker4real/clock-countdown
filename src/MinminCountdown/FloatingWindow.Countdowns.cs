@@ -259,10 +259,15 @@ public sealed partial class FloatingWindow
                 Margin = new Thickness(0, 8, 0, 8),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
-                Opacity = 0.55,
                 IsHitTestVisible = false,
                 Focusable = false
             };
+            var railStyle = new Style(typeof(Rectangle), rail.Style);
+            railStyle.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
+            var contrast = new Trigger { Property = ApplicationTheme.IsSystemContrastProperty, Value = true };
+            contrast.Setters.Add(new Setter(UIElement.OpacityProperty, 1d));
+            railStyle.Triggers.Add(contrast);
+            rail.Style = railStyle;
             rail.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, theme.MutedBrushKey);
             root.Children.Add(rail);
         }

@@ -43,7 +43,8 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `tools/Test-CountdownTooling.ps1` | `rg -n 'Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1` |
 | `tools/PopupValidationContract.cs` | `rg -n '^\s*(public|private|internal)\s+(static\s+)?' tools/PopupValidationContract.cs` |
 | `Countdown.Core.Tests.ReleaseContract.ps1` | `rg -n '^#\s|Assert-' Countdown.Core.Tests.ReleaseContract.ps1` |
-| `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节；直达 §11 现役基线锚点用 `rg -n '^当前状态|^1\. #189' DESIGN.md`，避开前段长篇历史重拍叙述触发单次字节上限截断） |
+| `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节）；定位 §11 现役基线用 `rg -n -m 1 -M 180 --max-columns-preview '^1\. #189' DESIGN.md`，不要按「当前状态」展开历次重拍记录。 |
+| 节假日日历 | `rg -n 'class HolidayCalendar|class HolidayCalendarSource' src/MinminCountdown`（加载、缓存与年度切换在桌面应用中，时间语义见 `CONTEXT.md`） |
 
 ## 2. 并行波次串行化 4 个合并热点文件
 
@@ -60,7 +61,9 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 ## 3. 视觉参考图与实拍证据定位
 
-审计或核对多表面画面表现时，直接按以下三处路径定位，省去多轮目录枚举（同一流列文件名用 `-Name` 或 `-ExpandProperty`，避免混排异构 `Select-Object` 列）：
+设计提案先对齐 [产品背景](../../PRODUCT.md) 与当前授权。选中方向只确定构图；要求「先出稿」时只交付静态稿与图注，不启动源码修改或实装委派。进入开发后，实拍和行为验证仍走 [本机验证](../../README.md)。
+
+核对画面先按场景找下面的证据。每次只看一个状态的同尺寸图；预览被省略时，文件名、尺寸和哈希只能证明文件身份，不能算目视通过。旧稿合成新状态时用无字底层，检查透明边界、旧读数残影及按钮两侧遮挡。
 
 - **方向参考图与现役双窗基线**：`assets/ui-references/` 根级 `*-ai-optimized-*.png`（5 张方向参考图），现役版本号由 `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` 的 `Version` 唯一声明，对应 `assets/ui-references/main-window/864x1000/<Version>/`（9 帧）与 `assets/ui-references/floating-window/520x390/<Version>/`（5 帧）。
 - **底层贴图资产与分带生成依赖**：悬浮窗外壳与标题栏底图在 `assets/floating-plush/component-day-*.png`；管理窗口双工作区装饰场景图在 `assets/main-decorations/main-*-scene-day.png`，由 `tools/Build-MainDayOrnamentScene.ps1` 按 `tools/MainDecorationSceneBands.psd1` 的分带配置生成并由 `tools/Test-MainDayOrnamentScene.ps1` 校验带外纯净度（改动装饰贴图时须同步检查分带配置，并经官方 Build 重新生成载荷清单）。

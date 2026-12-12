@@ -107,6 +107,8 @@ foreach ($requiredPath in @(
         'docs/agents/issue-acceptance.json',
         'docs/agents/issue-acceptance.md',
         'tools/Test-IssueAcceptance.ps1',
+        'tools/Test-CountdownTicketCoverage.ps1',
+        'tools/Test-CountdownTicketCoverage.Tests.ps1',
         'tools/Invoke-IssueWriteback.ps1',
         'tools/Test-IssueWriteback.ps1',
         'tools/Test-CountdownPublicationDiff.ps1',
@@ -133,6 +135,8 @@ foreach ($requiredPath in @(
         'tools/PopupValidationContract.cs'
     )) { Test-RequiredPath -RelativePath $requiredPath }
 
+$coverageTest = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownTicketCoverage.Tests.ps1') | ConvertFrom-Json
+Add-ToolingCheck -Name 'ticket-coverage:regression' -Passed ($LASTEXITCODE -eq 0 -and [bool] $coverageTest.Valid) -Detail ($coverageTest | ConvertTo-Json -Compress)
 $schemaTest = & (Join-Path $PSScriptRoot 'Test-IssueAcceptance.ps1') -SelfTest -Json | ConvertFrom-Json -Depth 10
 $schemaPathAliasOk = (Get-Command (Join-Path $PSScriptRoot 'Test-IssueAcceptance.ps1')).Parameters['RecordPath'].Aliases -contains 'Path'
 Add-ToolingCheck -Name 'issue-acceptance:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $schemaTest.Valid -and $schemaPathAliasOk) -Detail ("$($schemaTest | ConvertTo-Json -Compress); pathAlias=$schemaPathAliasOk")

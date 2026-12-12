@@ -272,32 +272,24 @@ internal static class ThemeLayeredControlSurfaceScenario
     {
         var precision = Required<ComboBox>(main, "DisplayPrecision");
         var originalDate = date.SelectedDate;
+        var originalDisplayDate = date.DisplayDate;
+        var preferencesOpen = main.PreferencesPopup.IsOpen;
         try
         {
             precision.IsDropDownOpen = true;
             SettleLayout(main);
             var comboPopup = precision.Template?.FindName("PART_Popup", precision) as Popup
                 ?? throw new InvalidOperationException("共享下拉缺少 PART_Popup。");
-            var comboItems = VisualDescendants<ComboBoxItem>(comboPopup.Child)
-                .Where(item => item.IsVisible).ToArray();
-            foreach (var item in comboItems) item.ApplyTemplate();
-            if (comboItems.Length < 2)
+            VerifyPickerThemes(main, highContrast =>
             {
-                failures.Add("共享下拉没有至少两个真实 ComboBoxItem 供 hover 验证。");
-            }
-            else
-            {
+                var comboItems = VisualDescendants<ComboBoxItem>(comboPopup.Child)
+                    .Where(item => item.IsVisible).ToArray();
+                foreach (var item in comboItems) item.ApplyTemplate();
                 var selected = comboItems.Single(item => item.IsSelected);
-                var unselected = comboItems.First(item => !item.IsSelected);
-                WithPointerHover(main, unselected, () => RequireSameBrush(
-                    RequiredSurface(unselected).Background,
-                    ExpectedBrush("OverlayHoverBrush", "#FCEAE3"),
-                    "共享下拉未选中 hover 为 #FCEAE3", failures), failures);
-                WithPointerHover(main, selected, () => RequireSameBrush(
-                    RequiredSurface(selected).Background,
-                    (Brush)main.FindResource("SegmentSelectedBrush"),
-                    "共享下拉选中态优先于 hover", failures), failures);
-            }
+                var unselected = comboItems.FirstOrDefault(item => !item.IsSelected && !item.IsHighlighted && !item.IsMouseOver)
+                    ?? throw new InvalidOperationException("共享下拉缺少未选中且未高亮的选项。");
+                VerifyPickerHover(main, "下拉", unselected, selected, highContrast, failures);
+            });
             precision.IsDropDownOpen = false;
             SettleLayout(main);
 
@@ -313,39 +305,16 @@ internal static class ThemeLayeredControlSurfaceScenario
             SettleLayout(main);
             calendar.UpdateLayout();
             WindowValidationInput.Pump(main.Dispatcher);
-            var days = VisualDescendants<CalendarDayButton>(calendarPopup.Child)
-                .Where(button => button.IsVisible && !button.IsBlackedOut).ToArray();
-            VerifyCalendarHover(
-                main,
-                days.FirstOrDefault(button => !button.IsToday && !button.IsSelected)
-                    ?? throw new InvalidOperationException($"普通日缺失：days={days.Length}, today={days.Count(button => button.IsToday)}, selected={days.Count(button => button.IsSelected)}"),
-                "普通日",
-                "OverlayHoverBrush",
-                expectTodayBorder: false,
-                expectSelected: false,
-                failures);
-            VerifyCalendarHover(
-                main,
-                days.SingleOrDefault(button => button.IsToday)
-                    ?? throw new InvalidOperationException($"今天按钮缺失：days={days.Length}, selected={days.Count(button => button.IsSelected)}, display={calendar.DisplayDate:yyyy-MM-dd}"),
-                "今天",
-                "OverlayHoverBrush",
-                expectTodayBorder: true,
-                expectSelected: false,
-                failures);
-            VerifyCalendarHover(
-                main,
-                days.SingleOrDefault(button => button.IsSelected)
-                    ?? throw new InvalidOperationException($"选中日按钮缺失：days={days.Length}, today={days.Count(button => button.IsToday)}, display={calendar.DisplayDate:yyyy-MM-dd}"),
-                "选中日",
-                "MainActionBrush",
-                expectTodayBorder: false,
-                expectSelected: true,
-                failures);
-
-            date.IsDropDownOpen = false;
-            SettleLayout(main);
-            VerifyCalendarMonthAndYearButtons(today.AddDays(1), failures);
+            VerifyPickerThemes(main, highContrast =>
+            {
+                var days = VisualDescendants<CalendarDayButton>(calendar)
+                    .Where(button => button.IsVisible && !button.IsBlackedOut && !button.IsInactive).ToArray();
+                var ordinary = days.FirstOrDefault(button => !button.IsToday && !button.IsSelected && !button.IsMouseOver)
+                    ?? throw new InvalidOperationException($"日历缺少普通日：mode={calendar.DisplayMode}, days={days.Length}");
+                VerifyPickerHover(main, "日期", ordinary, days.Single(button => button.IsSelected),
+                    highContrast, failures, days.Single(button => button.IsToday));
+                VerifyCalendarMonthAndYearButtons(main, calendar, highContrast, failures);
+            });
         }
         catch (Exception exception)
         {
@@ -356,116 +325,110 @@ internal static class ThemeLayeredControlSurfaceScenario
             precision.IsDropDownOpen = false;
             date.IsDropDownOpen = false;
             date.SelectedDate = originalDate;
+            date.DisplayDate = originalDisplayDate;
+            main.PreferencesPopup.IsOpen = preferencesOpen;
             SettleLayout(main);
         }
     }
 
+    private static void VerifyPickerThemes(MainWindow main, Action<bool> verify)
+    {
+        verify(false);
+        using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+        {
+            contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(
+                HighContrastPalette.Window, HighContrastPalette.WindowText, HighContrastPalette.Control,
+                HighContrastPalette.ControlText, HighContrastPalette.Highlight,
+                HighContrastPalette.HighlightText, HighContrastPalette.GrayText));
+            SettleLayout(main);
+            verify(true);
+        }
+        SettleLayout(main);
+        verify(false);
+    }
+
     private static void VerifyCalendarMonthAndYearButtons(
-        DateTime selectedDate,
+        MainWindow main,
+        Calendar calendar,
+        bool highContrast,
         ICollection<string> failures)
     {
-        foreach (var mode in new[] { CalendarMode.Year, CalendarMode.Decade })
+        var originalMode = calendar.DisplayMode;
+        var originalDisplayDate = calendar.DisplayDate;
+        try
         {
-            Window? host = null;
-            try
+            // #343：只切换实际弹层的 DisplayMode，不代替控件显示目标网格。
+            foreach (var mode in new[] { CalendarMode.Year, CalendarMode.Decade })
             {
-                var calendar = new Calendar
-                {
-                    SelectedDate = selectedDate,
-                    DisplayDate = selectedDate,
-                    DisplayMode = CalendarMode.Month
-                };
-                host = new Window
-                {
-                    Content = calendar,
-                    Width = 360,
-                    Height = 330,
-                    ShowInTaskbar = false,
-                    ShowActivated = false,
-                    WindowStartupLocation = WindowStartupLocation.Manual,
-                    Left = -20_000,
-                    Top = -20_000,
-                    Opacity = 0
-                };
-                host.Show();
-                WindowValidationInput.Pump(host.Dispatcher);
-                calendar.ApplyTemplate();
-                calendar.UpdateLayout();
-                WindowValidationInput.Pump(host.Dispatcher);
                 calendar.DisplayMode = mode;
-                var calendarItem = calendar.Template?.FindName("PART_CalendarItem", calendar) as CalendarItem
-                    ?? throw new InvalidOperationException("共享日历缺少 PART_CalendarItem。");
-                var yearView = calendarItem.Template?.FindName("PART_YearView", calendarItem) as FrameworkElement
-                    ?? throw new InvalidOperationException("共享日历缺少 PART_YearView。");
-                var monthView = calendarItem.Template?.FindName("PART_MonthView", calendarItem) as FrameworkElement
-                    ?? throw new InvalidOperationException("共享日历缺少 PART_MonthView。");
-                // 本夹具只验证 #360 的月/年按钮材质；显式展示目标网格，不扩写 Calendar 模式切换验收。
-                yearView.Visibility = Visibility.Visible;
-                monthView.Visibility = Visibility.Collapsed;
+                SettleLayout(main);
                 calendar.UpdateLayout();
-                yearView.UpdateLayout();
-                WindowValidationInput.Pump(host.Dispatcher);
-                var buttons = VisualDescendants<CalendarButton>(yearView)
-                    .Where(button => button.IsVisible).ToArray();
-                VerifyCalendarHover(
-                    host,
-                    buttons.FirstOrDefault(button => !button.HasSelectedDays)
-                        ?? throw new InvalidOperationException($"{mode} 未选中按钮缺失：buttons={buttons.Length}"),
-                    mode + " 未选中",
-                    "OverlayHoverBrush",
-                    expectTodayBorder: false,
-                    expectSelected: false,
-                    failures);
-                VerifyCalendarHover(
-                    host,
-                    buttons.FirstOrDefault(button => button.HasSelectedDays)
-                        ?? throw new InvalidOperationException($"{mode} 已选中按钮缺失：buttons={buttons.Length}"),
-                    mode + " 已选中",
-                    "MainActionBrush",
-                    expectTodayBorder: false,
-                    expectSelected: true,
-                    failures);
-            }
-            catch (Exception exception)
-            {
-                failures.Add($"{mode} 共享日历按钮验证异常：{exception.Message}");
-            }
-            finally
-            {
-                if (host is not null)
+                var buttons = VisualDescendants<CalendarButton>(calendar)
+                    .Where(button => button.IsVisible && !button.IsInactive).ToArray();
+                var unselected = buttons.FirstOrDefault(button => !button.HasSelectedDays && !button.IsMouseOver);
+                var selected = buttons.FirstOrDefault(button => button.HasSelectedDays);
+                if (calendar.DisplayMode != mode || unselected is null || selected is null ||
+                    VisualDescendants<CalendarDayButton>(calendar).Any(button => button.IsVisible))
                 {
-                    host.Close();
-                    WindowValidationInput.Pump(host.Dispatcher);
+                    failures.Add($"日历 {mode} 未显示独立的未选中和选中格：mode={calendar.DisplayMode}, buttons={buttons.Length}, highContrast={highContrast}。");
+                    continue;
                 }
+                VerifyPickerHover(main, mode == CalendarMode.Year ? "月份" : "年份",
+                    unselected, selected, highContrast, failures);
             }
+        }
+        finally
+        {
+            calendar.DisplayMode = originalMode;
+            calendar.DisplayDate = originalDisplayDate;
+            SettleLayout(main);
         }
     }
 
-    private static void VerifyCalendarHover(
+    private static void VerifyPickerHover(
         Window host,
-        Control button,
         string label,
-        string expectedBackgroundKey,
-        bool expectTodayBorder,
-        bool expectSelected,
-        ICollection<string> failures)
+        Control unselected,
+        Control selected,
+        bool highContrast,
+        ICollection<string> failures,
+        CalendarDayButton? today = null)
     {
-        WithPointerHover(host, button, () =>
+        var phase = (highContrast ? "系统高对比" : "日间") + label;
+        var hoverBackground = highContrast ? HighContrastPalette.Highlight : Color("#FCEAE3");
+        var hoverForeground = highContrast ? HighContrastPalette.HighlightText : Color("#3B190D");
+        var selectedBackground = highContrast ? HighContrastPalette.Highlight :
+            Color(selected is ComboBoxItem ? "#FEEFE1" : "#C33957");
+        var selectedForeground = highContrast ? HighContrastPalette.HighlightText :
+            Color(selected is ComboBoxItem ? "#3B190D" : "#FFFDFB");
+
+        void CheckColors(Control item, Color background, Color foreground, string state)
         {
-            var surface = RequiredSurface(button);
-            RequireSameBrush(surface.Background, (Brush)host.FindResource(expectedBackgroundKey),
-                $"日历{label} hover 背景", failures);
-            if (expectTodayBorder)
+            RequireSolidColor(RequiredSurface(item).Background, background, $"{phase}{state}背景", failures);
+            RequireSolidColor(item.Foreground, foreground, $"{phase}{state}前景", failures);
+        }
+
+        var resting = RequiredSurface(unselected).Background;
+        if (resting is not SolidColorBrush { Color.A: 0 })
+            RequireSolidColor(resting, highContrast ? HighContrastPalette.Window : Color("#FFFFFE"),
+                $"{phase}未选中常态背景", failures);
+        RequireSolidColor(unselected.Foreground, highContrast ? HighContrastPalette.WindowText : Color("#3B190D"),
+            $"{phase}未选中常态前景", failures);
+        CheckColors(selected, selectedBackground, selectedForeground, "选中常态");
+        WithPointerHover(host, unselected, () =>
+            CheckColors(unselected, hoverBackground, hoverForeground, "未选中悬停"), failures);
+        if (today is not null)
+        {
+            WithPointerHover(host, today, () =>
             {
-                RequireSameBrush(surface.BorderBrush, (Brush)host.FindResource("ActiveBrush"),
-                    $"日历{label} hover 保留今天描边", failures);
-            }
-            if (expectSelected && button.Foreground is not null)
-            {
-                RequireSameBrush(button.Foreground, (Brush)host.FindResource("MainActionTextBrush"),
-                    $"日历{label} hover 保留选中前景", failures);
-            }
-        }, failures);
+                CheckColors(today, hoverBackground, hoverForeground, "今日悬停");
+                RequireSolidColor(RequiredSurface(today).BorderBrush,
+                    highContrast ? HighContrastPalette.Highlight : Color("#E05A4A"),
+                    $"{phase}今日悬停保留描边", failures);
+            }, failures);
+        }
+        WithPointerHover(host, selected, () =>
+            CheckColors(selected, selectedBackground, selectedForeground, "选中优先于悬停"), failures);
     }
 
     private static void VerifyInset(

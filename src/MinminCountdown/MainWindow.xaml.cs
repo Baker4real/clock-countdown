@@ -909,7 +909,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
         {
+            var previousCount = RecordCountText.Text;
             RenderCountdowns(nowUtc);
+            if (!string.Equals(previousCount, RecordCountText.Text, StringComparison.Ordinal))
+            {
+                RenderStatusFilterSummary();
+            }
             return;
         }
 
@@ -2963,7 +2968,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearPreferenceFieldErrors();
         if (StatusText.Text.StartsWith("设置保存失败：", StringComparison.Ordinal))
         {
-            UiAccessibility.Announce(StatusText, string.Empty);
+            SetMessage(StatusText, string.Empty, isError: false);
         }
 
         PopupMotionBehavior.Close(PreferencesPopup, immediate: true);

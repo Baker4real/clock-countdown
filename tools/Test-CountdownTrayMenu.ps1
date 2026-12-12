@@ -531,7 +531,8 @@ public static class CountdownTrayMenuHarness
     {
         try
         {
-            var bitmap = (BitmapSource)capture.Invoke(null, new object[] { menu });
+            // ContextMenu 已包含阴影槽；反射调用必须显式传入 includePopupSlot。
+            var bitmap = (BitmapSource)capture.Invoke(null, new object[] { menu, false });
             var path = Path.Combine(evidenceDirectory, state + ".png");
             var pixels = new Pixels(bitmap);
             var measured = new TrayMenuCaptureEvidence

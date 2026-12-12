@@ -266,7 +266,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 ### 业务弹层与筛选
 
 - 显示设置、筛选、标签管理与共享标签选择四个业务弹层，以及共享下拉、日历浮层和原生菜单，统一在外层预留左右 10、上 6、下 14 DIP 透明阴影安全槽。内部可视 Surface 使用 `OverlaySurfaceBrush` 纯暖瓷白、1 DIP `OverlayBorderBrush` 暖瓷细边、`RadiusOverlay` 圆角和 `OverlayDiffuseShadow`（`#1E3B190D`、模糊 20、深度 6、方向 270°）弥散投影；系统对比度下去除投影并映射 1 DIP 系统硬边。`OverlaySurfaceBordersMeetContrastWithoutShadow` 是兼容事实名，验收的是这套暖瓷表面与投影，不对装饰细边套用控件的 3:1 门槛。
-- 定位只量可视 Surface，不把透明槽算进边框。筛选和标签管理弹层右缘对齐当前命令栏内容右缘（首选尺寸下倒计时页 `835 DIP`、便签页 `829 DIP`）。窄窗横滚时，取命令栏右缘与当前滚动视口右缘中靠左的一条，保证 `720 × 560 DIP` 下可视表面也不越出客户区。
+- 定位只量可视 Surface，不把透明槽算进边框。筛选和标签管理弹层右缘对齐当前命令栏内容右缘（首选尺寸下倒计时页 `835 DIP`、便签页 `829 DIP`）。窄窗横滚时，取命令栏右缘与当前滚动视口右缘中靠左的一条。先按可用宽度给标签换行，再贴齐右缘，保证 `720 × 560 DIP` 下弹层左右都不越出客户区，最后一枚长标签也能滚入视口。实拍保留完整阴影槽，合成参考帧时按实际可视面定位。
 - 命令栏「筛选」按已应用条件数即时切换。非零时显示半粗 `筛选 · N`，用 `PeachTintBrush` 浅底与 `PeachRailBrush` 强调边（3.44:1，系统对比度下为高亮轮廓），悬停保留激活底并加深边线；归零时恢复次级外观和「筛选」。只更新文字与可访问名，保留漏斗图标。
 - 「无标签」与具体标签同在 `FilterTagOptions` 芯片组，彼此互斥、间距 `0,0,8,8`。仅选中至少两个具体标签时显示「匹配方式」（默认「任一匹配」，另可选「全部匹配」），否则完全折叠且不能聚焦。便签日期行的 `日期` 标签用 `BodyBrush`；单框日期选择器与右侧「清除」同高 40 DIP、垂直对齐。「重置筛选」上方的 1 DIP `PeachLineBrush` 分隔线上下各留 `SpacingBlockGap`。
 - 四个业务弹层打开聚焦首项（筛选为「无标签」）、层内 Tab 循环、Esc 关闭并归还焦点。`FilterMatchModeDisclosureAndOverlayFocusLifecycle` 与 `MainWindowPopupAxesFilterPreferencesHeaderAndMotion` 分别核对焦点路径、可视右轴、筛选状态与显示设置的取消行为。标签色板与色块见 §2。
@@ -277,8 +277,9 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 便签工作区的底部命令区限高 `170 DIP`，滚动热区和所有操作都在 `x ≤ 396` 的可用范围内。快速新增默认收起，展开时与常驻命令共用底栏。
 
 - 收起时居中排列实心胶囊「＋ 添加便签」、搜索与设置。点击主按钮原地展开表单，它变为次级「收起」（可访问名「收起快速新增便签表单」），此时只有表单内的「添加」用实心主行动。点击「收起」或添加成功后收起；高度揭示可中断，外壳完全折叠后才恢复居中命令。
-- 「搜索便签」和「设置」在两态都可用。搜索的三态与焦点路径见 §10。设置齿轮为 `15 × 15 DIP` 框内的 1.1 DIP 描边六齿轮廓，外轮廓与孔同心（`FloatingSettingsGearConcentric`）；紧凑显示时仍须能辨认并操作「设置」，打开管理窗口的显示设置弹层。
-- 展开时，`FloatingNoteEntry` 左距 9 DIP、宽 319 DIP，暖白底、四边 1 DIP 暖边闭合、圆角 6 DIP。顶槽高 24 DIP，内含 `18 × 3 DIP` 珊瑚短标。底部 1 DIP 分隔线下，**选择标签、添加、收起、搜索、设置**共用一行；只有两者之间的字段区 `FloatingNotesCommandScroller` 随内容滚动，接入共享边缘渐隐。滚到底或出现校验错误时，顶边、短标和操作行均固定，操作互不遮挡；有撤销提示时仍可操作。
+- 「搜索便签」和「设置」在两态都可用。搜索的三态与焦点路径见 §10。设置齿轮为 `15 × 15 DIP` 框内的 1.1 DIP 描边六齿轮廓，外轮廓与孔同心（`FloatingSettingsGearConcentric`）。收起时齿轮与「设置」左右并排，展开时在 38 DIP 宽按钮内上下排列，点击打开管理窗口的显示设置弹层。
+- 展开时，`FloatingNoteEntry` 左距 9 DIP、宽 319 DIP，暖白底、四边 1 DIP 暖边闭合、圆角 6 DIP。顶槽通常高 24 DIP，内含 `18 × 3 DIP` 珊瑚短标。撤销提示在短标右方；显示 28 DIP 高的撤销按钮时，顶槽增至 29 DIP，字段尾部留白从 6 DIP 减至 1 DIP，日期和提醒入口仍完整可见。按钮消失后恢复常态尺寸。
+- 底部 1 DIP 分隔线下，**选择标签、添加、收起、搜索、设置**共用一行。顶槽和分隔线之间的字段区 `FloatingNotesCommandScroller` 独立滚动，接入共享边缘渐隐。滚到底或出现校验错误时，顶边、短标和操作行均固定，操作互不遮挡。
 - 每次展开先将字段区滚回顶部，不重置便签列表的滚动位置。常态零规则首次展开时，正文框、日期框和提醒入口完整可见，正文框至少显示两行。日期与带铃铛的「提醒规则」同行；有规则时按钮显示「提醒规则 N」，下方显示「已配置 N 条提醒规则」，清零后摘要折叠、按钮不带数字。校验错误在对应字段旁单独显示。`FloatingQuickAddActionPinnedInErrorState` 核对实际可见区域与命中，`QuickAddReopensAtTop` 覆盖手动收起和提交后重开。
 
 ### 提醒中心的条目与处置
@@ -647,7 +648,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 多文件发布下 `executable.sha256` 只绑定实际生成基线的 apphost `window-verification/MinminCountdown.WindowVerification.exe`，钉不住 runner 内嵌的 `MinminCountdown.dll`；GeometryPreflight 另行显式绑定并证明候选 `$AppPath` 产品 DLL。像素语义以本版 PNG 为准，不改该弱绑定算法，也不把 runner 哈希混入产品 payload aggregate。主窗口与本节共用这一条口径，不再各写一套。
 
-现役五帧与场景对应（v100 基线 `assets/ui-references/floating-window/520x390/2026-12-08-v100/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
+现役五帧与场景对应（v101 基线 `assets/ui-references/floating-window/520x390/2026-12-12-v101/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
 
 | 帧 | 证明的场景 |
 | --- | --- |
@@ -778,11 +779,16 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 当前状态（2026-12-08，提醒中心悬停动效探针 CI 客户区动画默认关闭宿主兼容重拍，v100）：在 `ReminderCenterCreamPolishAndRightAxisScenario.VisualIdentityProbes.cs` 为三处 `OverrideAnimationPreferenceForValidation(true/false)` 悬停探针补齐 `motionTheme.Apply()` 与 `finally` 还原，消除 Windows Server / GitHub Actions `windows-latest` 默认 `SystemParameters.ClientAreaAnimation == false` 时 `Application.Resources["MotionHoverDuration"]` 停留 `00:00:00` 导致的假阴性。因验证 runner 重新编译改变了双 manifest 绑定的 `executable.sha256`，经官方 `Set-CountdownBaselineVersion.ps1` 核对已用最大编号后分配 **2026-12-08-v100**。CleanR2R Build `20261208T165400480-e7f8dc5a`、GeometryPreflight `20261208T165639400-37b9a040` 与 BaselineGenerate `20261208T165721226-2fde2505` 在 150% / 144 DPI 下均退出 0，严格生成后自检通过。管理窗口 `sourceBinding.aggregateSha256` 保持 `7E4877DCD6746D01AD40AA0DF625D6B8C65E3AB6DA2829000CA165C05C28D830`（25 项，绑定文件零变化），悬浮窗保持 `E3032C20919171A51CF2401388E6B49409C2532AE9D8CC763B364527204E00FD`（29 项，绑定文件零变化）；双 manifest 绑定同一实际 runner EXE `88AC41CC5A522E050EEF7ACD08BE41D7F1C135D81112C9A2A7F8BE3C3F87ABC6`，候选产品 DLL SHA-256 保持 `660A332111310F0652A376424471F73FE228CF250FB487D73DE21CF389E161F7`（`PayloadAggregateSha256` `914C252396F2906BC57AC61C000F391C2689978112B14964465460AC23CD5F91`），manifest 文件 SHA-256 分别为 `C9E949939292C83A1CBD8926D7FB092B9954858FC0125E70ABB3E21E39FE3DAE`、`A20F390DC1D45326923741C0D7222CC325F716CAD17F84B500562FE5467CC9CF`。经 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-08-v99 -To 2026-12-08-v100`（旧版提交 `2546a0a2a1691706cd8e77863574166c36e275c8`）逐帧核对：管理窗口 9/9 与悬浮窗 5/5 共 14/14 帧 PNG 与状态指纹全部逐字节一致（零像素漂移）；生成器按 #268 自动移除双窗共同上一版 v99 目录。
 
-1. #189 的 WPF 改版使用纯日间 **v100** 真实渲染系列，版本目录为 `2026-12-08-v100`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+当前状态（2026-12-12，#340 / #355，**2026-12-12-v101**）：保留 #356、#370 后续定稿的日间样式，补齐交互、几何与无障碍缺口。150% / 144 DPI 隔离桌面上的 CleanR2R Build `20261212T133203541-d083cd22`、GeometryPreflight `20261212T133424350-43ba062d`、BaselineGenerate `20261212T133531659-9297e999` 均通过。生成器严格自检双窗后移除共同上一版 v100。
 
-2. v100 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-08-v100/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
-3. v100 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
-4. #268 起工作树只保留现役版本（当前 v100）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v100，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
+- 管理窗口 25 项 `sourceBinding.aggregateSha256` 为 `1B17CAF75BB8F289DAAF4C24CE94E892810286E6B184B8E8AD54A8C8547FF5F5`，悬浮窗 29 项为 `07025BCFCF1E1E8CC8B27C3207ECC203F43FFEDB6A756AF75B64022C99C5BD1A`。两份清单均绑定实际验证程序 `D9D7EBFDD90484A1733EB2A5D447B52DF423712A1B3AD46D26D07AB82BD1EAB7`，几何预检核对产品 DLL `C3928243D61A17EA10C39EEEBE8CB1FF7F6C27C8A3C0C2270FBC021356AC72ED`。
+- 用 `tools/Compare-CountdownVisualBaseline.ps1` 对照提交 `17b5053e69b10b7d7cd09854ecd3d545e2577665` 的 v100：14 帧状态指纹一致。管理窗口 3 张倒计时图、悬浮窗 2 张倒计时与收尾图逐字节一致。管理窗口 6 张便签图的分段短轨与文字间距改为 6 DIP；筛选打开帧还记录标签色块、重置区间距及完整的弹层边框与透明投影。悬浮窗 3 张便签图仅在 `x=333..340` 变化，对应日期护板补齐的 8 DIP 右留白。
+
+1. #189 的 WPF 改版使用纯日间 **v101** 真实渲染系列，版本目录为 `2026-12-12-v101`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+
+2. v101 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-12-v101/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
+3. v101 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
+4. #268 起工作树只保留现役版本（当前 v101）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v101，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
 5. 旧设置中的 `Auto` / `Night` 偏好一律按日间解释，不报错、不丢数据、不回写强制修改。
 
 ## 12. 假设与已裁决项

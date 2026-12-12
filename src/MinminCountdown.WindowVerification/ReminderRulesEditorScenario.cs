@@ -63,6 +63,7 @@ internal static class ReminderRulesEditorScenario
         CheckIssue367HeaderEmptyStateAndCards(failures, captureEvidence);
         CheckIssue367PlaceholdersAndUnits(failures);
         CheckIssue367CloseDiscardsDraft(failures);
+        CheckEscapeWhileEditingDiscardsDraft(failures);
         return failures.Count == 0
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
@@ -85,6 +86,10 @@ internal static class ReminderRulesEditorScenario
                 ReferenceEquals(close.Command, FindByAutomationId<Button>(editor, "CancelReminderRulesButton").Command),
                 "头部关闭钮不是 36 x 36、可访问名不符，或未复用底部取消的 CancelDraftCommand。",
                 failures);
+            CheckIssue367(close.Template?.FindName("Surface", close) is Border surface &&
+                (surface.BorderThickness == new Thickness(0) ||
+                 surface.BorderBrush is null or { Opacity: 0 } or SolidColorBrush { Color.A: 0 }),
+                "头部关闭按钮常态仍显示边框。", failures);
             CheckIssue367(SecondaryWindowChrome.IsInteractiveDragSource(close, editor.DragHeader),
                 "头部拖拽未排除关闭按钮命中。",
                 failures);
@@ -243,6 +248,39 @@ internal static class ReminderRulesEditorScenario
         CheckIssue367(result.DialogResult == false && result.Rules.Count == 1 && result.Rules[0].Id == initial[0].Id,
             "头部关闭未与底部取消/Esc 一样放弃草稿并保留调用方规则。",
             failures);
+    }
+
+    private static void CheckEscapeWhileEditingDiscardsDraft(List<string> failures)
+    {
+        ReminderRule[] initial = [new AbsoluteOnceReminderRule("escape-edit", FixtureUtc.AddHours(3))];
+        var result = RunModal(initial, new FixedClock(FixtureUtc), null, editor =>
+        {
+            editor.Activate();
+            InvokeButton(editor, VisualDescendants<Button>(editor).Single(button => Equals(button.Content, "编辑")));
+            var time = FindByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime");
+            time.Focus();
+            time.Text = "18:30";
+            SettleWindow(editor);
+            CheckIssue367(time.IsKeyboardFocusWithin &&
+                FindByAutomationId<Button>(editor, "CancelReminderRuleEditButton").IsVisible,
+                "未进入时刻框获焦的单条规则编辑态。", failures);
+
+            // 经 WPF 输入管线分派，未被预览阶段消费时仍能走 IsCancel 的默认 Esc 路径。
+            InputManager.Current.ProcessInput(new KeyEventArgs(
+                Keyboard.PrimaryDevice, PresentationSource.FromVisual(time)!, Environment.TickCount, Key.Escape)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                Source = time
+            });
+            SettleWindow(editor);
+            if (editor.IsVisible)
+            {
+                failures.Add("编辑已有规则时按一次 Esc 未像窗口级取消一样关闭编辑器。");
+                editor.Close();
+            }
+        });
+        CheckIssue367(result.DialogResult == false && result.Rules.SequenceEqual(initial),
+            "编辑态 Esc 未放弃草稿并保留调用方原规则。", failures);
     }
 
     private static void AssertIssue367UnitRow(
@@ -683,8 +721,59 @@ internal static class ReminderRulesEditorScenario
                     if (string.Equals(label, "688-150", StringComparison.Ordinal))
                     {
                         captureEvidence?.Invoke(editor, "rules-editor-8-rules-calendar-error-688");
+                        CheckMinimumSizeReachability(editor, failures);
                     }
                 });
+        }
+    }
+
+    private static void CheckMinimumSizeReachability(ReminderRulesEditorWindow editor, List<string> failures)
+    {
+        editor.SizeToContent = SizeToContent.Manual;
+        editor.Width = editor.MinWidth;
+        editor.Height = editor.MinHeight;
+        SettleWindow(editor);
+        if (Math.Abs(editor.ActualWidth - editor.MinWidth) > 0.5 ||
+            Math.Abs(editor.ActualHeight - editor.MinHeight) > 0.5)
+        {
+            failures.Add($"每周规则编辑器未缩至最小尺寸：实际 {editor.RenderSize}，期望 {editor.MinWidth}x{editor.MinHeight}。");
+        }
+
+        string[] ids =
+        [
+            "ReminderRuleMode", "ReminderRuleFirstDueDate", "ReminderRuleFirstDueTime",
+            "ReminderRuleCalendarFrequency", "ReminderRuleCalendarInterval",
+            .. Enum.GetValues<DayOfWeek>().Select(day => $"ReminderRuleCalendarWeekday{day}"),
+            "SaveReminderRuleButton", "CancelReminderRuleEditButton", "AcceptReminderRulesButton", "CancelReminderRulesButton"
+        ];
+        foreach (var id in ids)
+        {
+            var control = FindByAutomationId<Control>(editor, id);
+            control.BringIntoView();
+            SettleWindow(editor);
+
+            // 窗口内的矩形仍可能被中间滚动视口裁切；从窗口命中，不能只对控件自身做命中测试。
+            var bounds = Bounds(control, editor);
+            var viewport = new Rect(editor.RenderSize);
+            for (var parent = VisualTreeHelper.GetParent(control); parent is not null && parent != editor;
+                 parent = VisualTreeHelper.GetParent(parent))
+            {
+                if (parent is FrameworkElement clip && (clip is ScrollContentPresenter || clip.ClipToBounds))
+                {
+                    viewport.Intersect(Bounds(clip, editor));
+                }
+            }
+            if (!viewport.IsEmpty)
+            {
+                viewport.Inflate(0.5, 0.5);
+            }
+            var center = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+            if (!control.IsVisible || !control.IsEnabled || bounds.Width <= 0 || bounds.Height <= 0 ||
+                !viewport.Contains(bounds) || editor.InputHitTest(center) is not Visual hit ||
+                (hit != control && !control.IsAncestorOf(hit)))
+            {
+                failures.Add($"最小尺寸每周规则编辑态：{id} 滚入后仍被裁切或不可操作，控件={bounds}，视口={viewport}。");
+            }
         }
     }
 

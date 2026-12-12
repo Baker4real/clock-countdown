@@ -218,8 +218,13 @@ internal static class MainWindowIssue363PolishScenario
                 () => main.VisibleSegmentIndicatorsSettledForCapture, 1000);
             var rail = Required<Border>(main,
                 showCompleted ? "CompletedNotesSegmentRail" : "ActiveNotesSegmentRail");
+            var label = Required<TextBlock>(main,
+                showCompleted ? "CompletedNotesLabel" : "ActiveNotesLabel");
             var pillBounds = Bounds(indicator, host);
             var railBounds = Bounds(rail, host);
+            var labelGap = Bounds(label, host).Left - railBounds.Right;
+            Check(label.IsVisible && Math.Abs(labelGap - 6) <= Tolerance,
+                $"{label.Text}短轨右缘到文字左缘应为 6 DIP，actual={labelGap:0.##}", failures);
             Check(rail.IsVisible && Math.Abs(rail.ActualHeight - 12) <= Tolerance &&
                   Math.Abs(rail.ActualWidth - 3) <= Tolerance && Math.Abs(rail.Margin.Left - 11) <= Tolerance,
                 $"选中短轨必须为 3x12、左距 11 DIP，actual={rail.ActualWidth:0.##}x{rail.ActualHeight:0.##}, left={rail.Margin.Left}", failures);

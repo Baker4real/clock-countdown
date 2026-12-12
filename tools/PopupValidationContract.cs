@@ -2760,8 +2760,8 @@ public static class MotionValidationContractHarness
             Canvas.SetLeft(control, x);
             return control;
         };
-        var left = target(99, 0);
-        var right = target(82, 101);
+        var left = target(112, 0);
+        var right = target(95, 114);
         targets.Children.Add(left);
         targets.Children.Add(right);
         var layer = new Canvas();
@@ -2796,9 +2796,9 @@ public static class MotionValidationContractHarness
                     "滑动胶囊仍在使用 TransformGroup/ScaleTransform。");
                 Require(indicator.Height == 38 && indicator.CornerRadius == new CornerRadius(19),
                     "滑动胶囊帧几何不再保持 38 DIP 高与 19 DIP 全圆角。");
-                Require(Math.Abs(left.ActualWidth - 99) <= 0.75 && left.ActualHeight == 44 &&
-                    Math.Abs(right.ActualWidth - 82) <= 0.75 && right.ActualHeight == 44 &&
-                    Canvas.GetLeft(right) == 101,
+                Require(Math.Abs(left.ActualWidth - 112) <= 0.75 && left.ActualHeight == 44 &&
+                    Math.Abs(right.ActualWidth - 95) <= 0.75 && right.ActualHeight == 44 &&
+                    Canvas.GetLeft(right) == 114,
                     "滑动胶囊重排了同级页签。left=" + left.ActualWidth.ToString("R") + "x" +
                     left.ActualHeight.ToString("R") + ", right=" + right.ActualWidth.ToString("R") +
                     "x" + right.ActualHeight.ToString("R") + ", rightX=" + Canvas.GetLeft(right).ToString("R"));

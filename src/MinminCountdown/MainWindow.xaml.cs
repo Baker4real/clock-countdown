@@ -385,8 +385,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
         LoadCharacterAssets(assetRoot);
         ConfigureControls();
-        _ = new ScrollContextHint(CountdownListRegion);
-        _ = new ScrollContextHint(NotesListRegion);
+        _ = new ScrollContextHint(CountdownListRegion, presenter => ScrollContextHint.RowSpan(presenter, CountdownRows));
+        _ = new ScrollContextHint(NotesListRegion, NoteListContentSpan);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();
@@ -2155,6 +2155,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         AutomationProperties.SetName(segment, $"查看{status}便签，共 {count} 条");
     }
 
+    private (double Top, double Bottom)? NoteListContentSpan(Visual presenter)
+    {
+        var sections = (_displayedCompletedNotes ? CompletedNoteRows : ActiveNoteRows).Children;
+        return sections.Count == 0 ? null : ScrollContextHint.LayoutSpan(presenter,
+            (FrameworkElement)sections[0], ((NoteDateSection)sections[^1]).LastContent);
+    }
+
+    // 日期轨道延伸到卡片外边距，不能用轨道底端判断最后一条便签是否仍被裁切。
+    private sealed class NoteDateSection(Button heading, StackPanel cards) : Grid
+    {
+        internal FrameworkElement LastContent => cards.IsVisible ? (FrameworkElement)cards.Children[^1] : heading;
+    }
+
     private void AddNotesGroupedByDay(
         Panel target,
         IReadOnlyList<NoteRecord> notes,
@@ -2267,7 +2280,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             content.Children.Add(sectionToggle);
             content.Children.Add(sectionRows);
 
-            var section = new Grid
+            var section = new NoteDateSection(sectionToggle, sectionContent)
             {
                 Uid = "NoteDateTimelineSection",
                 // #153：日期章节间距消费 §13.3 SpacingBlockGap（12，§5 日期章节 12px 节奏）。

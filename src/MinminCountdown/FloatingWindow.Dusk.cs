@@ -225,7 +225,7 @@ public sealed partial class FloatingWindow
         var map = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse("M1,4 L7,1 13,4 19,1 19,15 13,18 7,15 1,18 Z M7,1 V15 M13,4 V18"),
-            Width = 20, Height = 19, StrokeThickness = 1.4, IsHitTestVisible = false,
+            Width = 20, Height = 19, StrokeThickness = 1.4, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center
         };
         map.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PlatformIndigoBrush");

@@ -612,6 +612,41 @@ function Test-CountdownSuiteCompletion {
     [pscustomobject]@{Valid=$failures.Count -eq 0;BuildRequirement='CleanR2R';Failures=@($failures)}
 }
 
+function Get-PopupFailureLines {
+    param([object] $Report)
+    if ($Report.Suite -isnot [string] -or $Report.Suite -cne 'PopupValidationContract' -or
+        $Report.Passed -isnot [bool] -or $Report.Passed -or
+        $Report.Failures -isnot [array] -or !$Report.Failures.Count -or
+        $Report.Motion.Passed -isnot [bool] -or $Report.Motion.Results -isnot [array]) { return }
+    foreach ($failure in $Report.Failures) {
+        if ($failure -isnot [string] -or [string]::IsNullOrWhiteSpace($failure)) { return }
+    }
+
+    # 完整验证后再输出，避免将损坏报告的前半段当成最终结论。
+    $lines = [System.Collections.Generic.List[string]]::new()
+    if (-not $Report.Motion.Passed) {
+        foreach ($case in $Report.Motion.Results) {
+            if ($case.Passed -isnot [bool]) { return }
+            if ($case.Passed) { continue }
+            if ($case.Enabled -isnot [bool] -or $case.Scenario -isnot [string] -or !$case.Scenario -or
+                $case.Failures -isnot [array] -or !$case.Failures.Count -or $case.Failures[0] -isnot [string] -or
+                $case.SamplingWindows -isnot [array] -or $case.StarvedAttempts -isnot [array]) { return }
+            $stall = $case.Stall
+            $sample = $case.SamplingWindows | Where-Object {
+                if ($null -ne $stall) { $_.Phase -ceq $stall.Phase } else { !$_.Matched }
+            } | Select-Object -Last 1
+            $line = "$($case.Scenario) Enabled=$($case.Enabled)"
+            if ($null -ne $sample) {
+                $line += " phase=$($sample.Phase) frames=$($sample.FrameCount) elapsedMs=$($sample.ElapsedMilliseconds)"
+            } elseif ($null -ne $stall) { $line += " phase=$($stall.Phase)" }
+            if ($null -ne $stall) { $line += " gapMs=$($stall.GapMilliseconds)" }
+            $lines.Add("$line retries=$($case.StarvedAttempts.Count) $($case.Failures[0])")
+        }
+    }
+    $lines
+    $Report.Failures
+}
+
 function Get-SuiteStageFailureExcerpt {
     <#
     .SYNOPSIS
@@ -624,25 +659,29 @@ function Get-SuiteStageFailureExcerpt {
         [ValidateRange(1, 200)] [int] $MaxLines = 12,
         [ValidateRange(40, 4000)] [int] $MaxLineLength = 300
     )
-    # 只有 Tooling 声明了这份 stdout JSON 合同。负例的 stderr 仍保留，但不覆盖阶段最终失败检查。
-    if ($Stage.Stage -ceq 'Tooling' -and $null -ne $Stage.PSObject.Properties['Stdout'] -and [IO.File]::Exists([string]$Stage.Stdout)) {
+    # 仅解析有明确 stdout 合同的阶段。负例的 stderr 仍保留作补充诊断。
+    if ($Stage.Stage -cin @('Tooling', 'ValidationHarness') -and $null -ne $Stage.PSObject.Properties['Stdout'] -and [IO.File]::Exists([string]$Stage.Stdout)) {
         try {
             $report = [IO.File]::ReadAllText([string]$Stage.Stdout,[Text.UTF8Encoding]::new($false,$true)) | ConvertFrom-Json -Depth 20
-            if ($null -ne $report.PSObject.Properties['Valid'] -and $report.Valid -is [bool] -and -not $report.Valid -and
-                $null -ne $report.PSObject.Properties['Checks']) {
-                $failedChecks = @($report.Checks | Where-Object { $_.Status -ceq 'failed' })
-                if ($failedChecks.Count -gt 0) {
-                    $summaryLines = @($failedChecks | Select-Object -First $MaxLines | ForEach-Object {
-                        $line = ('{0}: {1}' -f $_.Name,([string]$_.Detail -replace '\s+',' '))
-                        if ($line.Length -gt $MaxLineLength) { $line.Substring(0,$MaxLineLength) + '…' } else { $line }
-                    })
-                    $diagnosticStage = [pscustomobject]@{
-                        Stage='Diagnostics';Stderr=$Stage.Stderr
-                        LauncherStderr=$(if ($null -ne $Stage.PSObject.Properties['LauncherStderr']) { $Stage.LauncherStderr } else { $null })
+            $messages = @(
+                if ($Stage.Stage -ceq 'ValidationHarness') { Get-PopupFailureLines -Report $report }
+                elseif ($report.Valid -is [bool] -and -not $report.Valid) {
+                    foreach ($check in $report.Checks) {
+                        if ($check.Status -ceq 'failed') { '{0}: {1}' -f $check.Name, $check.Detail }
                     }
-                    $diagnostics = Get-SuiteStageFailureExcerpt -Stage $diagnosticStage -MaxLines $MaxLines -MaxLineLength $MaxLineLength
-                    return [pscustomobject]@{Path=[string]$Stage.Stdout;Lines=$summaryLines;Diagnostics=$diagnostics}
                 }
+            )
+            if ($messages.Count -gt 0) {
+                $summaryLines = @($messages | Select-Object -First $MaxLines | ForEach-Object {
+                    $line = [string]$_ -replace '\s+', ' '
+                    if ($line.Length -gt $MaxLineLength) { $line.Substring(0,$MaxLineLength) + '…' } else { $line }
+                })
+                $diagnosticStage = [pscustomobject]@{
+                    Stage='Diagnostics';Stderr=$Stage.Stderr
+                    LauncherStderr=$(if ($null -ne $Stage.PSObject.Properties['LauncherStderr']) { $Stage.LauncherStderr } else { $null })
+                }
+                $diagnostics = Get-SuiteStageFailureExcerpt -Stage $diagnosticStage -MaxLines $MaxLines -MaxLineLength $MaxLineLength
+                return [pscustomobject]@{Path=[string]$Stage.Stdout;Lines=$summaryLines;Diagnostics=$diagnostics}
             }
         } catch [System.ArgumentException], [System.IO.IOException], [System.Management.Automation.RuntimeException] {
             # 无有效的阶段级结果（包括截断或非JSON输出）时，保留原有stderr/launcher回退。

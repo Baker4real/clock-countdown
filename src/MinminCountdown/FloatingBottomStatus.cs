@@ -98,6 +98,16 @@ internal static class FloatingBottomStatus
         var previousText = statusTarget.Text;
         var previousName = AutomationProperties.GetName(statusTarget);
 
+        // 金额入口按对齐方式预留眼睛的位置，测量槽宽前先撤掉日历说明的居中布局。
+        if (previousText == CalendarUnavailableText && presentation.Text != previousText)
+        {
+            statusTarget.ClearValue(FrameworkElement.WidthProperty);
+            statusTarget.ClearValue(TextBlock.TextWrappingProperty);
+            statusTarget.ClearValue(TextBlock.TextAlignmentProperty);
+            statusTarget.ClearValue(TextBlock.LineStackingStrategyProperty);
+            statusTarget.ClearValue(TextBlock.LineHeightProperty);
+        }
+
         if (isEncouragement)
         {
             statusTarget.IsInvokable = false;
@@ -153,14 +163,6 @@ internal static class FloatingBottomStatus
             statusTarget.IsHitTestVisible = true;
         }
 
-        if (previousText == CalendarUnavailableText && presentation.Text != previousText)
-        {
-            statusTarget.ClearValue(FrameworkElement.WidthProperty);
-            statusTarget.ClearValue(TextBlock.TextWrappingProperty);
-            statusTarget.ClearValue(TextBlock.TextAlignmentProperty);
-            statusTarget.ClearValue(TextBlock.LineStackingStrategyProperty);
-            statusTarget.ClearValue(TextBlock.LineHeightProperty);
-        }
         if (statusTarget.Visibility != previousVisibility ||
             statusTarget.IsInvokable != previousInvokable ||
             !string.Equals(statusTarget.Text, previousText, StringComparison.Ordinal) ||

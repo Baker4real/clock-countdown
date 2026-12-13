@@ -14,6 +14,7 @@ internal static partial class FloatingDuskScenario
 {
     private static void VerifyPrivacyAcrossPresentations(string folder)
     {
+        VerifyCalendarIncomeRecovery(folder);
         var end = Start.AddHours(9);
         var clock = new JourneyClock { UtcNow = Start.AddHours(4.5) };
         DualWindowValidationFixture.Run("floating-income-privacy", fixture =>
@@ -106,6 +107,78 @@ internal static partial class FloatingDuskScenario
                 AutomationProperties.GetHelpText(bottom) == masked, "稿 01 金额入口缺少可点击眼睛或遮罩提示");
             return true;
         }, store: new SettingsStore(clock: clock));
+    }
+
+    private static void VerifyCalendarIncomeRecovery(string folder)
+    {
+        var failures = new List<string>();
+        foreach (var hidden in new[] { false, true })
+        {
+            var mode = hidden ? "masked" : "plain";
+            var expected = hidden ? FloatingBottomStatus.HiddenEarningsText : "今日已赚 ¥106.74";
+            var clock = new JourneyClock { UtcNow = Start.AddHours(4.5) };
+            DualWindowValidationFixture.Run("calendar-income-" + mode, fixture =>
+            {
+                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                Apply(fixture.Workspace, new SavePreferencesChange("Second", 4910.04m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), dispatcher);
+                Apply(fixture.Workspace, new SaveCountdownChange(null, "海边散步", Start.AddYears(1), []), dispatcher);
+                void Load(string state)
+                {
+                    var refresh = fixture.Calendar.RefreshAsync(clock.UtcNow, CancellationToken.None);
+                    Require(WindowValidationInput.WaitUntil(dispatcher, () => refresh.IsCompletedSuccessfully, 5000) &&
+                        fixture.Calendar.State == state, "日历未进入 " + state);
+                }
+                fixture.WriteTemporaryFile("holiday-cache/2030.json", FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(2030));
+                Load("Ready");
+                fixture.ShowWindows();
+                var window = fixture.Floating;
+                var income = window.FloatingIncome;
+                var root = window.TaskWrap;
+                void Tick(DateTimeOffset at) => window.UpdateTime(clock.UtcNow = at);
+                (Rect Box, Thickness Padding, double MinWidth, Point Eye) Measure(string stage)
+                {
+                    window.UpdateLayout();
+                    var box = Bounds(income, root);
+                    var eye = new Point(box.Right - 12, box.Top + box.Height / 2);
+                    var hint = hidden ? expected : "按 Enter 或空格切换金额显示";
+                    var peer = UIElementAutomationPeer.CreatePeerForElement(income);
+                    Require(income.IsVisible && income.IsInvokable && income.Focusable && income.Text == expected &&
+                        income.ToolTip as string == hint && peer?.GetName() == expected && peer.GetHelpText() == hint &&
+                        peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider && root.InputHitTest(eye) == income,
+                        $"{mode} {stage} 金额、帮助或眼睛命中错误");
+                    if (hidden) VerifyMaskedTree(window);
+                    Capture(root, folder, $"recovery-{mode}-{stage}");
+                    File.AppendAllText(Path.Combine(folder, "income-recovery.txt"),
+                        $"{mode} {stage} x={box.Left + income.Padding.Left:F2} padding={income.Padding} min={income.MinWidth:F2} eye={eye} {income.Text}{Environment.NewLine}");
+                    return (box, income.Padding, income.MinWidth, eye);
+                }
+
+                if (hidden) WindowValidationInput.RaiseKey(income, Key.Space);
+                // 先在同一状态从收尾返回底栏，得到不含历史槽宽的正常对照。
+                Tick(Start.AddHours(9));
+                window.UpdateLayout();
+                var card = VisualDescendants<InteractiveStatusTextBlock>(window.FloatingRows).Single();
+                Require(card.IsVisible && card.TextAlignment == TextAlignment.Center && card.Padding == new Thickness(26, 0, 26, 0),
+                    "收尾金额应保留对称留白");
+                Tick(Start.AddHours(4.5));
+                var normal = Measure("normal");
+                Require(normal.Padding == new Thickness(0, 0, 26, 0), "正常底栏留白错误");
+                var missing = new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.FromHours(8)).ToUniversalTime();
+                Tick(missing);
+                Load("Unavailable");
+                window.UpdateLayout();
+                Require(!income.IsInvokable && income.Text == FloatingBottomStatus.CalendarUnavailableText &&
+                    income.TextAlignment == TextAlignment.Center, "未出现缺年日历说明");
+                fixture.WriteTemporaryFile("holiday-cache/2031.json", FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(2031));
+                Tick(missing.AddHours(13.5));
+                Load("Ready");
+                if (Measure("first") != normal) failures.Add(mode + " 首帧偏移");
+                Tick(clock.UtcNow.AddMilliseconds(250));
+                if (Measure("next") != normal) failures.Add(mode + " 下一拍偏移");
+                return true;
+            }, store: new SettingsStore(clock: clock));
+        }
+        Require(failures.Count == 0, "日历恢复后收入布局改变：" + string.Join("，", failures));
     }
 
     private static void VerifyEyeInput(FloatingWindow window, InteractiveStatusTextBlock income, string folder, string name, string visible)

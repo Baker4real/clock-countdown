@@ -268,7 +268,7 @@ public static class PopupValidationContractHarness
         var windowType = AppType("FloatingWindow");
         var window = (Window)Activator.CreateInstance(windowType,
             BindingFlags.NonPublic | BindingFlags.Instance, null,
-            new object[] { workspace, calendar, null, root, true }, null);
+            new object[] { workspace, calendar, null, root, true, null }, null);
         var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
         var staticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         var pump = AppType("WindowValidationInput").GetMethod("Pump", BindingFlags.Public | BindingFlags.Static);

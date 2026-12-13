@@ -1135,14 +1135,14 @@ internal sealed partial class MainWindowValidationScenariosRunner
             ShowWorkspace(WorkspaceKind.Countdowns);
             window.UpdateLayout();
             WindowValidationInput.Pump(window.Dispatcher);
-            var rowTitleType = (double)window.FindResource("TypeBodyFontSize");
             var rowTitles = MainValidationDescendants<TextBlock>(window.CountdownRows)
                 .Where(text => string.Equals(text.Uid, "CountdownRowTitleText", StringComparison.Ordinal))
                 .ToArray();
             var rowTitleFallsToBlockTitleLevel =
                 window.CountdownRows.Children.Count == 0 ||
-                (rowTitles.Length > 0 &&
-                 rowTitles.All(text => Math.Abs(text.FontSize - rowTitleType) <= 0.01));
+                (rowTitles.Length == window.CountdownRows.Children.Count &&
+                 rowTitles.All(text => Math.Abs(text.FontSize -
+                     (MainValidationDescendants<TextBlock>(FindVisualParent<Border>(text)!).Any(t => t.Text == "最近期待") ? 24 : 18)) <= 0.01));
 
             // #227：非空真实便签行的编辑/删除键盘动作与取消后的焦点归还。
             var rowActionsKeyboard = ProbeMainWindowNoteRowActionsKeyboard(createdNoteId!);
@@ -3288,9 +3288,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
     private MainCountdownBlocksProbeResult CountdownBlocksFollowWarmPaperContract()
     {
-        var primaryBlockBrush = window.FindResource("PinkBlockBrush");
-        var secondaryBlockBrush = window.FindResource("SecondaryBlockBrush");
-        var numberBrush = window.FindResource("PrimaryCountdownNumberBrush");
+        var numberBrush = window.FindResource("EnamelRoseBrush");
         var inkBrush = window.FindResource("InkBrush");
         var mutedBrush = window.FindResource("MutedBrush");
         var cards = window.CountdownRows.Children.OfType<Border>().ToArray();
@@ -3333,8 +3331,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
                         continue;
                     }
 
-                    var isPrimary = ReferenceEquals(block.Background, primaryBlockBrush);
-                    if (!isPrimary && !ReferenceEquals(block.Background, secondaryBlockBrush))
+                    var isPrimary = ReferenceEquals(card.Background, window.FindResource("MainPrimaryCountdownGradientBrush"));
+                    if (block.Background is not SolidColorBrush { Color.A: 0 })
                     {
                         result.PairCountValid = false;
                         continue;
@@ -3343,7 +3341,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                     // 竖长 2:3：块高固定为基准块宽的 1.5 倍（主项 38x57、次项 34x51），
                     // 长数值只允许加宽色块，不允许压扁比例或缩单位字。
                     var expectedBaseWidth = isPrimary ? 38 : 34;
-                    var expectedHeight = isPrimary ? 57 : 51;
+                    var expectedHeight = isPrimary ? 57 : 36;
                     var expectedRadius = expectedBaseWidth / 4.0;
                     if (Math.Abs(block.Height - expectedHeight) > 0.01 ||
                         block.MinWidth < expectedBaseWidth - 0.01 ||
@@ -3372,7 +3370,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                         result.UnitOutsideAndColored = false;
                     }
 
-                    var expectedValueBrush = isPrimary ? numberBrush : inkBrush;
+                    var expectedValueBrush = isPrimary && unit.Text == "秒" ? numberBrush : inkBrush;
                     if (!ReferenceEquals(value.Foreground, expectedValueBrush) ||
                         Typography.GetNumeralAlignment(value) != FontNumeralAlignment.Tabular ||
                         !value.FontFamily.Source.Contains("Bahnschrift", StringComparison.Ordinal))

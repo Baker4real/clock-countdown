@@ -80,8 +80,8 @@ internal static class MainWindowIssue362PolishScenario
             main.Height = 560;
             Settle(main);
             Check(Math.Abs(host.ActualWidth - 720) <= Tolerance && Math.Abs(host.ActualHeight - 560) <= Tolerance &&
-                  host.ScrollableWidth > 0,
-                $"最小客户区应为 720x560 且可横滚，actual={host.RenderSize}, scrollable={host.ScrollableWidth}", failures);
+                  host.ScrollableWidth <= Tolerance,
+                $"最小客户区应为 720x560 且不靠横滚找命令，actual={host.RenderSize}, scrollable={host.ScrollableWidth}", failures);
             VerifyPopupRightAxes(main, failures, host);
             VerifyPopupRightAxes(main, failures, host, scrollToRight: true);
 
@@ -117,8 +117,8 @@ internal static class MainWindowIssue362PolishScenario
         var originalFocus = Keyboard.FocusedElement;
         try
         {
-            VerifyWorkspace(WorkspaceKind.Countdowns, 835);
-            VerifyWorkspace(WorkspaceKind.Notes, 829);
+            VerifyWorkspace(WorkspaceKind.Countdowns, main.ActualWidth - 30);
+            VerifyWorkspace(WorkspaceKind.Notes, main.ActualWidth - 30);
         }
         finally
         {
@@ -183,8 +183,8 @@ internal static class MainWindowIssue362PolishScenario
                         var surfaceLeft = surface.PointToScreen(new Point()).X;
                         var label = $"720x560/{workspace}/{popupName} 横滚={narrowHost.HorizontalOffset:0.##}";
                         if (longTags) label += " 30 字长标签";
-                        Check(scrollToRight ? narrowHost.HorizontalOffset > 0 && commandScreenRightPixels <= right + 1
-                                            : commandScreenRightPixels > right + 1,
+                        Check(narrowHost.HorizontalOffset == 0 && commandScreenRightPixels <= right + 1 &&
+                              Math.Abs(surfaceRightPixels - commandScreenRightPixels) <= 1,
                             $"{label} 未覆盖预期右轴位置，滚到底={scrollToRight}, command={commandScreenRightPixels}, viewport={right}", failures);
                         Check(popup.IsOpen && surface.IsVisible && surfaceLeft >= left - 1 &&
                               surfaceRightPixels <= Math.Min(right, commandScreenRightPixels) + 1,
@@ -492,13 +492,13 @@ internal static class MainWindowIssue362PolishScenario
         var motif = Required<WpfPath>(main, "NotesTitleMotif");
         probe.ShowWorkspace(WorkspaceKind.Notes);
         Settle(main);
-        Check(Math.Abs(motif.Width - 24) <= Tolerance && Math.Abs(motif.Height - 22) <= Tolerance &&
-              motif.StrokeThickness == 2 && motif.StrokeStartLineCap == PenLineCap.Round &&
+        Check(Math.Abs(motif.Width - 16) <= Tolerance && Math.Abs(motif.Height - 16) <= Tolerance &&
+              motif.StrokeThickness == 1.5 && motif.StrokeStartLineCap == PenLineCap.Round &&
               motif.StrokeEndLineCap == PenLineCap.Round && motif.StrokeLineJoin == PenLineJoin.Round &&
-              BrushMatches(motif.Stroke, RequiredBrush(motif, "IconAccentBrush")) &&
-              BrushMatches(motif.Fill, RequiredBrush(motif, "PeachTintBrush")) &&
+              BrushMatches(motif.Stroke, RequiredBrush(motif, "PlatformIndigoBrush")) &&
+              BrushMatches(motif.Fill, RequiredBrush(motif, "PearlBrush")) &&
               ReferenceEquals(motif.Data, motif.TryFindResource("IconTitleHouseGeometry")),
-            "便签标题小屋应为共享 24x22、2 DIP 圆头暖粉描边与极淡蜜桃内填", failures);
+            "便签页标题小屋应为共享 16x16、1.5 DIP 圆头靛蓝描边与珍珠白内填", failures);
         Check(Math.Abs(Bounds(title, layout).Left - 30) <= Tolerance,
             $"便签主标题左缘必须保持 x=30，actual={Bounds(title, layout).Left:0.##}", failures);
 
@@ -506,8 +506,8 @@ internal static class MainWindowIssue362PolishScenario
         var container = (Border)tabHost.Parent;
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
         Check(Math.Abs(container.ActualWidth - 216) <= Tolerance &&
-              Math.Abs(commandBar.ActualHeight - 51) <= Tolerance,
-            $"工作区页签槽应为 216 DIP 且命令栏总高 51，actual={container.ActualWidth:0.##}/{commandBar.ActualHeight:0.##}", failures);
+              Math.Abs(commandBar.ActualHeight - 44) <= Tolerance,
+            $"工作区页签槽应为 216 DIP 且命令栏总高 44，actual={container.ActualWidth:0.##}/{commandBar.ActualHeight:0.##}", failures);
         VerifyTabIcon(main, "CountdownTab", "IconClockGeometry", "倒计时", failures);
         VerifyTabIcon(main, "NotesTab", "IconStickyNoteGeometry", "便签", failures);
     }

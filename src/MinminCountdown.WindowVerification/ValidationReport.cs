@@ -58,6 +58,12 @@ internal static partial class ValidationReport
         Check("NoteRowContentGeometry", ValidationExercises.RunNoteRowContentGeometryBehavior);
         Check("SharedSurfaceRadii", ValidationExercises.RunSharedSurfaceRadiusBehavior);
         Check("MainWorkbenchDensity", ValidationExercises.RunMainWorkbenchDensityPreflight);
+        Check("MainCoastWorkbenchAndNearestCountdown", () =>
+        {
+            var result = WindowVerification.MainCoastScenario.Run(theme, assetRoot);
+            if (!result.Passed) throw new InvalidOperationException(result.Explanation);
+            return true;
+        });
         Check("FloatingScrollContextHint", ValidationExercises.RunFloatingScrollContextHintPreflight);
         Check("DisclosureArrowMotion", ValidationExercises.RunDisclosureArrowMotionBehavior);
         Check("SegmentIndicatorRapidSwitch", ValidationExercises.RunSegmentIndicatorRapidSwitchBehavior);

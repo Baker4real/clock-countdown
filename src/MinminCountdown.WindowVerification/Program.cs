@@ -42,6 +42,7 @@ internal static class Program
     internal const string FloatingBottomStatusAutomationFactName = "FloatingBottomStatusPublicAutomationTree";
     internal const string DisabledStateUnifiedFactName = "DisabledStateUnifiedAndPreserved";
     internal const string MainAlignmentAndNoteRowsFactName = "MainWindowCommandBarHeaderAndNoteRowsAligned";
+    internal const string MainCoastFactName = "MainCoastWorkbenchAndNearestCountdown";
     internal const string MainWorkspaceSlidingPillFactName = "MainWorkspaceSlidingPillGeometryFocusAndContrast";
     internal const string MainNotesSlidingPillGeometryFactName = "MainNotesSlidingPillGeometryBordersAndContrast";
     internal const string MainNotesSlidingPillDynamicFactName = "MainNotesSlidingPillDynamicCountGeometry";
@@ -347,6 +348,7 @@ internal static class Program
             [FloatingBottomStatusAutomationFactName] = false,
             [DisabledStateUnifiedFactName] = false,
             [MainAlignmentAndNoteRowsFactName] = false,
+            [MainCoastFactName] = false,
             [MainWorkspaceSlidingPillFactName] = false,
             [MainNotesSlidingPillGeometryFactName] = false,
             [MainNotesSlidingPillDynamicFactName] = false,
@@ -436,6 +438,7 @@ internal static class Program
             using var theme = new ApplicationTheme(app.Resources);
             theme.Apply();
 
+            RunFact(MainCoastFactName, "管理窗口海岸页头、最近目标与快速录入（#389）", () => MainCoastScenario.Run(theme));
             RunFact(ViewportFactName, ViewportFactMeaning, () =>
             {
                 var probe = EmptyStateScenario.RunViewport();

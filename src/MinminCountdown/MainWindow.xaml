@@ -16,21 +16,16 @@
         FontFamily="{DynamicResource UiFontFamily}"
         Background="{DynamicResource BackgroundBrush}">
   <shell:WindowChrome.WindowChrome>
-    <!-- #211：标题拖动区覆盖整个身份区（行高 130）的空白；身份区内置顶/最小化/关闭
-         控件以 IsHitTestVisibleInChrome 保持可点击。 -->
-    <shell:WindowChrome CaptionHeight="130"
+    <!-- 标题拖动随海岸高度变化，页签和窗钮显式保留命中。 -->
+    <shell:WindowChrome CaptionHeight="168"
                         ResizeBorderThickness="6"
                         CornerRadius="0"
                         GlassFrameThickness="0"
                         UseAeroCaptionButtons="False" />
   </shell:WindowChrome.WindowChrome>
 
-  <Grid Background="{DynamicResource BackgroundBrush}">
-    <!-- #211：864×1000 是首选尺寸而非最小尺寸。窗口随所在显示器工作区收缩时，
-         #221 倒计时列表先适配剩余高度，低于实际内容最小高度时使用窗口级纵向滚动；
-         便签保留首选内容高度，宽度不足时两页都横向滚动兜底，控件与字号不缩放。
-         The named grid is retained as the reference surface and popup clipping root;
-         it no longer performs a non-integer Viewbox transform. -->
+  <Grid Background="{DynamicResource LavenderMistBrush}">
+    <!-- 真实 DIP 布局。仅当展开编辑器或错误提示用尽可用高度时整页滚动。 -->
     <ScrollViewer x:Name="MainWindowScrollHost"
                   HorizontalScrollBarVisibility="Auto"
                   VerticalScrollBarVisibility="Auto"
@@ -47,19 +42,21 @@
               ClipToBounds="True">
         <Canvas x:Name="MainReferenceDecorationLayer"
                 Width="864"
-                Height="1000"
+                Height="182"
+                ClipToBounds="True"
+                Focusable="False"
                 Panel.ZIndex="1"
                 IsHitTestVisible="False">
-          <Image x:Name="CountdownReferenceDecoration"
+          <local:MainCoastImage x:Name="CountdownReferenceDecoration"
                  Width="864"
-                 Height="1000"
+                 Height="182"
                  Stretch="Fill"
                  RenderOptions.BitmapScalingMode="HighQuality"
                  IsHitTestVisible="False"
                  Visibility="Collapsed" />
-          <Image x:Name="NotesReferenceDecoration"
+          <local:MainCoastImage x:Name="NotesReferenceDecoration"
                  Width="864"
-                 Height="1000"
+                 Height="182"
                  Stretch="Fill"
                  RenderOptions.BitmapScalingMode="HighQuality"
                  IsHitTestVisible="False"
@@ -137,6 +134,7 @@
                                 Margin="6,0,0,0"
                                 VerticalAlignment="Center"
                                 Data="{StaticResource IconUpArrowGeometry}"
+                                RenderTransformOrigin=".5,.5" RenderTransform="-1,0,0,-1,0,0"
                                 Stroke="{TemplateBinding Foreground}"
                                 StrokeThickness="1.5"
                                 StrokeStartLineCap="Round"
@@ -299,6 +297,7 @@
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
               </StackPanel>
             </DataTemplate>
+            <BooleanToVisibilityConverter x:Key="EnamelReliefWhenEnabled" />
             <Style x:Key="MainPrimaryButton" TargetType="{x:Type Button}">
               <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
               <Setter Property="Background" Value="{DynamicResource MainActionGradientBrush}" />
@@ -322,16 +321,19 @@
                           focus:MotionBehavior.HoverBorderBrushResourceKey="MainActionHoverBrush"
                           focus:MotionBehavior.PressedBackgroundResourceKey="MainActionPressedBrush">
                       <Border x:Name="FocusRing"
-                              Margin="-3"
+                              Margin="-4"
                               Background="Transparent"
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
+                      <Border x:Name="EnamelSupport" Background="{DynamicResource MainEnamelFootBrush}"
+                              Visibility="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource EnamelReliefWhenEnabled}}"
+                              CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
+                      <Border x:Name="EnamelFace" Margin="0,0,0,2" Background="{TemplateBinding Background}"
+                              CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
                       <Border x:Name="Surface"
-                              Margin="0"
-                              Background="{TemplateBinding Background}"
-                              BorderBrush="{TemplateBinding BorderBrush}"
-                              BorderThickness="{TemplateBinding BorderThickness}"
+                              Margin="0,0,0,2"
+                              Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
                               CornerRadius="{DynamicResource RadiusControl}"
                               Padding="{TemplateBinding Padding}"
                               RenderTransformOrigin="0.5,0.5">
@@ -340,7 +342,8 @@
                                           RecognizesAccessKey="True" />
                       </Border>
                       <Border x:Name="InnerHighlight"
-                              Margin="3,3,3,0"
+                              Visibility="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource EnamelReliefWhenEnabled}}"
+                              Margin="10,1,10,0"
                               Height="1"
                               VerticalAlignment="Top"
                               BorderBrush="{DynamicResource MainActionInnerHighlightBrush}"
@@ -350,11 +353,13 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
-                        <!-- #194：主行动悬停色由 MotionBehavior 插值。 -->
+                        <Setter TargetName="InnerHighlight" Property="BorderBrush" Value="{DynamicResource MainEnamelHoverGlintBrush}" />
                       </Trigger>
                       <Trigger Property="IsPressed" Value="True">
-                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
-                        <!-- #194：按压底色与缩放由 MotionBehavior 插值。 -->
+                        <Setter TargetName="EnamelFace" Property="Margin" Value="0,1,0,1" />
+                        <Setter TargetName="EnamelFace" Property="Background" Value="{DynamicResource MainActionPressedBrush}" />
+                        <Setter TargetName="Surface" Property="Margin" Value="0,1,0,1" />
+                        <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
                       </Trigger>
                       <MultiTrigger>
                         <MultiTrigger.Conditions>
@@ -365,6 +370,8 @@
                       </MultiTrigger>
                       <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
                         <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="EnamelSupport" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="EnamelFace" Property="Margin" Value="0" />
                       </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
@@ -995,82 +1002,32 @@
                   Width="864"
                   Height="1000">
               <Grid.RowDefinitions>
-                <RowDefinition Height="130" />
-                <RowDefinition Height="51" />
+                <RowDefinition Height="182" />
+                <RowDefinition Height="44" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="732" />
                 <RowDefinition Height="52" />
               </Grid.RowDefinitions>
 
               <!-- 顶部身份区：标题 + 副标题 + 窗口控制 -->
-              <Grid x:Name="MainIdentityZone" Grid.Row="0" Margin="30,35,16,0">
+              <Grid x:Name="MainIdentityZone" Grid.Row="0" Margin="30,0,30,0">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel x:Name="MainTitleZone">
-                  <StackPanel Orientation="Horizontal">
-                    <!-- #304：采用「装饰放在标题之后」方案——主标题始终与副标题、页签栏左缘对齐，
-                         切页水平位置不变；倒计时页心形与便签页小屋分别保留在标题右侧。 -->
+                <StackPanel x:Name="MainTitleZone" VerticalAlignment="Top">
                     <TextBlock x:Name="MainTitleText"
                                Text="敏敏子的时光小屋"
-                               FontSize="{DynamicResource TypeDisplayFontSize}"
+                               FontSize="29"
                                FontWeight="SemiBold"
-                               Foreground="{DynamicResource InkBrush}" />
-                    <Path x:Name="CountdownTitleMotif"
-                          Width="24"
-                          Height="21"
-                          Margin="9,0,0,0"
-                          VerticalAlignment="Center"
-                          Data="{StaticResource IconTitleHeartGeometry}"
-                          Stroke="{DynamicResource IconAccentBrush}"
-                          StrokeThickness="2"
-                          StrokeLineJoin="Round"
-                          IsHitTestVisible="False">
-                      <Path.Style>
-                        <Style TargetType="{x:Type Path}">
-                          <Setter Property="Visibility" Value="Collapsed" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsChecked, ElementName=CountdownTab}" Value="True">
-                              <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </Path.Style>
-                    </Path>
-                    <Path x:Name="NotesTitleMotif"
-                          Width="24"
-                          Height="22"
-                          Margin="10,0,0,4"
-                          VerticalAlignment="Center"
-                          Stretch="Uniform"
-                          Data="{StaticResource IconTitleHouseGeometry}"
-                          Fill="{DynamicResource PeachTintBrush}"
-                          Stroke="{DynamicResource IconAccentBrush}"
-                          StrokeThickness="2"
-                          StrokeLineJoin="Round"
-                          StrokeStartLineCap="Round"
-                          StrokeEndLineCap="Round"
-                          IsHitTestVisible="False">
-                      <Path.Style>
-                        <Style TargetType="{x:Type Path}">
-                          <Setter Property="Visibility" Value="Collapsed" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsChecked, ElementName=NotesTab}" Value="True">
-                              <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </Path.Style>
-                    </Path>
-                  </StackPanel>
-                  <TextBlock Margin="0,4,0,0"
-                             Text="重要时刻和今日努力，都在这里慢慢长大"
-                             FontSize="{DynamicResource TypeBodyFontSize}"
-                             Foreground="{DynamicResource MutedBrush}" />
+                               Foreground="{DynamicResource DuskInkBrush}" />
+                  <TextBlock x:Name="MainCalendarDay" FontSize="{DynamicResource TypeCaptionFontSize}"
+                             Foreground="{DynamicResource PlatformIndigoBrush}" />
                 </StackPanel>
-                <Grid x:Name="MainWindowControls" Grid.Column="2" VerticalAlignment="Top" Margin="0,1,0,0">
+                <Border Grid.Column="2" VerticalAlignment="Top" Background="{DynamicResource PearlBrush}"
+                        Margin="0,6,0,0" CornerRadius="19" Padding="6,0">
+                <Grid x:Name="MainWindowControls" VerticalAlignment="Top">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="11" />
@@ -1082,17 +1039,17 @@
                             Grid.Column="0"
                             Width="98"
                             Height="36"
-                            Margin="0,8,0,0"
+                            Margin="0"
                             Content="窗口置顶"
                             IsChecked="True"
-                            FontSize="{DynamicResource TypeBodyFontSize}"
+                            FontSize="{DynamicResource TypeCaptionFontSize}"
                             Style="{StaticResource MainTopmostCheck}"
                             VerticalContentAlignment="Center"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True" />
                   <Button x:Name="MinimizeButton"
                           Grid.Column="2"
-                          Width="42"
-                          Height="43"
+                          Width="36"
+                          Height="36"
                           Style="{StaticResource MainIconButton}"
                           ToolTip="最小化"
                           shell:WindowChrome.IsHitTestVisibleInChrome="True">
@@ -1108,8 +1065,8 @@
                   </Button>
                   <Button x:Name="CloseButton"
                           Grid.Column="4"
-                          Width="42"
-                          Height="43"
+                          Width="36"
+                          Height="36"
                           Foreground="{DynamicResource DangerBrush}"
                           Style="{StaticResource MainIconButton}"
                           ToolTip="关闭"
@@ -1124,40 +1081,17 @@
                     </Viewbox>
                   </Button>
                 </Grid>
+                </Border>
               </Grid>
 
-              <!-- 命令栏：工作区页签 + 设置齿轮 / 筛选 / 标签 / 数量。
-                   #304：三枚命令按钮统一 41 DIP 高并垂直居中，数量文字共用同一中线；
-                   命令栏右缘对齐当前内容区右缘（倒计时 835 / 便签 829），外部 51 DIP 高度不变。 -->
-              <Grid x:Name="MainCommandBarZone" Grid.Row="1" MinHeight="51" VerticalAlignment="Top">
-                <Grid.Style>
-                  <Style TargetType="{x:Type Grid}">
-                    <Setter Property="Margin" Value="30,0,29,0" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsChecked, ElementName=NotesTab}" Value="True">
-                        <Setter Property="Margin" Value="30,0,35,0" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Grid.Style>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="{local:SpacingGridLength SpacingUnit}" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="12" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <!-- #362：216 DIP 槽容纳共享 14x14 前导图标，50 高暖边槽保持命令栏 51 DIP 总高；
-                     宿主 209x44（112 + 2 + 95），底层滑动胶囊仍不改同级页签布局。 -->
-                <Border Grid.Column="0"
+                <Border x:Name="MainTabStrip" Grid.Row="0" HorizontalAlignment="Left"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Width="216"
                         Height="50"
                         Padding="3,2,2,2"
-                        VerticalAlignment="Center"
-                        Background="{DynamicResource CardAltBrush}"
-                        BorderBrush="{DynamicResource PeachLineBrush}"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource PearlBrush}"
+                        BorderBrush="{DynamicResource PearlBrush}"
                         BorderThickness="1"
                         CornerRadius="{DynamicResource RadiusControl}">
                   <Grid x:Name="MainWorkspaceTabHost">
@@ -1231,11 +1165,32 @@
                     </StackPanel>
                   </Grid>
                 </Border>
+              <Grid x:Name="MainCommandBarZone" Grid.Row="1" Margin="30,0,30,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="{local:SpacingGridLength SpacingUnit}" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="{local:SpacingGridLength SpacingUnit}" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock x:Name="MainPageHeading" VerticalAlignment="Center" FontWeight="SemiBold"
+                             FontSize="{DynamicResource TypeH2FontSize}" Foreground="{DynamicResource DuskInkBrush}" />
+                  <Path x:Name="CountdownTitleMotif" Width="16" Height="16" Margin="10,0,0,0" Stretch="Uniform"
+                        Data="{StaticResource IconTitleHeartGeometry}" Stroke="{DynamicResource EnamelRoseBrush}"
+                        StrokeThickness="1.5" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=CountdownWorkspace}" />
+                  <Path x:Name="NotesTitleMotif" Width="16" Height="16" Margin="10,0,0,0" Stretch="Uniform"
+                        Data="{StaticResource IconTitleHouseGeometry}" Stroke="{DynamicResource PlatformIndigoBrush}"
+                        StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="{DynamicResource PearlBrush}"
+                        StrokeThickness="1.5" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=NotesWorkspace}" />
+                </StackPanel>
                 <!-- 设置齿轮为矢量路径（与悬浮窗「设置」同为 6 齿，18x18 坐标系实心齿轮 + 同心孔，填充绑定按钮前景）。
                      原「⚙」文本字形在 v52–v57 参考帧里被裁得只剩一截：共享按钮左右 13 的内边距把 41 宽按钮的
                      内容区挤到 9 DIP，比图标还窄，所以 Padding 归零。 -->
-                <Button x:Name="PreferencesButton" Grid.Column="1" Width="41" Height="41" Padding="0"
-                        Margin="{local:SpacingThickness Right=SpacingUnit}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                <Button x:Name="PreferencesButton" Grid.Column="6" Width="48" Height="36" Padding="0"
+                        HorizontalAlignment="Right" VerticalAlignment="Center"
                         ToolTip="显示设置" AutomationProperties.Name="打开显示设置"
                         Style="{StaticResource MainSecondaryButton}">
                   <Path Width="18"
@@ -1246,7 +1201,7 @@
                 <Button x:Name="FilterButton"
                         Grid.Column="2"
                         Width="99"
-                        Height="41"
+                        Height="36"
                         VerticalAlignment="Center"
                         Style="{StaticResource MainSecondaryButton}">
                   <StackPanel Orientation="Horizontal">
@@ -1270,7 +1225,7 @@
                 <Button x:Name="TagManagerButton"
                         Grid.Column="4"
                         Width="98"
-                        Height="41"
+                        Height="36"
                         VerticalAlignment="Center"
                         Style="{StaticResource MainSecondaryButton}">
                   <StackPanel Orientation="Horizontal">
@@ -1291,16 +1246,16 @@
                   </StackPanel>
                 </Button>
                 <TextBlock x:Name="RecordCountText"
-                           Grid.Column="6"
+                           Grid.Column="1" HorizontalAlignment="Left" Margin="12,0,0,0"
                            FontSize="{DynamicResource TypeBodyFontSize}"
                            Foreground="{DynamicResource BodyBrush}"
                            VerticalAlignment="Center" />
               </Grid>
 
-              <!-- #304：顶部装饰带上沿占位（35 DIP）；系统对比度隐藏装饰带时收起为 Collapsed，消除空白带。 -->
+              <!-- 工作区起点与命令下缘之间的留白。 -->
               <Border x:Name="MainDecorationBandSpacer"
                       Grid.Row="2"
-                      Height="35"
+                      Height="2"
                       IsHitTestVisible="False" />
 
               <!-- 当前工作区主卡 + 列表/管理区 -->
@@ -1308,24 +1263,20 @@
                 <Canvas x:Name="CountdownWorkspace"
                         Width="864"
                         Height="732">
-                  <!-- 编辑卡顶边在日间态落在装饰带下沿（画布 DIP 292.6）之下，与便签页同样留约 7 DIP：
-                       不透明编辑卡与列表底层不得盖住三只玩偶。高度由 UpdateCountdownListHeight 按装饰带占位重算。
-                       #251：编辑卡到列表消费 §13.3 SpacingBlockGap（12），与便签页区块节奏一致；
-                       #304：装饰带上下占位拆为可收起元素，系统对比度隐藏装饰带时一并 Collapsed。 -->
                   <Grid x:Name="CountdownWorkspaceBody"
-                        Margin="{local:SpacingThickness Left=28, Top=SpacingBlockGap, Right=29}"
-                        Width="807"
+                        Margin="30,0,30,0"
+                        Width="804"
                         Height="720">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="{local:SpacingGridLength SpacingBlockGap}" />
                       <RowDefinition Height="*" />
+                      <RowDefinition Height="{local:SpacingGridLength SpacingBlockGap}" />
+                      <RowDefinition Height="Auto" />
                       <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Border x:Name="CountdownDecorationSpacer"
                             Grid.Row="0"
-                            Height="72"
+                            Height="0"
                             IsHitTestVisible="False" />
                     <Border x:Name="CountdownWorkspaceBackdrop"
                             Grid.Row="1"
@@ -1336,12 +1287,12 @@
                             CornerRadius="{DynamicResource RadiusOverlay}"
                             IsHitTestVisible="False" />
                     <Border x:Name="CountdownEditorSurface"
-                            Grid.Row="1"
+                            Grid.Row="3"
                             Background="{DynamicResource BackgroundBrush}"
                             BorderBrush="{DynamicResource PeachLineBrush}"
                             BorderThickness="1"
                             CornerRadius="{DynamicResource RadiusOverlay}">
-                      <Grid x:Name="CountdownEditorCard" Margin="18,13,18,13">
+                        <Grid x:Name="CountdownEditorCard" Margin="0,8,0,8">
                         <Grid.RowDefinitions>
                           <RowDefinition Height="Auto" />
                           <RowDefinition Height="Auto" />
@@ -1608,8 +1559,8 @@
                       </Grid>
                     </Border>
                     <ScrollViewer x:Name="CountdownListRegion"
-                                  Grid.Row="3"
-                                  Margin="2,0,1,0"
+                                  Grid.Row="1"
+                                  Margin="0"
                                   FocusVisualStyle="{StaticResource MainKeyboardFocusVisual}"
                                   Focusable="True"
                                   IsTabStop="True"
@@ -1666,11 +1617,10 @@
                         </StackPanel>
                       </Grid>
                     </ScrollViewer>
-                    <!-- #154/#304：日间态保留 5 + 16 = 21 DIP 给右下手写体装饰；系统对比度收起 16 DIP 占位，与状态栏保持 12 DIP 间距。 -->
                     <StackPanel Grid.Row="4" IsHitTestVisible="False">
                       <Border Height="5" IsHitTestVisible="False" />
                       <Border x:Name="CountdownDecorationBottomSpacer"
-                              Height="16"
+                              Height="0"
                               IsHitTestVisible="False" />
                     </StackPanel>
                   </Grid>
@@ -1714,24 +1664,21 @@
                              Foreground="{DynamicResource DecoTextBrush}"
                              IsHitTestVisible="False"
                              x:Name="NotesDecoText" />
-                  <!-- #251/#304：编辑卡按内容取高，编辑卡到列表卡、列表卡到状态栏都是 §13.3 SpacingBlockGap（12）；
-                       日间态由 NotesDecorationSpacer（87 DIP）与顶部 12 DIP 共留 99 DIP 装饰带空间，
-                       系统对比度隐藏装饰带时收起为 Collapsed，消除空白带并把高度还给列表。 -->
                   <Grid x:Name="NotesWorkspaceBody"
-                        Margin="{local:SpacingThickness Left=34, Top=SpacingBlockGap, Right=35}"
-                        Width="795"
+                        Margin="30,0,30,0"
+                        Width="804"
                         Height="721">
                     <Grid.RowDefinitions>
                       <RowDefinition Height="Auto" />
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="{local:SpacingGridLength SpacingBlockGap}" />
                       <RowDefinition Height="*" />
+                      <RowDefinition Height="{local:SpacingGridLength SpacingBlockGap}" />
+                      <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Border x:Name="NotesDecorationSpacer"
                             Grid.Row="0"
-                            Height="87"
+                            Height="0"
                             IsHitTestVisible="False" />
-                    <Grid Grid.Row="1" x:Name="NoteEditorCard">
+                    <Grid Grid.Row="3" x:Name="NoteEditorCard">
                       <Border x:Name="NoteEditorPanel"
                               Panel.ZIndex="-2"
                               Background="{DynamicResource WorkspacePanelBrush}"
@@ -1934,7 +1881,7 @@
                         </Border>
                       </Border>
                     </Grid>
-                    <Grid Grid.Row="3" x:Name="NotesListCard">
+                    <Grid Grid.Row="1" x:Name="NotesListCard">
                       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                       <Border x:Name="NotesListSurface" Grid.RowSpan="3"
                               Background="{DynamicResource CardBrush}"
@@ -2374,7 +2321,7 @@
 
               <!-- 底部动作区：北京时间与状态。#151：状态栏消费状态条表面（StatusBarBrush），
                    错误字在该表面上达信息文本对比（#217 DangerBrush 实测 4.92 ≥ 4.5）。 -->
-              <Grid x:Name="MainStatusBarZone" Grid.Row="4" Margin="30,7,33,0" VerticalAlignment="Top">
+              <Grid x:Name="MainStatusBarZone" Grid.Row="4" Margin="30,7,30,0" VerticalAlignment="Top">
                 <Border x:Name="MainStatusBarSurface"
                         Background="{DynamicResource StatusBarBrush}"
                         BorderBrush="{DynamicResource PeachLineBrush}"

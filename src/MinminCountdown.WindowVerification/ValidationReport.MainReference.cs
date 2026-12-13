@@ -62,18 +62,18 @@ internal static partial class ValidationReport
                     ReferenceEquals(VisualTreeHelper.GetParent(contentSurface), contentProjection) &&
                     ReferenceEquals(VisualTreeHelper.GetParent(countdownScene), decorationLayer) &&
                     ReferenceEquals(VisualTreeHelper.GetParent(notesScene), decorationLayer) &&
-                    layoutSurface.Width == 864 &&
+                    Math.Abs(layoutSurface.Width - main.ActualWidth) <= 0.5 &&
                     layoutSurface.Height >= main.ActualHeight - 0.5 &&
                     contentProjection.Width == layoutSurface.Width &&
                     contentProjection.Height == layoutSurface.Height &&
                     contentSurface.Width == layoutSurface.Width &&
-                    contentSurface.Height == MainWindow.PreferredHeight &&
-                    countdownScene.Width == layoutSurface.Width &&
-                    countdownScene.Height == MainWindow.PreferredHeight &&
-                    notesScene.Width == layoutSurface.Width &&
-                    notesScene.Height == MainWindow.PreferredHeight &&
+                    contentSurface.Height == layoutSurface.Height &&
+                    Math.Abs(BoundsIn(countdownScene, root).Right - layoutSurface.Width) <= 0.5 &&
+                    countdownScene.Height == (size.Width == 720 ? 104 : 182) &&
+                    notesScene.Width == countdownScene.Width &&
+                    notesScene.Height == countdownScene.Height &&
                     !HasNonIdentityTransform(contentProjection) &&
-                    scaleViewport.Width == 864 &&
+                    scaleViewport.Width == layoutSurface.Width &&
                     scaleViewport.Height == layoutSurface.Height &&
                     !HasNonIdentityTransform(scaleViewport);
                 layerOrderMatches &=

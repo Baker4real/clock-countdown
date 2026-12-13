@@ -443,13 +443,14 @@ internal static class ControlBoxModelScenario
                 failures.Add($"{styleCase.Name} 缺少 FocusRing。");
                 continue;
             }
-            if (ring.Margin != new Thickness(-3) ||
+            var outset = styleCase.Name == "MainPrimaryButton" ? 4 : 3;
+            if (ring.Margin != new Thickness(-outset) ||
                 ring.BorderThickness != new Thickness(2))
             {
                 failures.Add($"{styleCase.Name} 焦点环不是 2 DIP 厚、-3 DIP 外扩：Margin={ring.Margin}，BorderThickness={ring.BorderThickness}。");
             }
             var ringBounds = Bounds(ring, button);
-            var expectedRing = new Rect(-3, -3, button.ActualWidth + 6, button.ActualHeight + 6);
+            var expectedRing = new Rect(-outset, -outset, button.ActualWidth + 2 * outset, button.ActualHeight + 2 * outset);
             if (!RectNear(ringBounds, expectedRing, 0.5))
             {
                 failures.Add($"{styleCase.Name} 焦点环实测未外扩 3 DIP：actual={ringBounds}，expected={expectedRing}。");
@@ -481,7 +482,7 @@ internal static class ControlBoxModelScenario
         {
             failures.Add($"{label}：真实键盘焦点不是单层模板描边。");
         }
-        if (Application.Current.FindResource(focusBrushKey) is not SolidColorBrush expected)
+        if (button.FindResource(focusBrushKey) is not SolidColorBrush expected)
         {
             failures.Add($"{label}：找不到焦点画刷 {focusBrushKey}。");
             return;
@@ -750,7 +751,8 @@ internal static class ControlBoxModelScenario
     private static Border RequiredSurface(Control control)
     {
         control.ApplyTemplate();
-        return control.Template?.FindName("Surface", control) as Border
+        return control.Template?.FindName("EnamelSupport", control) as Border
+            ?? control.Template?.FindName("Surface", control) as Border
             ?? throw new InvalidOperationException($"{Label(control)} 缺少可见 Surface。");
     }
 

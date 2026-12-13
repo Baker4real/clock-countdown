@@ -653,7 +653,7 @@ internal static partial class ValidationExercises
 
             var firstShowDecodesOnlyActivePage =
                 window.CurrentWorkspace == WorkspaceKind.Countdowns &&
-                countdownDecoration.Source is BitmapImage { PixelWidth: 1165, PixelHeight: 1350 } &&
+                countdownDecoration.Source is DrawingImage { IsFrozen: true, Width: 864, Height: 182 } &&
                 notesDecoration.Source is null;
             var mascotsDecodeAtDisplaySize =
                 countdownMascot.Source is BitmapImage countdownMascotImage &&
@@ -666,14 +666,15 @@ internal static partial class ValidationExercises
             window.ShowWorkspace(WorkspaceKind.Notes);
             WindowValidationInput.Pump(window.Dispatcher);
             var switchDecodesNotesPageOnDemand =
-                notesDecoration.Source is BitmapImage { PixelWidth: 1165, PixelHeight: 1350 } &&
+                notesDecoration.Source is DrawingImage { IsFrozen: true, Width: 864, Height: 182 } &&
+                ReferenceEquals(countdownDecoration.Source, notesDecoration.Source) &&
                 notesDecoration.Visibility == Visibility.Visible;
 
             window.ShowWorkspace(WorkspaceKind.Countdowns);
             WindowValidationInput.Pump(window.Dispatcher);
             var decorationsStayCachedPerPage =
-                countdownDecoration.Source is BitmapImage &&
-                notesDecoration.Source is BitmapImage &&
+                countdownDecoration.Source is DrawingImage { IsFrozen: true } &&
+                ReferenceEquals(countdownDecoration.Source, notesDecoration.Source) &&
                 countdownDecoration.Visibility == Visibility.Visible &&
                 notesDecoration.Visibility == Visibility.Collapsed;
 

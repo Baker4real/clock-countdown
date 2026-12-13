@@ -1691,7 +1691,7 @@ internal static partial class ValidationExercises
         var chipBounds = chips.Select(chip => BoundsOn(chip, layout)).ToArray();
 
         var axisOffset = Math.Abs(Middle(titleBounds) - Middle(blocksBounds));
-        if (axisOffset > 1)
+        if (axisOffset > .5)
         {
             yield return $"{label}：名称与剩余分格须同一主阅读轴，中线相差 {axisOffset:0.#} DIP";
         }
@@ -1741,11 +1741,20 @@ internal static partial class ValidationExercises
 
         foreach (var (text, name) in new[] { (title, "名称"), (deadline, "截止") })
         {
-            if (!SingleLineFits(text) ||
+            var fits = SingleLineFits(text);
+            if (ReferenceEquals(text, title) && text.TextWrapping == TextWrapping.Wrap && text.ActualWidth > 0)
+            {
+                var measured = new FormattedText(text.Text, CultureInfo.CurrentCulture, text.FlowDirection,
+                    new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch),
+                    text.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(text).PixelsPerDip) { MaxTextWidth = text.ActualWidth };
+                fits = text.Text == record.Name && text.TextTrimming == TextTrimming.None &&
+                    measured.Height <= text.ActualHeight + .5 && measured.Width <= text.ActualWidth + .5;
+            }
+            if (!fits ||
                 VisualTreeHelper.GetParent(text) is not FrameworkElement host ||
                 !Inside(BoundsOn(host, layout), BoundsOn(text, layout)))
             {
-                yield return $"{label}：{name}文字被裁切或折行";
+                yield return $"{label}：{name}文字被裁切或省略，{text.ActualWidth} × {text.ActualHeight}";
             }
         }
 
@@ -1778,7 +1787,9 @@ internal static partial class ValidationExercises
                 ? blocks is not TextBlock { Text: "已到期" } fallback ||
                   !ReferenceEquals(fallback.Foreground, main.FindResource(isPrimary ? "PrimaryCountdownNumberBrush" : "BodyBrush"))
                 : !VisualDescendants<Border>(blocks).All(block =>
-                    ReferenceEquals(block.Background, main.FindResource(isPrimary ? "PinkBlockBrush" : "SecondaryBlockBrush"))))
+                    block.Background is SolidColorBrush { Color.A: 0 } && block.Child is TextBlock value &&
+                    block.Parent is StackPanel pair && pair.Children[1] is TextBlock unit &&
+                    ReferenceEquals(value.Foreground, main.FindResource(isPrimary && unit.Text == "秒" ? "EnamelRoseBrush" : "InkBrush"))))
         {
             yield return $"{label}：{(isPrimary ? "主项" : "次项")}{(isExpired ? "到期" : "分格")}表达不符";
         }
@@ -2678,9 +2689,30 @@ internal static partial class ValidationExercises
                         $"隐藏后再显示应保留本次运行内用户调整的位置和尺寸（实际 Left={main.Left} Top={main.Top} {main.Width}x{main.Height}）。");
 
                     var scrollHost = (ScrollViewer)main.FindName("MainWindowScrollHost");
+                    Must(scrollHost.ScrollableWidth <= .5 && scrollHost.ScrollableHeight <= .5 &&
+                         scrollHost.ViewportWidth >= 719.5 && scrollHost.ViewportHeight >= 559.5,
+                        "720×560 工作台隐藏再显示后内容应完全可见。");
+                    scrollHost.Width = 560;
+                    scrollHost.Height = 400;
+                    WindowValidationInput.Pump(main.Dispatcher);
+                    main.UpdateLayout();
                     Must(
                         scrollHost.ScrollableWidth > 0.5 && scrollHost.ScrollableHeight > 0.5,
-                        "最小尺寸 720×560 下外层容器应纵横双向可滚动（横向兜底），内容不被裁切。");
+                        "外层容器受限时应纵横双向可滚动，内容不被裁切。");
+                    scrollHost.ScrollToRightEnd();
+                    scrollHost.ScrollToBottom();
+                    WindowValidationInput.Pump(main.Dispatcher);
+                    main.UpdateLayout();
+                    var corner = BoundsOn((FrameworkElement)scrollHost.Content, scrollHost);
+                    Must(Math.Abs(scrollHost.HorizontalOffset - scrollHost.ScrollableWidth) <= .5 &&
+                         Math.Abs(scrollHost.VerticalOffset - scrollHost.ScrollableHeight) <= .5 &&
+                         Math.Abs(corner.Right - scrollHost.ViewportWidth) <= .5 &&
+                         Math.Abs(corner.Bottom - scrollHost.ViewportHeight) <= .5, $"主窗受限后无法到达右下角 {corner}");
+                    scrollHost.ClearValue(FrameworkElement.WidthProperty);
+                    scrollHost.ClearValue(FrameworkElement.HeightProperty);
+                    WindowValidationInput.Pump(main.Dispatcher);
+                    main.UpdateLayout();
+                    Must(scrollHost.HorizontalOffset == 0 && scrollHost.VerticalOffset == 0, "恢复整窗后仍存在滚动偏移");
 
                     main.Left = 5000;
                     main.Top = 5000;

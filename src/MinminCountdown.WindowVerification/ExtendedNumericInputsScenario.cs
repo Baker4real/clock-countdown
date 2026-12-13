@@ -1414,7 +1414,8 @@ internal static class ExtendedNumericInputsScenario
 
         SettleWindow(hostWindow);
         AssertBorderState(surface, "MainActionFocusBrush", 2, $"{fieldLabel}退出系统对比度后恢复暖金焦点", failures);
-        if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor("MainActionFocusBrush"))))
+        if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor(
+                hostWindow is MainWindow ? "PlatformIndigoBrush" : "MainActionFocusBrush"))))
         {
             failures.Add($"{fieldLabel}退出系统对比度后焦点色未恢复暖粉日间暖金");
         }
@@ -1489,7 +1490,7 @@ internal static class ExtendedNumericInputsScenario
         string state,
         List<string> failures)
     {
-        var expectedBrush = (Brush)Application.Current.FindResource(expectedBrushKey);
+        var expectedBrush = (Brush)surface.FindResource(expectedBrushKey);
         if (!BrushMatches(surface.BorderBrush, expectedBrush))
         {
             failures.Add($"{state} 边框颜色不符：期望 {expectedBrushKey}（{expectedBrush}），实际 {surface.BorderBrush}");

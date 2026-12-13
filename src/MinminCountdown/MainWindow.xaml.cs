@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private readonly SegmentIndicator _notesSegmentIndicator;
     private readonly DispatcherTimer _noteSearchDebounceTimer;
     private WorkspaceKind _workspace = WorkspaceKind.Countdowns;
-    private string? _assetRoot;
+    private MainCoast? _coast;
     private string? _editingCountdownId;
     private string? _editingNoteId;
     private bool _completedSegmentSelected;
@@ -351,6 +351,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _logger = logger;
         _dwmChromeHost = dwmChromeHost;
         InitializeComponent();
+        ApplyCoastPalette();
         OverlaySurfaceMaterial.Apply(FilterPopup);
         OverlaySurfaceMaterial.Apply(TagManagerPopup);
         OverlaySurfaceMaterial.Apply(PreferencesPopup);
@@ -389,7 +390,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _ = new ScrollContextHint(NotesListRegion, NoteListContentSpan);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
+        DpiChanged += (_, _) => UpdateCountdownListHeight();
+        MainWindowScrollHost.SizeChanged += (_, _) => UpdateScrollAxes();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();
+        NoteEditorCard.SizeChanged += (_, _) => UpdateCountdownListHeight();
         PreviewKeyDown += OnPreviewKeyDown;
         _desktopWorkspace.StateChanged += OnWorkspaceStateChanged;
         ResetCountdownEditor();
@@ -658,6 +662,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var workspaceChanged = _workspace != workspace;
         _workspace = workspace;
         var showCountdowns = workspace == WorkspaceKind.Countdowns;
+        MainPageHeading.Text = showCountdowns ? "我的倒计时" : "我的便签";
         CountdownWorkspace.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
         NotesWorkspace.Visibility = showCountdowns ? Visibility.Collapsed : Visibility.Visible;
         UpdateCountdownListHeight();
@@ -668,7 +673,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownFilterOptions.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
         NoteFilterOptions.Visibility = showCountdowns ? Visibility.Collapsed : Visibility.Visible;
         SaveCountdownButton.IsEnabled = showCountdowns;
-        EnsureReferenceDecoration(workspace);
         UpdateReferenceDecorationVisibility();
         if (_needsRefresh)
         {
@@ -702,39 +706,64 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void UpdateCountdownListHeight()
     {
-        var decorationBandHeight = MainDecorationBandSpacer.Visibility == Visibility.Visible
-            ? MainDecorationBandSpacer.Height
-            : 0;
+        var width = Math.Max(MinWidth, ActualWidth > 0 ? ActualWidth : Width);
+        var available = ActualHeight > 0 ? ActualHeight : Height;
+        var compact = available < 740 || width < PreferredWidth;
+        var contrast = ApplicationTheme.HighContrastEnabled;
+        var header = contrast ? 72 : compact ? 104 : 182;
+        MainWorkbenchLayout.RowDefinitions[0].Height = new GridLength(header);
+        MainTitleZone.Margin = new Thickness(0, contrast ? 7 : compact ? 0 : 25, 0, 0);
+        MainTabStrip.Margin = new Thickness(contrast ? 269 : 30, contrast ? 10 : compact ? 54 : 105, 0, 0);
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+        chrome.CaptionHeight = header - chrome.ResizeBorderThickness.Top;
+        MainScaleViewport.Width = MainLayoutSurface.Width = MainContentProjection.Width = width;
+        MainContentSurface.Width = MainWorkbenchLayout.Width = MainReferenceDecorationLayer.Width = width;
+        CountdownWorkspace.Width = NotesWorkspace.Width = width;
+        CountdownWorkspaceBody.Width = NotesWorkspaceBody.Width = width - 60;
+        MainReferenceDecorationLayer.Height = header;
+        foreach (var image in new[] { CountdownReferenceDecoration, NotesReferenceDecoration })
+        {
+            image.Width = compact ? 720 : 864;
+            image.Height = header;
+            Canvas.SetLeft(image, width - image.Width);
+        }
+        if (!contrast && _coast is not null)
+        {
+            var active = _workspace == WorkspaceKind.Notes ? NotesReferenceDecoration : CountdownReferenceDecoration;
+            active.Source = _coast.ForSize(compact, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        }
+        var decorationBandHeight = contrast ? 0 : MainDecorationBandSpacer.Height;
         var fixedHeight = MainWorkbenchLayout.RowDefinitions[0].Height.Value +
             MainWorkbenchLayout.RowDefinitions[1].Height.Value +
             decorationBandHeight +
             MainWorkbenchLayout.RowDefinitions[4].Height.Value;
-        var bodyTop = CountdownWorkspaceBody.Margin.Top;
-        var countdownDecoTop = CountdownDecorationSpacer.Visibility == Visibility.Visible
-            ? CountdownDecorationSpacer.Height
-            : 0;
-        var countdownBottomHeight = 5 + (CountdownDecorationBottomSpacer.Visibility == Visibility.Visible
-            ? CountdownDecorationBottomSpacer.Height
-            : 0);
-        var minimumCountdownHeight = fixedHeight + bodyTop + countdownDecoTop +
-            CountdownEditorSurface.ActualHeight +
-            CountdownWorkspaceBody.RowDefinitions[2].Height.Value +
-            CountdownListContent.MinHeight +
-            countdownBottomHeight;
-        var height = _workspace == WorkspaceKind.Countdowns
-            ? Math.Max(minimumCountdownHeight, ActualHeight > 0 ? ActualHeight : Height)
-            : PreferredHeight;
+        var editor = _workspace == WorkspaceKind.Countdowns ? CountdownEditorSurface.ActualHeight : NoteEditorCard.ActualHeight;
+        var minimumList = _workspace == WorkspaceKind.Countdowns ? CountdownListContent.MinHeight : 170;
+        if (NotesEmptyMascot.Parent is Grid mascotHost)
+            mascotHost.Visibility = available < 690 || contrast || _desktopWorkspace.Snapshot.Settings.Notes.Count != 0
+                ? Visibility.Collapsed : Visibility.Visible;
+        var height = Math.Max(available, fixedHeight + editor + CountdownWorkspaceBody.RowDefinitions[2].Height.Value + minimumList + 5);
         MainScaleViewport.Height = height;
+        UpdateScrollAxes();
         MainLayoutSurface.Height = height;
         MainContentProjection.Height = height;
-        MainWorkbenchLayout.Height = height;
+        MainContentSurface.Height = MainWorkbenchLayout.Height = height;
         var workspaceHeight = height - fixedHeight;
         MainWorkbenchLayout.RowDefinitions[3].Height = new GridLength(workspaceHeight);
         CountdownWorkspace.Height = workspaceHeight;
-        CountdownWorkspaceBody.Height = workspaceHeight - bodyTop;
+        CountdownWorkspaceBody.Height = workspaceHeight;
         NotesWorkspace.Height = workspaceHeight;
         NotesWorkspaceBody.Height = workspaceHeight - NotesWorkspaceBody.Margin.Top - 5;
-        Canvas.SetTop(CountdownDecoTextBottom, CountdownWorkspace.Height - 20);
+    }
+
+    private void UpdateScrollAxes()
+    {
+        // Don't let Auto scrollbars reserve one another's space after a resize.
+        // A real overflow (expanded form, error or constrained host) still scrolls.
+        var needsScroll = MainScaleViewport.Width > MainWindowScrollHost.ActualWidth + .5 ||
+            MainScaleViewport.Height > MainWindowScrollHost.ActualHeight + .5;
+        MainWindowScrollHost.HorizontalScrollBarVisibility = MainWindowScrollHost.VerticalScrollBarVisibility =
+            needsScroll ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
     }
 
     private void SetCountdownEditorExpanded(bool expanded, bool animateChevron = false)
@@ -905,6 +934,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         NowText.Text = $"当前北京时间：{DateDisplay.FullMoment(beijingNow, includeSeconds: true)}";
+        MainCalendarDay.Text = $"{beijingNow:M 月 d 日}  ·  周{"日一二三四五六"[(int)beijingNow.DayOfWeek]}";
         RefreshDefaultNoteDate(beijingNow);
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
@@ -933,6 +963,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnPaletteChanged(object? sender, EventArgs args)
     {
+        ApplyCoastPalette();
         ApplyTheme();
         if (!ApplicationTheme.ClientAreaAnimationEnabled && _statusSuccessFadeClock is not null)
         {
@@ -1445,8 +1476,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             UpdateFilter(filter => filter with { NoteDate = null, UndatedNotesOnly = false });
         };
         ClearFilterButton.Click += (_, _) => ClearFilters();
-        ResetEmptyNotesFiltersButton.Click += (_, _) => ClearFilters();
-        ResetEmptyCountdownFiltersButton.Click += (_, _) => ClearFilters();
+        ResetEmptyNotesFiltersButton.Click += (_, _) =>
+        {
+            _noteSearchDebounceTimer.Stop();
+            UpdateFilter(current => DesktopWorkspaceFilter.Empty with { CountdownStatus = current.CountdownStatus });
+        };
+        ResetEmptyCountdownFiltersButton.Click += (_, _) => UpdateFilter(current => current with
+        {
+            SelectedTagIds = Array.Empty<string>(), MatchMode = TagMatchMode.Any,
+            UntaggedOnly = false, CountdownStatus = CountdownStatusFilter.All
+        });
     }
 
     private void OnNoteSearchTextChanged()
@@ -1743,6 +1782,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var delete = InlineActionButton.Create(
                 this, InlineActionSurface.MainRow, InlineActionIntent.Delete, record.Id, $"删除倒计时 {record.Name}", "倒计时");
             delete.Click += OnDeleteCountdown;
+            AlignRowCommands(edit, delete);
             // #247：主阅读轴与辅助带之间按 8px 基准间距分开；辅助带与动作取同一上边距，两者中线保持一致。
             var bandGap = (double)FindResource("SpacingUnit");
             var actions = new StackPanel
@@ -1755,9 +1795,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             actions.Children.Add(edit);
             actions.Children.Add(delete);
 
-            // #247：两行两列。首行是主阅读轴：名称（左列）与剩余分格（右侧 228 列）同一中线；
-            // 次行是辅助带：截止与标签（左列）和编辑、删除（右列右对齐）同一中线。
-            // 动作不再与名称抢同一行，30 字名称在出现滚动条时仍单行完整显示。
+            // 月日占左边的固定槽，标题与标签各自在余量和命令之前换行。
             var layout = new Grid();
             layout.ColumnDefinitions.Add(new ColumnDefinition());
             layout.ColumnDefinitions.Add(new ColumnDefinition
@@ -1766,28 +1804,46 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 MinWidth = CountdownRemainingColumnWidth,
                 MaxWidth = CountdownRemainingColumnWidth
             });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = isHero ? 57 : 36 });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var inset = isHero ? 0 : 88;
+            if (!isHero)
+            {
+                var date = ChinaStandardTime.ToBeijingTime(record.TargetUtc);
+                var month = new TextBlock { Text = $"{date.Month} 月", FontSize = 13, TextAlignment = TextAlignment.Center };
+                var day = new TextBlock { Text = $"{date.Day:00}", FontSize = 26, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
+                month.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                day.SetResourceReference(TextBlock.ForegroundProperty, active ? "BodyBrush" : "MutedBrush");
+                day.SetResourceReference(TextBlock.FontFamilyProperty, "NumeralFontFamily");
+                var stamp = new Border
+                {
+                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                    Width = 66, Padding = new Thickness(0, 0, 14, 0), BorderThickness = new Thickness(0, 0, 1, 0),
+                    Child = new StackPanel { Children = { month, day } }, IsHitTestVisible = false
+                };
+                stamp.SetResourceReference(Border.BorderBrushProperty, "MainCoastEdgeBrush");
+                Grid.SetRowSpan(stamp, 2);
+                layout.Children.Add(stamp);
+            }
             var name = new TextBlock
             {
                 Uid = "CountdownRowTitleText",
                 Text = record.Name,
-                TextWrapping = TextWrapping.NoWrap,
+                TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.None,
                 VerticalAlignment = VerticalAlignment.Center,
-                // #153/#197：列表条目标题比区块标题低一档（管理窗整体降档后为 Body），去掉混用的旧字号台阶。
-                FontSize = (double)FindResource("TypeBodyFontSize"),
-                FontWeight = FontWeights.SemiBold
+                FontSize = isHero ? 24 : 18,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal
             };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            name.SetResourceReference(TextBlock.ForegroundProperty, active ? "InkBrush" : "MutedBrush");
             // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目。
             // #364：「最近期待」直接跟在标题文本后；横向标题宿主不挤压固定剩余时间列。
-            var title = new StackPanel
+            var title = new DockPanel
             {
-                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(inset, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            title.Children.Add(name);
             var remaining = new TextBlock
             {
                 Margin = new Thickness(CountdownRemainingLeftMargin, 0, 0, 0),
@@ -1843,7 +1899,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 Uid = "CountdownRowAuxiliaryBand",
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, bandGap, 0, 0)
+                Margin = new Thickness(inset, bandGap, 0, 0)
             };
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             band.ColumnDefinitions.Add(new ColumnDefinition());
@@ -1866,10 +1922,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     Focusable = false,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                badge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+                badge.SetResourceReference(Border.BackgroundProperty, "MainCoastTintBrush");
                 badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+                DockPanel.SetDock(badge, Dock.Right);
                 title.Children.Add(badge);
             }
+            title.Children.Add(name);
             band.Children.Add(deadline);
             band.Children.Add(tagChips);
             Grid.SetColumn(remaining, 1);
@@ -1882,31 +1940,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             layout.Children.Add(blocksHost.Surface);
             layout.Children.Add(band);
             layout.Children.Add(actions);
-            var card = Card(layout, active ? "CardBrush" : "ExpiredBrush");
-            if (isHero)
-            {
-                card.SetResourceReference(Border.BackgroundProperty, "MainPrimaryCountdownGradientBrush");
-                card.Padding = new Thickness(0);
-                var heroLayout = new Grid();
-                var track = new System.Windows.Shapes.Rectangle
-                {
-                    Width = 3.5,
-                    RadiusX = 1.75,
-                    RadiusY = 1.75,
-                    Margin = new Thickness(0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsHitTestVisible = false,
-                    Focusable = false
-                };
-                AutomationProperties.SetAutomationId(track, "MainPrimaryCountdownAccentTrack");
-                track.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainPrimaryCountdownAccentBrush");
-                card.Child = null;
-                layout.Margin = new Thickness(16);
-                heroLayout.Children.Add(track);
-                heroLayout.Children.Add(layout);
-                card.Child = heroLayout;
-            }
+            var card = Card(layout, isHero ? "MainPrimaryCountdownGradientBrush" : active ? "CardBrush" : "ExpiredBrush");
+            card.MinHeight = isHero ? 158 : 100;
+            card.Margin = new Thickness(0, 0, 0, isHero ? 16 : 8);
+            card.Padding = new Thickness(23, 6, 11, 6);
+            layout.VerticalAlignment = VerticalAlignment.Center;
+            blocksHost.Surface.Margin = new Thickness(0, 0, 12, 0);
             AttachRowDeleteShortcut(card, delete);
             _countdownSourceRows[record.Id] = card;
             _countdownSourceFocusTargets[record.Id] = edit;
@@ -2431,6 +2470,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var delete = InlineActionButton.Create(
             this, InlineActionSurface.MainRow, InlineActionIntent.Delete, note.Id, $"删除便签 {note.Text}", "便签");
         delete.Click += OnDeleteNote;
+        AlignRowCommands(edit, delete);
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -4322,6 +4362,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             tagIds,
             rowGap);
 
+    private void AlignRowCommands(Button edit, Button delete)
+    {
+        edit.Width = delete.Width = 64;
+        edit.Height = delete.Height = 34;
+        edit.Margin = new Thickness(4, 0, 0, 0);
+        delete.Margin = new Thickness((double)FindResource("SpacingUnit"), 0, 0, 0);
+    }
+
     private Border Card(UIElement content, string backgroundResource)
     {
         var card = new Border
@@ -4731,7 +4779,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void LoadCharacterAssets(string assetRoot)
     {
-        _assetRoot = assetRoot;
+        _coast = new MainCoast(assetRoot, _logger);
         var characterRoot = Path.Combine(assetRoot, "assets");
         // #231：三丽鸥立绘运行时只以 92x64 空态吉祥物显示，按显示盒的受限边解码并保留宽高比；
         // 角色背景与面板层仅在装饰图缺失时兜底显示，共用同一解码结果。
@@ -4754,33 +4802,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         NotesEmptyMascot.Source = myMelody;
     }
 
-    // #231：整页装饰图首次显示时只解码当前页，另一页在切换到时才解码；
-    // 解码尺寸等于 PNG 原生尺寸 1165x1350，渲染像素不变；由 Image 以 HighQuality
-    // 缩放 Fill 到 864x1000 管理窗画布。
-    private void EnsureReferenceDecoration(WorkspaceKind workspace)
-    {
-        if (_assetRoot is null)
-        {
-            return;
-        }
-
-        var target = workspace == WorkspaceKind.Notes
-            ? NotesReferenceDecoration
-            : CountdownReferenceDecoration;
-        if (target.Source is not null)
-        {
-            return;
-        }
-
-        var fileName = workspace == WorkspaceKind.Notes
-            ? "main-notes-scene-day.png"
-            : "main-countdown-scene-day.png";
-        target.Source = LoadImage(
-            Path.Combine(_assetRoot, "assets", "main-decorations", fileName),
-            decodePixelWidth: 1165,
-            decodePixelHeight: 1350);
-    }
-
     private void UpdateReferenceDecorationVisibility()
     {
         var contrast = ApplicationTheme.HighContrastEnabled;
@@ -4790,9 +4811,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownDecorationSpacer.Visibility = decorationVisibility;
         CountdownDecorationBottomSpacer.Visibility = decorationVisibility;
         NotesDecorationSpacer.Visibility = decorationVisibility;
-        CountdownDecoTextTop.Visibility = decorationVisibility;
-        CountdownDecoTextBottom.Visibility = decorationVisibility;
-        NotesDecoText.Visibility = decorationVisibility;
+        CountdownDecoTextTop.Visibility = Visibility.Collapsed;
+        CountdownDecoTextBottom.Visibility = Visibility.Collapsed;
+        NotesDecoText.Visibility = Visibility.Collapsed;
+        UpdateCountdownListHeight();
         CountdownEmptyMascot.Visibility = !contrast && _desktopWorkspace.Snapshot.Settings.Countdowns.Count == 0
             ? Visibility.Visible : Visibility.Collapsed;
         NotesEmptyMascot.Visibility = !contrast && _desktopWorkspace.Snapshot.Settings.Notes.Count == 0
@@ -4801,12 +4823,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var useReferenceDecorations = _workspace == WorkspaceKind.Notes
             ? NotesReferenceDecoration.Source is not null
             : CountdownReferenceDecoration.Source is not null;
-        CharacterBackgroundLayer.Visibility = useReferenceDecorations || contrast
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        CharacterPanelLayer.Visibility = useReferenceDecorations || contrast
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        CharacterBackgroundLayer.Visibility = CharacterPanelLayer.Visibility = Visibility.Collapsed;
         CountdownReferenceDecoration.Visibility =
             useReferenceDecorations && _workspace == WorkspaceKind.Countdowns
                 ? Visibility.Visible
@@ -4815,7 +4832,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             useReferenceDecorations && _workspace == WorkspaceKind.Notes
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        UpdateCountdownListHeight();
     }
 
     internal static BitmapImage? LoadImage(string path, int decodePixelWidth = 0, int decodePixelHeight = 0)

@@ -859,12 +859,11 @@ internal static partial class ValidationExercises
             var texts = body is null
                 ? Array.Empty<TextBlock>()
                 : VisualDescendants<TextBlock>(body).ToArray();
-            Must(texts.Any(text => text.IsVisible &&
-                text.Text.Contains("任务栏", StringComparison.Ordinal) &&
-                text.Text.Contains("托盘", StringComparison.Ordinal) &&
-                text.Text.Contains("关闭此提示后重试", StringComparison.Ordinal) &&
-                text.Text.Contains("保存其他工作", StringComparison.Ordinal) &&
-                text.Text.Contains("正常重启电脑", StringComparison.Ordinal)),
+            var instructions = body?.Children.OfType<TextBlock>().ToArray() ?? [];
+            Must(instructions.Length == 2 && instructions.All(text => text.IsVisible &&
+                    ApplicationTheme.MeetsContrast(window.Background, text.Foreground, 4.5)) &&
+                instructions[0].Text == "请从任务栏或托盘打开已有窗口，或关闭此提示后重试。" &&
+                instructions[1].Text == "若仍无响应，请保存其他工作并正常重启电脑。",
                 "#228 激活失败提示缺少可执行的打开、重试和安全恢复步骤。");
             var commands = body?.Children
                 .OfType<StackPanel>()
@@ -889,11 +888,8 @@ internal static partial class ValidationExercises
                            text.Text,
                            InstanceActivationFailureWindow.PromptHeading,
                            StringComparison.Ordinal)) &&
-                   texts.Any(text =>
-                       string.Equals(
-                           text.Text,
-                           InstanceActivationFailureWindow.PromptMessage,
-                           StringComparison.Ordinal)) &&
+                    texts.Count(text => text.Text == InstanceActivationFailureWindow.Retry) == 1 &&
+                    texts.Count(text => text.Text == InstanceActivationFailureWindow.Restart) == 1 &&
                    buttons.Length == 1 &&
                    dismiss is { IsDefault: true, IsCancel: true, IsEnabled: true };
         }

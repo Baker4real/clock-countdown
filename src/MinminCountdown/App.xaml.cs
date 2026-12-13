@@ -107,8 +107,9 @@ public sealed partial class App : Application
                 return;
             }
 
-            // App.xaml 不写色值：在任何产品窗口（含激活失败与设置恢复提示）之前先写入日间色板。
-            ApplicationTheme.WriteDayPalette(Resources);
+            // 启动提示也可能持续打开，和工作区共用同一套实时系统配色与动画偏好。
+            _theme = new ApplicationTheme(Resources);
+            _theme.Apply();
             _options = HostOptions.Parse(eventArgs.Args);
             _applicationRoot = ApplicationPaths.ResolveApplicationRoot();
             var diagnosticPath = _options.DiagnosticLogPath ??
@@ -140,13 +141,7 @@ public sealed partial class App : Application
                         activation.Outcome.ToString(),
                         activation.ServerProcessId,
                         activation.ForegroundPermissionGranted));
-                if (activation.Outcome != InstanceActivationClientOutcome.Succeeded)
-                {
-                    // 交互次实例激活失败必须给出明确模态提示，不能静默退出。
-                    InstanceActivationFailureWindow.ShowPrompt();
-                }
-
-                Shutdown(activation.Outcome == InstanceActivationClientOutcome.Succeeded ? 0 : 1);
+                Shutdown(InstanceActivationFailureWindow.CompleteSecondaryStartup(activation.Outcome));
                 return;
             }
 
@@ -161,8 +156,6 @@ public sealed partial class App : Application
                 settingsPath,
                 chooseRecovery: ShowSettingsRecoveryPrompt);
             var desktopWorkspace = _desktopWorkspace;
-            _theme = new ApplicationTheme(Resources);
-            _theme.Apply();
             // #275：随包资源（节假日数据、图标、图片资产）都从程序目录读取，用户数据留在应用根目录。
             var calendar = new HolidayCalendar(_applicationRoot, AppContext.BaseDirectory);
             _calendar = calendar;

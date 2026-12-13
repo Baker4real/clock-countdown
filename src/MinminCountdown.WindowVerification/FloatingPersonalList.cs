@@ -15,7 +15,7 @@ internal static partial class FloatingDuskScenario
     {
         var root = window.TaskWrap;
         var body = window.FloatingBodyScroller;
-        string[] names = ["晚间渡轮", "海边音乐会", "插画展闭幕", "摄影展", "露营", "看日出",
+        string[] names = ["晚间渡轮", "海边音乐会", "灯光节开幕", "摄影展", "露营", "看日出",
             "沙滩排球", "环岛骑行", "看灯塔", "港口集市", "远行", LongTarget];
         // 极长目标从上一帧的主项变为末条。逆序添加，其余十一个目标的顺序均不能沿用写入顺序。
         var departure = start.AddHours(1).AddMinutes(28).AddSeconds(36);

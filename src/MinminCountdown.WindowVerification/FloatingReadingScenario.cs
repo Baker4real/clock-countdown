@@ -41,6 +41,8 @@ internal static partial class ValidationReport
             var reminder = cards[6].ReminderText ?? throw new InvalidOperationException("缺少提醒");
             window.ScrollBodyForValidation(scroll.VerticalOffset + BoundsIn(reminder, scroll).Top - 28);
             Snapshot(window, folder, "04-reminders");
+            Probe(() => VerifyEdges(window, folder, "04-reminders"));
+            Probe(() => VerifyReachableLines(window, cards.Skip(6).Take(2), folder));
             window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
             Probe(() => VerifyMenuInterruption(window, More(cards[^1]), folder));
             if (!window.IsVisible) window.Show();
@@ -121,6 +123,7 @@ internal static partial class ValidationReport
             var cards = CaptureFloatingNoteCardBindings(rows, seed.Notes.ToDictionary(n => n.Id));
             var viewport = Descendants<ScrollContentPresenter>(scroll).Single();
             var location = new Point(window.Left, window.Top);
+            VerifyVisibleWidth(window, cards[0], folder);
             Require(cards.Select(c => c.Note.Id).SequenceEqual(seed.Notes.Take(14).Select(n => n.Id)) &&
                 Descendants<CheckBox>(rows).Count() == 14 && !Descendants<ScrollViewer>(rows).Any() &&
                 CalendarIndexStampTexts(cards[^1].Card).SequenceEqual(["无日期"]), "未完成列表、日期顺序或无日期状态错误");
@@ -194,6 +197,97 @@ internal static partial class ValidationReport
                     Require(BoundsIn(next.DateStamp, viewport).Top >= BoundsIn(next.Card, viewport).Top, "下一张日期越过本卡顶缘");
             }
             Snapshot(window, folder, "04-sticky");
+            VerifyEdges(window, folder, "04-sticky");
+        }
+
+        private static void VerifyEdges(FloatingWindow window, string folder, string name)
+        {
+            var presenter = Descendants<ScrollContentPresenter>(window.FloatingBodyScroller).Single();
+            var root = window.TaskWrap;
+            var view = BoundsIn(presenter, root);
+            var (pixels, stride) = GetBgra32Pixels(RenderVisualToBitmap(root, 520, 390));
+            var rows = Enumerable.Range((int)Math.Floor(view.Bottom) - 3, 3).Select(y =>
+                Enumerable.Range((int)Math.Ceiling(view.Left), (int)view.Width - 1).Count(x =>
+                {
+                    var i = y * stride + 4 * x;
+                    return pixels[i + 3] > 192 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 570;
+                })).ToArray();
+            var details = $"{name} viewport={view} bottomInk=[{string.Join(",", rows)}]";
+            File.AppendAllText(Path.Combine(folder, "layout.txt"), details + Environment.NewLine);
+            Require(rows.All(count => count == 0), $"视口下沿露出文字或标签残边 {details}");
+        }
+
+        private static void VerifyReachableLines(FloatingWindow window, IEnumerable<FloatingNoteCardBinding> cards, string folder)
+        {
+            var scroll = window.FloatingBodyScroller;
+            var root = window.TaskWrap;
+            var viewport = BoundsIn(Descendants<ScrollContentPresenter>(scroll).Single(), root);
+            foreach (var card in cards)
+            {
+                var spans = new List<Rect>();
+                foreach (var block in card.Body.Children.OfType<TextBlock>().Where(t => t.IsVisible))
+                {
+                    var bounds = BoundsIn(block, card.Body);
+                    var lines = (int)Math.Round(bounds.Height / block.LineHeight);
+                    Require(lines >= 2, $"长卡应有多行 {block.Text}");
+                    for (var i = 0; i < lines; ++i)
+                        spans.Add(new Rect(bounds.X, bounds.Y + i * block.LineHeight, bounds.Width, block.LineHeight));
+                }
+                var tags = Descendants<Border>(card.Body).Where(b => AutomationProperties.GetAutomationId(b) == "SharedTagChip");
+                spans.AddRange(tags.Select(tag => BoundsIn(tag, card.Body)));
+                var origin = BoundsIn(card.Body, scroll).Y + scroll.VerticalOffset;
+                foreach (var span in spans)
+                {
+                    window.ScrollBodyForValidation(origin + span.Top - 34);
+                    var row = card.Body.TransformToAncestor(root).TransformBounds(span);
+                    Require(row.Top > BoundsIn(card.DateStamp, root).Bottom && viewport.Contains(row), $"行超出阅读区 {row}");
+                    var (pixels, stride) = GetBgra32Pixels(RenderVisualToBitmap(root, 520, 390));
+                    var ink = 0;
+                    for (var y = (int)Math.Ceiling(row.Top) + 2; y < row.Bottom - 2; ++y)
+                    for (var x = (int)Math.Ceiling(row.Left); x < row.Right; ++x)
+                    {
+                        var p = y * stride + x * 4;
+                        if (pixels[p] + pixels[p + 1] + pixels[p + 2] < 480) ink++;
+                    }
+                    Require(ink > 5, $"{card.Note.Id} 正文、提醒或标签笔画不可达 {row} ink={ink}");
+                }
+                File.AppendAllText(Path.Combine(folder, "layout.txt"), $"{card.Note.Id} readable={spans.Count}\n");
+            }
+        }
+
+        private static void VerifyVisibleWidth(FloatingWindow window, FloatingNoteCardBinding first, string folder)
+        {
+            var root = window.TaskWrap;
+            var scroll = window.FloatingBodyScroller;
+            var presenter = Descendants<ScrollContentPresenter>(scroll).Single();
+            var bar = RequiredFloatingScrollBarParts(scroll);
+            var view = BoundsIn(presenter, root);
+            var details = new List<string>();
+            for (FrameworkElement? parent = first.Card; parent is not null; parent = VisualTreeHelper.GetParent(parent) as FrameworkElement)
+            {
+                var bounds = BoundsIn(parent, root);
+                var clip = VisualTreeHelper.GetClip(parent);
+                if (parent.ClipToBounds) view.Intersect(bounds);
+                if (clip is not null) view.Intersect(parent.TransformToVisual(root).TransformBounds(clip.Bounds));
+                details.Add($"{parent.GetType().Name} {parent.Name} bounds={bounds} min={parent.MinWidth} margin={parent.Margin} clipToBounds={parent.ClipToBounds} clip={clip?.Bounds} visible={view}");
+                if (parent == root) break;
+            }
+            var rail = BoundsIn(bar.HitRail, root);
+            var more = More(first);
+            var paper = BoundsIn(first.Card, root);
+            details.Add($"scrollbar={BoundsIn(bar.ScrollBar, root)} min={bar.ScrollBar.MinWidth} rail={rail} paperRight={paper.Right} viewRight={view.Right} check={BoundsIn(first.Completion, root)} more={BoundsIn(more, root)}");
+            File.WriteAllLines(Path.Combine(folder, "layout.txt"), details);
+            foreach (var target in new FrameworkElement[] { first.Completion, more })
+            {
+                var command = BoundsIn(target, root);
+                foreach (var x in new[] { command.Left + 1, command.Right - 1 })
+                {
+                    var point = new Point(x, command.Top + command.Height / 2);
+                    Require(view.Contains(point) && root.InputHitTest(point) is DependencyObject hit &&
+                        WindowScenarioAccess.IsVisualDescendantOf(hit, target), $"操作区末端未命中 {point} {details[^1]}");
+                }
+            }
+            Require(view.Contains(paper) && paper.Right < rail.Left, $"卡片被裁切或撞上滚动条 {details[^1]}");
         }
 
         private static void VerifyColumns(IReadOnlyList<FloatingNoteCardBinding> cards, Grid root, IReadOnlyList<TagRecord> tags)

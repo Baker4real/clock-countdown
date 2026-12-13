@@ -72,13 +72,18 @@ public sealed partial class FloatingWindow
         Border Card,
         Border StampBorder,
         Border StampGuard,
-        TranslateTransform Translate);
+        TranslateTransform Translate,
+        StackPanel Body,
+        CheckBox Completion,
+        Button More);
 
     private FrameworkElement BuildCalendarIndexNoteCard(NoteRecord note, DateTimeOffset nowUtc, int rowIndex)
     {
         var noteError = new TextBlock
         {
             FontSize = (double)FindResource("TypeCaptionFontSize"),
+            LineHeight = 18,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             Margin = new Thickness(0, 5, 0, 0),
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed
@@ -92,7 +97,10 @@ public sealed partial class FloatingWindow
                 Tag = note.Id,
                 Style = (Style)FindResource("CompletionCheckBox"),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch
+                Height = CalendarIndexCheckboxSlotWidth,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, CalendarIndexCardVerticalInset, 0, 0),
+                RenderTransform = new TranslateTransform()
             },
             $"完成便签 {note.Text}");
         completion.SetResourceReference(Control.ForegroundProperty, "DuskInkBrush");
@@ -193,6 +201,7 @@ public sealed partial class FloatingWindow
         });
 
         var overflowMenu = BuildNoteOverflowMenu(note);
+        overflowMenu.RenderTransform = completion.RenderTransform;
         var dateStamp = CreateCalendarIndexDateStamp(note, rowIndex, out var stampTranslate);
         // #365：护板底沿与日期条同步，盖住卡片顶距、圆角缝以及日期条下沿外 2 DIP。
         // 护板与纸面共用不透明底色，包括系统对比度实时换色。
@@ -249,7 +258,10 @@ public sealed partial class FloatingWindow
                 card,
                 dateStamp,
                 stampGuard,
-                stampTranslate));
+                stampTranslate,
+                body,
+                completion,
+                overflowMenu));
 
         return card;
     }
@@ -354,6 +366,54 @@ public sealed partial class FloatingWindow
             // 护板顶沿固定在卡片内容顶边；底沿跟随 sticky 日期条，合同覆盖 2 DIP，
             // 另留 1 DIP 光栅化余量，避免 150% DPI 下半个物理像素行重新露出正文。
             entry.StampGuard.Height = Math.Max(0, stickyTop + stampHeight + 3 - layoutOffsetTop);
+            if (visibleBottom > visibleTop)
+            {
+                var end = visibleBottom - layoutOffsetTop;
+                var start = visibleTop - layoutOffsetTop;
+                var stampY = stickyTop - layoutOffsetTop;
+                entry.StampBorder.Clip = stampY < start - .5 || stampY + stampHeight > end ? Geometry.Empty : null;
+                KeepCommandsVisible(entry, start, end);
+                ShowFullLines(entry.Body, stampY + stampHeight + 2, end - 3);
+            }
+        }
+    }
+
+    // 完成和更多共享同一条轴。长卡滚动时保留完整命中框，离场时不留下可点击的半个按钮。
+    private static void KeepCommandsVisible(FloatingDateStampStickyEntry entry, double top, double bottom)
+    {
+        var slot = entry.More.ActualHeight;
+        var origin = VisualTreeHelper.GetOffset(entry.More).Y;
+        var offset = Math.Min(Math.Max(0, top + 4 - origin), bottom - origin - slot - 4);
+        var clipped = bottom - Math.Max(top, 0) < slot + 8;
+        ((TranslateTransform)entry.Completion.RenderTransform).Y = clipped ? 0 : offset;
+        entry.Completion.Clip = entry.More.Clip = clipped ? Geometry.Empty : null;
+    }
+
+    // 在卡片的自然排版上只裁掉不完整的一行。正文和提醒按各自行高，标签按换行后的真实布局边界。
+    // 不修改 DesiredSize、滚动范围或文本，滚动后按同一行的原始位置恢复。
+    private static void ShowFullLines(StackPanel body, double start, double end)
+    {
+        var top = VisualTreeHelper.GetOffset(body).Y;
+        foreach (FrameworkElement child in body.Children)
+        {
+            if (!child.IsVisible) continue;
+            var y = top + VisualTreeHelper.GetOffset(child).Y;
+            if (child is WrapPanel panel)
+            {
+                foreach (FrameworkElement chip in panel.Children)
+                {
+                    var chipTop = y + VisualTreeHelper.GetOffset(chip).Y;
+                    chip.Clip = chipTop < start || chipTop + chip.ActualHeight > end ? Geometry.Empty : null;
+                }
+            }
+            else if (child is TextBlock text && double.IsFinite(text.LineHeight))
+            {
+                var line = text.LineHeight;
+                var first = Math.Max(0, Math.Ceiling((start - y) / line) * line);
+                var last = Math.Min(text.ActualHeight, Math.Floor((end - y) / line) * line);
+                text.Clip = last <= first ? Geometry.Empty : first == 0 && last >= text.ActualHeight
+                    ? null : new RectangleGeometry(new Rect(0, first, text.ActualWidth, last - first));
+            }
         }
     }
 
@@ -396,9 +456,9 @@ public sealed partial class FloatingWindow
                 Height = CalendarIndexOverflowMenuWidth,
                 MinWidth = CalendarIndexOverflowMenuWidth,
                 Padding = new Thickness(0),
-                Margin = new Thickness(0),
+                Margin = new Thickness(0, CalendarIndexCardVerticalInset, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Top,
                 FocusVisualStyle = null,
                 Style = (Style)FindResource("FloatingHeaderIconButton"),
                 Content = overflowIcon

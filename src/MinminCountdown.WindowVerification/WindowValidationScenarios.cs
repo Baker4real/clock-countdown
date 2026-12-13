@@ -5887,12 +5887,16 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                         failures.Add($"「{item.Header}」挂了默认系统 FocusVisualStyle");
                     }
 
-                    var expectedItemHighlight = (Application.Current.FindResource(
-                        index == items.Length - 1 ? "DangerBrush" : "MainActionBrush") as SolidColorBrush)?.Color;
+                    var system = ApplicationTheme.HighContrastEnabled;
+                    var danger = index == items.Length - 1;
+                    var expectedItemHighlight = (Application.Current.FindResource(system ? "MainActionBrush" :
+                        danger ? "DuskDangerBrush" : "LavenderMistBrush") as SolidColorBrush)?.Color;
+                    var text = system || danger ? expectedText : ((SolidColorBrush)Application.Current.FindResource("DuskInkBrush")).Color;
                     if ((item.Background as SolidColorBrush)?.Color != expectedItemHighlight ||
-                        (item.Foreground as SolidColorBrush)?.Color != expectedText)
+                        (item.Foreground as SolidColorBrush)?.Color != text ||
+                        (!system && !ApplicationTheme.MeetsContrast(item.Background, item.Foreground, 4.5)))
                     {
-                        failures.Add($"「{item.Header}」高亮色未使用共享{(index == items.Length - 1 ? "危险" : "主行动")}色");
+                        failures.Add($"「{item.Header}」键盘高亮未匹配便签菜单前景、底色或文字对比度");
                     }
                 }
 

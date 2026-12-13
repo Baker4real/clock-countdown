@@ -1205,7 +1205,10 @@ internal static partial class ValidationExercises
     {
         if (stamp.Child is not TextBlock label ||
             stamp.Parent is not Grid layout ||
-            layout.Background is not DrawingBrush ruleBrush)
+            layout.Background is not null || layout.Parent is not Border { Opacity: 1 } paper ||
+            !ReferenceEquals(paper.Background, paper.FindResource("PearlBrush")) ||
+            layout.Children.OfType<StackPanel>().SingleOrDefault(panel => Grid.GetColumn(panel) == 1) is not { } body ||
+            body.Children.OfType<TextBlock>().FirstOrDefault() is not { } text)
         {
             return false;
         }
@@ -1219,7 +1222,8 @@ internal static partial class ValidationExercises
                fontFamily.Contains("Microsoft YaHei", StringComparison.Ordinal) &&
                Typography.GetNumeralAlignment(label) == FontNumeralAlignment.Tabular &&
                label.TextTrimming == TextTrimming.CharacterEllipsis &&
-               Math.Abs(ruleBrush.Viewport.Height - 18) <= 0.1 &&
+               Math.Abs(text.LineHeight - 18) <= 0.1 && text.LineStackingStrategy == LineStackingStrategy.BlockLineHeight &&
+               VisualTreeHelper.GetOffset(body).Y - VisualTreeHelper.GetOffset(stamp).Y - stamp.ActualHeight is >= 3 and <= 5 &&
                !stamp.IsHitTestVisible &&
                !stamp.Focusable &&
                Math.Abs(stamp.ActualHeight - 18) <= 0.5 &&

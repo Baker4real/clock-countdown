@@ -555,8 +555,7 @@ public sealed partial class FloatingWindow : Window
         {
             completionBadge.Visibility = decorationVisibility;
         }
-        // 局部 BodyBrush 指向悬浮窗弱化色；恢复提示沿用应用正文色。
-        SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("BodyBrush");
+        SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("DuskInkBrush");
         RefreshCalendarIndexRuleBrushes();
         ApplyPlushSceneTheme(nextTheme);
         ArrangeClockScene();
@@ -905,20 +904,21 @@ public sealed partial class FloatingWindow : Window
                 Refresh();
             }
         };
+        // 首次排版就要为恢复提示留位，等窗口加载后再播报。
+        var recoveryMessage = _desktopWorkspace.Recovery switch
+        {
+            SettingsRecoveryOutcome.RestoredWithOriginalPreserved => "已恢复备份；原文件已另存。",
+            SettingsRecoveryOutcome.RestoredWithoutOriginal => "已恢复备份；原文件无法读取，未能另存。",
+            _ => null
+        };
+        if (recoveryMessage is not null)
+        {
+            SettingsRecoveryCompletedStatus.Visibility = Visibility.Visible;
+            UiAccessibility.MarkLive(SettingsRecoveryCompletedStatus);
+            Loaded += (_, _) => UiAccessibility.Announce(SettingsRecoveryCompletedStatus, recoveryMessage);
+        }
         Loaded += (_, _) =>
         {
-            var recoveryMessage = _desktopWorkspace.Recovery switch
-            {
-                SettingsRecoveryOutcome.RestoredWithOriginalPreserved => "已恢复备份；原文件已另存。",
-                SettingsRecoveryOutcome.RestoredWithoutOriginal => "已恢复备份；原文件无法读取，未能另存。",
-                _ => null
-            };
-            if (recoveryMessage is not null)
-            {
-                SettingsRecoveryCompletedStatus.Visibility = Visibility.Visible;
-                UiAccessibility.MarkLive(SettingsRecoveryCompletedStatus);
-                UiAccessibility.Announce(SettingsRecoveryCompletedStatus, recoveryMessage);
-            }
             UpdateFloatingBodyScrollBarPlacement();
             Reanchor();
             _trackManualWindowPlacement = true;

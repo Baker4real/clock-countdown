@@ -123,6 +123,9 @@ try {
         $waited = if ($WaitForLockSeconds -gt 0) { "等待 $WaitForLockSeconds 秒后仍被占用，" } else { '' }
         throw "已有低影响套件启动器实例在运行（$(Format-SuiteLauncherHolders)），$($waited)拒绝并发。可加 -WaitForLockSeconds <秒> 排队。"
     }
+    # 排队期间缩放可能已改变。在负载采样和构建前检查，生成器仍会在隔离桌面复核。
+    Import-Module (Join-Path $PSScriptRoot 'Countdown.VisualBaselineDpi.psm1') -Force
+    [void](Assert-CountdownVisualBaselineDpi -Stage $Stage)
     try { [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal' }
     catch { Write-Warning "无法设置 BelowNormal 优先级：$($_.Exception.Message)" }
 

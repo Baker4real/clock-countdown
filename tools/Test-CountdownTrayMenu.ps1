@@ -103,8 +103,12 @@ public sealed class TrayMenuCaptureEvidence
     public string State { get; set; }
     public string Path { get; set; }
     public string SHA256 { get; set; }
+    public string Reference96Path { get; set; }
+    public string Reference96SHA256 { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
+    public double DpiX { get; set; }
+    public double DpiY { get; set; }
     public int NonTransparentPixels { get; set; }
     public int WarmSurfacePixels { get; set; }
     public string SurfaceForeground { get; set; }
@@ -529,8 +533,19 @@ public static class CountdownTrayMenuHarness
     {
         try
         {
-            // ContextMenu 已包含阴影槽，不重复扩边。
-            var bitmap = capture(menu, false);
+            // 保留固定 96 DPI 对照图。原生菜单的字形按当前 DPI 栅格化，缩小后细笔画可能没有实色像素。
+            var reference = capture(menu, false);
+            var referencePath = Path.Combine(evidenceDirectory, state + "-96dpi.png");
+            var referenceHash = writePng(referencePath, reference);
+            var dpi = VisualTreeHelper.GetDpi(menu);
+            var bitmap = new RenderTargetBitmap(
+                (int)Math.Ceiling(menu.ActualWidth * dpi.DpiScaleX),
+                (int)Math.Ceiling(menu.ActualHeight * dpi.DpiScaleY),
+                dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            bitmap.Render(menu);
+            bitmap.Freeze();
+            Rect Physical(Rect bounds) => new Rect(bounds.X * dpi.DpiScaleX, bounds.Y * dpi.DpiScaleY,
+                bounds.Width * dpi.DpiScaleX, bounds.Height * dpi.DpiScaleY);
             var path = Path.Combine(evidenceDirectory, state + ".png");
             var pixels = new Pixels(bitmap);
             var measured = new TrayMenuCaptureEvidence
@@ -538,8 +553,12 @@ public static class CountdownTrayMenuHarness
                 State = state,
                 Path = path,
                 SHA256 = writePng(path, bitmap),
+                Reference96Path = referencePath,
+                Reference96SHA256 = referenceHash,
                 Width = bitmap.PixelWidth,
                 Height = bitmap.PixelHeight,
+                DpiX = bitmap.DpiX,
+                DpiY = bitmap.DpiY,
                 NonTransparentPixels = pixels.NonTransparent,
                 WarmSurfacePixels = pixels.Count(new Rect(0, 0, bitmap.PixelWidth, bitmap.PixelHeight), Surface),
                 SurfaceForeground = BrushColor(menu.Foreground).ToString(),
@@ -563,6 +582,7 @@ public static class CountdownTrayMenuHarness
                 }
                 var itemBounds = item.TransformToAncestor(menu).TransformBounds(new Rect(item.RenderSize));
                 var textBounds = text.TransformToAncestor(menu).TransformBounds(new Rect(text.RenderSize));
+                var itemPixels = Physical(itemBounds);
                 var dangerItem = string.Equals(header, "退出", StringComparison.Ordinal);
                 var background = item.IsHighlighted ? (dangerItem ? Danger : Highlight) : Surface;
                 var foreground = BrushColor(text.Foreground);
@@ -584,18 +604,19 @@ public static class CountdownTrayMenuHarness
                         text.ActualHeight + 0.5 >= formatted.Height &&
                         itemBounds.Contains(textBounds) && new Rect(menu.RenderSize).Contains(itemBounds),
                     TextUsesInk = foreground == (item.IsHighlighted ? HighlightInk : (dangerItem ? Danger : Ink)),
-                    TextPixels = pixels.Count(textBounds, foreground),
-                    WarmBackgroundPixels = pixels.Count(itemBounds, background)
+                    TextPixels = pixels.Count(Physical(textBounds), foreground),
+                    WarmBackgroundPixels = pixels.Count(itemPixels, background)
                 };
                 row.WarmBackgroundRendered = (item.IsHighlighted
                     ? BrushColor(item.Background) == background
                     : BrushColor(item.Background).A == 0) &&
-                    row.WarmBackgroundPixels >= Math.Max(10, itemBounds.Width * itemBounds.Height * 0.1);
+                    row.WarmBackgroundPixels >= Math.Max(10, itemPixels.Width * itemPixels.Height * 0.1);
                 row.Readable = row.TextFits && row.TextPixels > 0 && row.ContrastRatio >= 4.5;
                 measured.Rows.Add(row);
                 if (!row.Readable || !row.WarmBackgroundRendered || !row.TextUsesInk)
                     result.Failures.Add(state + "：" + header +
-                        " 可读性/暖粉实拍检查失败，contrast=" + row.ContrastRatio.ToString(CultureInfo.InvariantCulture));
+                        " 可读性/暖粉实拍检查失败，contrast=" + row.ContrastRatio.ToString(CultureInfo.InvariantCulture) +
+                        ", textPixels=" + row.TextPixels + ", dpi=" + measured.DpiX + "x" + measured.DpiY);
             }
         }
         catch (Exception exception)

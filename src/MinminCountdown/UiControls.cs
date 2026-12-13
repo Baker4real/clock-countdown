@@ -444,6 +444,9 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
 
     internal event EventHandler? Invoked;
 
+    private bool CanInvoke => IsInvokable && IsEnabled && IsVisible &&
+        Window.GetWindow(this) is { WindowState: not WindowState.Minimized };
+
     internal bool IsInvokable
     {
         get => _isInvokable;
@@ -458,13 +461,40 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
             Focusable = value;
             KeyboardNavigation.SetIsTabStop(this, value);
             Cursor = value ? Cursors.Hand : null;
-            AutomationProperties.SetHelpText(this, value ? "按 Enter 或空格切换金额显示" : string.Empty);
+            Padding = !value ? default : TextAlignment == TextAlignment.Center
+                ? new Thickness(26, 0, 26, 0) : new Thickness(0, 0, 26, 0);
+            if (!value) UpdatePrivacyHint();
         }
+    }
+
+    internal void UpdatePrivacyHint()
+    {
+        // 提示框即使仍在退出，也从未持有明文数字。
+        var hint = !IsInvokable ? null : Text == FloatingBottomStatus.HiddenEarningsText
+            ? FloatingBottomStatus.HiddenEarningsText : "按 Enter 或空格切换金额显示";
+        if (Equals(ToolTip, hint)) return;
+        ToolTip = hint;
+        AutomationProperties.SetHelpText(this, hint ?? string.Empty);
+        Background = IsInvokable ? PrivacyIcon(hint == FloatingBottomStatus.HiddenEarningsText) : null;
+    }
+
+    private Brush PrivacyIcon(bool hidden)
+    {
+        // 画在文字自身的右侧留白，和金额共用命中、前景、键盘焦点与一个读屏入口。
+        var pen = new Pen { Thickness = 1.2 };
+        System.Windows.Data.BindingOperations.SetBinding(pen, Pen.BrushProperty,
+            new System.Windows.Data.Binding(nameof(Foreground)) { Source = this });
+        var drawing = new DrawingGroup();
+        var eye = Geometry.Parse("M1,8 Q9,-2 17,8 Q9,18 1,8 Z M7.5,8 A1.5,1.5 0 1 0 10.5,8 A1.5,1.5 0 1 0 7.5,8" +
+            (hidden ? " M2,15 L16,1" : string.Empty));
+        drawing.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 21, 16))));
+        drawing.Children.Add(new GeometryDrawing(null, pen, eye));
+        return new DrawingBrush(drawing) { AlignmentX = AlignmentX.Right, Stretch = Stretch.None };
     }
 
     private void InvokeAction()
     {
-        if (IsInvokable && IsEnabled && IsVisible) Invoked?.Invoke(this, EventArgs.Empty);
+        if (CanInvoke) Invoked?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -524,13 +554,13 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
             owner.IsVisible && base.IsContentElementCore();
 
         public override object? GetPattern(PatternInterface patternInterface) =>
-            patternInterface == PatternInterface.Invoke && owner.IsInvokable && owner.IsVisible
+            patternInterface == PatternInterface.Invoke && owner.CanInvoke
                 ? this
                 : base.GetPattern(patternInterface);
 
         void IInvokeProvider.Invoke()
         {
-            if (!owner.IsEnabled || !owner.IsInvokable || !owner.IsVisible)
+            if (!owner.CanInvoke)
             {
                 throw new ElementNotEnabledException();
             }

@@ -299,7 +299,7 @@ internal static partial class ValidationReport
             .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
             .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
             .ToArray();
-        var titleRight = BoundsIn(completionTexts.First(), root).Right;
+        var titleRight = completionTexts.Max(text => BoundsIn(text, root).Right);
         Require(textFailures.Length == 0 && titleRight <= 396,
             $"收尾标题与金额必须使用可读字号并保留正文安全区。titleRight={titleRight:0.###}；{string.Join(" | ", textFailures)}");
         var generation = window.FloatingRowsRebuildGenerationForValidation;

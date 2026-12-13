@@ -62,6 +62,8 @@ public sealed partial class FloatingWindow
             Name = "FloatingWorkdayCompletionTitle",
             Text = "下班啦",
             FontSize = Math.Round((double)FindResource("FloatingClockFontSize") * 2 / 3),
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            LineHeight = 48,
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -115,7 +117,7 @@ public sealed partial class FloatingWindow
         ringStyle.Triggers.Add(focusTrigger);
         focusRing.Style = ringStyle;
 
-        var incomeHost = new Grid { HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 172 };
+        var incomeHost = new Grid { HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 192 };
         incomeHost.Children.Add(income);
         incomeHost.Children.Add(focusRing);
         Grid.SetRow(incomeHost, 2);

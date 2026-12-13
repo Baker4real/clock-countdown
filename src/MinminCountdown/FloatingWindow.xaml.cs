@@ -896,7 +896,12 @@ public sealed partial class FloatingWindow : Window
         };
         StateChanged += (_, _) =>
         {
-            if (WindowState == WindowState.Minimized) InterruptArrival();
+            if (WindowState == WindowState.Minimized)
+            {
+                InterruptArrival();
+                FloatingIncome.CancelInteraction();
+                _workdayCompletionIncome?.CancelInteraction();
+            }
             // #212：从最小化还原到正常态且窗口可见时立即渲染一次。
             if (WindowState == WindowState.Normal && IsVisible)
             {
@@ -1295,14 +1300,13 @@ public sealed partial class FloatingWindow : Window
             _calendar.StatusText,
             encouragementText,
             _earningsHidden);
-        var showingWorkdayCompletion = _workdayCompletionIncome is not null;
         if (_workdayCompletionIncome is { } completionIncome)
         {
             ApplyWorkdayCompletionIncome(completionIncome, presentation);
             ApplyEarningsHover(completionIncome);
         }
 
-        var bottomPresentation = showingWorkdayCompletion
+        var bottomPresentation = _workdayCompletionIncome is not null
             ? FloatingBottomStatus.Resolve(
                 earnings,
                 preferences.MonthlySalary,
@@ -1312,15 +1316,18 @@ public sealed partial class FloatingWindow : Window
                 _earningsHidden,
                 suppressEarnings: true)
             : presentation;
+        var wasIncome = FloatingIncome.IsInvokable;
+        var wasUnavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
         FloatingBottomStatus.Apply(
             FloatingIncome,
             FloatingEncouragement,
             bottomPresentation,
             ActiveTheme.MutedBrushKey,
-            showingWorkdayCompletion ? "PlatformIndigoBrush" : "DecoTextSoftBrush",
-            (FontFamily)FindResource(showingWorkdayCompletion ? "UiFontFamily" : "HandwrittenDecoFontFamily"));
-        CoastSignature.Visibility = _workday && !ApplicationTheme.HighContrastEnabled && FloatingIncome.IsInvokable
-            ? Visibility.Visible : Visibility.Collapsed;
+            _coast ? "PlatformIndigoBrush" : "DecoTextSoftBrush",
+            (FontFamily)FindResource(_coast ? "UiFontFamily" : "HandwrittenDecoFontFamily"));
+        if (FloatingIncome.IsInvokable != wasIncome || wasUnavailable != (bottomPresentation.Text == FloatingBottomStatus.CalendarUnavailableText) ||
+            _workdayCompletionIncome is not null && FloatingEncouragement.FontWeight != FontWeights.Normal)
+            ArrangeCoastFooter();
         ApplyEarningsHover(FloatingIncome);
     }
 
@@ -1341,7 +1348,8 @@ public sealed partial class FloatingWindow : Window
         var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
         target.SetResourceReference(
             TextBlock.ForegroundProperty,
-            _coast ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
+            target.Text == FloatingBottomStatus.CalendarUnavailableText ? "DuskDangerBrush"
+                     : _coast ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
                      : hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
     }
 
@@ -1368,6 +1376,7 @@ public sealed partial class FloatingWindow : Window
         target.Text = nextText;
         if (showsEarnings)
         {
+            target.UpdatePrivacyHint();
             FloatingBottomStatus.ApplyStableEarningsWidth(target, nextText);
         }
         else

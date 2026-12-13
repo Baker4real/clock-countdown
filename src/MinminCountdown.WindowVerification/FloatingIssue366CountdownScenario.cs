@@ -79,14 +79,14 @@ internal static class FloatingIssue366CountdownScenario
                     VerifyCompletionCard(card, floating, failures);
                     var coastMap = VisualDescendants<WpfPath>(secondary).Single();
                     var separator = VisualDescendants<Border>(secondary).Single(b => b.Height == 1);
-                    Check(failures, "收尾次项用独立靛蓝地图矢量、单行定宽余量与细分线",
+                    var duration = VisualDescendants<Grid>(secondary).Single(g => Equals(g.Tag, FloatingWindow.RemainingBlocksTag));
+                    Check(failures, $"收尾次项用独立靛蓝地图矢量、单行定宽余量与细分线。图标 {coastMap.RenderSize}/{coastMap.Stroke} 细线 {separator.RenderSize}/{separator.Background} 余量 {duration.Width}/{duration.ActualWidth}",
                         coastMap.IsVisible && coastMap.Data is not null && coastMap.ActualWidth == 20 && coastMap.ActualHeight == 19 &&
                         !coastMap.IsHitTestVisible && !coastMap.Focusable && coastMap.StrokeThickness == 1.4 &&
                         BrushMatches(coastMap.Stroke, floating.FindResource("PlatformIndigoBrush") as Brush) &&
                         separator.IsVisible && !separator.IsHitTestVisible && separator.ActualHeight == 1 &&
                         BrushMatches(separator.Background, floating.FindResource("FloatingCoastRuleBrush") as Brush) &&
-                        VisualDescendants<Grid>(secondary).Any(g => Equals(g.Tag, FloatingWindow.RemainingBlocksTag) &&
-                            g.Width == 194 && Math.Abs(g.ActualWidth - 194) <= .5));
+                        duration.Width == 194 && Math.Abs(duration.ActualWidth - 194) <= .5);
                     VerifyIncomeStableWidthHoverAndPrivacy(card, floating, failures);
                     using (ApplicationTheme.OverrideHighContrastForValidation(true))
                     {
@@ -170,7 +170,7 @@ internal static class FloatingIssue366CountdownScenario
             VisualDescendants<Border>(card).All(b => b.Background is null || b.Background == Brushes.Transparent));
         var labels = VisualDescendants<TextBlock>(card).Where(t => t.IsVisible).ToArray();
         var bounds = labels.Select(t => Bounds(t, floating.TaskWrap)).ToArray();
-        Check(failures, "三行信息沿窗口中线依次显示，无重叠，远离角色与前景",
+        Check(failures, "三行信息沿窗口中线依次显示，无重叠，远离角色与前景 " + string.Join(" / ", bounds),
             bounds.Length == 3 && bounds.All(b => b.Right <= 396.5 && b.Top >= 104 && b.Bottom <= 200 &&
                 Math.Abs(b.Left + b.Width / 2 - 260) < 1) &&
             bounds[0].Bottom <= bounds[1].Top && bounds[1].Bottom <= bounds[2].Top);

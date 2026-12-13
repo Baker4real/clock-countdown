@@ -138,6 +138,7 @@ internal static partial class FloatingDuskScenario
         Check(() => VerifyTramJourney(fixture, folder));
         Check(() => VerifyCoastLight(fixture, folder));
         Check(() => VerifyCalendarJourney(folder));
+        Check(() => VerifyCalendarFooter(folder));
         Check(() => VerifyArrival(folder, theme));
         Check(() => VerifyPrivacyAcrossPresentations(folder));
         if (failures.Count != 0) throw new AggregateException(failures);

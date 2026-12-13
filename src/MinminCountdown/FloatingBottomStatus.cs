@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace MinminCountdown;
@@ -78,7 +79,7 @@ internal static class FloatingBottomStatus
         var prefixWidth = Measure(target, "今日已赚 ¥");
         var required = Math.Max(
             prefixWidth + 3 * zeroWidth,
-            Math.Max(Measure(target, text), Measure(target, HiddenEarningsText))) + 0.5;
+            Math.Max(Measure(target, text), Measure(target, HiddenEarningsText))) + 0.5 + target.Padding.Left + target.Padding.Right;
         target.MinWidth = Math.Max(target.MinWidth, required);
     }
 
@@ -119,9 +120,26 @@ internal static class FloatingBottomStatus
             encouragementTarget.IsHitTestVisible = false;
 
             statusTarget.IsInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
-            statusTarget.Text = presentation.Text;
+            if (presentation.Text != previousText)
+            {
+                if (presentation.Text == CalendarUnavailableText)
+                {
+                    // 保持一条完整的可访问名称，按中文标点自然换行，区分影响与恢复说明。
+                    var recovery = CalendarUnavailableText.IndexOf('，') + 1;
+                    statusTarget.Inlines.Clear();
+                    statusTarget.Inlines.Add(new Run(CalendarUnavailableText[..recovery]) { FontWeight = FontWeights.SemiBold });
+                    statusTarget.Inlines.Add(new Run(CalendarUnavailableText[recovery..]));
+                    statusTarget.TextWrapping = TextWrapping.Wrap;
+                    statusTarget.TextAlignment = TextAlignment.Center;
+                    statusTarget.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                    statusTarget.LineHeight = 15;
+                    statusTarget.Width = recovery * statusTarget.FontSize + 1;
+                }
+                else statusTarget.Text = presentation.Text;
+            }
             if (presentation.Kind == FloatingBottomStatusKind.Earnings)
             {
+                statusTarget.UpdatePrivacyHint();
                 ApplyStableEarningsWidth(statusTarget, presentation.Text);
             }
             else
@@ -135,6 +153,14 @@ internal static class FloatingBottomStatus
             statusTarget.IsHitTestVisible = true;
         }
 
+        if (previousText == CalendarUnavailableText && presentation.Text != previousText)
+        {
+            statusTarget.ClearValue(FrameworkElement.WidthProperty);
+            statusTarget.ClearValue(TextBlock.TextWrappingProperty);
+            statusTarget.ClearValue(TextBlock.TextAlignmentProperty);
+            statusTarget.ClearValue(TextBlock.LineStackingStrategyProperty);
+            statusTarget.ClearValue(TextBlock.LineHeightProperty);
+        }
         if (statusTarget.Visibility != previousVisibility ||
             statusTarget.IsInvokable != previousInvokable ||
             !string.Equals(statusTarget.Text, previousText, StringComparison.Ordinal) ||

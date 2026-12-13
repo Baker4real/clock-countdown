@@ -11,6 +11,7 @@ public sealed partial class FloatingWindow
     private readonly record struct Approach(DateTimeOffset At, DateTimeOffset End, TimeSpan Start, long Timestamp);
     private Approach? _approach;
     private DateTime _lastArrivalDay;
+    internal AnimationClock? ArrivalClock { get; private set; }
 
     private void TrackArrivalInterruptions(object? sender, EventArgs args)
     {
@@ -31,8 +32,14 @@ public sealed partial class FloatingWindow
     private void InterruptArrival()
     {
         _approach = null;
-        if (ArrivalLights.HasAnimatedProperties) ArrivalLights.BeginAnimation(OpacityProperty, null);
+        if (ArrivalClock is null) return;
+        ArrivalClock.Completed -= ArrivalCompleted;
+        ArrivalLights.ApplyAnimationClock(OpacityProperty, null);
+        ArrivalClock.Controller?.Remove();
+        ArrivalClock = null;
     }
+
+    private void ArrivalCompleted(object? sender, EventArgs args) => InterruptArrival();
 
     // 只认连续显示的实际工作日投影。切页、重开、筛选与日历通知只刷新内容，不触发跨点。
     private void UpdateArrival(DateTimeOffset now, CountdownPreferences hours, FloatingCountdownView? view, bool clockTick)
@@ -61,7 +68,7 @@ public sealed partial class FloatingWindow
             last.End != now - local.TimeOfDay + hours.WorkEnd || last.At >= last.End ||
             (now - last.At).TotalMilliseconds > 500 || Stopwatch.GetElapsedTime(last.Timestamp).TotalMilliseconds > 500) return;
 
-        var duration = (Duration)FindResource("MotionPressDuration");
+        var duration = (Duration)FindResource("MotionPopupExitDuration");
         if (!duration.HasTimeSpan || duration.TimeSpan <= TimeSpan.Zero) return;
         var pulse = new DoubleAnimation(0, 1, duration)
         {
@@ -69,7 +76,8 @@ public sealed partial class FloatingWindow
             AutoReverse = true,
             FillBehavior = FillBehavior.Stop
         };
-        pulse.Completed += (_, _) => ArrivalLights.BeginAnimation(OpacityProperty, null);
-        ArrivalLights.BeginAnimation(OpacityProperty, pulse);
+        ArrivalClock = pulse.CreateClock();
+        ArrivalClock.Completed += ArrivalCompleted;
+        ArrivalLights.ApplyAnimationClock(OpacityProperty, ArrivalClock);
     }
 }

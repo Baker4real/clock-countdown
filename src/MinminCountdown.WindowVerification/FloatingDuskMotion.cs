@@ -25,9 +25,11 @@ internal static partial class FloatingDuskScenario
         {
             var slot = Bounds(target, root);
             var bounds = Bounds(pill, root);
-            return target.IsChecked == true && tab.IsChecked != notes.IsChecked &&
+            var center = new Point(slot.Left + slot.Width / 2, slot.Top + slot.Height / 2);
+            return tab.IsChecked == (target == tab) && notes.IsChecked == (target == notes) &&
                 window.FloatingNotesCommandArea.IsVisible == (target == notes) &&
-                Math.Abs(bounds.Left + bounds.Width / 2 - slot.Left - slot.Width / 2) <= 1 &&
+                bounds.Contains(center) && Math.Abs(bounds.Left + bounds.Width / 2 - center.X) <= 1 &&
+                Math.Abs(bounds.Top + bounds.Height / 2 - center.Y) <= 1 && Math.Abs(bounds.Height - slot.Height + 4) <= 1 &&
                 Math.Abs(bounds.Width - slot.Width + 4) <= 1 && !translate.HasAnimatedProperties && !pill.HasAnimatedProperties &&
                 body.Opacity == 1 && !body.HasAnimatedProperties && Slide().X == 0 && !Slide().HasAnimatedProperties;
         }
@@ -81,6 +83,13 @@ internal static partial class FloatingDuskScenario
             theme.Apply();
             Click(window, notes, pump: false);
             Immediate(notes, "reduced-notes");
+            var originalY = translate.Y;
+            try
+            {
+                translate.Y += 3;
+                ExpectFailure(folder, "indicator-y", "垂直错位", () => Require(AtRest(notes), "胶囊垂直错位"));
+            }
+            finally { translate.Y = originalY; }
             Click(window, tab, pump: false);
             Immediate(tab, "reduced-workday");
         }

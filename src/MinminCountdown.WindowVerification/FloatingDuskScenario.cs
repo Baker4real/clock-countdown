@@ -132,6 +132,7 @@ internal static partial class FloatingDuskScenario
             Check(() => VerifyInput(window, folder));
             Check(() => VerifyCustomContrast(window, folder));
             Check(() => OpenManager(fixture));
+            Check(() => VerifyLegacyRails(folder));
         }
         Check(() => VerifySwitching(window, folder, theme));
         if (failures.Count != 0) throw new AggregateException(failures);

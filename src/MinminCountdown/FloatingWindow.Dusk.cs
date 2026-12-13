@@ -134,7 +134,6 @@ public sealed partial class FloatingWindow
         FloatingNotesButton.SetResourceReference(StyleProperty, tabStyle);
         CoastReflection.Visibility = contrast || !_workday ? Visibility.Collapsed : Visibility.Visible;
         CoastIndicator.SetResourceReference(Border.BackgroundProperty, _workday ? "FloatingEnamelBrush" : "FloatingHeaderSelectedBrush");
-        CoastIndicator.CornerRadius = contrast && !_workday ? new CornerRadius(5) : new CornerRadius(16);
         TaskCard.Margin = !_workday ? new Thickness(45, 72, 47, 43)
             : contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
         FloatingHeaderSurface.Height = _workday ? 42 : 62;

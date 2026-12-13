@@ -24,6 +24,7 @@ internal sealed class SettingsRecoveryWindow : Window
         string? backup = null)
     {
         Title = "设置恢复";
+        SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
         StartupDialogPresentation.PrepareWindow(this);
         var exit = StartupDialogPresentation.CreateButton(this, canRecover ? "不改设置，退出" : "退出", isPrimary: false);
         exit.IsCancel = true;
@@ -114,6 +115,7 @@ internal sealed class InstanceActivationFailureWindow : Window
     private InstanceActivationFailureWindow(IDwmWindowChromeHost? dwmChromeHost)
     {
         Title = PromptTitle;
+        SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
         StartupDialogPresentation.PrepareWindow(this);
         var dismiss = StartupDialogPresentation.CreateButton(
             this,
@@ -168,7 +170,6 @@ internal static class StartupDialogPresentation
         window.SizeToContent = SizeToContent.Height;
         window.ResizeMode = ResizeMode.NoResize;
         window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        window.SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
         window.SetResourceReference(Window.BackgroundProperty, "LavenderMistBrush");
         window.SetResourceReference(Window.ForegroundProperty, "DuskInkBrush");
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(window);

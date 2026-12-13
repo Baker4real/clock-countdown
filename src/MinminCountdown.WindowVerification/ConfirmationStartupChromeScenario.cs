@@ -82,14 +82,14 @@ internal static class ConfirmationStartupChromeScenario
         }
 
         RunStartupCase(
-            "设置恢复-仅原生暖边失败",
+            "设置恢复-仅原生边框失败",
             new RecordingDwmHost(
                 isSupportedOperatingSystem: true,
                 attribute => attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR ? unchecked((int)0x80070057) : 0),
             expectNativeSurface: false,
             failures);
         RunStartupCase(
-            "激活失败-仅原生暖边失败",
+            "激活失败-仅原生边框失败",
             new RecordingDwmHost(
                 isSupportedOperatingSystem: true,
                 attribute => attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR ? unchecked((int)0x80070057) : 0),

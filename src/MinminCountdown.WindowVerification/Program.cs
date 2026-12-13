@@ -156,8 +156,10 @@ internal static class Program
         "危险删除/退出与普通完成确认在支持 DWM 时请求系统圆角、柔和阴影与 PeachLine COLORREF 原生 1 DIP 暖边；不支持或仅原生暖边失败时由唯一内容根承担 8 DIP 圆角与 1 DIP 暖边，无框套框；" +
         "危险/完成语义圆标不进入自动化树、正文 24 DIP、取消保持 Enter/Esc 安全默认（#368）";
     private const string StartupDialogsNativeChromeFactMeaning =
-        "设置恢复与单实例激活失败窗在支持 DWM 时请求系统圆角、阴影与 PeachLine COLORREF 原生暖边，不支持或仅暖边失败时由唯一内容根保留 8 DIP 圆角与 1 DIP 暖边；" +
-        "两窗共享 MainActionGradientBrush 主色、SecondaryCapsuleBrush 暖奶油软胶囊与 9 DIP 模板圆角，标题空白拖动且按钮不触发，恢复/知道了默认与 Esc 契约不变（#368）";
+        "设置恢复与单实例激活失败窗请求 DWM 圆角、阴影与 FloatingCoastRule 原生边框。回退时内容根绘制 8 DIP 圆角与单层 1 DIP 边框。" +
+        "靛蓝主按钮与珍珠白次按钮用 9 DIP 圆角，只有标题空白可拖动。恢复窗初始聚焦退出，核对备份读回、失败回滚、恢复播报及已有实例唤起（#368/#406）";
+    private const string DuskFactMeaning =
+        "夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）";
     private const string MainTagRenameSyncFactMeaning =
         "标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）";
     private const string InputFocusAndErrorFactMeaning =
@@ -816,7 +818,7 @@ internal static class Program
                 Issue365ScrollContextFactName,
                 Issue365ScrollContextFactMeaning,
                 () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
-            RunFact(DuskFactName, "暮蓝金霞工作日读数与系统对比度（#382）", () => FloatingDuskScenario.Run(theme));
+            RunFact(DuskFactName, DuskFactMeaning, () => FloatingDuskScenario.Run(theme));
             RunFact(
                 Issue366CountdownClosureFactName,
                 Issue366CountdownClosureFactMeaning,

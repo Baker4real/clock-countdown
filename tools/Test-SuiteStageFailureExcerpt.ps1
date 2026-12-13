@@ -79,6 +79,63 @@ try {
     $nonTooling = [pscustomobject]@{Stage='Core';ExitCode=1;Stdout=$toolingOutput;Stderr=$mixed;LauncherStderr=$null}
     if ((Get-SuiteStageFailureExcerpt -Stage $nonTooling).Path -ne $mixed) { $failures.Add('不得猜测其他阶段stdout的JSON合同') }
 
+    # 只报告最终失败的场景。嵌套重试和注入卡顿是证据，不各算一次失败。
+    $harnessReport = @{
+        Suite = 'PopupValidationContract'; Passed = $false; Failures = @('动效未通过')
+        Motion = @{
+            Passed = $false; NegativeControls = @(@{ Passed = $false; Scenario = 'injected' })
+            Results = @(
+                @{ Scenario = 'recovered'; Enabled = $true; Passed = $true; StarvedAttempts = @(@{ Passed = $false }) }
+                @{
+                    Scenario = 'popup-flipped'; Enabled = $true; Passed = $false; Failures = @('缺少真实样本', '后续错误')
+                    SamplingWindows = @(
+                        @{ Phase = 'opening'; FrameCount = 11; Matched = $true; ElapsedMilliseconds = 137 }
+                        @{ Phase = 'flipped-popup-close'; FrameCount = 7; Matched = $false; ElapsedMilliseconds = 322.78 }
+                    )
+                    Stall = @{ Phase = 'flipped-popup-close'; GapMilliseconds = 210.73 }
+                    StarvedAttempts = @(@{ Passed = $false; Scenario = 'old-attempt' }, @{ Passed = $false })
+                }
+            )
+        }
+    }
+    $harnessLog = Write-LogBytes 'harness.out.log' @($utf8.GetBytes(($harnessReport | ConvertTo-Json -Depth 10)))
+    $harness = [pscustomobject]@{ Stage = 'ValidationHarness'; Stdout = $harnessLog; Stderr = $mixed; ExitCode = 1 }
+    $excerpt = Get-SuiteStageFailureExcerpt -Stage $harness
+    if ($excerpt.Path -ne $harnessLog -or $excerpt.Diagnostics.Path -ne $mixed -or
+        $excerpt.Lines[0] -notmatch 'popup-flipped.*Enabled=True.*flipped-popup-close.*frames=7.*elapsedMs=322.78.*gapMs=210.73.*retries=2.*缺少真实样本' -or
+        $excerpt.Lines -match 'injected|old-attempt|recovered|opening|后续错误') {
+        $failures.Add('ValidationHarness 应从最终失败场景提取关闭采样、重试和首条错误，并保留 stderr 诊断')
+    }
+
+    $limited = Get-SuiteStageFailureExcerpt -Stage $harness -MaxLines 1 -MaxLineLength 40
+    if ($limited.Lines.Count -ne 1 -or $limited.Lines[0].Length -ne 41 -or !$limited.Lines[0].EndsWith('…')) {
+        $failures.Add('动效摘要未遵守行数或长度限制')
+    }
+    $harnessReport.Motion.Results = @(@{
+        Scenario = 'workspace-entry'; Passed = $false; Enabled = $false; Failures = @("未恢复`n资源")
+        SamplingWindows = @(); StarvedAttempts = @(); Stall = $null
+    })
+    $harnessReport.Failures += '托盘菜单失败'
+    [IO.File]::WriteAllText($harnessLog, ($harnessReport | ConvertTo-Json -Depth 10), $utf8)
+    $excerpt = Get-SuiteStageFailureExcerpt -Stage $harness
+    if ($excerpt.Lines[0] -ne 'workspace-entry Enabled=False retries=0 未恢复 资源' -or $excerpt.Lines -notcontains '托盘菜单失败') {
+        $failures.Add('无卡顿数据时仍需报告真实失败和其他顶层错误')
+    }
+    $harnessReport.Motion = @{ Passed = $true; Results = @() }
+    $harnessReport.Failures = @('菜单未关闭')
+    [IO.File]::WriteAllText($harnessLog, ($harnessReport | ConvertTo-Json -Depth 10), $utf8)
+    if ((Get-SuiteStageFailureExcerpt -Stage $harness).Lines[0] -ne '菜单未关闭') { $failures.Add('非动效失败应显示顶层错误') }
+    foreach ($badReport in @(
+        '{"Suite":"PopupValidationContract",',
+        '{"Suite":"Other","Passed":false,"Failures":["wrong"],"Motion":{"Passed":true,"Results":[]}}',
+        '{"Suite":"PopupValidationContract","Passed":true,"Failures":["wrong"],"Motion":{"Passed":true,"Results":[]}}',
+        '{"Suite":"PopupValidationContract","Passed":false,"Failures":["wrong"]}',
+        '{"Suite":"PopupValidationContract","Passed":false,"Failures":["wrong"],"Motion":{"Passed":false,"Results":[{"Passed":"false"}]}}'
+    )) {
+        [IO.File]::WriteAllText($harnessLog, $badReport, $utf8)
+        if ((Get-SuiteStageFailureExcerpt -Stage $harness).Path -ne $mixed) { $failures.Add("无有效失败报告时应回退 stderr：$badReport") }
+    }
+
     # 4) 以 75 退出（参考基线待重拍）：延后清单写在末尾，取末尾，不回到更早的错误块。
     $pending = Write-LogBytes 'pending.err.log' @(
         $gbk.GetBytes((& $concise 512 '子进程预期失败的回显')),
@@ -97,4 +154,4 @@ finally {
 if ($failures.Count -gt 0) {
     throw "suite-stage-failure-excerpt 失败：$($failures -join '；')"
 }
-Write-Output 'suite-stage-failure-excerpt: PASS（混合编码取最后错误块、末尾回退与截断、启动器日志回退、75 取末尾延后清单）'
+Write-Output 'suite-stage-failure-excerpt: PASS（Tooling 与动效最终失败、混合编码、截断与日志回退、75 延后清单）'

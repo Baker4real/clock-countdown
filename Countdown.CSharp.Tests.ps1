@@ -2596,7 +2596,7 @@ exit 23
         ConfirmationDialogTitleAppearsOnce = '确认框标题在可见树只出现一次，窗口名称不变；危险删除/退出使用砖红警示圆标、普通完成使用暖珊瑚对勾圆标，均不进入自动化朗读树，正文行高 24 DIP；取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314/#368）'
         ConfirmationDialogReusesLocalWpfUiResources = '连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源；运行中切换系统对比度配色后已开与新开确认框配色正确、纯装饰语义圆标隐藏，关闭系统对比度后圆标与暖粉日间配色恢复（#314/#368）'
         ConfirmationDialogUsesNativeWarmChromeAndSingleSurface = '危险删除/退出与普通完成确认在支持 DWM 时请求系统圆角、柔和阴影与 PeachLine COLORREF 原生 1 DIP 暖边；不支持或仅原生暖边失败时由唯一内容根承担 8 DIP 圆角与 1 DIP 暖边，无框套框；危险/完成语义圆标不进入自动化树、正文 24 DIP、取消保持 Enter/Esc 安全默认（#368）'
-        StartupDialogsUseNativeWarmChromeStylesAndDrag = '设置恢复与单实例激活失败窗在支持 DWM 时请求系统圆角、阴影与 PeachLine COLORREF 原生暖边，不支持或仅暖边失败时由唯一内容根保留 8 DIP 圆角与 1 DIP 暖边；两窗共享 MainActionGradientBrush 主色、SecondaryCapsuleBrush 暖奶油软胶囊与 9 DIP 模板圆角，标题空白拖动且按钮不触发，恢复/知道了默认与 Esc 契约不变（#368）'
+        StartupDialogsUseNativeWarmChromeStylesAndDrag = '设置恢复与单实例激活失败窗请求 DWM 圆角、阴影与 FloatingCoastRule 原生边框。回退时内容根绘制 8 DIP 圆角与单层 1 DIP 边框。靛蓝主按钮与珍珠白次按钮用 9 DIP 圆角，只有标题空白可拖动。恢复窗初始聚焦退出，核对备份读回、失败回滚、恢复播报及已有实例唤起（#368/#406）'
         MainTagRenameSyncsAcrossAllSurfaces = '标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）'
         MainCountdownInputFocusAndErrorStates = '文本框、下拉框与日期框使用 #357 InputSlotHoverBorderBrush 悬停边和主行动色焦点；倒计时编辑器的有效焦点、错误无焦点与错误有焦点分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303/#357）'
         SharedScrollBarRestingThinAndExpandBehavior = '共享滚动条在管理窗口列表与窗口级滚动、提醒中心、规则编辑器与弹层内静止可见宽 4 DIP、悬停命中轨或拖动展开到 10 DIP、命中轨保持 10 DIP 且颜色对邻近表面对比度不低于 3:1，悬浮窗 4 DIP 滚动条不变（#306）'
@@ -2645,7 +2645,7 @@ exit 23
         MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
         MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364'
         FloatingStickyDateStripAndSharedScrollContextHint = '16 张长便签在中段与底端真实滚动时，同卡底护板覆盖日期条下沿外 2 DIP 且不漏残字，sticky 日期条 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）'
-        FloatingDuskWorkdayReadingAndContrast = '夏季实际工作日 16:31:24 以暮蓝与玫红大字显示 01 时 28 分 36 秒，下一秒原位更新（#382）'
+        FloatingDuskWorkdayReadingAndContrast = '夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）'
         FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
@@ -4624,8 +4624,8 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal '#FFFFFDFB' ([string] $applicationValidation.MainActionPalette.Text) '主行动文字使用题定浅白（#357）'
     Assert-Equal '#FFB74C39' ([string] $applicationValidation.MainActionPalette.Danger) 'Danger 删除操作仍保留砖红且不复用主行动玫粉（#199/#217）'
     Assert-Equal $true ([bool] $applicationValidation.ReminderCenterSourceLabelContrast.TextContrast) '提醒中心来源标签对便签卡对比度达到 4.5:1'
-    Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.TextContrast) '设置恢复与激活失败主按钮文字对比度达到 4.5:1'
-    Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.UsesActiveStaticPalette) '设置恢复与激活失败窗使用非透明原生/回退暖壳、共享语义资源，并随系统高对比换色和恢复（#368）'
+    Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.TextContrast) '设置恢复与激活失败主按钮文字对比度达到 5.1:1'
+    Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.UsesActiveStaticPalette) '设置恢复与激活失败窗使用不透明淡紫底和单层海岸线边框，随系统对比度切换并恢复（#368/#406）'
     Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.PairsMeetContrast) '键盘焦点环对画布/状态带/便签卡/容器浅色达到 3:1'
     # #152 主窗可操作：常驻焦点环、唯一焦点描边、悬停区分、按压禁用、帮助聚焦、紧凑命中。
     Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.TabRingGapAvoidsSelectedFill) '选中粉底页签的焦点环以 1px 间隙避开粉底，邻色为容器浅色'

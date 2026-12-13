@@ -173,14 +173,13 @@ internal static partial class FloatingDuskScenario
         window.UpdateLayout();
         var frame = Capture(window.TaskWrap, folder, workday ? "compact-workday" : "compact-personal");
         var ring = (Border)tab.Template.FindName("FocusRing", tab);
-        var role = workday ? "EnamelBaseBrush" : "MainActionFocusBrush";
-        Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() && window.ExpectsCoast() == workday &&
+        Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() && window.ExpectsCoast() &&
             window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme() && window.UsesDedicatedThemePalette &&
-            window.DuskCloud.IsVisible == workday && !window.DuskTram.IsVisible && window.DayMascotsImage.IsVisible != workday &&
-            tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource(role)) &&
+            window.DuskCloud.IsVisible && !window.DuskTram.IsVisible && !window.DayMascotsImage.IsVisible &&
+            tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource("EnamelBaseBrush")) &&
             ValidationReport.RenderedOuterContrast(window.TaskWrap, ring) >= 3,
             $"紧凑页的角色、实际邻色或场景有误 workday={workday} ring={ring.BorderBrush}");
-        if (workday) VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
+        VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
     }
 
     private static void VerifyInput(FloatingWindow window, string folder)

@@ -4,6 +4,29 @@ using System.Windows.Media;
 
 namespace MinminCountdown;
 
+public sealed partial class FloatingWindow
+{
+    // 保留原行树、焦点与滚动条。主项随视口吸顶，只有能读完一行的次项才进入可视区。
+    private void UpdatePersonalViewport()
+    {
+        if (!_personal || _panorama || _clock?.Parent is not Border primary) return;
+        var offset = FloatingBodyScroller.VerticalOffset;
+        var top = VisualTreeHelper.GetOffset(FloatingRows).Y;
+        var pinned = Math.Max(0, offset - top);
+        if (primary.RenderTransform is not TranslateTransform shift || shift.IsFrozen)
+            primary.RenderTransform = shift = new TranslateTransform();
+        shift.Y = pinned;
+        var first = primary.ActualHeight + pinned;
+        var end = offset + FloatingBodyScroller.ViewportHeight - top;
+        for (var i = 1; i < FloatingRows.Children.Count; i++)
+        {
+            var row = (FrameworkElement)FloatingRows.Children[i];
+            var y = VisualTreeHelper.GetOffset(row).Y;
+            row.Clip = y < first - .5 || y + row.ActualHeight > end + .5 ? Geometry.Empty : null;
+        }
+    }
+}
+
 internal sealed record PersonalClockLayout(double[] Widths, double Inset, double FontSize, bool Fits)
 {
     // 在创建分格时按最宽数字留位。同形刷新只换文本，列宽和单位位置不随秒数跳动。

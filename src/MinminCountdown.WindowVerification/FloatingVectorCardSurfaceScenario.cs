@@ -54,12 +54,17 @@ internal static class FloatingVectorCardSurfaceScenario
                 var secondarySurfaces = FindCountdownVectorSurfaces(rows);
                 Check(failures, $"十二条倒计时产生十一张次项矢量表面（actual={secondarySurfaces.Length}）",
                     secondarySurfaces.Length == 11);
+                var list = floating.ScrollContextStateForValidation();
+                var rail = list.ScrollBarBounds.Right - list.RailWidth;
+                Check(failures, "紧凑页滚动条可达且无玩偶遮挡", list.RailWidth == 10 && !list.ScrollBarBounds.IsEmpty &&
+                    !floating.DuskStation.IsVisible && !floating.DuskTram.IsVisible && !floating.DayMascotsImage.IsVisible);
                 foreach (var secondary in secondarySurfaces)
                 {
                     VerifyDaySurface(secondary, "倒计时次项", failures);
                     var bounds = Bounds(secondary, floating);
-                    Check(failures, $"倒计时次项右界 {bounds.Right:F2} ≤396 且保留54 DIP角色安全区",
-                        bounds.Right <= 396.5 && secondary.Margin.Right == 54);
+                    Check(failures, $"次项右界 {bounds.Right:F2} 不进入宽度 {list.RailWidth} 的滚动条与文字安全区",
+                        bounds.Right <= rail - 8 && bounds.Left >= list.PresenterBounds.Left && !secondary.Focusable &&
+                        VisualDescendants<TextBlock>((Grid)secondary.Parent).All(t => Bounds(t, floating).Right <= bounds.Right));
                 }
 
                 floating.ShowWorkspace(WorkspaceKind.Notes);
@@ -205,7 +210,7 @@ internal static class FloatingVectorCardSurfaceScenario
             .Where(border =>
                 !border.IsHitTestVisible &&
                 border.BorderThickness == new Thickness(1) &&
-                border.Margin.Right == 54)
+                Grid.GetColumnSpan(border) == 2)
             .ToArray();
 
     private static Border[] FindNoteVectorCards(StackPanel rows) =>

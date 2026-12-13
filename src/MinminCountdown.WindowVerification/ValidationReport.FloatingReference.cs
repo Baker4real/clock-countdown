@@ -498,10 +498,13 @@ internal static partial class ValidationReport
                     AutomationProperties.GetName(extremePrimaryCluster),
                     extremePrimaryExpected,
                     StringComparison.Ordinal) &&
-                Math.Abs(extremePrimaryCluster.Width - 194) <= 0.01 &&
-                extremePrimaryCluster.HorizontalAlignment == HorizontalAlignment.Right &&
+                Math.Abs(extremePrimaryCluster.Width - 380) <= 0.01 &&
+                extremePrimaryCluster.HorizontalAlignment == HorizontalAlignment.Center &&
                 extremePrimaryValueBlocks.Length == 4 &&
-                extremePrimaryValueBlocks.All(value => value.FontSize is >= 12 and < 26) &&
+                extremePrimaryValueBlocks.All(value => value.FontSize is >= 13 and <= 46) &&
+                extremePrimaryValueBlocks[0].ActualWidth > extremePrimaryValueBlocks[1].ActualWidth &&
+                RemainingBlockPairs(extremePrimaryCluster).All(pair => BoundsIn(pair.Block, extremePrimaryCluster).Left >= -.5 &&
+                    BoundsIn(pair.Unit, extremePrimaryCluster).Right <= extremePrimaryCluster.ActualWidth + .5) &&
                 string.Equals(
                     AutomationProperties.GetItemStatus(extremePrimaryCluster),
                     "KeyTextFontFloorSatisfied",
@@ -1314,110 +1317,28 @@ internal static partial class ValidationReport
         var primaryCard = rows.Children.OfType<Border>().First();
         var primaryRoot = primaryCard.Child as Grid
             ?? throw new InvalidOperationException("悬浮窗主倒计时缺少动态根布局。");
-        if (scenario == "Workday")
-        {
-            var reading = FloatingRemainingCluster(primaryRoot);
-            var parts = RemainingBlockPairs(reading).ToArray();
-            var labels = Descendants<TextBlock>(primaryRoot).ToArray();
-            var samples = MeasureClockContrast((FrameworkElement)window.Content, labels);
-            var weakest = samples.MinBy(sample => sample.Ratio)!;
-            var second = parts.Single(pair => pair.Unit.Text == "秒").Value;
-            var blue = window.FindResource("FloatingClockInkBrush");
-            var rose = window.FindResource("FloatingClockSecondsBrush");
-            var glowKey = FloatingThemePalette.Daylight.PlushGlowBrushKey;
-            return new FloatingPrimaryCountdownContrastMeasurement(
-                "Day", "FloatingClockSecondsBrush", glowKey, second.Foreground.ToString(), weakest.Background.ToString(), 1,
-                taskCard.Background.ToString(), weakest.Background.ToString(), weakest.Background.ToString(),
-                Math.Round(weakest.Ratio, 3), second.FontSize,
-                parts.All(pair => pair.Unit.Foreground == blue && pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : blue)),
-                second.Foreground == rose && second.Foreground != blue,
-                second.Foreground.ToString() != window.FindResource(glowKey).ToString(), scenario,
-                string.Join(" ", parts.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text })),
-                labels.Single(t => t.Text == "距离下班").FontSize,
-                parts.Length == 3 && reading is not null && RemainingClusterIsSingleLine(reading) &&
-                FitsInsideFloatingViewport(reading, window) && parts.All(pair => pair.Unit.IsVisible && pair.Value.IsVisible &&
-                    BoundsIn(pair.Block, reading).Left >= -0.5 && BoundsIn(pair.Unit, reading).Right <= reading.ActualWidth + 0.5));
-        }
-        var primarySurface = primaryRoot.Children.OfType<Border>().First(border =>
-            border.Background is SolidColorBrush brush &&
-            brush.Color.A > 0 &&
-            border.Height is not 1 &&
-            border.Width is not 3);
-        var accentTrack = primaryRoot.Children.OfType<Border>().Single(border =>
-            Math.Abs(border.Width - 3) <= 0.01);
-        const string numberBrushKey = "PrimaryCountdownNumberBrush";
-        var expectedNumber = window.TryFindResource(numberBrushKey) as SolidColorBrush
-            ?? throw new InvalidOperationException("悬浮窗缺少主项数字语义 token。");
-        var numberText = Descendants<TextBlock>(primaryCard).First(text =>
-            ReferenceEquals(text.Foreground, expectedNumber));
-        var title = Descendants<TextBlock>(primaryCard).First(text =>
-            text.Parent is Grid && text.FontWeight == FontWeights.SemiBold &&
-            !ReferenceEquals(text.Foreground, expectedNumber));
-        var cluster = FloatingRemainingCluster(primaryRoot);
-        var pairs = RemainingBlockPairs(cluster).ToArray();
-        var remainingText = string.Join(" ", pairs.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text }));
-        var clusterBounds = cluster is null ? Rect.Empty : BoundsIn(cluster, primaryRoot);
-        var fullyVisible = cluster is not null && pairs.Length == 4 && RemainingClusterIsSingleLine(cluster) &&
-            FitsInsideFloatingViewport(cluster, window) && pairs.All(pair =>
-            {
-                var bounds = BoundsIn(pair.Block, primaryRoot);
-                var unitBounds = BoundsIn(pair.Unit, primaryRoot);
-                return pair.Value.IsVisible && pair.Unit.IsVisible &&
-                    bounds.Left >= clusterBounds.Left - 0.5 && unitBounds.Right <= clusterBounds.Right + 0.5;
-            });
-        var numberBlock = numberText.Parent as Border
-            ?? throw new InvalidOperationException("悬浮窗主倒计时数字未落在色块内。");
-        var foreground = numberText.Foreground as SolidColorBrush
-            ?? throw new InvalidOperationException("悬浮窗主倒计时前景不是实色画刷。");
-        var surface = numberBlock.Background as SolidColorBrush
-            ?? throw new InvalidOperationException("悬浮窗主倒计时数字色块不是实色画刷。");
-        var taskCardBrush = taskCard.Background as SolidColorBrush
-            ?? throw new InvalidOperationException("悬浮窗任务卡背景不是实色画刷。");
-        var palette = FloatingThemePalette.Daylight;
-        var effectiveTaskCard = taskCardBrush.Color.A > 0
-            ? taskCardBrush.Color
-            : ((SolidColorBrush)window.FindResource(palette.PanelBrushKey)).Color;
-        var compositeBackground = CompositeColor(
-            surface.Color,
-            numberBlock.Opacity,
-            effectiveTaskCard);
-        const string expectedAccentKey = "FloatingDayPrimaryCountdownAccentBrush";
-        var expectedAccent = window.TryFindResource(expectedAccentKey) as SolidColorBrush;
-        var plushGlow = window.FindResource(palette.PlushGlowBrushKey) as SolidColorBrush
-            ?? throw new InvalidOperationException("悬浮窗玩偶阴影不是实色画刷。");
-        var accentTrackBrush = accentTrack.Background as SolidColorBrush;
-
+        var reading = FloatingRemainingCluster(primaryRoot);
+        var parts = RemainingBlockPairs(reading).ToArray();
+        var labels = Descendants<TextBlock>(primaryRoot).ToArray();
+        var weakest = MeasureClockContrast((FrameworkElement)window.Content, labels).MinBy(sample => sample.Ratio)!;
+        var second = parts.Single(pair => pair.Unit.Text == "秒").Value;
+        var blue = window.FindResource("FloatingClockInkBrush");
+        var rose = window.FindResource("FloatingClockSecondsBrush");
+        var glowKey = FloatingThemePalette.Daylight.PlushGlowBrushKey;
+        var title = scenario switch { "Workday" => "距离下班", "Ordinary" => "普通主项单行倒计时", "999Days" => "999 天主项",
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario)) };
         return new FloatingPrimaryCountdownContrastMeasurement(
-            "Day",
-            expectedAccentKey,
-            palette.PlushGlowBrushKey,
-            foreground.Color.ToString(),
-            surface.Color.ToString(),
-            Math.Round(numberBlock.Opacity, 2),
-            taskCardBrush.Color.ToString(),
-            effectiveTaskCard.ToString(),
-            compositeBackground.ToString(),
-            Math.Round(ContrastRatio(foreground.Color, compositeBackground), 3),
-            Math.Round(numberText.FontSize, 2),
-            ReferenceEquals(numberText.Foreground, expectedNumber),
-            expectedAccent is not null && ReferenceEquals(accentTrack.Background, expectedAccent),
-            !string.Equals(foreground.Color.ToString(), plushGlow.Color.ToString(), StringComparison.Ordinal),
-            scenario, remainingText, title.FontSize, fullyVisible);
-    }
-
-    private static Color CompositeColor(Color foreground, double elementOpacity, Color background)
-    {
-        var alpha = (foreground.A / 255d) * elementOpacity;
-        static byte Mix(byte foregroundChannel, byte backgroundChannel, double alpha) =>
-            (byte)Math.Round(
-                (foregroundChannel * alpha) + (backgroundChannel * (1 - alpha)),
-                MidpointRounding.AwayFromZero);
-
-        return Color.FromArgb(
-            255,
-            Mix(foreground.R, background.R, alpha),
-            Mix(foreground.G, background.G, alpha),
-            Mix(foreground.B, background.B, alpha));
+            "Day", "FloatingClockSecondsBrush", glowKey, second.Foreground.ToString(), weakest.Background.ToString(), 1,
+            taskCard.Background.ToString(), weakest.Background.ToString(), weakest.Background.ToString(),
+            Math.Round(weakest.Ratio, 3), second.FontSize,
+            parts.All(pair => pair.Unit.Foreground == blue && pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : blue)),
+            second.Foreground == rose && second.Foreground != blue,
+            second.Foreground.ToString() != window.FindResource(glowKey).ToString(), scenario,
+            string.Join(" ", parts.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text })),
+            labels.Single(t => t.Text == title).FontSize,
+            parts.Length == (scenario == "Workday" ? 3 : 4) && reading is not null && RemainingClusterIsSingleLine(reading) &&
+            FitsInsideFloatingViewport(reading, window) && parts.All(pair => pair.Unit.IsVisible && pair.Value.IsVisible &&
+                BoundsIn(pair.Block, reading).Left >= -0.5 && BoundsIn(pair.Unit, reading).Right <= reading.ActualWidth + 0.5));
     }
 
     private static IReadOnlyList<FloatingNoteCardBinding> CaptureFloatingNoteCardBindings(

@@ -87,7 +87,9 @@ internal static partial class FloatingDuskScenario
         natural.Typography.NumeralAlignment = value.Typography.NumeralAlignment;
         natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var slot = Bounds(value, group);
-        Require(natural.DesiredSize.Width <= slot.Width + .5 && slot.Left >= -.5 && slot.Right <= group.ActualWidth + .5,
+        var column = Bounds((Border)value.Parent, group);
+        Require(natural.DesiredSize.Width <= Math.Min(column.Width, slot.Width) + .5 && slot.Left >= column.Left - .5 &&
+            slot.Right <= column.Right + .5 && slot.Left >= -.5 && slot.Right <= group.ActualWidth + .5,
             $"数字列过窄或越界 {value.Text} 自然宽 {natural.DesiredSize.Width}，实际 {slot}，读数宽 {group.ActualWidth}");
     }
 
@@ -158,14 +160,15 @@ internal static partial class FloatingDuskScenario
         var days = VisualDescendants<TextBlock>(extreme).First();
         Require(days.ActualWidth > fourDigitWidth, "极长天数未给首列让出宽度");
         Capture(window.TaskWrap, folder, "personal-2000000");
-        var width = days.Width;
+        var column = (Border)days.Parent;
+        var width = column.Width;
         try
         {
-            days.Width = fourDigitWidth / 2;
+            column.Width = fourDigitWidth / 2;
             window.UpdateLayout();
             ExpectFailure(folder, "personal-narrow-days", "数字列过窄", () => VerifyNumericColumn(days, extreme));
         }
-        finally { days.Width = width; window.UpdateLayout(); }
+        finally { column.Width = width; window.UpdateLayout(); }
         VerifyNumericColumn(days, extreme);
     }
 }

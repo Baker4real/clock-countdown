@@ -125,7 +125,7 @@ internal static class FloatingIssue366CountdownScenario
                     workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
                     Apply(workspace, new SaveCountdownChange(null, "导轨对照", FutureTargetUtc.AddDays(1), []));
                     Settle(floating);
-                    Check(failures, "普通主项与普通次项保留各自导轨语义", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
+                    Check(failures, "普通主项突出玫红秒位，次项右对齐且装饰不命中", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
                     return true;
                 },
                 store: new SettingsStore(clock: new FixedClock(WorkEndUtc)));
@@ -258,14 +258,17 @@ internal static class FloatingIssue366CountdownScenario
         {
             return false;
         }
-        var primaryRail = VisualDescendants<Border>(primary).FirstOrDefault(item =>
-            item.Width == 3 && item.Height == 42 && !item.IsHitTestVisible);
-        var secondaryRail = VisualDescendants<System.Windows.Shapes.Rectangle>(secondary)
-            .FirstOrDefault(item => item.Name == "FloatingSecondaryCountdownRail");
-        return primaryRail is not null && secondaryRail is not null &&
-            BrushMatches(primaryRail.Background, floating.FindResource("FloatingDayPrimaryCountdownAccentBrush") as Brush) &&
-            BrushMatches(secondaryRail.Fill, floating.FindResource("FloatingDayMutedBrush") as Brush) &&
-            !BrushMatches(primaryRail.Background, secondaryRail.Fill);
+        var rose = (Brush)floating.FindResource("FloatingClockSecondsBrush");
+        var ink = (Brush)floating.FindResource("FloatingClockInkBrush");
+        var values = VisualDescendants<TextBlock>(primary).Where(text => text.Parent is Border).ToArray();
+        var reading = VisualDescendants<Grid>(secondary).Single(grid => Equals(grid.Tag, FloatingWindow.RemainingBlocksTag));
+        var decoration = VisualDescendants<System.Windows.Shapes.Path>(secondary).Single();
+        return values.Length == 4 && values.All(text => text.FontSize == 46 && text.IsVisible) &&
+            values.Take(3).All(t => BrushMatches(t.Foreground, ink)) && BrushMatches(values[^1].Foreground, rose) &&
+            !BrushMatches(rose, ink) && !decoration.IsHitTestVisible && !decoration.Focusable &&
+            BrushMatches(decoration.Stroke, floating.FindResource("PlatformIndigoBrush") as Brush) &&
+            Math.Abs(Bounds(reading, secondary).Right - secondary.ActualWidth) < .5 &&
+            VisualDescendants<TextBlock>(reading).All(t => t.IsVisible && t.FontSize < values[^1].FontSize && BrushMatches(t.Foreground, ink));
     }
 
     private static double Measure(TextBlock text, string value)

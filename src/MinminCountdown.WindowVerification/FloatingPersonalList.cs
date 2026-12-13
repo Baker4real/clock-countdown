@@ -26,9 +26,12 @@ internal static partial class FloatingDuskScenario
         var rows = PersonalRows(window).Select(r => r.Root).ToArray();
         var initial = Bounds(rows[0], root);
         var position = new Point(window.Left, window.Top);
-        Require(root.RenderSize == new Size(520, 390) && !window.DuskBay.IsVisible && !window.DuskTram.IsVisible &&
+        var dpi = VisualTreeHelper.GetDpi(root);
+        Require(Math.Abs(root.ActualWidth - 520) * dpi.DpiScaleX <= .501 &&
+            Math.Abs(root.ActualHeight - 390) * dpi.DpiScaleY <= .501 && !window.DuskBay.IsVisible && !window.DuskTram.IsVisible &&
             body.ScrollableHeight > 0 && body.ComputedVerticalScrollBarVisibility == Visibility.Visible,
-            "十二条目标未切换到可滚动的紧凑布局");
+            $"十二条目标未切换到可滚动的紧凑布局 {root.RenderSize} {dpi.PixelsPerInchX} DPI，滚动范围 {body.ScrollableHeight}，" +
+            $"轨道 {body.ComputedVerticalScrollBarVisibility}，海湾、列车 {window.DuskBay.IsVisible}/{window.DuskTram.IsVisible}");
         window.Activate();
         Keyboard.Focus(body);
         void CheckFocus() => Require(Keyboard.FocusedElement == body, "滚动或秒更新丢失实际键盘焦点");
@@ -51,6 +54,12 @@ internal static partial class FloatingDuskScenario
             for (var i = 1; i < rows.Length; i++)
             {
                 var row = rows[i];
+                var card = (Border)row.Parent;
+                if (VisualTreeHelper.GetClip(card)?.Bounds.IsEmpty == true)
+                {
+                    Require(!list.Contains(Bounds(card, root)), $"{frame} 完整可见的第 {i + 1} 项被隐藏");
+                    continue;
+                }
                 var texts = VisualDescendants<TextBlock>(row).Where(t => t.IsVisible).ToArray();
                 var bounds = texts.Select(text => text.TransformToAncestor(root).TransformBounds(
                     VisualTreeHelper.GetDrawing(text)?.Bounds ?? Rect.Empty)).ToArray();
@@ -60,7 +69,8 @@ internal static partial class FloatingDuskScenario
                 indices.Add(i);
                 visible.AddRange(texts.Where(t => t.Text != LongTarget));
             }
-            Require(indices.Contains(expectedRow), $"{frame} 没有显示 {names[expectedRow]}");
+            Require(indices.Count >= 3 && indices.Contains(expectedRow) && indices[^1] - indices[0] + 1 == indices.Count,
+                $"{frame} 没有显示 {names[expectedRow]} 或列表不连续 {string.Join(",", indices)}");
             if (frame == "bottom")
             {
                 string Text(int index) => string.Join(" ", VisualDescendants<TextBlock>(Reading(rows[index])).Select(t => t.Text));
@@ -98,5 +108,31 @@ internal static partial class FloatingDuskScenario
         }
         finally { Keyboard.Focus(body); }
         CheckFocus();
+        VerifyPersonalContrast(window, folder, rows);
+        CheckFocus();
+    }
+
+    private static void VerifyPersonalContrast(FloatingWindow window, string folder, FrameworkElement[] rows)
+    {
+        var colors = new ApplicationTheme.SystemContrastPalette(Colors.Black, Colors.White, Colors.Black,
+            Colors.White, Colors.Yellow, Colors.Black, Colors.Silver);
+        using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+        {
+            contrast.ChangeColors(colors);
+            window.SettleScrollContextForValidation();
+            window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
+            Capture(window.TaskWrap, folder, "08-personal-contrast");
+            var title = VisualDescendants<TextBlock>(rows[0]).Single(t => t.Text == "晚间渡轮");
+            var reading = VisualDescendants<TextBlock>(Reading(rows[0])).ToArray();
+            Require(!window.DuskCloud.IsVisible && reading.Append(title).All(t => t.Foreground.ToString() == "#FFFFFFFF") &&
+                rows.Skip(1).All(row => VisualDescendants<Border>(row).Any(b => !b.IsHitTestVisible && b.IsVisible &&
+                    b.BorderThickness == new Thickness(1) && b.CornerRadius == new CornerRadius(0) &&
+                    b.Background?.ToString() == "#FF000000" && b.BorderBrush?.ToString() == "#FFFFFFFF")),
+                "高对比度下主项文字或次项矢量边界未映射系统色");
+            ValidationReport.MeasureClockContrast(window.TaskWrap, reading.Append(title));
+        }
+        window.SettleScrollContextForValidation();
+        Require(window.DuskCloud.IsVisible && VisualDescendants<TextBlock>(Reading(rows[0])).Any(t => t.Foreground.ToString() == "#FFAD304B"),
+            "关闭对比度后未恢复普通主项秒色和装饰");
     }
 }

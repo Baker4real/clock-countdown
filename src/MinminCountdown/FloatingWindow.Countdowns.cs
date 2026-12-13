@@ -23,11 +23,8 @@ public sealed partial class FloatingWindow
 
     private FrameworkElement BuildWarmPaperCountdownRow(FloatingCountdownRow row)
     {
-        var card = _workday ? BuildCoastTarget(row) : BuildWarmPaperRow(
-            row.IsPrimary ? BuildWarmPaperPrimaryContent(row)
-                : BuildWarmPaperSecondaryContent(row),
-            CountdownRowAccessibleName(row),
-            row.IsPrimary);
+        var card = _workday || _personal ? BuildCoastTarget(row) : BuildWarmPaperRow(
+            BuildWarmPaperSecondaryContent(row), CountdownRowAccessibleName(row), false);
         _countdownRowRoots[row.Key] = (FrameworkElement)card.Child;
         return card;
     }
@@ -312,66 +309,6 @@ public sealed partial class FloatingWindow
             new Point(0, 0),
             new Point(1, 1));
 
-    private FrameworkElement BuildWarmPaperPrimaryContent(
-        FloatingCountdownRow row)
-    {
-        var theme = ActiveTheme;
-        var layout = new Grid
-        {
-            Margin = new Thickness(12, 8, CountdownMascotSafeInset + 14, 8)
-        };
-        layout.ColumnDefinitions.Add(new ColumnDefinition());
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var title = new TextBlock
-        {
-            Text = row.Name,
-            MaxHeight = 40,
-            Margin = new Thickness(0, 0, 3, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = (double)FindResource("TypeBodyFontSize"),
-            FontWeight = FontWeights.SemiBold,
-            LineHeight = 20,
-            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        title.SetResourceReference(TextBlock.ForegroundProperty, theme.TextBrushKey);
-        Grid.SetRow(title, 0);
-        Grid.SetColumn(title, 0);
-        layout.Children.Add(title);
-        var deadlineRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Margin = new Thickness(0, 3, 0, 0)
-        };
-        var deadline = new TextBlock
-        {
-            // #148：截止行数字与「月」「日」之间留空格，并使用表格数字避免刷新跳动。
-            Text = DateDisplay.Deadline(row.TargetUtc),
-            VerticalAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(0, 0, 3, 0),
-            FontSize = (double)FindResource("TypeCaptionFontSize"),
-            TextTrimming = TextTrimming.None,
-            TextWrapping = TextWrapping.NoWrap
-        };
-        deadline.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
-        Typography.SetNumeralAlignment(deadline, FontNumeralAlignment.Tabular);
-        deadlineRow.Children.Add(deadline);
-
-        Grid.SetRow(deadlineRow, 1);
-        Grid.SetColumnSpan(deadlineRow, 2);
-        var remainingBlocks = BuildRemainingBlocks(
-            row.Remaining,
-            isPrimary: true);
-        _countdownRemainingBlocks[row.Key] = remainingBlocks;
-        Grid.SetColumn(remainingBlocks.Element, 1);
-        layout.Children.Add(deadlineRow);
-        layout.Children.Add(remainingBlocks.Element);
-        return layout;
-    }
-
     private FrameworkElement BuildWarmPaperSecondaryContent(
         FloatingCountdownRow row)
     {
@@ -616,7 +553,7 @@ public sealed partial class FloatingWindow
     internal FrameworkElement BuildRemainingBlocksForValidation(
         string remaining,
         bool isPrimary) =>
-        BuildRemainingBlocks(remaining, isPrimary).Element;
+        isPrimary ? BuildClockReading(remaining, personal: true).Element : BuildRemainingBlocks(remaining, false).Element;
 
     // #240：一行剩余时间分格的渲染记录——分格簇（或无分格时的回退文字）、按分格顺序的数值文字实例，
     // 以及上次渲染的剩余文本、形状键与 DPI 缩放，供下一拍判定跳过、就地或重建。

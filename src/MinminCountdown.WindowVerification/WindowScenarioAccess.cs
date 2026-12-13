@@ -241,7 +241,7 @@ internal static class WindowScenarioAccess
     internal static bool ExpectsCoast(this FloatingWindow window) =>
         window.ExpectsPanorama() || (window.FloatingCountdownsButton.IsChecked == true &&
             window.FloatingRows.Children.OfType<Border>().FirstOrDefault() is { } first &&
-            VisualDescendants<TextBlock>(first).Any(text => text.Text == "距离下班" && text.Parent is StackPanel));
+            first.Child is FrameworkElement row && AutomationProperties.GetName(row).StartsWith("主要倒计时 ", StringComparison.Ordinal));
 
     internal static string MascotPresentationMode(this FloatingWindow window) =>
         window.PlushSceneFollowsActiveTheme() ? "DayRaster" : "Text";

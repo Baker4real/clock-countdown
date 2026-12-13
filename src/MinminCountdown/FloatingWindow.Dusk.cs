@@ -30,7 +30,8 @@ public sealed partial class FloatingWindow
     private double _coastScale;
     private bool _coastLoaded;
     private bool _workday;
-    private bool _coast => _workday || _panorama;
+    private bool _personal;
+    private bool _coast => _workday || _personal || _panorama;
     private bool _panorama;
     private Grid? _clock;
 
@@ -113,6 +114,7 @@ public sealed partial class FloatingWindow
     private void SetClockLayout(FloatingCountdownView? view)
     {
         _workday = view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
+        _personal = view?.Rows.FirstOrDefault() is { IsPrimary: true, Kind: FloatingCountdownRowKind.Countdown };
         _panorama = view is not null &&
             view.Rows.Count + (view.ShowsWorkdayCompletion ? 1 : 0) <= 2 &&
             SettingsRecoveryCompletedStatus.Visibility != Visibility.Visible;
@@ -178,7 +180,7 @@ public sealed partial class FloatingWindow
         FloatingIncome.Margin = _coast && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
         FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
         Resources["CoastPrimaryHeight"] = _panorama && !contrast ? 193d : 0d;
-        if (_workday)
+        if (_workday || _personal)
         {
             Resources["CoastValueSize"] = contrast ? 40d : FindResource("FloatingClockFontSize");
             Resources["CoastUnitSize"] = contrast ? 36d : FindResource("TypeBodyFontSize");
@@ -228,16 +230,26 @@ public sealed partial class FloatingWindow
         Grid.SetColumnSpan(line, 2);
         layout.SetResourceReference(MinHeightProperty, "CoastRowHeight");
         name.SetResourceReference(MarginProperty, "CoastNameInset");
-        line.SetResourceReference(VisibilityProperty, "CoastListDeco");
+        if (_personal)
+        {
+            var surface = new Border { Margin = new Thickness(-5, 1, -5, 1), IsHitTestVisible = false };
+            Grid.SetColumnSpan(surface, 2);
+            ApplicationTheme.ApplyFloatingVectorCardSurface(surface);
+            layout.Children.Add(surface);
+        }
+        else
+        {
+            line.SetResourceReference(VisibilityProperty, "CoastListDeco");
+            layout.Children.Add(line);
+        }
         map.SetResourceReference(VisibilityProperty, "CoastListDeco");
         layout.Children.Add(map);
         layout.Children.Add(name);
         layout.Children.Add(remaining.Element);
-        layout.Children.Add(line);
         return new Border { Child = layout };
     }
 
-    private Border BuildWorkdayClock(FloatingCountdownRow row)
+    private Border BuildClock(FloatingCountdownRow row)
     {
         var clock = new Grid { Height = ClockHeight };
         var scene = new Grid();
@@ -251,7 +263,8 @@ public sealed partial class FloatingWindow
         scene.RowDefinitions.Add(new RowDefinition());
         UiAccessibility.Name(clock, CountdownRowAccessibleName(row));
         var heading = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        var deadline = ChinaStandardTime.ToBeijingTime(row.TargetUtc).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var deadline = _personal ? DateDisplay.Deadline(row.TargetUtc) :
+            ChinaStandardTime.ToBeijingTime(row.TargetUtc).ToString("HH:mm", CultureInfo.InvariantCulture);
         foreach (var part in new[] { row.Name, " · ", deadline })
         {
             var label = new TextBlock
@@ -261,14 +274,37 @@ public sealed partial class FloatingWindow
                 FontSize = (double)FindResource("TypeBodyFontSize"),
                 FontWeight = FontWeights.SemiBold
             };
+            if (_personal && heading.Children.Count == 0)
+            {
+                label.MaxWidth = 210;
+                label.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.ToolTip = row.Name;
+            }
             Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
             label.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
             heading.Children.Add(label);
         }
         scene.Children.Add(heading);
         var host = new Grid { VerticalAlignment = VerticalAlignment.Top };
+        if (_personal && _panorama)
+        {
+            // 四单位的秒列比工作日更靠近深色云层。柔光只托住读数，向边缘渐隐。
+            var pearl = (Color)FindResource("PearlColor");
+            var light = new RadialGradientBrush
+            {
+                RadiusX = .55, RadiusY = .63, Opacity = .58,
+                GradientStops = [new GradientStop(pearl, .77),
+                    new GradientStop(Color.FromArgb(0, pearl.R, pearl.G, pearl.B), 1)]
+            };
+            light.Freeze();
+            var mist = new Border { Background = light, IsHitTestVisible = false, Height = 102, Margin = new Thickness(0, 11, 0, 0) };
+            mist.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
+            mist.SetResourceReference(VisibilityProperty, "CoastListDeco");
+            mist.VerticalAlignment = VerticalAlignment.Top;
+            clock.Children.Insert(0, mist);
+        }
         Grid.SetRow(host, 1);
-        var blocks = BuildClockReading(row.Remaining);
+        var blocks = BuildClockReading(row.Remaining, _personal);
         host.Children.Add(blocks.Element);
         scene.Children.Add(host);
         _countdownRemainingBlocks[row.Key] = blocks;
@@ -277,13 +313,14 @@ public sealed partial class FloatingWindow
         return new Border { Child = clock, Background = Brushes.Transparent };
     }
 
-    private RenderedRemainingBlocks BuildClockReading(string remaining)
+    private RenderedRemainingBlocks BuildClockReading(string remaining, bool personal)
     {
         var pairs = ParseRemainingPairs(remaining);
         if (pairs is not { Count: > 0 })
         {
             var fallback = BuildRemainingBlocks(remaining, isPrimary: true);
             fallback.Element.HorizontalAlignment = HorizontalAlignment.Center;
+            if (fallback.Element is TextBlock text) text.TextAlignment = TextAlignment.Center;
             fallback.Element.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
             return fallback;
         }
@@ -292,6 +329,8 @@ public sealed partial class FloatingWindow
         var cluster = new Grid { Width = 380, Tag = RemainingBlocksTag, HorizontalAlignment = HorizontalAlignment.Center };
         var strip = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var values = new List<TextBlock>();
+        var parts = new List<(TextBlock Value, TextBlock Unit)>();
+        var dpi = VisualTreeHelper.GetDpi(this);
         foreach (var pair in pairs)
         {
             var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 8, 0) };
@@ -303,14 +342,11 @@ public sealed partial class FloatingWindow
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            value.SetResourceReference(TextBlock.FontFamilyProperty, "NumeralFontFamily");
+            value.FontFamily = (FontFamily)FindResource("NumeralFontFamily");
             value.SetResourceReference(TextBlock.ForegroundProperty, pair.Unit == "秒" ? "FloatingClockSecondsBrush" : "FloatingClockInkBrush");
             Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
             values.Add(value);
-            value.SetResourceReference(TextBlock.FontSizeProperty, "CoastValueSize");
-            var box = new Border { Height = 74, Child = value };
-            box.SetResourceReference(WidthProperty, "CoastValueWidth");
-            group.Children.Add(box);
+            var box = new Border { Height = 74 };
             var unit = new TextBlock
             {
                 Text = pair.Unit,
@@ -320,11 +356,39 @@ public sealed partial class FloatingWindow
                 FontWeight = FontWeights.SemiBold
             };
             unit.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
-            unit.SetResourceReference(TextBlock.FontSizeProperty, "CoastUnitSize");
-            unit.SetResourceReference(VerticalAlignmentProperty, "CoastUnitAlignment");
-            unit.SetResourceReference(MarginProperty, "CoastUnitMargin");
+            if (personal)
+            {
+                unit.FontFamily = (FontFamily)FindResource("UiFontFamily");
+                VisualTreeHelper.SetRootDpi(value, dpi);
+                VisualTreeHelper.SetRootDpi(unit, dpi);
+                parts.Add((value, unit));
+            }
+            else
+            {
+                value.SetResourceReference(TextBlock.FontSizeProperty, "CoastValueSize");
+                box.SetResourceReference(WidthProperty, "CoastValueWidth");
+                unit.SetResourceReference(TextBlock.FontSizeProperty, "CoastUnitSize");
+                unit.SetResourceReference(VerticalAlignmentProperty, "CoastUnitAlignment");
+                unit.SetResourceReference(MarginProperty, "CoastUnitMargin");
+            }
+            box.Child = value;
+            group.Children.Add(box);
             group.Children.Add(unit);
             strip.Children.Add(group);
+        }
+        if (personal)
+        {
+            VisualTreeHelper.SetRootDpi(strip, dpi);
+            var fit = PersonalClockLayout.Fit(parts, cluster.Width, (double)FindResource("FloatingClockFontSize"));
+            for (var index = 0; index < parts.Count; index++)
+            {
+                var value = parts[index].Value;
+                value.FontSize = fit.FontSize;
+                var box = (Border)value.Parent;
+                box.Width = fit.Widths[index];
+                ((StackPanel)box.Parent).Margin = new Thickness(fit.Inset, 0, fit.Inset, 0);
+            }
+            AutomationProperties.SetItemStatus(cluster, fit.Fits ? "KeyTextFontFloorSatisfied" : "KeyTextFontFloorExceeded");
         }
         cluster.Children.Add(strip);
         AutomationProperties.SetName(cluster, remaining);

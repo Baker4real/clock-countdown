@@ -286,7 +286,7 @@ public sealed partial class FloatingWindow
         }
 
         root.Children.Add(content);
-        return new Border
+        var card = new Border
         {
             Child = root,
             Background = Brushes.Transparent,
@@ -294,6 +294,12 @@ public sealed partial class FloatingWindow
             SnapsToDevicePixels = true,
             UseLayoutRounding = true
         };
+        if (isPrimary && _panorama)
+        {
+            root.VerticalAlignment = VerticalAlignment.Top;
+            card.SetResourceReference(MinHeightProperty, "CoastPrimaryHeight");
+        }
+        return card;
     }
 
     private LinearGradientBrush CreateWorkdayCompletionGlow() =>

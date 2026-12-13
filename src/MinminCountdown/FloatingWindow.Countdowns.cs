@@ -15,7 +15,6 @@ public sealed partial class FloatingWindow
     private const double PrimaryRemainingWidth = 194;
     private const double SecondaryRemainingWidth = 194;
     internal const string RemainingBlocksTag = "FloatingRemainingBlocks";
-    private const string EncourageBadgeText = "超期待！";
     private const double KeyTextMinimumFontSize = 12;
     private InteractiveStatusTextBlock? _workdayCompletionIncome;
     private Border? _workdayCompletionGlow;
@@ -24,7 +23,7 @@ public sealed partial class FloatingWindow
 
     private FrameworkElement BuildWarmPaperCountdownRow(FloatingCountdownRow row)
     {
-        var card = BuildWarmPaperRow(
+        var card = _workday ? BuildCoastTarget(row) : BuildWarmPaperRow(
             row.IsPrimary ? BuildWarmPaperPrimaryContent(row)
                 : BuildWarmPaperSecondaryContent(row),
             CountdownRowAccessibleName(row),
@@ -355,36 +354,6 @@ public sealed partial class FloatingWindow
         Typography.SetNumeralAlignment(deadline, FontNumeralAlignment.Tabular);
         deadlineRow.Children.Add(deadline);
 
-        if (row.Kind == FloatingCountdownRowKind.WorkdayEnd)
-        {
-            // #148：徽章只挂距离下班；文字用主文字色（旧白字对比不足），
-            // #229：与截止日期同行，给四字标题留出完整宽度。
-            var badge = new Border
-            {
-                Margin = new Thickness(12, 0, 0, 0),
-                Padding = new Thickness(6, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                CornerRadius = new CornerRadius(8),
-                IsHitTestVisible = false,
-                Focusable = false
-            };
-            badge.SetResourceReference(Border.BackgroundProperty, "PinkBadgeBrush");
-            var badgeText = new TextBlock
-            {
-                Text = EncourageBadgeText,
-                FontSize = (double)FindResource("TypeCaptionFontSize"),
-                FontWeight = FontWeights.SemiBold,
-                LineHeight = 17,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                TextTrimming = TextTrimming.None,
-                TextWrapping = TextWrapping.NoWrap
-            };
-            badgeText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-            badge.Child = badgeText;
-            UiAccessibility.Name(badge, EncourageBadgeText);
-            deadlineRow.Children.Add(badge);
-        }
-
         Grid.SetRow(deadlineRow, 1);
         Grid.SetColumnSpan(deadlineRow, 2);
         var remainingBlocks = BuildRemainingBlocks(
@@ -428,11 +397,12 @@ public sealed partial class FloatingWindow
 
     private RenderedRemainingBlocks BuildRemainingBlocks(
         string remaining,
-        bool isPrimary)
+        bool isPrimary,
+        bool coast = false)
     {
         FloatingRemainingBlocksBuildCountForValidation++;
         var theme = ActiveTheme;
-        var valueBrushKey = isPrimary ? "PrimaryCountdownNumberBrush" : theme.TextBrushKey;
+        var valueBrushKey = coast ? "FloatingClockInkBrush" : isPrimary ? "PrimaryCountdownNumberBrush" : theme.TextBrushKey;
         var pairs = ParseRemainingPairs(remaining);
         var shapeKey = RemainingPair.ShapeKey(pairs, remaining);
         var dpiScale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -604,7 +574,7 @@ public sealed partial class FloatingWindow
                 CornerRadius = new CornerRadius(blockRadius),
                 Child = value
             };
-            block.SetResourceReference(Border.BackgroundProperty, blockBrushKey);
+            if (!coast) block.SetResourceReference(Border.BackgroundProperty, blockBrushKey);
             var unit = new TextBlock
             {
                 Text = pairs[index].Unit,
@@ -614,7 +584,7 @@ public sealed partial class FloatingWindow
                 TextTrimming = TextTrimming.None,
                 TextWrapping = TextWrapping.NoWrap
             };
-            unit.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
+            unit.SetResourceReference(TextBlock.ForegroundProperty, coast ? "FloatingClockInkBrush" : theme.MutedBrushKey);
             pair.Children.Add(block);
             pair.Children.Add(unit);
             pairsPanel.Children.Add(pair);

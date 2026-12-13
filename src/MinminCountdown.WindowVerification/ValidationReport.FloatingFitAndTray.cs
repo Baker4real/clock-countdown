@@ -262,7 +262,7 @@ internal static partial class ValidationReport
             window.UpdateLayout();
         }
         bool HasCompletion() => Descendants<TextBlock>(rows).Any(text => text.Text == "下班啦");
-        var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single();
+        var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single(t => t.Name == "FloatingEncouragement");
         void ToggleCompletionIncome()
         {
             var target = Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single();
@@ -445,8 +445,8 @@ internal static partial class ValidationReport
             "金额不能通过实际 Tab 路径从前一个控件进入。");
         PumpDispatcher();
         Require(income.IsKeyboardFocused && focusRing.BorderThickness == new Thickness(2) &&
-            BrushColor(focusRing.BorderBrush) == BrushColor((Brush)window.FindResource("ActiveBrush")),
-            "金额实际获键盘焦点后没有 2 DIP 暖边。");
+            BrushColor(focusRing.BorderBrush) == BrushColor((Brush)window.FindResource("EnamelBaseBrush")),
+            "金额实际获键盘焦点后没有 2 DIP 靛蓝边。");
         clock.UtcNow = originalTime.AddHours(1);
         window.UpdateTime(clock.UtcNow);
         RequireHidden();
@@ -488,7 +488,7 @@ internal static partial class ValidationReport
         Require(income.Text == "今日已赚 ¥59.97", "Invoke 后未显示最新金额。");
         WindowValidationInput.RaiseKey(income, Key.Enter);
         RequireHidden();
-        var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single();
+        var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single(t => t.Name == "FloatingEncouragement");
         var preferences = workspace.Snapshot.Settings.Preferences;
         Require(workspace.Apply(new SavePreferencesChange(preferences.DisplayPrecision, 0m, preferences.WorkStart, preferences.WorkEnd)).Succeeded, "零薪资夹具失败。");
         window.UpdateTime(clock.UtcNow);
@@ -546,16 +546,14 @@ internal static partial class ValidationReport
     {
         var card = (Border)rows.Children[0];
         var title = Descendants<TextBlock>(card).Single(text => text.Text == "距离下班");
-        var deadline = Descendants<TextBlock>(card).Single(text => text.Text == "7 月 15 日 18:00");
-        var badge = Descendants<Border>(card).Single(border => border.Child is TextBlock text && text.Text == "超期待！");
+        var deadline = Descendants<TextBlock>(card).Single(text => text.Text == "18:00");
         var titleBounds = BoundsIn(title, card);
         var deadlineBounds = BoundsIn(deadline, card);
-        var badgeBounds = BoundsIn(badge, card);
-        if (title.ActualHeight > 20.01 || !SingleLineTextFits(title) ||
-            titleBounds.Right > card.ActualWidth - 54 ||
-            Math.Abs(deadlineBounds.Top + deadlineBounds.Height / 2 - badgeBounds.Top - badgeBounds.Height / 2) > 2 ||
-            badgeBounds.Left < deadlineBounds.Right || badge.IsHitTestVisible || badge.Focusable)
-            throw new InvalidOperationException($"#229 主项四字标题或截止行徽章不符合合同：title={titleBounds}; deadline={deadlineBounds}; badge={badgeBounds}");
+        if (!SingleLineTextFits(title) || !SingleLineTextFits(deadline) ||
+            Math.Abs(titleBounds.Top - deadlineBounds.Top) > 2 || titleBounds.Right >= deadlineBounds.Left ||
+            Math.Abs((titleBounds.Left + deadlineBounds.Right - card.ActualWidth) / 2) > 1 ||
+            Descendants<TextBlock>(card).Any(text => text.Text == "超期待！"))
+            throw new InvalidOperationException($"#382 主项标题与当天截止应同行居中且互不遮挡：{titleBounds}; {deadlineBounds}");
     }
 
     private static bool SingleLineTextFits(TextBlock text) =>
@@ -600,7 +598,7 @@ internal static partial class ValidationReport
         var primaryTitle = primaryTexts.SingleOrDefault(text =>
             string.Equals(text.Text, "距离下班", StringComparison.Ordinal));
         var primaryDeadline = primaryTexts.SingleOrDefault(text =>
-            string.Equals(text.Text, "7 月 15 日 18:00", StringComparison.Ordinal));
+            string.Equals(text.Text, "18:00", StringComparison.Ordinal));
         var secondaryTitle = secondaryTexts.SingleOrDefault(text =>
             string.Equals(text.Text, "七月倒计时", StringComparison.Ordinal));
         var primaryNames = rows.Children
@@ -610,18 +608,8 @@ internal static partial class ValidationReport
             .Select(root => AutomationProperties.GetName(root!))
             .Where(name => name.StartsWith("主要倒计时 ", StringComparison.Ordinal))
             .ToArray();
-        var pinkTintSoft = ResourceBrush(window, "PinkTintSoftBrush");
-        var vectorCard = ResourceBrush(window, "FloatingVectorCardBrush");
-        var whisperBorder = ResourceBrush(window, "WhisperBorderBrush");
-        var accent = ResourceBrush(window, "FloatingDayPrimaryCountdownAccentBrush");
-        var pinkBlock = ResourceBrush(window, "PinkBlockBrush");
-        var secondaryBlock = ResourceBrush(window, "SecondaryBlockBrush");
-        var numberBrush = ResourceBrush(window, "PrimaryCountdownNumberBrush");
-        var pinkBadge = ResourceBrush(window, "PinkBadgeBrush");
-        var ink = ResourceBrush(window, "InkBrush");
-        var muted = ResourceBrush(window, "FloatingDayMutedBrush");
-        var primaryDecorations = primaryRoot.Children.OfType<Border>().ToArray();
-        var secondaryDecorations = secondaryRoot.Children.OfType<Border>().ToArray();
+        var ink = ResourceBrush(window, "FloatingClockInkBrush");
+        var rose = ResourceBrush(window, "FloatingClockSecondsBrush");
         var primaryCluster = FloatingRemainingCluster(primaryRoot);
         var secondaryCluster = FloatingRemainingCluster(secondaryRoot);
         var primaryBlockPairs = RemainingBlockPairs(primaryCluster).ToArray();
@@ -630,8 +618,7 @@ internal static partial class ValidationReport
             .Where(border => border.Child is TextBlock badgeText &&
                 string.Equals(badgeText.Text, "超期待！", StringComparison.Ordinal))
             .ToArray();
-        var badge = badgeBlocks.Length == 1 ? badgeBlocks[0] : null;
-        var badgeText = badge?.Child as TextBlock;
+
 
         return
             primaryNames.Length == 1 &&
@@ -643,59 +630,13 @@ internal static partial class ValidationReport
                 AutomationProperties.GetName(secondaryRoot),
                 $"倒计时 七月倒计时，{secondaryRemainingForAutomation}",
                 StringComparison.Ordinal) &&
-            Math.Abs(primaryRoot.MinHeight - 68) <= 0.01 &&
-            Math.Abs(secondaryRoot.MinHeight - 39) <= 0.01 &&
-            primaryDecorations.Length == 3 &&
-            secondaryDecorations.Length == 1 &&
-            Math.Abs(primaryDecorations[0].Margin.Right - 54) <= 0.01 &&
-            Math.Abs(primaryDecorations[0].Opacity - 0.8) <= 0.01 &&
-            Math.Abs(primaryDecorations[0].CornerRadius.TopLeft - 8) <= 0.01 &&
-            !primaryDecorations[0].IsHitTestVisible &&
-            ReferenceEquals(primaryDecorations[0].Background, pinkTintSoft) &&
-            Math.Abs(primaryDecorations[1].Width - 3) <= 0.01 &&
-            Math.Abs(primaryDecorations[1].Height - 42) <= 0.01 &&
-            !primaryDecorations[1].IsHitTestVisible &&
-            ReferenceEquals(primaryDecorations[1].Background, accent) &&
-            Math.Abs(primaryDecorations[2].Opacity - 0.78) <= 0.01 &&
-            vectorCard is not null &&
-            whisperBorder is not null &&
-            Math.Abs(secondaryDecorations[0].Margin.Right - 54) <= 0.01 &&
-            Math.Abs(secondaryDecorations[0].Opacity - 1.0) <= 0.01 &&
-            secondaryDecorations[0].CornerRadius == new CornerRadius(12) &&
-            secondaryDecorations[0].BorderThickness == new Thickness(1) &&
-            !secondaryDecorations[0].IsHitTestVisible &&
-            ReferenceEquals(secondaryDecorations[0].Background, vectorCard) &&
-            ReferenceEquals(secondaryDecorations[0].BorderBrush, whisperBorder) &&
-            primaryTitle is not null &&
-            Math.Abs(primaryTitle.FontSize - 16) <= 0.01 &&
-            primaryTitle.FontWeight == FontWeights.SemiBold &&
-            primaryTitle.TextWrapping == TextWrapping.Wrap &&
-            primaryTitle.TextTrimming == TextTrimming.CharacterEllipsis &&
-            primaryTitle.LineStackingStrategy == LineStackingStrategy.BlockLineHeight &&
-            Math.Abs(primaryTitle.LineHeight - 20) <= 0.01 &&
-            Math.Abs(primaryTitle.MaxHeight - 40) <= 0.01 &&
-            primaryTitle.IsVisible && primaryTitle.ActualHeight > 0 &&
-            primaryTitle.ActualHeight <= 40.01 &&
-            string.Equals(BrushColor(primaryTitle.Foreground), "#FF3B190D", StringComparison.Ordinal) &&
-            primaryDeadline is not null &&
-            Math.Abs(primaryDeadline.FontSize - 13) <= 0.01 &&
-            string.Equals(BrushColor(primaryDeadline.Foreground), "#FF82665F", StringComparison.Ordinal) &&
+            ink is not null && rose is not null && ink.Color != rose.Color && badgeBlocks.Length == 0 &&
+            primaryRoot.Height == 193 && secondaryRoot.MinHeight == 39 &&
+            primaryTitle is { IsVisible: true, FontSize: 16, TextTrimming: TextTrimming.None } &&
+            primaryTitle.FontWeight == FontWeights.SemiBold && primaryTitle.Foreground == ink &&
+            primaryDeadline is { IsVisible: true, FontSize: 16 } && primaryDeadline.Foreground == ink &&
             Typography.GetNumeralAlignment(primaryDeadline) == FontNumeralAlignment.Tabular &&
-            badge is not null &&
-            !badge.IsHitTestVisible &&
-            Math.Abs(badge.CornerRadius.TopLeft - 8) <= 0.01 &&
-            badge.VerticalAlignment == VerticalAlignment.Center &&
-            ReferenceEquals(badge.Background, pinkBadge) &&
-            pinkBadge is not null &&
-            ink is not null &&
-            ContrastRatio(pinkBadge.Color, ink.Color) >= 4.5 &&
-            badgeText is not null &&
-            Math.Abs(badgeText.FontSize - 13) <= 0.01 &&
-            badgeText.FontWeight == FontWeights.SemiBold &&
-            ReferenceEquals(badgeText.Foreground, ink) &&
-            primaryCluster is not null &&
-            Math.Abs(primaryCluster.Width - 194) <= 0.01 &&
-            primaryCluster.HorizontalAlignment == HorizontalAlignment.Right &&
+            primaryCluster is { Width: 380, HorizontalAlignment: HorizontalAlignment.Center } &&
             string.Equals(
                 AutomationProperties.GetName(primaryCluster),
                 primaryRemaining,
@@ -703,17 +644,12 @@ internal static partial class ValidationReport
             primaryBlockPairs.Length == 3 &&
             primaryBlockPairs.All(pair => pair.Unit.Text != "天") &&
             primaryBlockPairs.All(pair =>
-                ReferenceEquals(pair.Block.Background, pinkBlock) &&
-                Math.Abs(pair.Block.CornerRadius.TopLeft - 7) <= 0.01 &&
-                pair.Value.FontWeight == FontWeights.SemiBold &&
-                Math.Abs(pair.Value.FontSize - 26) <= 0.01 &&
-                ReferenceEquals(pair.Value.Foreground, numberBrush) &&
+                pair.Block.Background is null && pair.Value.FontWeight == FontWeights.SemiBold &&
+                pair.Value.FontSize == 62 && pair.Unit.FontSize == 16 &&
+                pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : ink) &&
                 Typography.GetNumeralAlignment(pair.Value) == FontNumeralAlignment.Tabular &&
-                pair.Value.TextWrapping == TextWrapping.NoWrap &&
-                pair.Unit.Foreground == muted) &&
-            secondaryTitle is not null &&
-            Math.Abs(secondaryTitle.FontSize - 13) <= 0.01 &&
-            string.Equals(BrushColor(secondaryTitle.Foreground), "#FF3B190D", StringComparison.Ordinal) &&
+                pair.Value.TextWrapping == TextWrapping.NoWrap && pair.Unit.Foreground == ink) &&
+            secondaryTitle is { IsVisible: true, FontSize: 16 } && secondaryTitle.Foreground == ink &&
             secondaryCluster is not null &&
             Math.Abs(secondaryCluster.Width - 194) <= 0.01 &&
             secondaryCluster.HorizontalAlignment == HorizontalAlignment.Right &&
@@ -723,14 +659,10 @@ internal static partial class ValidationReport
                 StringComparison.Ordinal) &&
             secondaryBlockPairs.Length == 4 &&
             secondaryBlockPairs.All(pair =>
-                ReferenceEquals(pair.Block.Background, secondaryBlock) &&
-                Math.Abs(pair.Block.CornerRadius.TopLeft - 5) <= 0.01 &&
-                pair.Value.FontWeight == FontWeights.SemiBold &&
-                Math.Abs(pair.Value.FontSize - 20) <= 0.01 &&
-                string.Equals(BrushColor(pair.Value.Foreground), "#FF3B190D", StringComparison.Ordinal) &&
+                pair.Block.Background is null && pair.Value.FontWeight == FontWeights.SemiBold &&
+                pair.Value.FontSize == 20 && pair.Value.Foreground == ink &&
                 Typography.GetNumeralAlignment(pair.Value) == FontNumeralAlignment.Tabular &&
-                pair.Value.TextWrapping == TextWrapping.NoWrap &&
-                pair.Unit.Foreground == muted);
+                pair.Value.TextWrapping == TextWrapping.NoWrap && pair.Unit.Foreground == ink);
     }
 
     private static SolidColorBrush? ResourceBrush(FloatingWindow window, string key) =>
@@ -789,11 +721,12 @@ internal static partial class ValidationReport
                 FloatingWindow.RemainingBlocksTag,
                 StringComparison.Ordinal));
         var valueBlocks = RemainingBlockPairs(cluster).Select(pair => pair.Value).ToArray();
+        var workday = Descendants<TextBlock>(rows).Any(t => t.Text == "距离下班");
         return cluster is not null &&
-               Math.Abs(cluster.Width - 194) <= 0.01 &&
+               Math.Abs(cluster.Width - (workday ? 380 : 194)) <= 0.01 &&
                valueBlocks.Length == (targetUtc - nowUtc < TimeSpan.FromDays(1) ? 3 : 4) &&
                valueBlocks.All(value =>
-                    Math.Abs(value.FontSize - 26) <= 0.01 &&
+                    Math.Abs(value.FontSize - (workday ? 62 : 26)) <= 0.01 &&
                    value.FontWeight == FontWeights.SemiBold &&
                    value.TextWrapping == TextWrapping.NoWrap &&
                    value.TextTrimming == TextTrimming.None &&

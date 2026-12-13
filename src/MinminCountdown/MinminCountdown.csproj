@@ -26,6 +26,12 @@
     <Content Include="..\..\sanrio-official-mymelody.png" Link="assets\sanrio-official-mymelody.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\sanrio-official-cinnamoroll.png" Link="assets\sanrio-official-cinnamoroll.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\sanrio-official-kuromi.png" Link="assets\sanrio-official-kuromi.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-bay.png" Link="assets\floating-plush\dusk-bay.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-tram.png" Link="assets\floating-plush\dusk-tram.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-cinnamoroll.png" Link="assets\floating-plush\dusk-cinnamoroll.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-mymelody.png" Link="assets\floating-plush\dusk-mymelody.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-kuromi.png" Link="assets\floating-plush\dusk-kuromi.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-petals.png" Link="assets\floating-plush\dusk-petals.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-outer-shell.png" Link="assets\floating-plush\component-day-outer-shell.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-header-blank.png" Link="assets\floating-plush\component-day-header-blank.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-card-blank.png" Link="assets\floating-plush\component-day-card-blank.png" CopyToOutputDirectory="PreserveNewest" />

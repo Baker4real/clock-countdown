@@ -2268,8 +2268,8 @@ internal static partial class ValidationReport
             ["FloatingReferenceCaptureWritten"] = Must(floatingReferenceExercise.CaptureWritten, "悬浮窗参考场景可由 RenderTargetBitmap 写出非空 PNG"),
             ["FloatingWorkdayCountdownUsesPrimaryVisual"] = Must(
                 floatingReferenceExercise.WorkdayCountdownUsesPrimaryVisual,
-                "距离下班在首行使用唯一主项的 Automation 语义、暖粉主项底、粉红轨、数字色块与超期待徽章"),
-            ["FloatingWorkdayPrimaryBadgeExclusive"] = Must(floatingReferenceExercise.WorkdayPrimaryBadgeExclusive, "超期待徽章仅距离下班主项显示，普通倒计时主项不显示"),
+                "距离下班在首行使用唯一主项的 Automation 语义、原生暮蓝读数和玫红秒位"),
+            ["FloatingWorkdayPrimaryBadgeExclusive"] = Must(floatingReferenceExercise.WorkdayPrimaryBadgeExclusive, "普通倒计时主项仍不显示工作日徽章"),
             ["FloatingReferenceScenarioMatches"] = Must(floatingReferenceExercise.ScenarioMatches, "悬浮窗参考场景将距离下班作为首行主项，并保持两张卡片、收入和主项单行剩余时间"),
             ["FloatingPrimaryDeadlineTextFullyVisible"] = Must(floatingReferenceExercise.PrimaryDeadlineTextFullyVisible, "悬浮窗主项的最宽日期在有无滚动条时均完整可见"),
             ["FloatingPrimaryExtremeRemainingShrinks"] = Must(

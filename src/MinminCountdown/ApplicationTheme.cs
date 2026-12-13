@@ -36,6 +36,16 @@ internal sealed class ApplicationTheme : IDisposable
         Token("NoteTimelineColor", "NoteTimelineBrush", "#FFF6DFD3", SystemColorRole.WindowText),
 
         // 文字与结构线
+        Token("DuskInkColor", "DuskInkBrush", "#313456", SystemColorRole.WindowText),
+        Token("PlatformIndigoColor", "PlatformIndigoBrush", "#484371", SystemColorRole.WindowText),
+        Token("EnamelRoseColor", "EnamelRoseBrush", "#AD304B", SystemColorRole.WindowText),
+        Token("SunsetGoldColor", "SunsetGoldBrush", "#FFE2A4", SystemColorRole.HighlightText),
+        Token("LavenderMistColor", "LavenderMistBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("PearlColor", "PearlBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("DuskDangerColor", "DuskDangerBrush", "#992E3D", SystemColorRole.WindowText),
+        Token("FloatingCoastRuleColor", "FloatingCoastRuleBrush", "#E0CED7", SystemColorRole.WindowText),
+        Token("EnamelTopColor", "EnamelTopBrush", "#585383", SystemColorRole.Highlight),
+        Token("EnamelBaseColor", "EnamelBaseBrush", "#403969", SystemColorRole.Highlight),
         Token("InkColor", "InkBrush", "#FF3B190D", SystemColorRole.WindowText),
         Token("BodyColor", "BodyBrush", "#FF6B4A3C", SystemColorRole.WindowText),
         Token("MutedColor", "MutedBrush", "#FF82665F", SystemColorRole.WindowText),
@@ -138,6 +148,9 @@ internal sealed class ApplicationTheme : IDisposable
     // 由各自登记的 PaletteChanged 处理按应用资源重取。
     private static readonly (string Brush, string Color)[] ComponentAliases =
     [
+        ("FloatingClockInkBrush", "DuskInkColor"),
+        ("FloatingClockSecondsBrush", "EnamelRoseColor"),
+        ("FloatingDuskSurfaceBrush", "PearlColor"),
         ("FloatingDayPanelBrush", "CardColor"),
         ("FloatingDayBackdropBrush", "BackgroundColor"),
         ("FloatingDayBorderBrush", "PeachLineColor"),
@@ -307,11 +320,13 @@ internal sealed class ApplicationTheme : IDisposable
         if (highContrast)
         {
             // 与纯色语义共享同一冻结系统画刷，真实模板中的 DynamicResource 会立即收敛为实心 Highlight。
+            resources["FloatingEnamelBrush"] = resources["EnamelBaseBrush"];
             resources["MainActionGradientBrush"] = resources["MainActionBrush"];
             resources["MainActionHoverGradientBrush"] = resources["MainActionHoverBrush"];
             return;
         }
 
+        SetVerticalGradient(resources, "FloatingEnamelBrush", "EnamelTopColor", "EnamelBaseColor");
         SetVerticalGradient(resources, "MainActionGradientBrush", "MainActionTopColor", "MainActionColor");
         SetVerticalGradient(resources, "MainActionHoverGradientBrush", "MainActionHoverTopColor", "MainActionHoverColor");
     }

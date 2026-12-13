@@ -681,13 +681,11 @@ internal static partial class ValidationReport
                     checks[action.Name + "Disabled"] = ColorIs(action.Button.Foreground, SystemColors.GrayTextColor);
                     action.Button.SetCurrentValue(UIElement.IsEnabledProperty, enabled);
                 }
-                var toggle = Required<ToggleButton>(floating, "FloatingCountdownsButton");
-                var originalChecked = toggle.IsChecked;
-                toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, true); PumpDispatcher();
-                var selected = toggle.Template?.FindName("Surface", toggle) as Border;
-                checks["FloatingSelection"] = selected is not null && ColorIs(selected.Background, SystemColors.HighlightColor) &&
-                    ColorIs(toggle.Foreground, SystemColors.HighlightTextColor);
-                toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, originalChecked);
+                var toggle = new[] { floating.FloatingCountdownsButton, floating.FloatingNotesButton }.Single(t => t.IsChecked == true);
+                var selected = floating.CoastIndicator;
+                var selectedBounds = selected.TransformToVisual(toggle).TransformBounds(new Rect(selected.RenderSize));
+                checks["FloatingSelection"] = selected.IsVisible && selectedBounds.Contains(new Point(toggle.ActualWidth / 2, toggle.ActualHeight / 2)) &&
+                    ColorIs(selected.Background, SystemColors.HighlightColor) && ColorIs(toggle.Foreground, SystemColors.HighlightTextColor);
                 var mode = Descendants<ComboBox>(editor).Single(combo => AutomationProperties.GetAutomationId(combo) == "ReminderRuleMode");
                 editor.Activate(); mode.IsDropDownOpen = true; PumpDispatcher();
                 var selectedItem = mode.ItemContainerGenerator.ContainerFromIndex(mode.SelectedIndex) as ComboBoxItem;

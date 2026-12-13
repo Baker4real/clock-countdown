@@ -25,23 +25,13 @@ internal static partial class ValidationReport
         const int captureHeight = 390;
         const string referenceSha256 =
             "7B28C015B28E8FCAB3BBA6D88E61ACFECC8A9B1B0252AA56431C8C2DCF30CB95";
-        var expectedBackdrop = new NormalizedRect(0.0511, 0.1381, 0.8867, 0.7947);
-        var expectedPanel = new NormalizedRect(0.0863, 0.1851, 0.8232, 0.7053);
-        var expectedHeader = new NormalizedRect(0.0994, 0.1851, 0.8101, 0.1593);
-        // #229：标题与数字在首行，日期和徽章在下一行；实际主卡高度 78 DIP。
-        // 主卡与跟随次卡位置独立回读于 20261012T184511969-334e25b5；
-        // 外壳、面板、标题栏、卡片宽度、次卡高度及 0.007 容差保持原合同。
-        var expectedCards = new[]
-        {
-            new NormalizedRect(0.1154, 0.3791, 0.7723, 0.2000),
-            new NormalizedRect(0.1154, 0.5795, 0.7723, 0.1004)
-        };
-        var expectedMascots = new[]
-        {
-            new NormalizedRect(0.0138, 0.0157, 0.2617, 0.2413),
-            new NormalizedRect(0.7100, 0.0387, 0.2666, 0.1980),
-            new NormalizedRect(0.7845, 0.5295, 0.2155, 0.2845)
-        };
+        // #382 稿 01 的 520×390 设计坐标。与 v101 的 11:11 数据及像素比较独立。
+        static NormalizedRect Slot(double x, double y, double w, double h) => Normalize(new Rect(x, y, w, h), 520, 390);
+        var expectedBackdrop = Slot(15, 43, 490, 333);
+        var expectedPanel = Slot(29, 62, 457, 304);
+        var expectedHeader = Slot(35, 63, 450, 42);
+        var expectedCards = new[] { Slot(46, 105, 428, 193), Slot(46, 298, 428, 39) };
+        var expectedMascots = new[] { Slot(202, 3, 116, 63), Slot(11, 217, 113, 74), Slot(405, 205, 102, 93) };
         var referenceBeijing = new DateTimeOffset(2030, 7, 15, 11, 11, 0, TimeSpan.FromHours(8));
         var referenceUtc = referenceBeijing.ToUniversalTime();
         var referenceWorkdayTargetUtc = new DateTimeOffset(
@@ -213,10 +203,9 @@ internal static partial class ValidationReport
                 .Select(target => target.Name)
                 .ToArray();
             var contentOverlapCount = contentOverlapTargets.Length;
-            var countdownRowsReserveScrollbarInset = rows.Children
-                .OfType<Border>()
-                .All(card => Descendants<Grid>(card).Any(grid =>
-                    grid.ColumnDefinitions.Count == 2 && grid.Margin.Right >= 68));
+            var countdownRowsReserveScrollbarInset = rows.Children.OfType<Border>().All(card =>
+                BoundsIn(card, root).Right <= 474.5 && Descendants<TextBlock>(card).All(text =>
+                    BoundsIn(text, root).Right <= 474.5 && FitsInsideFloatingViewport(text, referenceWindow)));
             var contentSafeAreaMatches =
                 referencePlushScene.Bounds.Count(bounds => bounds is not null) == 3 &&
                 contentOverlapCount == 0 &&
@@ -379,7 +368,7 @@ internal static partial class ValidationReport
             referenceWindow.UpdateTime(referenceUtc);
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 2);
             var incomeTextProbe = Required<TextBlock>(referenceWindow, "FloatingIncome");
-            var encouragementProbe = ((Grid)incomeTextProbe.Parent).Children.OfType<SilentTextBlock>().Single();
+            var encouragementProbe = ((Grid)incomeTextProbe.Parent).Children.OfType<SilentTextBlock>().Single(t => t.Name == "FloatingEncouragement");
             var expectedDecoBrush = referenceWindow.TryFindResource("DecoTextSoftBrush") as Brush;
             var expectedDecoFont = referenceWindow.TryFindResource("HandwrittenDecoFontFamily") as FontFamily;
             var floatingIncomeEncouragementWithoutSalary =
@@ -1325,6 +1314,30 @@ internal static partial class ValidationReport
         var primaryCard = rows.Children.OfType<Border>().First();
         var primaryRoot = primaryCard.Child as Grid
             ?? throw new InvalidOperationException("悬浮窗主倒计时缺少动态根布局。");
+        if (scenario == "Workday")
+        {
+            var reading = FloatingRemainingCluster(primaryRoot);
+            var parts = RemainingBlockPairs(reading).ToArray();
+            var labels = Descendants<TextBlock>(primaryRoot).ToArray();
+            var samples = MeasureClockContrast((FrameworkElement)window.Content, labels);
+            var weakest = samples.MinBy(sample => sample.Ratio)!;
+            var second = parts.Single(pair => pair.Unit.Text == "秒").Value;
+            var blue = window.FindResource("FloatingClockInkBrush");
+            var rose = window.FindResource("FloatingClockSecondsBrush");
+            var glowKey = FloatingThemePalette.Daylight.PlushGlowBrushKey;
+            return new FloatingPrimaryCountdownContrastMeasurement(
+                "Day", "FloatingClockSecondsBrush", glowKey, second.Foreground.ToString(), weakest.Background.ToString(), 1,
+                taskCard.Background.ToString(), weakest.Background.ToString(), weakest.Background.ToString(),
+                Math.Round(weakest.Ratio, 3), second.FontSize,
+                parts.All(pair => pair.Unit.Foreground == blue && pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : blue)),
+                second.Foreground == rose && second.Foreground != blue,
+                second.Foreground.ToString() != window.FindResource(glowKey).ToString(), scenario,
+                string.Join(" ", parts.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text })),
+                labels.Single(t => t.Text == "距离下班").FontSize,
+                parts.Length == 3 && reading is not null && RemainingClusterIsSingleLine(reading) &&
+                FitsInsideFloatingViewport(reading, window) && parts.All(pair => pair.Unit.IsVisible && pair.Value.IsVisible &&
+                    BoundsIn(pair.Block, reading).Left >= -0.5 && BoundsIn(pair.Unit, reading).Right <= reading.ActualWidth + 0.5));
+        }
         var primarySurface = primaryRoot.Children.OfType<Border>().First(border =>
             border.Background is SolidColorBrush brush &&
             brush.Color.A > 0 &&
@@ -1344,8 +1357,7 @@ internal static partial class ValidationReport
         var pairs = RemainingBlockPairs(cluster).ToArray();
         var remainingText = string.Join(" ", pairs.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text }));
         var clusterBounds = cluster is null ? Rect.Empty : BoundsIn(cluster, primaryRoot);
-        var expectedPairCount = scenario == "Workday" ? 3 : 4;
-        var fullyVisible = cluster is not null && pairs.Length == expectedPairCount && RemainingClusterIsSingleLine(cluster) &&
+        var fullyVisible = cluster is not null && pairs.Length == 4 && RemainingClusterIsSingleLine(cluster) &&
             FitsInsideFloatingViewport(cluster, window) && pairs.All(pair =>
             {
                 var bounds = BoundsIn(pair.Block, primaryRoot);
@@ -1846,9 +1858,9 @@ internal static partial class ValidationReport
                 var contentIsClear =
                     protectedContentBounds.All(bounds => !bounds.IntersectsWith(thumbBounds));
                 var doesNotObscureContent =
-                    scrollBarBounds.Right <= 396.5 &&
-                    thumbBounds.Right <= 396.5 &&
-                    maximumVisibleCardRight <= 396.5 &&
+                    scrollBarBounds.Right <= 485.5 &&
+                    thumbBounds.Right <= 485.5 &&
+                    maximumVisibleCardRight <= 464.5 && maximumVisibleCardRight <= scrollBarBounds.Left - 8 &&
                     cardSurfacesAreClear &&
                     contentIsClear;
                 var usesThemeTokens =
@@ -2275,8 +2287,25 @@ internal static partial class ValidationReport
         // The day mascot scene is a single transparent PNG. Reading the frozen
         // source avoids a WPF compositor edge case where an Image-only Canvas
         // captures as transparent even though its source is loaded and laid out.
-        var bitmap = scene.Children
-            .OfType<Image>()
+        if (scene.Children.OfType<CoastLayer>().Any(image => image.IsVisible))
+        {
+            // 三个独立 alpha 边界；遮挡测量还包括探入爪尖的前景花叶。
+            var composite = new RenderTargetBitmap(520, 390, 96, 96, PixelFormats.Pbgra32);
+            composite.Render(scene);
+            var (rgba, pitch) = GetBgra32Pixels(composite);
+            var silhouettes = scene.Children.OfType<CoastLayer>().Where(i => i.Name != "DuskPetals").Select(image =>
+            {
+                if (!image.IsVisible || image.Source is not BitmapSource source) return (Rect?)null;
+                var (data, width) = GetBgra32Pixels(source);
+                var bounds = FindAlphaBounds(data, width, new Int32Rect(0, 0, source.PixelWidth, source.PixelHeight), 32);
+                if (bounds is not { } box) return null;
+                var slot = BoundsIn(image, scene);
+                return new Rect(slot.X + box.X * slot.Width / source.PixelWidth, slot.Y + box.Y * slot.Height / source.PixelHeight,
+                    box.Width * slot.Width / source.PixelWidth, box.Height * slot.Height / source.PixelHeight);
+            }).ToArray();
+            return new PlushSceneCapture(520, 390, rgba, pitch, silhouettes);
+        }
+        var bitmap = scene.Children.OfType<Image>().Where(image => image.IsVisible)
             .Select(image => image.Source as BitmapSource)
             .FirstOrDefault(source => source is not null) ?? CaptureVisual(scene);
         var stride = bitmap.PixelWidth * 4;

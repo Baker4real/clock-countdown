@@ -92,7 +92,7 @@ internal sealed class DualWindowValidationFixture
         {
             var assets = assetRoot ?? AppContext.BaseDirectory;
             _main = CreateWindow(() => new MainWindow(Workspace, Calendar, Logger, assets));
-            _floating = CreateWindow(() => new FloatingWindow(Workspace, Calendar, Main, assets));
+            _floating = CreateWindow(() => new FloatingWindow(Workspace, Calendar, Main, assets, diagnostics: Logger));
             foreach (var window in _windows)
             {
                 window.ShowInTaskbar = false;

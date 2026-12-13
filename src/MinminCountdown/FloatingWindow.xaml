@@ -21,6 +21,8 @@
     <Canvas x:Name="FloatingDayRasterScene"
             Panel.ZIndex="0"
             IsHitTestVisible="False">
+      <local:CoastLayer x:Name="DuskBay" Width="520" Height="390" />
+      <local:CoastLayer x:Name="DuskTram" Width="122" Height="40" Canvas.Left="206" Canvas.Top="224" />
       <Image x:Name="DayOuterShellImage"
              Width="520"
              Height="390"
@@ -68,7 +70,7 @@
                 BorderBrush="{DynamicResource FloatingDayBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="16">
-          <Grid>
+          <Grid x:Name="FloatingHeaderGrid">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
@@ -106,6 +108,12 @@
                     VerticalAlignment="Center"
                     IsHitTestVisible="False"
                     Focusable="False" />
+            <Canvas x:Name="CoastIndicatorLayer" Grid.ColumnSpan="6" IsHitTestVisible="False">
+              <Border x:Name="CoastIndicator" Height="32" CornerRadius="16" Background="{DynamicResource FloatingEnamelBrush}">
+                <Border x:Name="CoastReflection" CornerRadius="16" BorderBrush="{DynamicResource MainActionInnerHighlightBrush}"
+                        BorderThickness="0,1,0,0" />
+              </Border>
+            </Canvas>
             <ToggleButton x:Name="FloatingCountdownsButton"
                           Grid.Column="1"
                           Width="85"
@@ -378,7 +386,10 @@
             <StackPanel x:Name="FloatingRows"
                         Margin="8,13,11,0" />
 
-            <Grid Margin="12,10,0,29">
+            <Grid x:Name="FloatingStatusLine" Margin="12,10,0,29">
+              <local:SilentTextBlock x:Name="CoastSignature" Visibility="Collapsed" IsHitTestVisible="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Text="敏敏子的时光小屋"
+                        FontSize="{DynamicResource TypeCaptionFontSize}" Foreground="{DynamicResource PlatformIndigoBrush}" />
               <local:InteractiveStatusTextBlock x:Name="FloatingIncome"
                        FontSize="{DynamicResource TypeCaptionFontSize}"
                        HorizontalAlignment="Left"
@@ -848,6 +859,10 @@
     <Canvas x:Name="FloatingPlushScene"
             Panel.ZIndex="3"
             IsHitTestVisible="False">
+      <local:CoastLayer x:Name="DuskCloud" Width="116" Height="63" Canvas.Left="202" Canvas.Top="3" />
+      <local:CoastLayer x:Name="DuskFlowers" Width="113" Height="74" Canvas.Left="11" Canvas.Top="217" />
+      <local:CoastLayer x:Name="DuskStation" Width="102" Height="93" Canvas.Left="405" Canvas.Top="205" />
+      <local:CoastLayer x:Name="DuskPetals" Width="512" Height="34" Canvas.Left="4" Canvas.Top="264" />
       <Image x:Name="DayMascotsImage"
              Width="520"
              Height="390"

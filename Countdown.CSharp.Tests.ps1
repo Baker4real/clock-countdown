@@ -2291,7 +2291,13 @@ $dayRasterComponentFiles = @(
     'component-day-card-blank.png',
     'component-day-mascots.png'
 )
-# #231：现役悬浮窗运行时资产只剩四张日间组件；三张派生姿态参考图只作视觉基线
+$coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png')
+foreach ($file in $coastLayers) {
+    $source = Join-Path $PSScriptRoot "assets\floating-plush\$file"
+    $copy = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
+    Assert-Equal (Get-FileHash -LiteralPath $source).Hash (Get-FileHash -LiteralPath $copy).Hash "工作日图层 $file 发布字节一致"
+}
+# #231：三张派生姿态参考图只作视觉基线
 # sourceBinding 输入，只留在仓库，不随应用或办公室发布包分发。
 $verificationOnlyReferenceFiles = @(
     'floating-plush-mymelody-reference.png',
@@ -2639,6 +2645,7 @@ exit 23
         MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
         MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364'
         FloatingStickyDateStripAndSharedScrollContextHint = '16 张长便签在中段与底端真实滚动时，同卡底护板覆盖日期条下沿外 2 DIP 且不漏残字，sticky 日期条 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）'
+        FloatingDuskWorkdayReadingAndContrast = '夏季实际工作日 16:31:24 以暮蓝与玫红大字显示 01 时 28 分 36 秒，下一秒原位更新（#382）'
         FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
@@ -4532,7 +4539,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true ([bool] (@($floatingScrollBarSamples | Where-Object { [Math]::Abs([double] $_.HitTargetWidth - 10) -gt 0.01 }).Count -eq 0)) '悬浮窗滚动条三态保留 10px 命中区'
     Assert-Equal $true ([bool] (@($floatingScrollBarSamples | Where-Object { [Math]::Abs([double] $_.ThumbVisualWidth - 4) -gt 0.01 }).Count -eq 0)) '悬浮窗滚动条三态只显示 4px thumb'
     Assert-Equal '0.52;0.78;0.96' (($floatingScrollBarSamples[0..2] | ForEach-Object { $_.ThumbOpacity }) -join ';') '悬浮窗滚动条 hover/drag 只增强可见度'
-    Assert-Equal $true ([bool] (@($floatingScrollBarSamples | Where-Object { [double] $_.ThumbVisualRight -gt 396.01 -or [double] $_.MaximumVisibleCardRight -ge [double] $_.ThumbVisualLeft -or -not [bool] $_.DoesNotObscureContent }).Count -eq 0)) '悬浮窗滚动条三态不遮挡卡片且不越过 x=396'
+    Assert-Equal $true ([bool] (@($floatingScrollBarSamples | Where-Object { [double] $_.ThumbVisualRight -gt 485.01 -or [double] $_.MaximumVisibleCardRight -gt ([double] $_.ThumbVisualLeft - 8) -or -not [bool] $_.DoesNotObscureContent }).Count -eq 0)) '工作日滚动条三态距卡片至少 8 DIP 且不越过 x=485'
     Assert-Equal $true ([bool] ([double] @($applicationValidation.FloatingScrollBarWheelOffsets)[1] -gt [double] @($applicationValidation.FloatingScrollBarWheelOffsets)[0])) '真实滚轮输入改变悬浮窗 ScrollViewer 偏移'
     Assert-Equal $true ([bool] ([double] @($applicationValidation.FloatingScrollBarDragOffsets)[1] -gt [double] @($applicationValidation.FloatingScrollBarDragOffsets)[0])) '真实 Thumb 拖动输入改变悬浮窗 ScrollViewer 偏移'
     Assert-Equal 'day-normal;day-hover;day-drag' ((@($applicationValidation.FloatingScrollBarCaptureNames)) -join ';') '悬浮窗滚动条日间三态截图清单完整'
@@ -4560,10 +4567,16 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal 3 $primaryContrastMeasurements.Count '悬浮窗主倒计时覆盖工作日、普通主项和 999 天真实 WPF 测量'
     Assert-Equal 'Day' ((@($primaryContrastMeasurements.Theme) | Sort-Object -Unique) -join ',') '悬浮窗主倒计时测量覆盖日间主题'
     $dayPrimaryContrast = @($primaryContrastMeasurements | Where-Object Theme -eq 'Day')[0]
-    Assert-Equal '#FFC0102F' ([string] $dayPrimaryContrast.Foreground) '日间主倒计时数字使用高饱和红粉主项数值 token'
-    Assert-Equal '#FFFEE0E4' ([string] $dayPrimaryContrast.PrimarySurfaceBackground) '日间主倒计时数字落在粉色色块上'
+    Assert-Equal 'Workday' $dayPrimaryContrast.Scenario '首条测量对应实际工作日'
+    Assert-Equal '#FFAD304B' ([string] $dayPrimaryContrast.Foreground) '工作日秒位使用玫红 token'
+    Assert-Equal 62 $dayPrimaryContrast.FontSize '工作日秒位真实字号 62 DIP'
+    Assert-Equal $true ($dayPrimaryContrast.ContrastRatio -ge 4.5) '工作日全部字形下方最差底色对比度'
+    foreach ($ordinary in @($primaryContrastMeasurements | Where-Object Scenario -ne 'Workday')) {
+        Assert-Equal '#FFC0102F' ([string] $ordinary.Foreground) '普通主倒计时数字使用高饱和红粉主项数值 token'
+        Assert-Equal '#FFFEE0E4' ([string] $ordinary.PrimarySurfaceBackground) '普通主倒计时数字落在粉色色块上'
+    }
     Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.UsesExpectedSemanticAccent -or -not $_.AccentTrackUsesAccentToken -or -not $_.AccentDiffersFromPlushGlow }).Count '日间主项轨和数字使用各自独立语义 token'
-    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { $_.Scenario -ne '999Days' -and ($_.FontSize -lt 26 -or $_.FontSize -gt 28) }).Count '悬浮窗普通主项真实数字字号保持 26–28 DIP'
+    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { $_.Scenario -eq 'Ordinary' -and ($_.FontSize -lt 26 -or $_.FontSize -gt 28) }).Count '悬浮窗普通主项真实数字字号保持 26–28 DIP'
     Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.IsSingleLineAndFullyVisible -or $_.FontSize -le $_.TitleFontSize }).Count '悬浮窗主项数字完整单行且明确大于标题'
     Assert-Equal '999 天 13 时 18 分 59 秒' (@($primaryContrastMeasurements | Where-Object Scenario -eq '999Days')[0].RemainingText) '悬浮窗显式覆盖 999 天完整主项'
     $quickAddPaletteBindings = @($applicationValidation.FloatingQuickAddPaletteBindings)

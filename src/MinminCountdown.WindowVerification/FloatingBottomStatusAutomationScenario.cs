@@ -129,8 +129,8 @@ internal static class FloatingBottomStatusAutomationScenario
                 Source = statusElement
             });
             WindowValidationInput.Pump(floating.Dispatcher);
-            Check(failures, "可点击底栏金额 hover 加深为正文墨色",
-                BrushColorEquals(statusElement.Foreground, floating.FindResource("FloatingDayTextBrush") as Brush));
+            Check(failures, "可点击底栏金额 hover 加深为工作日正文暮蓝",
+                BrushColorEquals(statusElement.Foreground, floating.FindResource("FloatingClockInkBrush") as Brush));
             statusElement.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
             {
                 RoutedEvent = UIElement.MouseLeaveEvent,

@@ -27,6 +27,7 @@
 
     <!-- ═══ 第 3 层：Component 组件资源（排版 / 间距 / 焦点 / 圆角，主窗口与悬浮窗共用；口径见 DESIGN.md §13） ═══ -->
     <sys:Double x:Key="TypeDisplayFontSize">32</sys:Double>
+    <sys:Double x:Key="FloatingClockFontSize">62</sys:Double>
     <sys:Double x:Key="TypeH1FontSize">26</sys:Double>
     <sys:Double x:Key="TypeH2FontSize">20</sys:Double>
     <sys:Double x:Key="TypeBodyFontSize">16</sys:Double>
@@ -438,8 +439,8 @@
                   focus:DisabledStateBehavior.IsEnabled="True"
                   focus:MotionBehavior.HoverBackgroundResourceKey="FloatingHeaderHoverBrush"
                   focus:MotionBehavior.HoverBorderBrushResourceKey="ActiveHoverBrush"
-                  focus:MotionBehavior.CheckedBackgroundResourceKey="PinkAccentStrongBrush"
-                  focus:MotionBehavior.CheckedBorderBrushResourceKey="PinkAccentStrongBrush">
+                  focus:MotionBehavior.CheckedBackgroundResourceKey="FloatingIndicatorOverlay"
+                  focus:MotionBehavior.CheckedBorderBrushResourceKey="FloatingIndicatorOverlay">
               <Border x:Name="FocusRing"
                       Background="Transparent"
                       BorderBrush="Transparent"

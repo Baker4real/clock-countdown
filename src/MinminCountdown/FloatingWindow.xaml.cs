@@ -48,6 +48,7 @@ public sealed partial class FloatingWindow : Window
     private int _nativeWindowDragRequestCount;
     private int _nativeWindowDragCompletionCount;
     private readonly string _assetRoot;
+    private readonly DiagnosticLogger? _diagnostics;
     private bool _assetsLoaded;
     private string _floatingTagCreateError = string.Empty;
     private NoteCompletionExit? _noteCompletionExit;
@@ -57,13 +58,19 @@ public sealed partial class FloatingWindow : Window
         HolidayCalendar calendar,
         IManagerWorkspaceHost manager,
         string assetRoot,
-        bool deferAssets = false)
+        bool deferAssets = false,
+        DiagnosticLogger? diagnostics = null)
     {
         _desktopWorkspace = desktopWorkspace;
         _calendar = calendar;
         _manager = manager;
         _assetRoot = assetRoot;
+        _diagnostics = diagnostics ?? (Application.Current as App)?.DiagnosticLogger;
         InitializeComponent();
+        Resources["FloatingIndicatorOverlay"] = Brushes.Transparent;
+        _coastIndicator = new SegmentIndicator(FloatingHeaderGrid, CoastIndicatorLayer, CoastIndicator);
+        FloatingHeaderGrid.SizeChanged += (_, _) => _coastIndicator.SynchronizeWithCurrentTarget();
+        CoastIndicator.RenderTransform.Changed += UpdateMovingLabels;
         if (!deferAssets)
         {
             LoadAssets(assetRoot);
@@ -72,6 +79,12 @@ public sealed partial class FloatingWindow : Window
         ConfigureControls();
         WireEvents();
         WindowWorkAreaGeometry.TrackChanges(this, Reanchor);
+        DpiChanged += (_, args) => LoadCoast(args.NewDpi.DpiScaleX);
+        Loaded += (_, _) =>
+        {
+            ArrangeClockScene();
+            _coastIndicator.SynchronizeWithCurrentTarget();
+        };
         PreviewKeyDown += OnPreviewKeyDown;
         ApplyTheme();
         _desktopWorkspace.StateChanged += (_, _) => Dispatcher.Invoke(RefreshAfterStateChange);
@@ -286,6 +299,8 @@ public sealed partial class FloatingWindow : Window
         }
 
         Refresh();
+        _coastIndicator.MoveTo(workspace == WorkspaceKind.Countdowns ? FloatingCountdownsButton : FloatingNotesButton,
+            immediate: !pointerInitiated || !workspaceChanged);
         WorkspaceEntryMotion.Enter(
             FloatingBodyScroller,
             workspace == WorkspaceKind.Notes ? WorkspaceEntryDirection.Forward : WorkspaceEntryDirection.Backward,
@@ -540,9 +555,14 @@ public sealed partial class FloatingWindow : Window
         SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("BodyBrush");
         RefreshCalendarIndexRuleBrushes();
         ApplyPlushSceneTheme(nextTheme);
+        ArrangeClockScene();
     }
 
-    private void OnPaletteChanged(object? sender, EventArgs args) => ApplyTheme();
+    private void OnPaletteChanged(object? sender, EventArgs args)
+    {
+        ApplyTheme();
+        _coastIndicator.MoveTo(_workspace == WorkspaceKind.Countdowns ? FloatingCountdownsButton : FloatingNotesButton, immediate: true);
+    }
 
     private FloatingThemePalette ActiveTheme =>
         _activeTheme ?? throw new InvalidOperationException("悬浮窗主题尚未初始化。");
@@ -688,7 +708,9 @@ public sealed partial class FloatingWindow : Window
     {
         control.ApplyTemplate();
         var surface = control.Template?.FindName("Surface", control) as Border;
-        var background = surface?.Background is SolidColorBrush solidColorBrush && solidColorBrush.Color.A > 0
+        var background = control is ToggleButton { IsChecked: true } && CoastIndicator.IsVisible
+            ? CoastIndicator.Background
+            : surface?.Background is SolidColorBrush solidColorBrush && solidColorBrush.Color.A > 0
             ? solidColorBrush
             : (ReferenceEquals(control, FloatingCountdownsButton) || ReferenceEquals(control, FloatingNotesButton)) &&
               FloatingHeaderSegmentTrack.Background is SolidColorBrush trackBrush && trackBrush.Color.A > 0
@@ -925,7 +947,7 @@ public sealed partial class FloatingWindow : Window
             return;
         }
 
-        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns
+        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday
             ? new TranslateTransform(-CountdownScrollBarSafeOffset, 0)
             : Transform.Identity;
     }
@@ -1038,6 +1060,7 @@ public sealed partial class FloatingWindow : Window
         _workdayCompletionBadge = null;
         _workdayIncomeHovered = false;
         ClearNoteDateStampStickyEntries();
+        SetClockLayout(countdownView);
         if (countdownView is not null)
         {
             FloatingCountdownTexts = countdownView.UserRemainingTexts;
@@ -1045,7 +1068,8 @@ public sealed partial class FloatingWindow : Window
             if (countdownView.ShowsWorkdayCompletion) FloatingRows.Children.Add(BuildWorkdayCompletionRow());
             foreach (var row in countdownView.Rows)
             {
-                FloatingRows.Children.Add(BuildWarmPaperCountdownRow(row));
+                FloatingRows.Children.Add(row.Kind == FloatingCountdownRowKind.WorkdayEnd
+                    ? BuildWorkdayClock(row) : BuildWarmPaperCountdownRow(row));
             }
 
             if (countdownView.EmptyStateText is { } emptyStateText)
@@ -1162,7 +1186,9 @@ public sealed partial class FloatingWindow : Window
                 }
             }
 
-            var fresh = BuildRemainingBlocks(row.Remaining, isPrimary: row.IsPrimary);
+            var fresh = row.Kind == FloatingCountdownRowKind.WorkdayEnd
+                ? BuildClockReading(row.Remaining)
+                : BuildRemainingBlocks(row.Remaining, isPrimary: row.IsPrimary, coast: _workday);
             var childIndex = host.Children.IndexOf(blocks.Element);
             host.Children.RemoveAt(childIndex);
             Grid.SetColumn(fresh.Element, 1);
@@ -1303,7 +1329,8 @@ public sealed partial class FloatingWindow : Window
         var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
         target.SetResourceReference(
             TextBlock.ForegroundProperty,
-            hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
+            _workday ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
+                     : hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
     }
 
     private void UpdateHeaderDateTitle(DateTimeOffset nowUtc)

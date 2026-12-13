@@ -266,9 +266,10 @@ internal static class WindowScenarioAccess
     {
         control.ApplyTemplate();
         var surface = control.Template?.FindName("Surface", control) as Border;
-        var background = surface?.Background is SolidColorBrush solid && solid.Color.A > 0
-            ? solid
-            : window.FloatingHeaderSurface.Background;
+        var background = control is ToggleButton { IsChecked: true } && window.CoastIndicator.IsVisible
+            ? window.CoastIndicator.Background
+            : surface?.Background is SolidColorBrush solid && solid.Color.A > 0
+                ? solid : window.FloatingHeaderSurface.Background;
         return ApplicationTheme.MeetsContrast(background, control.Foreground, 4.5);
     }
 

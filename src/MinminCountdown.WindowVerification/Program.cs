@@ -83,6 +83,7 @@ internal static class Program
     internal const string MainWindowIssue363PolishFactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
     internal const string MainWindowIssue364PolishFactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
     internal const string Issue365ScrollContextFactName = "FloatingStickyDateStripAndSharedScrollContextHint";
+    internal const string DuskFactName = "FloatingDuskWorkdayReadingAndContrast";
     internal const string Issue366CountdownClosureFactName = "FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings";
 
     private const string ViewportFactMeaning =
@@ -387,7 +388,8 @@ internal static class Program
             [MainWindowIssue363PolishFactName] = false,
             [MainWindowIssue364PolishFactName] = false,
             [Issue365ScrollContextFactName] = false,
-            [Issue366CountdownClosureFactName] = false
+            [Issue366CountdownClosureFactName] = false,
+            [DuskFactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -811,6 +813,7 @@ internal static class Program
                 Issue365ScrollContextFactName,
                 Issue365ScrollContextFactMeaning,
                 () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
+            RunFact(DuskFactName, "暮蓝金霞工作日读数与系统对比度（#382）", FloatingDuskScenario.Run);
             RunFact(
                 Issue366CountdownClosureFactName,
                 Issue366CountdownClosureFactMeaning,

@@ -45,6 +45,36 @@ $script:buildAssetDefinitions = @(
         Category = 'CurrentFloating'
     },
     [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-bay.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-bay.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-tram.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-tram.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-cinnamoroll.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-cinnamoroll.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-mymelody.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-mymelody.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-kuromi.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-kuromi.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-petals.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-petals.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
         SourcePath = 'assets\main-decorations\main-countdown-scene-day.png'
         PublishedPath = 'app\assets\main-decorations\main-countdown-scene-day.png'
         Category = 'MainDecoration'
@@ -89,7 +119,13 @@ $script:floatingPlushAssets = @(
     'assets\floating-plush\component-day-outer-shell.png',
     'assets\floating-plush\component-day-header-blank.png',
     'assets\floating-plush\component-day-card-blank.png',
-    'assets\floating-plush\component-day-mascots.png'
+    'assets\floating-plush\component-day-mascots.png',
+    'assets\floating-plush\dusk-bay.png',
+    'assets\floating-plush\dusk-tram.png',
+    'assets\floating-plush\dusk-cinnamoroll.png',
+    'assets\floating-plush\dusk-mymelody.png',
+    'assets\floating-plush\dusk-kuromi.png',
+    'assets\floating-plush\dusk-petals.png'
 )
 
 $script:offlineHolidayDataFiles = @(

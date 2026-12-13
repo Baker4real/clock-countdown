@@ -57,8 +57,12 @@ internal static class FloatingIssue366CountdownScenario
                     var rows = Named<StackPanel>(floating, "FloatingRows");
                     floating.UpdateTime(BeforeWorkEndUtc);
                     Settle(floating);
-                    Check(failures, "距离下班主项与普通次项保留各自导轨语义",
-                        PrimaryAndSecondaryRailsAreDistinct(rows, floating));
+                    Check(failures, "距离下班秒位与次项导轨保留独立语义",
+                        VisualDescendants<TextBlock>(rows.Children[0]).Any(text => text.Text == "01" &&
+                            BrushMatches(text.Foreground, floating.FindResource("FloatingClockSecondsBrush") as Brush)) &&
+                        VisualDescendants<System.Windows.Shapes.Path>(rows.Children[1]).Any(map => !map.IsHitTestVisible &&
+                            BrushMatches(map.Stroke, floating.FindResource("PlatformIndigoBrush") as Brush) &&
+                            !BrushMatches(map.Stroke, floating.FindResource("FloatingClockSecondsBrush") as Brush)));
 
                     floating.UpdateTime(WorkEndUtc);
                     Settle(floating);
@@ -118,6 +122,10 @@ internal static class FloatingIssue366CountdownScenario
                     Check(failures, "关闭系统对比度后恢复微光与徽章",
                         VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionGlow" && item.IsVisible) &&
                         VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionBadge" && item.IsVisible));
+                    workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
+                    Apply(workspace, new SaveCountdownChange(null, "导轨对照", FutureTargetUtc.AddDays(1), []));
+                    Settle(floating);
+                    Check(failures, "普通主项与普通次项保留各自导轨语义", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
                     return true;
                 },
                 store: new SettingsStore(clock: new FixedClock(WorkEndUtc)));
@@ -299,7 +307,7 @@ internal static class FloatingIssue366CountdownScenario
         WindowValidationInput.Pump(floating.Dispatcher);
     }
 
-    private static string BuildWeekdayCalendarJson(int year)
+    internal static string BuildWeekdayCalendarJson(int year)
     {
         var json = new StringBuilder("{\"year\":").Append(year).Append(",\"days\":[");
         var first = true;

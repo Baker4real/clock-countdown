@@ -297,16 +297,7 @@ internal static class SettingsRecoveryFailurePresentation
             return false;
         }
 
-        // Core 的替换与回读错误共用异常类型。仅改写已知提示，保留其他错误（尤其还原失败）的完整说明。
-        showFailure(exception switch
-        {
-            SettingsRecoveryUnavailableException => "当前设置无法读取，也没有可用备份。应用将退出，不会更改设置。",
-            { Message: "备份无法安全替换主设置，应用将退出且不会启动交互宿主。" } =>
-                "无法将备份写入设置文件。应用将退出。",
-            { Message: "恢复后的主设置未能通过回读校验，已还原原主文件；应用将退出。" } =>
-                "恢复后未能通过回读校验。已还原原文件，应用将退出。",
-            _ => exception.Message
-        });
+        showFailure(exception.Message);
         return true;
     }
 }

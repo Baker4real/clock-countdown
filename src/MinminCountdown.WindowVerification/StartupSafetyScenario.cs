@@ -15,7 +15,7 @@ namespace MinminCountdown.WindowVerification;
 
 internal static class StartupSafetyScenario
 {
-    private enum Case { Close, Escape, Exit, Restore, Unreadable, NoBackup, WriteFailure, ReadbackFailure, FirstRun }
+    private enum Case { Close, Escape, Exit, Restore, Unreadable, NoBackup, WriteFailure, ReadbackFailure, RollbackFailure, FirstRun }
 
     private const string Damaged = "{broken";
     private const string BackupNote = "测试备份";
@@ -75,7 +75,7 @@ internal static class StartupSafetyScenario
             File.SetLastWriteTimeUtc(backup, new DateTime(2031, 1, 1, 19, 4, 0, DateTimeKind.Utc));
         }
         var originalBackup = File.Exists(backup) ? File.ReadAllBytes(backup) : null;
-        var store = mode is Case.Unreadable or Case.WriteFailure or Case.ReadbackFailure
+        var store = mode is Case.Unreadable or Case.WriteFailure or Case.ReadbackFailure or Case.RollbackFailure
             ? new SettingsStore(fileOperations: new RecoveryFiles(path, mode)) : new SettingsStore();
         var offers = 0;
         DesktopWorkspace? workspace = null;
@@ -95,14 +95,24 @@ internal static class StartupSafetyScenario
             Require(!SettingsRecoveryFailurePresentation.TryPresent(declined, _ => throw new InvalidOperationException("取消触发失败窗")),
                 "取消不应显示失败");
         }
-        catch (SettingsRecoveryException failure) when (mode is Case.NoBackup or Case.WriteFailure or Case.ReadbackFailure)
+        catch (SettingsRecoveryException failure) when (mode is Case.NoBackup or Case.WriteFailure or Case.ReadbackFailure or Case.RollbackFailure)
         {
             var message = mode switch
             {
-                Case.NoBackup => "当前设置无法读取，也没有可用备份。应用将退出，不会更改设置。",
-                Case.WriteFailure => "无法将备份写入设置文件。应用将退出。",
-                _ => "恢复后未能通过回读校验。已还原原文件，应用将退出。"
+                Case.NoBackup => "设置无法读取或校验失败，且没有可用备份。\n应用将退出，不会更改设置。",
+                Case.WriteFailure => "无法安全地用备份替换当前设置。应用将退出。",
+                Case.ReadbackFailure => "恢复后未能通过回读校验。已还原原文件，应用将退出。",
+                Case.RollbackFailure => "恢复后未能通过回读校验，也未能还原原文件。\n原文件已保留，应用将退出。",
+                _ => throw new ArgumentOutOfRangeException(nameof(mode))
             };
+            if (mode == Case.RollbackFailure)
+            {
+                var rollback = Directory.GetFiles(directory, "settings.json.recovery-rollback-*").Single();
+                Require(failure.InnerException is AggregateException { InnerExceptions.Count: 2 } &&
+                    File.ReadAllBytes(rollback).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(Damaged)) &&
+                    File.ReadAllText(path) != Damaged && !failure.Message.Contains("已还原"),
+                    "回读和还原均失败时必须保留两项异常和原件，不能声称已还原");
+            }
             ObserveDialog<SettingsRecoveryWindow, bool>(
                 () => SettingsRecoveryFailurePresentation.TryPresent(failure, SettingsRecoveryWindow.ShowFailure), window =>
                 {
@@ -124,7 +134,10 @@ internal static class StartupSafetyScenario
         else Require(!Directory.Exists(evidence), "退出、无备份或原文件不可读时虚构副本");
         if (workspace is null)
         {
-            Require(File.ReadAllText(path) == Damaged, "取消或回读失败后未保留原始文件");
+            if (mode == Case.RollbackFailure)
+                Require(File.ReadAllText(Directory.GetFiles(directory, "settings.json.recovery-rollback-*").Single()) == Damaged,
+                    "安全退出时丢失回滚原件");
+            else Require(File.ReadAllText(path) == Damaged, "取消或回读失败后未保留原始文件");
             return;
         }
 
@@ -311,9 +324,9 @@ internal static class StartupSafetyScenario
 
         public SettingsPathState GetPathState(string path) => File.Exists(path) ? SettingsPathState.RegularFile : SettingsPathState.Absent;
         public bool FileExists(string path) => File.Exists(path);
-        public string ReadUtf8Text(string path) => mode == Case.ReadbackFailure && _replaced && path == main
+        public string ReadUtf8Text(string path) => mode is Case.ReadbackFailure or Case.RollbackFailure && _replaced && path == main
             ? throw new IOException("模拟回读失败") : File.ReadAllText(path);
-        public byte[] ReadFileBytes(string path) => mode == Case.Unreadable && path == main
+        public byte[] ReadFileBytes(string path) => mode is Case.Unreadable or Case.RollbackFailure && path == main
             ? throw new UnauthorizedAccessException("模拟原文件不可读") : File.ReadAllBytes(path);
         public DateTime GetLastWriteTimeUtc(string path) => File.GetLastWriteTimeUtc(path);
         public void WriteUtf8NoBomText(string path, string content)
@@ -325,6 +338,8 @@ internal static class StartupSafetyScenario
         public void MoveFile(string source, string destination, bool overwrite) => File.Move(source, destination, overwrite);
         public void ReplaceFile(string source, string destination, string? backup, bool ignoreMetadataErrors)
         {
+            if (mode == Case.RollbackFailure && _replaced && destination == main && backup is null)
+                throw new IOException("模拟原文件还原失败");
             SettingsFileReplace.Replace(source, destination, backup, ignoreMetadataErrors);
             _replaced = true;
         }

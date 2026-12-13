@@ -117,7 +117,7 @@ public sealed class SettingsStore
                 recoveryException is IOException or UnauthorizedAccessException or TimeoutException)
             {
                 throw new SettingsRecoveryException(
-                    "备份无法安全替换主设置，应用将退出且不会启动交互宿主。",
+                    "无法安全地用备份替换当前设置。应用将退出。",
                     recoveryException);
             }
         }
@@ -388,12 +388,12 @@ public sealed class SettingsStore
                 {
                     preserveRollback = true;
                     throw new SettingsRecoveryException(
-                        "恢复后的主设置未能通过回读校验，且原主文件无法安全还原；应用将退出。原始证据已保留。",
+                        "恢复后未能通过回读校验，也未能还原原文件。\n原文件已保留，应用将退出。",
                         new AggregateException(readbackException, rollbackException));
                 }
 
                 throw new SettingsRecoveryException(
-                    "恢复后的主设置未能通过回读校验，已还原原主文件；应用将退出。",
+                    "恢复后未能通过回读校验。已还原原文件，应用将退出。",
                     readbackException);
             }
         }

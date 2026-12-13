@@ -19,6 +19,8 @@ internal static class StartupSafetyScenario
 
     private const string Damaged = "{broken";
     private const string BackupNote = "测试备份";
+    private const string Target = "周末去看海";
+    private static readonly DateTimeOffset Morning = new(2030, 7, 17, 1, 0, 0, TimeSpan.Zero);
     private const string BackupTime = "可用备份：2031 年 1 月 2 日 03:04（北京时间）";
     private const string Impact = "恢复将用备份替换当前设置。若原文件可读，会先逐字节另存。";
 
@@ -71,12 +73,17 @@ internal static class StartupSafetyScenario
         var backup = path + ".backup2";
         if (mode != Case.NoBackup)
         {
-            SaveNote(DesktopWorkspace.Load(backup), BackupNote, Dispatcher.CurrentDispatcher);
+            var seed = DesktopWorkspace.Load(backup, new SettingsStore(clock: new FixedClock(Morning)));
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SaveNote(seed, BackupNote, dispatcher);
+            SaveCountdown(seed, Target, 2, dispatcher);
+            Apply(seed, new SavePreferencesChange("Second", 4910.04m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), dispatcher);
             File.SetLastWriteTimeUtc(backup, new DateTime(2031, 1, 1, 19, 4, 0, DateTimeKind.Utc));
         }
         var originalBackup = File.Exists(backup) ? File.ReadAllBytes(backup) : null;
-        var store = mode is Case.Unreadable or Case.WriteFailure or Case.ReadbackFailure or Case.RollbackFailure
-            ? new SettingsStore(fileOperations: new RecoveryFiles(path, mode)) : new SettingsStore();
+        var store = new SettingsStore(clock: new FixedClock(Morning),
+            fileOperations: mode is Case.Unreadable or Case.WriteFailure or Case.ReadbackFailure or Case.RollbackFailure
+                ? new RecoveryFiles(path, mode) : null);
         var offers = 0;
         DesktopWorkspace? workspace = null;
         try
@@ -143,21 +150,77 @@ internal static class StartupSafetyScenario
 
         Require(workspace.Snapshot.Settings.Notes.Single().Text == BackupNote &&
             new SettingsStore().Load(path).Settings.Notes.Single().Text == BackupNote, "备份记录没有通过实际主路径回读");
+        CheckRecoveredWindow(workspace, directory, folder, mode, workday: false);
+        CheckRecoveredWindow(workspace, directory, folder, mode, workday: true);
+    }
+
+    private static void CheckRecoveredWindow(DesktopWorkspace workspace, string directory, string folder, Case mode, bool workday)
+    {
         using var calendar = new HolidayCalendar(directory, AppContext.BaseDirectory);
+        if (workday)
+        {
+            var cache = Directory.CreateDirectory(Path.Combine(directory, "holiday-cache"));
+            File.WriteAllText(Path.Combine(cache.FullName, "2030.json"), FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(2030));
+            var refresh = calendar.RefreshAsync(Morning, CancellationToken.None);
+            Require(WindowValidationInput.WaitUntil(Dispatcher.CurrentDispatcher, () => refresh.IsCompletedSuccessfully, 5000),
+                "恢复后的工作日日历未加载");
+        }
+        using var motion = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
         var manager = new ManagerWindowLifecycle(() => throw new InvalidOperationException("恢复时不应打开管理窗"), _ => { });
         var floating = new FloatingWindow(workspace, calendar, manager, AppContext.BaseDirectory);
+        var status = floating.SettingsRecoveryCompletedStatus;
+        var expected = mode == Case.Restore ? "已恢复备份；原文件已另存。" : "已恢复备份；原文件无法读取，未能另存。";
+        var name = "29-" + mode + (workday ? "-workday" : "");
+        var announcements = new List<string>();
+        void Observe(TextBlock text) { if (text == status) announcements.Add(text.Text); }
+        UiAccessibility.Announced += Observe;
         try
         {
             floating.Show();
-            WindowValidationInput.Pump(floating.Dispatcher);
-            var status = VisualDescendants<TextBlock>(floating).Single(text =>
-                AutomationProperties.GetAutomationId(text) == "SettingsRecoveryCompletedStatus");
-            var expected = mode == Case.Restore ? "已恢复备份；原文件已另存。" : "已恢复备份；原文件无法读取，未能另存。";
-            Require(status.IsVisible && status.Text == expected && AutomationProperties.GetName(status) == expected,
-                "实际恢复结果与副本状态不符");
-            Capture(floating, folder, "29-" + mode);
+            var initial = Check("");
+            floating.ShowWorkspace(WorkspaceKind.Notes);
+            Check("-notes", notes: true);
+            floating.ShowWorkspace(WorkspaceKind.Countdowns);
+            Require(Check("-return") == initial, "切回倒计时后，恢复行、首个目标或场景发生跳变");
+            floating.UpdateTime(Morning.AddMinutes(450));
+            Check("-dusk");
+            using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(Colors.Black, Colors.White,
+                    Colors.DarkSlateGray, Colors.White, Colors.Yellow, Colors.Black, Colors.Silver));
+                Check("-contrast");
+            }
+            floating.UpdateTime(Morning);
+            Require(Check("-restored") == initial, "关闭系统对比度后，恢复行或目标没有回到原位");
         }
-        finally { floating.Close(); }
+        finally
+        {
+            UiAccessibility.Announced -= Observe;
+            floating.Close();
+        }
+
+        (Rect Status, Rect First, bool Panorama) Check(string phase, bool notes = false)
+        {
+            WindowValidationInput.Pump(floating.Dispatcher);
+            Capture(floating, folder, name + phase);
+            var bounds = Bounds(status, floating.TaskWrap);
+            var rows = floating.FloatingRows;
+            var first = Bounds((FrameworkElement)rows.Children[0], floating.TaskWrap);
+            Require(status.IsVisible && status.Text == expected && AutomationProperties.GetName(status) == expected &&
+                AutomationProperties.GetLiveSetting(status) == AutomationLiveSetting.Polite && announcements.SequenceEqual([expected]) &&
+                bounds.Bottom <= first.Top && Bounds(floating.FloatingBodyScroller, floating.TaskWrap).Contains(bounds),
+                $"{name}{phase} 恢复结果、一次礼貌播报或首屏布局不符 {bounds}/{first}");
+            if (!notes)
+            {
+                var labels = VisualDescendants<TextBlock>(rows).Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+                Require(labels.Contains(Target) && labels.Contains("距离下班") == workday, $"{name}{phase} 恢复后缺少个人目标或工作日读数");
+            }
+            var sample = ValidationReport.MeasureClockContrast(floating.TaskWrap, [status]).Single();
+            File.AppendAllText(Path.Combine(folder, "recovery.txt"),
+                $"{name}{phase} ink={sample.Ink} background={sample.Background} ratio={sample.Ratio:F3} pixels={sample.Count} " +
+                $"status={bounds} first={first} panorama={floating.DuskBay.IsVisible} announcements={announcements.Count}{Environment.NewLine}");
+            return (bounds, first, floating.DuskBay.IsVisible);
+        }
     }
 
     private static void Choose(SettingsRecoveryWindow window, string folder, Case mode)

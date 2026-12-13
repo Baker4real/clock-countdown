@@ -2282,6 +2282,17 @@ internal static partial class ValidationReport
         Math.Abs(actual.Right - expected.Right) <= tolerance &&
         Math.Abs(actual.Bottom - expected.Bottom) <= tolerance;
 
+    internal static void VerifyCoastComposition(FloatingWindow window)
+    {
+        var scene = CapturePlushScene(window.FloatingPlushScene);
+        var controls = new ContentControl[] { window.FloatingCountdownsButton, window.FloatingNotesButton,
+            window.MinimizeToTrayButton, window.OpenManagerButton, window.CloseFloatingButton };
+        var protectedBounds = controls.Select(c => BoundsIn(c, window.TaskWrap))
+            .Append(TextContentBounds(window.FloatingTitle, window.TaskWrap));
+        if (scene.Bounds.Count(b => b != null) != 3) throw new InvalidOperationException("玩偶未合成");
+        if (!AlphaAvoids(scene, protectedBounds, 32)) throw new InvalidOperationException("前景遮挡标题栏");
+    }
+
     private static PlushSceneCapture CapturePlushScene(Canvas scene)
     {
         // The day mascot scene is a single transparent PNG. Reading the frozen
@@ -2289,10 +2300,31 @@ internal static partial class ValidationReport
         // captures as transparent even though its source is loaded and laid out.
         if (scene.Children.OfType<CoastLayer>().Any(image => image.IsVisible))
         {
-            // 三个独立 alpha 边界；遮挡测量还包括探入爪尖的前景花叶。
-            var composite = new RenderTargetBitmap(520, 390, 96, 96, PixelFormats.Pbgra32);
-            composite.Render(scene);
-            var (rgba, pitch) = GetBgra32Pixels(composite);
+            var root = (FrameworkElement)VisualTreeHelper.GetParent(scene);
+            var (rgba, pitch) = GetBgra32Pixels(RenderVisualToBitmap(scene, 520, 390));
+            var composed = Pixels(root);
+            foreach (var layer in scene.Children.OfType<CoastLayer>().Where(i => i.IsVisible))
+            {
+                // 在整窗合成里逐层拿掉玩偶和花瓣。既保留原 alpha 边界，也计入只在整窗可见的覆盖。
+                var opacity = layer.Opacity;
+                byte[] without;
+                try
+                {
+                    layer.SetCurrentValue(UIElement.OpacityProperty, 0d);
+                    without = Pixels(root);
+                }
+                finally { layer.SetCurrentValue(UIElement.OpacityProperty, opacity); }
+                var changed = 0;
+                for (var i = 0; i < without.Length; i += 4)
+                {
+                    if (Math.Abs(composed[i] - without[i]) + Math.Abs(composed[i + 1] - without[i + 1]) +
+                        Math.Abs(composed[i + 2] - without[i + 2]) + Math.Abs(composed[i + 3] - without[i + 3]) <= 32) continue;
+                    rgba[i + 3] = 255;
+                    changed++;
+                }
+                if (changed < layer.ActualWidth * layer.ActualHeight * .05)
+                    throw new InvalidOperationException($"{layer.Name} 未合成，整窗仅 {changed} 个可见像素");
+            }
             var silhouettes = scene.Children.OfType<CoastLayer>().Where(i => i.Name != "DuskPetals").Select(image =>
             {
                 if (!image.IsVisible || image.Source is not BitmapSource source) return (Rect?)null;

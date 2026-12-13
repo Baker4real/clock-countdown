@@ -420,6 +420,7 @@
       </Setter>
     </Style>
 
+    <Thickness x:Key="FloatingTabFocusMargin">0</Thickness>
     <Style x:Key="FloatingHeaderSegmentButton" TargetType="{x:Type ToggleButton}">
       <Setter Property="Foreground" Value="{DynamicResource FloatingHeaderTextBrush}" />
       <Setter Property="Background" Value="Transparent" />
@@ -442,6 +443,7 @@
                   focus:MotionBehavior.CheckedBackgroundResourceKey="FloatingIndicatorOverlay"
                   focus:MotionBehavior.CheckedBorderBrushResourceKey="FloatingIndicatorOverlay">
               <Border x:Name="FocusRing"
+                      Margin="{DynamicResource FloatingTabFocusMargin}"
                       Background="Transparent"
                       BorderBrush="Transparent"
                       BorderThickness="{DynamicResource FocusBorderThickness}"
@@ -474,8 +476,7 @@
                 </MultiTrigger.Conditions>
                 <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
               </MultiTrigger>
-              <!-- #152：选中实心粉胶囊（PinkAccentStrongBrush）上的焦点环对实际邻色达非文本门槛：
-                   ActiveBrush 对深粉实测 1.37 不达标，改用主按钮焦点色暖金（实测 3.63 ≥3:1）。 -->
+              <!-- 工作日标题栏局部覆盖焦点色并留出 1 DIP 轨道底，旧页面沿用主按钮焦点色。 -->
               <MultiTrigger>
                 <MultiTrigger.Conditions>
                   <Condition Property="IsChecked" Value="True" />

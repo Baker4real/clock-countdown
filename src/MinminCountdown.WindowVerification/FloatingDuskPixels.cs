@@ -5,34 +5,55 @@ using System.Windows.Media.Imaging;
 
 namespace MinminCountdown;
 
-// 只改前景的不透明度，布局与背景保持同一帧。按每个字形的实拍差分取最不利底色。
 internal static partial class ValidationReport
 {
     internal sealed record Sample(string Text, Color Ink, Color Background, double Ratio, int Count);
 
+    // 用同一布局的黑字和白字求字形遮罩，图案和实际前景同色的笔画也必须入样。
     internal static IReadOnlyList<Sample> MeasureClockContrast(FrameworkElement root, IEnumerable<TextBlock> labels)
     {
-        var targets = labels.Where(t => t.IsVisible && !string.IsNullOrWhiteSpace(t.Text)).ToArray();
+        root.UpdateLayout();
+        var targets = labels.ToDictionary(t => t, t => (SolidColorBrush)t.Foreground);
+        if (targets.Count == 0 || targets.Keys.Any(t => !t.IsVisible || t.Opacity != 1 || string.IsNullOrWhiteSpace(t.Text)))
+            throw new InvalidOperationException("读数未完全显示");
         var visible = Pixels(root);
-        byte[] background;
+        byte[] black, white, background;
         try
         {
-            foreach (var text in targets)
-            {
-                if (text.Opacity != 1) throw new InvalidOperationException("读数存在半透明文字");
-                text.SetCurrentValue(UIElement.OpacityProperty, 0d);
-            }
+            foreach (var text in targets.Keys) text.SetCurrentValue(TextBlock.ForegroundProperty, Brushes.White);
+            white = Pixels(root);
+            foreach (var text in targets.Keys) text.SetCurrentValue(TextBlock.ForegroundProperty, Brushes.Black);
+            black = Pixels(root);
+            foreach (var text in targets.Keys) text.SetCurrentValue(UIElement.OpacityProperty, 0d);
             background = Pixels(root);
         }
         finally
         {
-            foreach (var text in targets) text.SetCurrentValue(UIElement.OpacityProperty, 1d);
+            foreach (var (text, brush) in targets)
+            {
+                text.SetCurrentValue(TextBlock.ForegroundProperty, brush);
+                text.SetCurrentValue(UIElement.OpacityProperty, 1d);
+            }
+            root.UpdateLayout();
         }
         var result = new List<Sample>();
-        foreach (var text in targets)
+        foreach (var (text, brush) in targets)
         {
+            // 按未裁剪的实际字形外接框逐层检查视口和 Clip，避免只量到可见子串。
+            var glyphs = VisualTreeHelper.GetDrawing(text)?.Bounds ?? Rect.Empty;
+            if (glyphs.IsEmpty || text.TextTrimming != TextTrimming.None &&
+                FormatText(text, VisualTreeHelper.GetDpi(text)).Width > text.ActualWidth + .5)
+                throw new InvalidOperationException($"文字 {text.Text} 缺字或裁切");
+            for (Visual node = text; node != root; node = (Visual)VisualTreeHelper.GetParent(node))
+            {
+                if (VisualTreeHelper.GetClip(node) is not { } clip) continue;
+                var inkBounds = node == text ? glyphs : text.TransformToAncestor(node).TransformBounds(glyphs);
+                if (clip.FillContainsWithDetail(new RectangleGeometry(inkBounds)) != IntersectionDetail.FullyContains)
+                    throw new InvalidOperationException($"文字 {text.Text} 被 {node.GetType().Name} 裁切");
+            }
             var rect = text.TransformToAncestor(root).TransformBounds(new Rect(text.RenderSize));
-            var ink = ((SolidColorBrush)text.Foreground).Color;
+            if (!new Rect(root.RenderSize).Contains(rect)) throw new InvalidOperationException($"文字 {text.Text} 被窗口裁切");
+            var ink = brush.Color;
             var minimum = double.PositiveInfinity;
             Color worst = default;
             var count = 0;
@@ -40,12 +61,16 @@ internal static partial class ValidationReport
             for (var x = (int)Math.Floor(rect.X); x < Math.Ceiling(rect.Right); x++)
             {
                 var i = 4 * (520 * y + x);
-                if (Math.Abs(visible[i] - background[i]) + Math.Abs(visible[i + 1] - background[i + 1]) +
-                    Math.Abs(visible[i + 2] - background[i + 2]) < 12) continue;
-                if (background[i + 3] != 255 || ink.A != 255) throw new InvalidOperationException($"{text.Text} 文字或底色不透明度不足");
+                var coverage = white[i] - black[i];
+                if (coverage <= 0) continue;
+                if (background[i + 3] != 255 || ink.A != 255 || brush.Opacity != 1)
+                    throw new InvalidOperationException($"{text.Text} 文字或底色不透明度不足");
                 var color = Color.FromRgb(background[i + 2], background[i + 1], background[i]);
-                var ratio = ValidationReport.ContrastRatio(ink, color);
+                var ratio = ContrastRatio(ink, color);
                 if (ratio < minimum) (minimum, worst) = (ratio, color);
+                if (coverage >= 64 && ratio >= 4.5 && Math.Abs(visible[i] - background[i]) +
+                    Math.Abs(visible[i + 1] - background[i + 1]) + Math.Abs(visible[i + 2] - background[i + 2]) < 12)
+                    throw new InvalidOperationException($"文字 {text.Text} 在 {x},{y} 被遮挡或裁切");
                 count++;
             }
             if (count < 3 || minimum < 4.5)
@@ -57,6 +82,7 @@ internal static partial class ValidationReport
 
     private static byte[] Pixels(FrameworkElement root)
     {
+        root.UpdateLayout();
         var frame = new RenderTargetBitmap(520, 390, 96, 96, PixelFormats.Pbgra32);
         frame.Render(root);
         var pixels = new byte[520 * 390 * 4];

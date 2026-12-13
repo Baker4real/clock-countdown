@@ -496,7 +496,7 @@ internal static partial class ValidationReport
         return ContrastRatio(visible, bg.Color);
     }
 
-    private static double RenderedOuterContrast(FrameworkElement root, Border border, bool verticalOnly = false)
+    internal static double RenderedOuterContrast(FrameworkElement root, Border border, bool verticalOnly = false)
     {
         var frame = CaptureVisual(root);
         var bounds = BoundsIn(border, root);

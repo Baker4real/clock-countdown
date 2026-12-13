@@ -85,14 +85,15 @@ internal sealed class DualWindowValidationFixture
     internal void ShowWindows(
         WorkspaceKind workspace = WorkspaceKind.Countdowns,
         string? assetRoot = null,
-        Size? mainTrackingCapacity = null)
+        Size? mainTrackingCapacity = null,
+        bool deferAssets = false)
     {
         if (_windows.Count != 0) throw new InvalidOperationException("双窗fixture只能构造一次窗口。");
         try
         {
             var assets = assetRoot ?? AppContext.BaseDirectory;
             _main = CreateWindow(() => new MainWindow(Workspace, Calendar, Logger, assets));
-            _floating = CreateWindow(() => new FloatingWindow(Workspace, Calendar, Main, assets, diagnostics: Logger));
+            _floating = CreateWindow(() => new FloatingWindow(Workspace, Calendar, Main, assets, deferAssets, Logger));
             foreach (var window in _windows)
             {
                 window.ShowInTaskbar = false;
@@ -132,6 +133,20 @@ internal sealed class DualWindowValidationFixture
     // 场景声明它确实创建的额外输入；清理只访问这些确切文件与父目录，不枚举或递归删除未知残留。
     internal string WriteTemporaryFile(string relativePath, string contents)
     {
+        var path = RegisterTemporaryFile(relativePath);
+        File.WriteAllText(path, contents);
+        return path;
+    }
+
+    internal string CopyTemporaryAsset(string relativePath)
+    {
+        var path = RegisterTemporaryFile(relativePath);
+        File.Copy(Path.Combine(AppContext.BaseDirectory, relativePath), path, overwrite: true);
+        return path;
+    }
+
+    private string RegisterTemporaryFile(string relativePath)
+    {
         var path = Path.GetFullPath(Path.Combine(RootPath, relativePath));
         if (Path.IsPathRooted(relativePath) ||
             !path.StartsWith(RootPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -142,7 +157,6 @@ internal sealed class DualWindowValidationFixture
              parent = Path.GetDirectoryName(parent))
             _directories.Add(parent);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, contents);
         return path;
     }
 

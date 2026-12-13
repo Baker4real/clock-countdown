@@ -79,7 +79,7 @@ public sealed partial class FloatingWindow : Window
         ConfigureControls();
         WireEvents();
         WindowWorkAreaGeometry.TrackChanges(this, Reanchor);
-        DpiChanged += (_, args) => LoadCoast(args.NewDpi.DpiScaleX);
+        DpiChanged += (_, args) => ApplyCoastScene(ApplicationTheme.HighContrastEnabled, args.NewDpi.DpiScaleX);
         Loaded += (_, _) =>
         {
             ArrangeClockScene();

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -11,14 +12,21 @@ using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
 
-internal static class FloatingDuskScenario
+internal static partial class FloatingDuskScenario
 {
     private static readonly DateTimeOffset Now = new DateTimeOffset(2030, 7, 17, 16, 31, 24, TimeSpan.FromHours(8)).ToUniversalTime();
 
-    internal static (bool Passed, string Explanation) Run() => DualWindowValidationFixture.Run(
-        "floating-dusk", Exercise, store: new SettingsStore(clock: new FixedClock(Now)));
+    internal static (bool Passed, string Explanation) Run(ApplicationTheme theme)
+    {
+        try
+        {
+            return DualWindowValidationFixture.Run("floating-dusk", fixture => Exercise(fixture, theme),
+                store: new SettingsStore(clock: new FixedClock(Now)));
+        }
+        finally { theme.Apply(); }
+    }
 
-    private static (bool, string) Exercise(DualWindowValidationFixture fixture)
+    private static (bool, string) Exercise(DualWindowValidationFixture fixture, ApplicationTheme theme)
     {
         var dispatcher = Dispatcher.CurrentDispatcher;
         Apply(fixture.Workspace, new SavePreferencesChange("Second", 4910.04m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), dispatcher);
@@ -31,6 +39,16 @@ internal static class FloatingDuskScenario
         var root = (FrameworkElement)window.Content;
         var rows = window.FloatingRows;
         var folder = Path.Combine(Environment.CurrentDirectory, "logs", "ui-captures", $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue382");
+        var failures = new List<Exception>();
+        void Check(Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException failure)
+            {
+                failures.Add(failure);
+                File.AppendAllText(Path.Combine(folder, "failures.txt"), failure + Environment.NewLine);
+            }
+        }
         window.UpdateTime(Now);
         window.UpdateLayout();
         WindowValidationInput.RaiseKey(window.FloatingIncome, System.Windows.Input.Key.Space);
@@ -49,11 +67,22 @@ internal static class FloatingDuskScenario
         Require(numbers.All(t => t.Typography.NumeralAlignment == FontNumeralAlignment.Tabular) &&
             numbers.Select(t => t.Foreground.ToString()).SequenceEqual(new[] { "#FF313456", "#FF313456", "#FFAD304B" }), "读数字体或前景色错误");
         var before = numbers.Select(t => Bounds(t, root)).ToArray();
+        var rowRoot = (FrameworkElement)((Border)first).Child;
+        var reading = VisualDescendants<Grid>(rowRoot).Single(g => Equals(g.Tag, FloatingWindow.RemainingBlocksTag));
+        VerifySpokenTime("36");
         window.UpdateTime(Now.AddSeconds(1));
         window.UpdateLayout();
         Require(rows.Children[0] == first && numbers[2].Text == "35" && numbers.All(t => t.IsVisible && !t.HasAnimatedProperties) &&
-            numbers.Select(t => Bounds(t, root)).SequenceEqual(before) &&
-            VisualDescendants<FrameworkElement>(first).Any(e => AutomationProperties.GetName(e).Contains("35 秒")), "秒位未原位切换或朗读仍为旧值");
+            numbers.Select(t => Bounds(t, root)).SequenceEqual(before), "秒位未原位切换");
+        VerifySpokenTime("35");
+        Capture(root, folder, "01-next");
+        void VerifySpokenTime(string seconds)
+        {
+            var group = AutomationProperties.GetName(reading);
+            var name = AutomationProperties.GetName(rowRoot);
+            Require(reading.IsVisible && group.EndsWith($"{seconds} 秒", StringComparison.Ordinal) &&
+                name == $"主要倒计时 距离下班，{group}", $"行和读数组朗读未同步 {name} / {group}");
+        }
         window.UpdateTime(Now);
         window.UpdateLayout();
         var layers = VisualDescendants<Image>(root).Where(i => i.IsVisible).ToArray();
@@ -61,8 +90,13 @@ internal static class FloatingDuskScenario
             System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(i) is null &&
             !i.IsHitTestVisible && !i.Focusable && pixels.PixelWidth == (int)Math.Ceiling(i.ActualWidth * VisualTreeHelper.GetDpi(root).DpiScaleX)),
             "缺少可独立解码的海湾、列车或三只玩偶，或装饰层截获输入");
-        var samples = ValidationReport.MeasureClockContrast(root, texts.Append(window.FloatingTitle));
-        File.WriteAllLines(Path.Combine(folder, "contrast.txt"), samples.Select(s => $"{s.Text} {s.Ink} {s.Background} {s.Ratio:F4} {s.Count}"));
+        var labels = VisualDescendants<TextBlock>(rows).Where(t => t.IsVisible).Append(window.FloatingTitle)
+            .Append(window.FloatingIncome).Append(window.CoastSignature).ToArray();
+        Check(() =>
+        {
+            var samples = ValidationReport.MeasureClockContrast(root, labels);
+            File.WriteAllLines(Path.Combine(folder, "contrast.txt"), samples.Select(s => $"{s.Text} {s.Ink} {s.Background} {s.Ratio:F4} {s.Count}"));
+        });
         var position = new Point(window.Left, window.Top);
         window.Activate();
         window.FloatingIncome.Focus();
@@ -82,46 +116,27 @@ internal static class FloatingDuskScenario
         }
         window.UpdateLayout();
         Capture(root, folder, "34-restored");
-        Require(new Point(window.Left, window.Top) == position && layers.All(i => i.IsVisible) &&
+        Require(window.FloatingIncome.IsKeyboardFocused && new Point(window.Left, window.Top) == position && layers.All(i => i.IsVisible) &&
             numbers.Select(t => Bounds(t, root)).SequenceEqual(before), "关闭对比度未原位恢复");
         Require(VisualDescendants<TextBlock>(rows.Children[1]).Single(t => t.Text == "周末去看海").FontSize == 16 &&
             VisualDescendants<TextBlock>(rows.Children[1]).All(t => t.Foreground.ToString() == "#FF313456"), "下一目标应沿用工作日暮蓝层级");
         Require(VisualDescendants<Border>(window.FloatingHeaderSurface).Any(b => b.Background is LinearGradientBrush gradient &&
             gradient.GradientStops[0].Color.ToString() == "#FF585383" && gradient.GradientStops[1].Color.ToString() == "#FF403969"),
             "首帧选中页缺珐琅面");
-        VerifyInput(window, folder);
-        VerifyList(fixture, folder);
-        return DualWindowValidationFixture.Run("floating-dusk-missing", missing =>
+        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
         {
-            Apply(missing.Workspace, new SavePreferencesChange("Second", 4910.04m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), dispatcher);
-            missing.WriteTemporaryFile("holiday-cache/2030.json", FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(2030));
-            var refreshCalendar = missing.Calendar.RefreshAsync(Now, CancellationToken.None);
-            Require(WindowValidationInput.WaitUntil(dispatcher, () => refreshCalendar.IsCompletedSuccessfully, 5000), "缺图日历未加载");
-            missing.ShowWindows(assetRoot: missing.RootPath);
-            var fallback = missing.Floating;
-            fallback.UpdateTime(Now);
-            fallback.UpdateLayout();
-            Capture(fallback.TaskWrap, folder, "missing");
-            Require(fallback.FloatingThemeBackdrop.Background is SolidColorBrush { Color.A: 255 } &&
-                !VisualDescendants<Image>(fallback).Any(i => i.IsVisible) &&
-                VisualDescendants<TextBlock>(fallback.FloatingRows).Any(t => t.Text == "36" && t.IsVisible && t.FontSize == 62), "缺图底色或读数不可用");
-            var warnings = File.ReadAllLines(missing.Logger.Path).Where(line => line.Contains("FloatingCoastAssetMissing-")).ToArray();
-            Require(new[] { "bay", "tram", "cinnamoroll", "mymelody", "kuromi", "petals" }.All(part =>
-                warnings.Any(line => line.Contains($"FloatingCoastAssetMissing-{part}"))), "缺图未逐层记录");
-            File.WriteAllLines(Path.Combine(folder, "missing.txt"), warnings);
-            var drag = fallback.DragProbe.Capture();
-            try
-            {
-                fallback.FloatingDragHandle.RaiseEvent(WindowScenarioAccess.CreateMouseLeftButtonDownGesture());
-                Require(fallback.DragProbe.Capture().NativeWindowDragRequestCount == drag.NativeWindowDragRequestCount + 1, "缺图窗口无法发起拖动");
-            }
-            finally { fallback.DragProbe.Restore(drag, -20000, -20000); }
-            var tray = false;
-            fallback.MinimizeToTrayRequested += (_, _) => tray = true;
-            fallback.MinimizeToTrayButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Require(tray, "缺图时托盘不可用");
-            return (true, "工作日暮色");
-        }, store: new SettingsStore(clock: new FixedClock(Now)));
+            theme.Apply();
+            Check(() => VerifySceneSensitivity(window, folder));
+            Check(() => VerifyFallbacks(folder));
+            Check(() => VerifyGlyphSensitivity(root, numbers[2], folder));
+            Check(() => VerifyInput(window, folder));
+            Check(() => VerifyCustomContrast(window, folder));
+            Check(() => OpenManager(fixture));
+        }
+        Check(() => VerifySwitching(window, folder, theme));
+        if (failures.Count != 0) throw new AggregateException(failures);
+        VerifyList(fixture, folder);
+        return (true, "工作日暮色");
     }
 
     private static void VerifyList(DualWindowValidationFixture fixture, string folder)
@@ -158,52 +173,40 @@ internal static class FloatingDuskScenario
         var hitBounds = Bounds(button, root);
         var host = (FrameworkElement)button.Template.FindName("InteractionSurface", button);
         var surface = (Border)button.Template.FindName("Surface", button);
-        using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
+        try
         {
-            try
-            {
-                MotionBehavior.SetInputForValidation(host, true, false);
-                WindowValidationInput.Pump(window.Dispatcher);
-                Capture(root, folder, "hover");
-                Require(surface.Background.ToString() == "#FFEEEAF9", $"管理悬停缺薄雾紫底 {surface.Background}");
-                MotionBehavior.SetInputForValidation(host, true, true);
-                WindowValidationInput.Pump(window.Dispatcher);
-                Capture(root, folder, "pressed");
-                Require(Math.Abs(surface.RenderTransform.Value.M11 - 0.97) < .001 && Bounds(button, root) == hitBounds, "按压改变了命中区或缩放未到位");
-            }
-            finally { MotionBehavior.ClearInputForValidation(host); }
+            MotionBehavior.SetInputForValidation(host, true, false);
+            WindowValidationInput.Pump(window.Dispatcher);
+            Capture(root, folder, "hover");
+            Require(surface.Background.ToString() == "#FFEEEAF9", $"管理悬停缺薄雾紫底 {surface.Background}");
+            MotionBehavior.SetInputForValidation(host, true, true);
+            WindowValidationInput.Pump(window.Dispatcher);
+            Capture(root, folder, "pressed");
+            Require(Math.Abs(surface.RenderTransform.Value.M11 - 0.97) < .001 && Bounds(button, root) == hitBounds, "按压改变了命中区或缩放未到位");
         }
+        finally { MotionBehavior.ClearInputForValidation(host); }
         window.Activate();
-        tab.Focus();
-        KeyboardFocusPolicy.ShowForKeyboardInput(tab);
+        Keyboard.Focus(notes);
+        Require(notes.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)) && Keyboard.FocusedElement == tab,
+            "从便签 Shift+Tab 未进入选中页签");
         WindowValidationInput.Pump(window.Dispatcher);
-        Capture(root, folder, "focus");
+        var frame = Capture(root, folder, "focus");
+        var ring = (Border)tab.Template.FindName("FocusRing", tab);
+        var ratio = ValidationReport.RenderedOuterContrast(root, ring);
+        File.WriteAllText(Path.Combine(folder, "focus.txt"), $"{ring.BorderBrush} {ratio:F3}");
         Require(tab.IsKeyboardFocused && KeyboardFocusPolicy.KeyboardFocusDrawnOnce(tab) &&
-            tab.Template.FindName("FocusRing", tab) is Border { BorderThickness.Left: 2 } ring &&
-            ring.BorderBrush.ToString() == "#FFFFE2A4", "选中页焦点环未采用单层霞金");
-        window.ShowWorkspaceFromPointer(WorkspaceKind.Notes);
-        WindowValidationInput.Pump(window.Dispatcher);
-        window.UpdateLayout();
-        Capture(root, folder, "pointer");
-        if (ApplicationTheme.ClientAreaAnimationEnabled)
+            ring.BorderThickness == new Thickness(2) && ratio >= 3, $"工作日选中页焦点环实际外邻对比 {ratio:F3}:1");
+        Require(tab.FontSize == 16 && notes.FontSize == 16 && tab.FontWeight == FontWeights.SemiBold,
+            "工作日页签须使用 16 DIP 正文和选中半粗体");
+        VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
+        var original = ring.BorderBrush;
+        try
         {
-            Require(((Duration)window.FindResource("MotionIndicatorDuration")).TimeSpan.TotalMilliseconds == 160 &&
-                ((Duration)window.FindResource("MotionWorkspaceEnterDuration")).TimeSpan.TotalMilliseconds == 110 &&
-                window.CoastIndicator.RenderTransform.HasAnimatedProperties && window.FloatingBodyScroller.HasAnimatedProperties,
-                "指针切页未同时驱动指示器与内容");
+            ring.SetCurrentValue(Border.BorderBrushProperty, tab.FindResource("SunsetGoldBrush"));
+            ExpectFailure(folder, "gold-focus", "低对比", () => Require(ValidationReport.RenderedOuterContrast(root, ring) >= 3,
+                "霞金焦点环低对比"));
         }
-        Require(WindowValidationInput.WaitUntil(window.Dispatcher, () => !window.CoastIndicator.RenderTransform.HasAnimatedProperties &&
-            window.FloatingBodyScroller.Opacity == 1, 1000), "切页未收敛到便签");
-        var selected = window.CoastIndicator.TransformToVisual(notes).TransformBounds(new Rect(window.CoastIndicator.RenderSize));
-        Require(notes.IsChecked == true && tab.IsChecked == false && window.FloatingNotesCommandArea.IsVisible &&
-            selected.Contains(new Point(notes.ActualWidth / 2, notes.ActualHeight / 2)) &&
-            VisualDescendants<TextBlock>(window.FloatingRows).Any(t => t.IsVisible && t.Text == "还没有待办便签。"),
-            "指针切页终态与正文不一致");
-        WindowValidationInput.RaiseKey(tab, System.Windows.Input.Key.Space);
-        window.UpdateLayout();
-        VerifySelection(window, Capture(root, folder, "keyboard"), false);
-        Require(tab.IsChecked == true && notes.IsChecked != true && !window.CoastIndicator.RenderTransform.HasAnimatedProperties &&
-            window.FloatingBodyScroller.Opacity == 1, "键盘切回未立即就位");
+        finally { ring.SetCurrentValue(Border.BorderBrushProperty, original); }
     }
 
     private static void VerifySelection(FloatingWindow window, RenderTargetBitmap bitmap, bool contrast)

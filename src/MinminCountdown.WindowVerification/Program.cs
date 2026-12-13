@@ -813,7 +813,7 @@ internal static class Program
                 Issue365ScrollContextFactName,
                 Issue365ScrollContextFactMeaning,
                 () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
-            RunFact(DuskFactName, "暮蓝金霞工作日读数与系统对比度（#382）", FloatingDuskScenario.Run);
+            RunFact(DuskFactName, "暮蓝金霞工作日读数与系统对比度（#382）", () => FloatingDuskScenario.Run(theme));
             RunFact(
                 Issue366CountdownClosureFactName,
                 Issue366CountdownClosureFactMeaning,

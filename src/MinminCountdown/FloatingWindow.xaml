@@ -14,6 +14,16 @@
         FontFamily="{DynamicResource UiFontFamily}"
         Topmost="True"
         WindowStartupLocation="Manual">
+  <Window.Resources>
+    <Style x:Key="DuskHeaderSegmentButton" TargetType="ToggleButton" BasedOn="{StaticResource FloatingHeaderSegmentButton}">
+      <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
+      <Style.Triggers>
+        <Trigger Property="IsChecked" Value="True">
+          <Setter Property="FontWeight" Value="SemiBold" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </Window.Resources>
   <Grid x:Name="TaskWrap"
         Margin="0"
         Background="Transparent"

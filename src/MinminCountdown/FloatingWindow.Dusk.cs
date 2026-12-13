@@ -85,9 +85,9 @@ public sealed partial class FloatingWindow
         }
     }
 
-    private void ApplyCoastScene(bool contrast)
+    private void ApplyCoastScene(bool contrast, double scale)
     {
-        if (!contrast) LoadCoast(VisualTreeHelper.GetDpi(this).DpiScaleX);
+        if (!contrast) LoadCoast(scale);
         var show = _workday && _coastLoaded && !contrast;
         var legacy = !_workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
         DayMascotsImage.Visibility = DayHeaderImage.Visibility = DayOuterShellImage.Visibility = legacy;
@@ -114,7 +114,7 @@ public sealed partial class FloatingWindow
     private void ArrangeClockScene()
     {
         var contrast = ApplicationTheme.HighContrastEnabled;
-        ApplyCoastScene(contrast);
+        ApplyCoastScene(contrast, VisualTreeHelper.GetDpi(this).DpiScaleX);
         CoastSignature.Visibility = _workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
         FloatingTitle.Margin = _workday ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
         FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _workday ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
@@ -127,10 +127,14 @@ public sealed partial class FloatingWindow
         header["FloatingHeaderHoverBrush"] = ThemeBrush(_workday ? "LavenderMistBrush" : "FloatingDayHeaderHoverBrush");
         header["ActiveHoverBrush"] = ThemeBrush(_workday ? "PlatformIndigoBrush" : "ActiveHoverBrush");
         header["ActiveBrush"] = ThemeBrush(_workday ? "EnamelBaseBrush" : "ActiveBrush");
-        header["MainActionFocusBrush"] = ThemeBrush(contrast ? "EnamelBaseBrush" : _workday ? "SunsetGoldBrush" : "MainActionFocusBrush");
+        header["MainActionFocusBrush"] = ThemeBrush(_workday ? "EnamelBaseBrush" : "MainActionFocusBrush");
+        header["FloatingTabFocusMargin"] = new Thickness(_workday ? -1 : 0);
+        var tabStyle = _workday ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton";
+        FloatingCountdownsButton.SetResourceReference(StyleProperty, tabStyle);
+        FloatingNotesButton.SetResourceReference(StyleProperty, tabStyle);
         CoastReflection.Visibility = contrast || !_workday ? Visibility.Collapsed : Visibility.Visible;
         CoastIndicator.SetResourceReference(Border.BackgroundProperty, _workday ? "FloatingEnamelBrush" : "FloatingHeaderSelectedBrush");
-        CoastIndicator.CornerRadius = contrast ? new CornerRadius(5) : new CornerRadius(16);
+        CoastIndicator.CornerRadius = contrast && !_workday ? new CornerRadius(5) : new CornerRadius(16);
         TaskCard.Margin = !_workday ? new Thickness(45, 72, 47, 43)
             : contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
         FloatingHeaderSurface.Height = _workday ? 42 : 62;

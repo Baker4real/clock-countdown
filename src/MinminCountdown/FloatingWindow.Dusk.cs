@@ -112,7 +112,7 @@ public sealed partial class FloatingWindow
 
     private void SetClockLayout(FloatingCountdownView? view)
     {
-        _workday = view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
+        _workday = view?.ShowsWorkdayCompletion == true || view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
         _panorama = view is not null &&
             view.Rows.Count + (view.ShowsWorkdayCompletion ? 1 : 0) <= 2 &&
             SettingsRecoveryCompletedStatus.Visibility != Visibility.Visible;
@@ -144,7 +144,7 @@ public sealed partial class FloatingWindow
     {
         var contrast = ApplicationTheme.HighContrastEnabled;
         ApplyCoastScene(contrast, VisualTreeHelper.GetDpi(this).DpiScaleX);
-        CoastSignature.Visibility = _workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
+        CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable ? Visibility.Visible : Visibility.Collapsed;
         FloatingTitle.Margin = _coast ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
         FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
         FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingDuskSurfaceBrush" : "CardAltBrush");
@@ -194,6 +194,9 @@ public sealed partial class FloatingWindow
         FloatingStatusLine.VerticalAlignment = VerticalAlignment.Center;
         FloatingIncome.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         FloatingIncome.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
+        FloatingEncouragement.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
+        FloatingEncouragement.HorizontalAlignment = _coast ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        FloatingEncouragement.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         if (_clock is not null) _clock.Height = ClockHeight;
         UpdateFloatingBodyScrollBarPlacement();
     }

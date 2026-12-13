@@ -280,7 +280,7 @@ internal static partial class ValidationReport
             Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
-            encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
+            encouragement.Text == "辛苦啦，今晚好好休息。",
             "精确下班时刻必须替换为带当日封顶金额的收尾卡，且底栏改为鼓励语不重复金额。");
         var card = (Border)rows.Children[0];
         Require(window.FloatingRowsRebuildGenerationForValidation > beforeGeneration &&
@@ -317,7 +317,7 @@ internal static partial class ValidationReport
         Require(Descendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
-            encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
+            encouragement.Text == "辛苦啦，今晚好好休息。",
             "收尾卡遮罩后必须保留运行期遮罩且底栏不重复金额。");
         var pending = new Queue<AutomationPeer>();
         var seen = new HashSet<AutomationPeer>();
@@ -356,6 +356,7 @@ internal static partial class ValidationReport
         Require(HasCompletion() &&
             !Descendants<TextBlock>(rows).Any(text =>
                 text.Text.Contains("今日已赚", StringComparison.Ordinal) ||
+                string.Equals(text.Text, FloatingBottomStatus.ArrivalEncouragementText, StringComparison.Ordinal) ||
                 string.Equals(text.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal)) &&
             Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single() is { IsInvokable: false, IsVisible: false },
             "零薪资收尾不能伪造金额、重复鼓励文案或暴露遮罩按钮。");

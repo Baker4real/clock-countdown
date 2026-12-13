@@ -28,6 +28,7 @@ internal sealed record FloatingBottomStatusPresentation(
 internal static class FloatingBottomStatus
 {
     public const string CountdownEncouragementText = "加油！美好的事情正在靠近 ~";
+    public const string ArrivalEncouragementText = "辛苦啦，今晚好好休息。";
 
     public const string NotesEncouragementText = "Have a nice day!";
     public const string HiddenEarningsText = "今日已赚 ¥••••";

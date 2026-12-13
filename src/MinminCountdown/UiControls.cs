@@ -429,6 +429,18 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
 {
     private bool _isInvokable;
     private bool _pointerPressed;
+    private int _interactionVersion;
+
+    public InteractiveStatusTextBlock()
+    {
+        IsVisibleChanged += (_, _) => CancelInteraction();
+    }
+
+    internal void CancelInteraction()
+    {
+        _pointerPressed = false;
+        _interactionVersion++;
+    }
 
     internal event EventHandler? Invoked;
 
@@ -440,7 +452,7 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
             _isInvokable = value;
             if (!value)
             {
-                _pointerPressed = false;
+                CancelInteraction();
                 KeyboardFocusPolicy.Clear(this);
             }
             Focusable = value;
@@ -452,7 +464,7 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
 
     private void InvokeAction()
     {
-        if (IsInvokable && IsEnabled) Invoked?.Invoke(this, EventArgs.Empty);
+        if (IsInvokable && IsEnabled && IsVisible) Invoked?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -523,7 +535,12 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
                 throw new ElementNotEnabledException();
             }
 
-            owner.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(owner.InvokeAction));
+            // 底栏跨页复用同一个控件。排队后即使它再次可见，也不能替新一页解除遮罩。
+            var version = owner._interactionVersion;
+            owner.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+            {
+                if (version == owner._interactionVersion) owner.InvokeAction();
+            }));
         }
     }
 }

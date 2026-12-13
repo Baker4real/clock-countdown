@@ -28,6 +28,21 @@ internal static partial class FloatingDuskScenario
                 window.UpdateTime(time);
                 VerifyTram(window, folder, name, x);
                 if (name == "last-second") Require(Bounds(window.DuskTram, window.TaskWrap).Left < 222, "截止前一秒已提前停靠");
+                if (name == "arrival")
+                {
+                    var labels = VisualDescendants<TextBlock>(window.FloatingRows.Children[0]).Where(t => t.IsVisible).ToArray();
+                    Require(labels.Select(t => t.Text).SequenceEqual(new[] { "18:00 · 小屋站到了", "下班啦", "今日已赚 ¥••••" }) &&
+                        window.IncomeText == "辛苦啦，今晚好好休息。" && !window.CoastSignature.IsVisible,
+                        "收尾内容与底栏未交接：" + string.Join("/", labels.Select(t => t.Text)) + " / " + window.IncomeText);
+                    foreach (var label in labels)
+                    {
+                        var box = Bounds(label, window.TaskWrap);
+                        Require(Math.Abs(box.Left + box.Width / 2 - 260) < 1 && box.Top >= 104 && box.Bottom <= 200,
+                            $"到站信息应在站房上方居中：{label.Text} {box}");
+                    }
+                    var samples = ValidationReport.MeasureClockContrast(window.TaskWrap, labels.Append(window.FloatingEncouragement));
+                    File.WriteAllLines(Path.Combine(folder, "arrival-contrast.txt"), samples.Select(s => $"{s.Text} {s.Ink} {s.Background} {s.Ratio:F4} {s.Count}"));
+                }
             }
 
             Apply(fixture.Workspace, new SavePreferencesChange("Second", 0, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), window.Dispatcher);

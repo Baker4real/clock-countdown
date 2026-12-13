@@ -77,8 +77,30 @@ internal static class FloatingIssue366CountdownScenario
                     }
 
                     VerifyCompletionCard(card, floating, failures);
-                    VerifySecondaryRail(secondary, floating, failures);
+                    var coastMap = VisualDescendants<WpfPath>(secondary).Single();
+                    var separator = VisualDescendants<Border>(secondary).Single(b => b.Height == 1);
+                    Check(failures, "收尾次项用独立靛蓝地图矢量、单行定宽余量与细分线",
+                        coastMap.IsVisible && coastMap.Data is not null && coastMap.ActualWidth == 20 && coastMap.ActualHeight == 19 &&
+                        !coastMap.IsHitTestVisible && !coastMap.Focusable && coastMap.StrokeThickness == 1.4 &&
+                        BrushMatches(coastMap.Stroke, floating.FindResource("PlatformIndigoBrush") as Brush) &&
+                        separator.IsVisible && !separator.IsHitTestVisible && separator.ActualHeight == 1 &&
+                        BrushMatches(separator.Background, floating.FindResource("FloatingCoastRuleBrush") as Brush) &&
+                        VisualDescendants<Grid>(secondary).Any(g => Equals(g.Tag, FloatingWindow.RemainingBlocksTag) &&
+                            g.Width == 194 && Math.Abs(g.ActualWidth - 194) <= .5));
                     VerifyIncomeStableWidthHoverAndPrivacy(card, floating, failures);
+                    using (ApplicationTheme.OverrideHighContrastForValidation(true))
+                    {
+                        Settle(floating);
+                        Check(failures, "系统对比度收回海岸、次项地图与分隔线并保留原行及可读文字",
+                            !floating.DuskBay.IsVisible && !floating.DuskTram.IsVisible && !coastMap.IsVisible && !separator.IsVisible &&
+                            card.IsVisible && secondary.IsVisible && card.ActualHeight == 145 &&
+                            VisualDescendants<TextBlock>(card).All(t => t.IsVisible && t.Foreground is SolidColorBrush ink && ink.Color == SystemColors.WindowTextColor));
+                    }
+                    Settle(floating);
+                    Check(failures, "关闭系统对比度后原位恢复海湾、列车、次项装饰及字号",
+                        floating.DuskBay.IsVisible && floating.DuskTram.IsVisible && coastMap.IsVisible && separator.IsVisible &&
+                        card.IsVisible && secondary.IsVisible && card.ActualHeight == 193);
+                    VerifyCompletionCard(card, floating, failures);
 
                     var savedBytes = File.ReadAllBytes(fixture.SettingsPath);
                     workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
@@ -93,6 +115,11 @@ internal static class FloatingIssue366CountdownScenario
                         File.ReadAllBytes(fixture.SettingsPath).SequenceEqual(savedBytes) &&
                         workspace.Snapshot.Settings.Countdowns.Count == 1);
 
+                    workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
+                    Apply(workspace, new SaveCountdownChange(null, "导轨对照", FutureTargetUtc.AddDays(1), []));
+                    Settle(floating);
+                    Check(failures, "普通主项与普通次项保留各自导轨语义", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
+                    VerifySecondaryRail((Border)rows.Children[1], floating, failures);
                     // 筛选会重建行，配色切换则应就地更新当前可见的导轨。
                     var dayRail = Named<System.Windows.Shapes.Rectangle>(floating, "FloatingSecondaryCountdownRail");
                     var dayColor = ApplicationTheme.DayColorFor("MutedBrush");
@@ -112,20 +139,9 @@ internal static class FloatingIssue366CountdownScenario
                     {
                         Settle(floating);
                         CheckRail("系统对比度下", SystemColors.WindowTextColor, 1);
-                        var glow = VisualDescendants<Border>(rows).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionGlow");
-                        var badge = VisualDescendants<Border>(rows).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionBadge");
-                        Check(failures, "系统对比度隐藏微光与蜜桃徽章",
-                            glow?.Visibility == Visibility.Collapsed && badge?.Visibility == Visibility.Collapsed);
                     }
                     Settle(floating);
                     CheckRail("关闭系统对比度后", dayColor, 0.55);
-                    Check(failures, "关闭系统对比度后恢复微光与徽章",
-                        VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionGlow" && item.IsVisible) &&
-                        VisualDescendants<Border>(rows).Any(item => item.Name == "FloatingWorkdayCompletionBadge" && item.IsVisible));
-                    workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
-                    Apply(workspace, new SaveCountdownChange(null, "导轨对照", FutureTargetUtc.AddDays(1), []));
-                    Settle(floating);
-                    Check(failures, "普通主项与普通次项保留各自导轨语义", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
                     return true;
                 },
                 store: new SettingsStore(clock: new FixedClock(WorkEndUtc)));
@@ -144,41 +160,24 @@ internal static class FloatingIssue366CountdownScenario
     {
         var content = VisualDescendants<Grid>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionContent");
         var title = VisualDescendants<TextBlock>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionTitle");
-        var badge = VisualDescendants<Border>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionBadge");
-        var badgeText = VisualDescendants<TextBlock>(card).FirstOrDefault(item => item.Text == "辛苦啦 ♡");
         var time = VisualDescendants<TextBlock>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionTime");
-        var spark = VisualDescendants<WpfPath>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionSpark");
-        var glow = VisualDescendants<Border>(card).FirstOrDefault(item => item.Name == "FloatingWorkdayCompletionGlow");
-        Check(failures, "下班卡内容左右各 30 DIP，标题 24、徽章 15、固定下班时刻与休息副文案 13",
-            content is not null && content.Margin.Left == 30 && content.Margin.Right == 30 &&
-            title is not null && title.FontSize == 24 && title.FontWeight == FontWeights.SemiBold &&
-            badgeText?.FontSize == 15 && time?.FontSize == 13 &&
-            time.Text == "今天 18:00 已下班 · 好好休息一下吧");
-        Check(failures, "蜜桃徽章在标题右侧同占首行高且不可命中/聚焦",
-            badge is not null && badgeText is not null && title is not null &&
-            badge.Parent is Grid titleRow && ReferenceEquals(title.Parent, titleRow) &&
-            Grid.GetRow(titleRow) == 0 && Grid.GetColumn(title) == 0 && Grid.GetColumn(badge) == 1 &&
-            badge.VerticalAlignment == VerticalAlignment.Stretch &&
-            Math.Abs(badge.ActualHeight - titleRow.ActualHeight) <= 0.5 &&
-            Bounds(badge, card).Left >= Bounds(title, card).Right + 7.5 &&
-            !badge.IsHitTestVisible && !badge.Focusable && !badgeText.IsHitTestVisible);
-        Check(failures, "下班时刻副文案沿左阅读轴对齐且三行内容结构保持完整",
-            time?.Parent is Grid timeRow && Grid.GetRow(timeRow) == 1 &&
-            time.HorizontalAlignment == HorizontalAlignment.Left && content?.RowDefinitions.Count == 3);
-        Check(failures, "徽章包含真实 10x10 共享凹弧四芒星矢量而非旋转加号或字体图标",
-            spark is not null && spark.ActualWidth == 10 && spark.ActualHeight == 10 &&
-            ReferenceEquals(spark.Data, IconGeometries.Resolve(IconGeometries.Sparkle)) &&
-            spark.Fill is not null && spark.Stroke is not null &&
-            spark.RenderTransform == Transform.Identity && !spark.IsHitTestVisible);
-        Check(failures, "标题、徽章与副文案均保留在角色安全区内",
-            title is not null && badge is not null && time is not null &&
-            Bounds(title, floating).Right <= 396.5 && Bounds(badge, floating).Right <= 396.5 &&
-            Bounds(time, floating).Right <= 396.5);
-        Check(failures, "微光使用指定暖金奶油渐变且不可命中",
-            glow?.Background is LinearGradientBrush gradient &&
-            gradient.GradientStops.Select(stop => stop.Color).SequenceEqual(
-                new[] { ColorConverter.ConvertFromString("#FFFFFBF0"), ColorConverter.ConvertFromString("#FFFEF4DC") }.Cast<Color>()) &&
-            !glow.IsHitTestVisible);
+        var amount = VisualDescendants<InteractiveStatusTextBlock>(card).Single();
+        Check(failures, "收尾三行时刻、标题与金额使用 16/41/15 DIP 层级且无装饰色块",
+            content?.RowDefinitions.Count == 3 && card.ActualHeight == 193 &&
+            title is { Text: "下班啦", FontSize: 41, IsHitTestVisible: false, Focusable: false } && title.FontWeight == FontWeights.SemiBold &&
+            time is { Text: "18:00 · 小屋站到了", FontSize: 16, IsHitTestVisible: false, Focusable: false } &&
+            time.Typography.NumeralAlignment == FontNumeralAlignment.Tabular && amount.FontSize == 15 &&
+            VisualDescendants<Border>(card).All(b => b.Background is null || b.Background == Brushes.Transparent));
+        var labels = VisualDescendants<TextBlock>(card).Where(t => t.IsVisible).ToArray();
+        var bounds = labels.Select(t => Bounds(t, floating.TaskWrap)).ToArray();
+        Check(failures, "三行信息沿窗口中线依次显示，无重叠，远离角色与前景",
+            bounds.Length == 3 && bounds.All(b => b.Right <= 396.5 && b.Top >= 104 && b.Bottom <= 200 &&
+                Math.Abs(b.Left + b.Width / 2 - 260) < 1) &&
+            bounds[0].Bottom <= bounds[1].Top && bounds[1].Bottom <= bounds[2].Top);
+        Check(failures, "收尾前景与实拍底色对比度合格，底栏只留一句离站文案",
+            floating.FloatingEncouragement is { IsVisible: true, IsHitTestVisible: false, Text: "辛苦啦，今晚好好休息。" } &&
+            !floating.CoastSignature.IsVisible && !floating.FloatingIncome.IsVisible &&
+            ValidationReport.MeasureClockContrast(floating.TaskWrap, labels.Append(floating.FloatingEncouragement)).Count == 4);
     }
 
     private static void VerifySecondaryRail(Border secondary, FloatingWindow floating, ICollection<string> failures)
@@ -202,8 +201,8 @@ internal static class FloatingIssue366CountdownScenario
         ICollection<string> failures)
     {
         var income = VisualDescendants<InteractiveStatusTextBlock>(card).Single();
-        var normalBrush = floating.FindResource("FloatingDayMutedBrush") as Brush;
-        var hoverBrush = floating.FindResource("FloatingDayTextBrush") as Brush;
+        var normalBrush = floating.FindResource("PlatformIndigoBrush") as Brush;
+        var hoverBrush = floating.FindResource("FloatingClockInkBrush") as Brush;
         var family = income.FontFamily;
         var weight = income.FontWeight;
         var visibleText = income.Text;

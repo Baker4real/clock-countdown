@@ -32,6 +32,9 @@
     <Content Include="..\..\assets\floating-plush\dusk-mymelody.png" Link="assets\floating-plush\dusk-mymelody.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\dusk-kuromi.png" Link="assets\floating-plush\dusk-kuromi.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\dusk-petals.png" Link="assets\floating-plush\dusk-petals.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-spring.png" Link="assets\floating-plush\dusk-spring.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-autumn.png" Link="assets\floating-plush\dusk-autumn.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\assets\floating-plush\dusk-winter.png" Link="assets\floating-plush\dusk-winter.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-outer-shell.png" Link="assets\floating-plush\component-day-outer-shell.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-header-blank.png" Link="assets\floating-plush\component-day-header-blank.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\floating-plush\component-day-card-blank.png" Link="assets\floating-plush\component-day-card-blank.png" CopyToOutputDirectory="PreserveNewest" />

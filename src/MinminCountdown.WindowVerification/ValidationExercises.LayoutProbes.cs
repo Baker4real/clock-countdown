@@ -89,17 +89,18 @@ internal static partial class ValidationExercises
         {
             var window = Application.Current.Windows.OfType<SettingsRecoveryWindow>().Single();
             var body = ((Border)window.Content).Child as StackPanel;
-            var message = body!.Children.OfType<TextBlock>().Last();
+            var texts = body!.Children.OfType<TextBlock>().ToArray();
+            var message = texts.Last();
             var buttons = VisualDescendants<Button>(window).ToArray();
-            correct = message.Text.Contains("2031 年 1 月 2 日 11:04", StringComparison.Ordinal) &&
-                message.Text.Contains("北京时间", StringComparison.Ordinal) &&
+            correct = texts.Length == 2 && texts[0].Text == "可用备份：2031 年 1 月 2 日 11:04（北京时间）" &&
+                message.Text.Contains("替换当前设置", StringComparison.Ordinal) &&
                 message.Text.Contains("逐字节另存", StringComparison.Ordinal) &&
                 message.Text.Contains("若原文件可读", StringComparison.Ordinal) &&
                 !message.Text.Contains("原文件已另存", StringComparison.Ordinal) &&
                 message.Foreground is SolidColorBrush foreground &&
-                foreground.Color == Color.FromRgb(0x6B, 0x4A, 0x3C) &&
+                foreground.Color == Color.FromRgb(0x48, 0x43, 0x71) &&
                 ((Border)window.Content).Background is SolidColorBrush background &&
-                ApplicationTheme.MeetsContrast(foreground, background, 4.5) &&
+                texts.All(text => ApplicationTheme.MeetsContrast(background, text.Foreground, 4.5)) &&
                 buttons.Any(button => Equals(button.Content, "恢复备份并继续")) &&
                 buttons.Any(button => Equals(button.Content, "不改设置，退出"));
             inspected = true;
@@ -407,10 +408,10 @@ internal static partial class ValidationExercises
 
     public static bool ProbeSettingsRecoverySecondaryUsesCanvas()
     {
-        // 兼容既有报告字段名；#368 起实际断言 SecondaryCapsuleBrush 与共享 SecondaryButton。
-        var expected = ApplicationTheme.DayColorFor("SecondaryCapsuleBrush");
-        var failure = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: false);
-        var recoverable = SettingsRecoveryWindow.CreateForValidation("次级按钮暖白验证", canRecover: true);
+        // 兼容既有报告字段名，检查 #406 启动窗的珍珠白次级按钮。
+        var expected = ApplicationTheme.DayColorFor("PearlBrush");
+        var failure = SettingsRecoveryWindow.CreateForValidation("次级按钮珍珠白验证", canRecover: false);
+        var recoverable = SettingsRecoveryWindow.CreateForValidation("次级按钮珍珠白验证", canRecover: true);
         try
         {
             return UsesCanvasSecondary(failure, expected, expectExitIsDefault: true) &&
@@ -458,7 +459,7 @@ internal static partial class ValidationExercises
                    exitUsesCanvas &&
                    ReferenceEquals(exit.Style, window.FindResource("SecondaryButton")) &&
                    ReferenceEquals(recover.Style, window.FindResource("PrimaryButton")) &&
-                   Equals(recover.Background, window.FindResource("MainActionGradientBrush"));
+                   Equals(recover.Background, window.FindResource("FloatingEnamelBrush"));
         }
     }
 

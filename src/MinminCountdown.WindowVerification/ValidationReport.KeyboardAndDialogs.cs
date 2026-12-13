@@ -1204,7 +1204,7 @@ internal static partial class ValidationReport
                     recovery,
                     "SettingsRecovery",
                     "SettingsRecoveryContentRoot",
-                    "设置恢复",
+                    "设置暂时无法读取",
                     null,
                     "设置恢复排版验证正文",
                     null),
@@ -1214,7 +1214,7 @@ internal static partial class ValidationReport
                     "ActivationFailureContentRoot",
                     InstanceActivationFailureWindow.PromptHeading,
                     null,
-                    InstanceActivationFailureWindow.PromptMessage,
+                    InstanceActivationFailureWindow.Restart,
                     null)
             };
             var gates = ValidationExercises.EvaluateSecondaryWindowTypographyGates(

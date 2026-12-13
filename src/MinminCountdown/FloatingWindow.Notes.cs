@@ -21,8 +21,7 @@ public sealed partial class FloatingWindow
     private const double CalendarIndexDateStripHeight = 18;
     private const double CalendarIndexDateStripBodyGap = 4;
     private const double CalendarIndexCardVerticalInset = 9;
-    private const double CalendarIndexBodyRightMargin = 8;
-    private const double CalendarIndexRuleSpacing = 18;
+    private const double CalendarIndexBodyInset = 4;
     private const double CalendarIndexOverflowMenuWidth = 36;
     private const double CalendarIndexCheckboxSlotWidth = 36;
 
@@ -77,7 +76,6 @@ public sealed partial class FloatingWindow
 
     private FrameworkElement BuildCalendarIndexNoteCard(NoteRecord note, DateTimeOffset nowUtc, int rowIndex)
     {
-        var theme = ActiveTheme;
         var noteError = new TextBlock
         {
             FontSize = (double)FindResource("TypeCaptionFontSize"),
@@ -85,7 +83,7 @@ public sealed partial class FloatingWindow
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed
         };
-        noteError.SetResourceReference(TextBlock.ForegroundProperty, theme.ErrorBrushKey);
+        noteError.SetResourceReference(TextBlock.ForegroundProperty, "DuskDangerBrush");
         UiAccessibility.MarkLive(noteError);
 
         var completion = UiAccessibility.Name(
@@ -94,11 +92,10 @@ public sealed partial class FloatingWindow
                 Tag = note.Id,
                 Style = (Style)FindResource("CompletionCheckBox"),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
-                Margin = new Thickness(0, 0, 1, 0)
+                VerticalAlignment = VerticalAlignment.Stretch
             },
             $"完成便签 {note.Text}");
-        completion.SetResourceReference(Control.ForegroundProperty, theme.TextBrushKey);
+        completion.SetResourceReference(Control.ForegroundProperty, "DuskInkBrush");
         completion.SetValue(NoteControlRoleProperty, NoteControlRoleCompletion);
         if (_noteCardErrors.TryGetValue(note.Id, out var savedError))
         {
@@ -117,9 +114,10 @@ public sealed partial class FloatingWindow
             {
                 exit?.Dispose();
                 completion.IsChecked = false;
-                _noteCardErrors[note.Id] = result.Error;
-                SetNoteCardError(noteError, completion, result.Error);
-                SetNoteMessage(result.Error);
+                const string error = "保存失败，便签仍在。请重试。";
+                _noteCardErrors[note.Id] = error;
+                SetNoteCardError(noteError, completion, error);
+                SetNoteMessage(error);
                 completion.Focus();
             }
             else
@@ -139,9 +137,9 @@ public sealed partial class FloatingWindow
         var body = new StackPanel
         {
             Margin = new Thickness(
-                0,
+                CalendarIndexBodyInset,
                 CalendarIndexCardVerticalInset + CalendarIndexDateStripHeight + CalendarIndexDateStripBodyGap,
-                CalendarIndexBodyRightMargin,
+                CalendarIndexBodyInset,
                 CalendarIndexCardVerticalInset)
         };
         var noteText = new TextBlock
@@ -152,25 +150,22 @@ public sealed partial class FloatingWindow
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap
         };
-        noteText.SetResourceReference(TextBlock.ForegroundProperty, theme.TextBrushKey);
+        noteText.SetResourceReference(TextBlock.ForegroundProperty, "DuskInkBrush");
         body.Children.Add(noteText);
 
-        var nextReminder = NextReminderUtc(
-            _desktopWorkspace.Snapshot.Settings,
-            note,
-            nowUtc);
-        if (nextReminder is not null)
+        var reminderSummary = NoteReminderSummary(_desktopWorkspace.Snapshot.Settings, note, nowUtc);
+        if (reminderSummary.Length != 0)
         {
             var reminderText = new TextBlock
             {
-                Text = $"下次提醒：{DateDisplay.Deadline(nextReminder.Value)}",
+                Text = reminderSummary,
                 Margin = new Thickness(0, 4, 0, 0),
                 FontSize = (double)FindResource("TypeCaptionFontSize"),
                 LineHeight = 17,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                 TextWrapping = TextWrapping.Wrap
             };
-            reminderText.SetResourceReference(TextBlock.ForegroundProperty, theme.MutedBrushKey);
+            reminderText.SetResourceReference(TextBlock.ForegroundProperty, "PlatformIndigoBrush");
             body.Children.Add(reminderText);
         }
 
@@ -189,11 +184,7 @@ public sealed partial class FloatingWindow
 
         body.Children.Add(noteError);
 
-        var layout = new Grid
-        {
-            Background = CreateCalendarIndexRuleBrush(ThemeBrush(theme.BorderBrushKey)),
-            ClipToBounds = true
-        };
+        var layout = new Grid { ClipToBounds = true };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CalendarIndexCheckboxSlotWidth) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.ColumnDefinitions.Add(new ColumnDefinition
@@ -204,16 +195,16 @@ public sealed partial class FloatingWindow
         var overflowMenu = BuildNoteOverflowMenu(note);
         var dateStamp = CreateCalendarIndexDateStamp(note, rowIndex, out var stampTranslate);
         // #365：护板底沿与日期条同步，盖住卡片顶距、圆角缝以及日期条下沿外 2 DIP。
-        // 使用合成后的不透明卡色，避免半透明护板自身仍透出正文残字。
+        // 护板与纸面共用不透明底色，包括系统对比度实时换色。
         var stampGuard = new SilentDecorativeBorder
         {
             Height = CalendarIndexCardVerticalInset + CalendarIndexDateStripHeight + 2,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
-            Focusable = false,
-            Background = CreateCalendarIndexStickyGuardBrush()
+            Focusable = false
         };
+        stampGuard.SetResourceReference(Border.BackgroundProperty, "PearlBrush");
         AutomationProperties.SetAutomationId(stampGuard, "FloatingNoteDateStampGuard");
         Grid.SetColumn(body, 1);
         Grid.SetColumn(stampGuard, 1);
@@ -227,7 +218,7 @@ public sealed partial class FloatingWindow
         layout.Children.Add(stampGuard);
         layout.Children.Add(dateStamp);
 
-        // #359：统一半透明暖白矢量衬底；卡间距继续消费 SpacingUnit。
+        // 复用矢量卡片的边宽、圆角和高对比直角切换，便签使用独立纸色。
         var card = new Border
         {
             Child = layout,
@@ -240,6 +231,8 @@ public sealed partial class FloatingWindow
             UseLayoutRounding = true
         };
         ApplicationTheme.ApplyFloatingVectorCardSurface(card);
+        card.SetResourceReference(Border.BackgroundProperty, "PearlBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "FloatingCoastRuleBrush");
         NoteCompletionExit.SetCompletionIdentity(card, NoteCompletionExit.NoteIdentity(note.Id));
         card.PreviewKeyDown += (_, args) =>
         {
@@ -266,9 +259,9 @@ public sealed partial class FloatingWindow
     private readonly Dictionary<string, CachedNextReminder> _nextReminderCache = new(StringComparer.Ordinal);
     private long _nextReminderCacheMinute = long.MinValue;
 
-    private readonly record struct CachedNextReminder(DateTimeOffset? DueUtc, DateTimeOffset ComputedAtUtc);
+    private readonly record struct CachedNextReminder(string Text, DateTimeOffset? RefreshAtUtc, DateTimeOffset ComputedAtUtc);
 
-    private DateTimeOffset? NextReminderUtc(CountdownSettings settings, NoteRecord note, DateTimeOffset nowUtc)
+    private string NoteReminderSummary(CountdownSettings settings, NoteRecord note, DateTimeOffset nowUtc)
     {
         var minute = nowUtc.UtcTicks / TimeSpan.TicksPerMinute;
         if (minute != _nextReminderCacheMinute)
@@ -280,15 +273,22 @@ public sealed partial class FloatingWindow
         // 计算时已过去的提醒时刻（未处理的一次性或日历提醒）不再「到达」，只随状态变化或整分钟翻转更新。
         if (_nextReminderCache.TryGetValue(note.Id, out var cached) &&
             cached.ComputedAtUtc <= nowUtc &&
-            (cached.DueUtc is not { } dueUtc || dueUtc <= cached.ComputedAtUtc || nowUtc < dueUtc))
+            (cached.RefreshAtUtc is null || nowUtc < cached.RefreshAtUtc))
         {
-            return cached.DueUtc;
+            return cached.Text;
         }
 
         FloatingNextReminderComputationCountForValidation++;
-        var nextReminder = ReminderSchedule.GetNextDueUtc(settings, note, nowUtc);
-        _nextReminderCache[note.Id] = new CachedNextReminder(nextReminder, nowUtc);
-        return nextReminder;
+        // 每条规则的下一次由领域调度器决定，按北京时间依次呈现。已到期项仍可能等待处理，
+        // 所以缓存截止点取严格晚于当前时刻的第一项，而非列表的第一项。
+        var due = note.ReminderRules
+            .Select(rule => ReminderSchedule.GetNextDueUtc(settings,
+                note.ReminderRules.Count == 1 ? note : note with { ReminderRules = [rule] }, nowUtc))
+            .OfType<DateTimeOffset>().Order().ToArray();
+        var text = due.Length == 0 ? string.Empty : "下次提醒：" + string.Join("、", due.Select(DateDisplay.Deadline));
+        var next = Array.FindIndex(due, value => value > nowUtc);
+        _nextReminderCache[note.Id] = new CachedNextReminder(text, next < 0 ? null : due[next], nowUtc);
+        return text;
     }
 
     private void RefreshAfterStateChange()
@@ -396,7 +396,7 @@ public sealed partial class FloatingWindow
                 Height = CalendarIndexOverflowMenuWidth,
                 MinWidth = CalendarIndexOverflowMenuWidth,
                 Padding = new Thickness(0),
-                Margin = new Thickness(0, 0, 2, 0),
+                Margin = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 FocusVisualStyle = null,
@@ -404,7 +404,7 @@ public sealed partial class FloatingWindow
                 Content = overflowIcon
             },
             $"更多操作：编辑或删除便签 {note.Text}");
-        trigger.SetResourceReference(Control.ForegroundProperty, ActiveTheme.MutedBrushKey);
+        trigger.SetResourceReference(Control.ForegroundProperty, "PlatformIndigoBrush");
         trigger.SetValue(NoteControlRoleProperty, NoteControlRoleOverflow);
 
         var pointerOpening = false;
@@ -487,15 +487,20 @@ public sealed partial class FloatingWindow
             Placement = PlacementMode.Bottom,
             VerticalOffset = 4
         };
-        SharedMenuStyles.Apply(menu);
+        var editItem = new MenuItem { Header = "编辑", MinWidth = 108 };
+        var deleteItem = new MenuItem { Header = "删除", MinWidth = 108 };
+        SharedMenuStyles.Apply(menu, () => ApplyNoteMenuPalette(menu, editItem));
+        // 原生菜单是单独的 HWND，宿主隐藏不会自动撤掉菜单捕获。
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) CloseNoteOverflowMenu(immediate: true);
+        };
         // 交由 PopupMotionBehavior 统一驱动进入/退出动效，避免叠加 WPF 自带菜单动画。
         menu.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
         PopupMotionBehavior.AttachContextMenu(menu);
         AutomationProperties.SetAutomationId(menu, "FloatingNoteOverflowMenu");
 
-        var editItem = new MenuItem { Header = "编辑" };
         AutomationProperties.SetAutomationId(editItem, "FloatingNoteOverflowMenuEdit");
-        var deleteItem = new MenuItem { Header = "删除" };
         AutomationProperties.SetAutomationId(deleteItem, "FloatingNoteOverflowMenuDelete");
         SharedMenuStyles.ApplyVectorIcon(editItem, menu, IconGeometries.Pencil);
         SharedMenuStyles.ApplyVectorIcon(deleteItem, menu, IconGeometries.Trash);
@@ -524,6 +529,7 @@ public sealed partial class FloatingWindow
         };
 
         menu.Items.Add(editItem);
+        menu.Items.Add(new Separator());
         menu.Items.Add(deleteItem);
 
         menu.Opened += (_, _) =>
@@ -616,6 +622,25 @@ public sealed partial class FloatingWindow
         _noteOverflowEditItem = editItem;
         _noteOverflowDeleteItem = deleteItem;
         return menu;
+    }
+
+    private static void ApplyNoteMenuPalette(ContextMenu menu, MenuItem edit)
+    {
+        // 共享模板已写入系统色。仅日间覆盖便签菜单本地资源，不影响托盘与提醒菜单。
+        if (ApplicationTheme.HighContrastEnabled)
+        {
+            edit.Resources.Remove("MainActionBrush");
+            edit.Resources.Remove("MainActionTextBrush");
+            return;
+        }
+        var resources = Application.Current.Resources;
+        menu.Resources["OverlaySurfaceBrush"] = resources["PearlBrush"];
+        menu.Resources["OverlayBorderBrush"] = resources["FloatingCoastRuleBrush"];
+        menu.Resources["PeachLineBrush"] = resources["FloatingCoastRuleBrush"];
+        menu.Resources["InkBrush"] = resources["DuskInkBrush"];
+        menu.Resources["DangerBrush"] = resources["DuskDangerBrush"];
+        edit.Resources["MainActionBrush"] = resources["LavenderMistBrush"];
+        edit.Resources["MainActionTextBrush"] = resources["DuskInkBrush"];
     }
 
     private static void WireOverflowMenuItemSpaceActivation(MenuItem item)
@@ -794,7 +819,7 @@ public sealed partial class FloatingWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Top,
             Height = CalendarIndexDateStripHeight,
-            Margin = new Thickness(0, CalendarIndexCardVerticalInset, CalendarIndexBodyRightMargin, 0),
+            Margin = new Thickness(CalendarIndexBodyInset, CalendarIndexCardVerticalInset, CalendarIndexBodyInset, 0),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(7, 0, 7, 0),
             IsHitTestVisible = false,
@@ -814,20 +839,6 @@ public sealed partial class FloatingWindow
         return dateStamp;
     }
 
-    private SolidColorBrush CreateCalendarIndexStickyGuardBrush()
-    {
-        var card = ((SolidColorBrush)FindResource("FloatingVectorCardBrush")).Color;
-        var backdrop = ((SolidColorBrush)FindResource("BackgroundBrush")).Color;
-        var alpha = card.A / 255d;
-        var opaqueCard = Color.FromRgb(
-            (byte)Math.Round(card.R * alpha + backdrop.R * (1 - alpha)),
-            (byte)Math.Round(card.G * alpha + backdrop.G * (1 - alpha)),
-            (byte)Math.Round(card.B * alpha + backdrop.B * (1 - alpha)));
-        var brush = new SolidColorBrush(opaqueCard);
-        brush.Freeze();
-        return brush;
-    }
-
     private static DateTime? CalendarIndexDate(NoteRecord note)
     {
         if (note.Date is not null &&
@@ -842,44 +853,5 @@ public sealed partial class FloatingWindow
         }
 
         return null;
-    }
-
-    // 横线是由主题线色合成的 DrawingBrush，不能引用资源键；配色替换后为现有卡片重建，卡片实例保留。
-    private void RefreshCalendarIndexRuleBrushes()
-    {
-        var lineBrush = ThemeBrush(ActiveTheme.BorderBrushKey);
-        foreach (var entry in _noteDateStampStickyEntries)
-        {
-            if (entry.Card.Child is Grid layout)
-            {
-                layout.Background = CreateCalendarIndexRuleBrush(lineBrush);
-            }
-            entry.StampGuard.Background = CreateCalendarIndexStickyGuardBrush();
-        }
-    }
-
-    private static DrawingBrush CreateCalendarIndexRuleBrush(Brush lineBrush)
-    {
-        var tile = new Rect(
-            0,
-            0,
-            CalendarIndexNoteCardWidth,
-            CalendarIndexRuleSpacing);
-        var rule = new GeometryDrawing(
-            null,
-            new Pen(lineBrush, 1),
-            new LineGeometry(
-                new Point(0, CalendarIndexRuleSpacing - 0.5),
-                new Point(CalendarIndexNoteCardWidth, CalendarIndexRuleSpacing - 0.5)));
-        return new DrawingBrush(rule)
-        {
-            Viewbox = tile,
-            ViewboxUnits = BrushMappingMode.Absolute,
-            Viewport = tile,
-            ViewportUnits = BrushMappingMode.Absolute,
-            TileMode = TileMode.Tile,
-            Stretch = Stretch.Fill,
-            Opacity = 0.24
-        };
     }
 }

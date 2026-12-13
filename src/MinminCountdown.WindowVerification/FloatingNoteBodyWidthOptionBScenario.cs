@@ -39,13 +39,13 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "次日卡片正文：验证蓝色 pastel 轮换与统一暖白矢量卡底。",
+                "次日卡片正文：验证蓝色 pastel 轮换与珍珠白纸面。",
                 new DateTime(2030, 7, 14),
                 Array.Empty<string>(),
                 floating.Dispatcher);
             SaveNoteWithDate(
                 workspace,
-                "第三张卡片正文：验证绿色 pastel 轮换与统一暖白矢量卡底。",
+                "第三张卡片正文：验证绿色 pastel 轮换与珍珠白纸面。",
                 new DateTime(2030, 7, 13),
                 Array.Empty<string>(),
                 floating.Dispatcher);
@@ -77,7 +77,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
             // 1. 卡片总体几何、安全区与 3 列布局（36 / 245 / 36）。
             var expectedRadiusChip = (CornerRadius)Application.Current.FindResource("RadiusChip");
-            var expectedCardBg = (SolidColorBrush)Application.Current.FindResource("FloatingVectorCardBrush");
+            var expectedCardBg = (SolidColorBrush)Application.Current.FindResource("PearlBrush");
             var stampBgKeys = new[] { "StampPinkBrush", "StampBlueBrush", "StampGreenBrush" };
             var stampFgKeys = new[] { "StampPinkTextBrush", "StampBlueTextBrush", "StampGreenTextBrush" };
 
@@ -90,8 +90,8 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                     card.ActualHeight >= 71.5 &&
                     cardBounds.Right <= 396.5);
 
-                Check(failures, $"卡#{index + 1} 使用统一半透明暖白矢量衬底",
-                    BrushColorEquals(card.Background, expectedCardBg.Color));
+                Check(failures, $"卡#{index + 1} 使用不透明珍珠白纸面",
+                    expectedCardBg.Color.A == 255 && BrushColorEquals(card.Background, expectedCardBg.Color));
 
                 var layout = card.Child as Grid;
                 if (layout is null)
@@ -122,10 +122,10 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                     bodyText is not null &&
                     Math.Abs(bodyText.ActualWidth - 237) <= 1.0 &&
                     Math.Abs(layout.ColumnDefinitions[1].ActualWidth - bodyText.ActualWidth - 8) <= 0.5 &&
-                    body.Margin == new Thickness(0, 31, 8, 9));
+                    body.Margin == new Thickness(4, 31, 4, 9));
 
                 Check(failures, $"卡#{index + 1} 勾选槽 ≥36 DIP、…触发器 36×36 DIP",
-                    completion.ActualWidth >= 34 &&
+                    completion.ActualWidth >= 36 &&
                     completion.ActualHeight >= 36 &&
                     Math.Abs(overflow.ActualWidth - 36) <= 0.5 &&
                     Math.Abs(overflow.ActualHeight - 36) <= 0.5);
@@ -137,7 +137,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 Check(failures, $"卡#{index + 1} 上缘日期条 18×237 DIP、RadiusChip(5)、边框 1、内边距 7,0,7,0、ZIndex≥1 且不可命中/聚焦",
                     Math.Abs(dateStamp.ActualHeight - 18) <= 0.5 &&
                     Math.Abs(dateStamp.ActualWidth - 237) <= 1.0 &&
-                    dateStamp.Margin == new Thickness(0, 9, 8, 0) &&
+                    dateStamp.Margin == new Thickness(4, 9, 4, 0) &&
                     dateStamp.CornerRadius == expectedRadiusChip &&
                     dateStamp.BorderThickness == new Thickness(1) &&
                     dateStamp.Padding == new Thickness(7, 0, 7, 0) &&

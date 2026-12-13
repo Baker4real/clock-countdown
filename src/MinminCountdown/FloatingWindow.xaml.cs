@@ -556,7 +556,6 @@ public sealed partial class FloatingWindow : Window
             completionBadge.Visibility = decorationVisibility;
         }
         SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("DuskInkBrush");
-        RefreshCalendarIndexRuleBrushes();
         ApplyPlushSceneTheme(nextTheme);
         ArrangeClockScene();
     }
@@ -1230,7 +1229,7 @@ public sealed partial class FloatingWindow : Window
         {
             foreach (var note in snapshot.VisibleActiveNotes)
             {
-                var nextReminder = NextReminderUtc(snapshot.Settings, note, nowUtc);
+                var reminderSummary = NoteReminderSummary(snapshot.Settings, note, nowUtc);
                 entries.Add(string.Join("\u001e", new[]
                 {
                     note.Id,
@@ -1238,7 +1237,7 @@ public sealed partial class FloatingWindow : Window
                     note.Date ?? string.Empty,
                     note.IsCompleted.ToString(),
                     string.Join(",", note.TagIds),
-                    nextReminder?.UtcTicks.ToString(CultureInfo.InvariantCulture) ?? "-",
+                    reminderSummary,
                     _noteCardErrors.TryGetValue(note.Id, out var error) ? error : string.Empty
                 }));
             }

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using MinminCountdown.Core;
 using MinminCountdown.WindowVerification;
 using static MinminCountdown.WindowValidationInput;
@@ -20,15 +21,45 @@ internal static partial class ValidationReport
         private static readonly DateTimeOffset Now = new(2030, 7, 17, 8, 31, 24, TimeSpan.Zero);
         private const string Mask = "今日已赚 ¥••••";
 
-        internal static (bool Passed, string Explanation) Run(ApplicationTheme theme)
+        internal static void RunCards(ApplicationTheme theme) => Run(theme, (fixture, store, seed, folder) =>
+        {
+            var window = fixture.Floating;
+            var cards = CaptureFloatingNoteCardBindings(window.FloatingRows, seed.Notes.ToDictionary(n => n.Id));
+            Require(cards.Count == 14 && CalendarIndexStampTexts(cards[^1].Card).SequenceEqual(["无日期"]), "便签数量或无日期状态错误");
+            var errors = new List<string>();
+            void Probe(Action probe)
+            {
+                try { probe(); }
+                catch (InvalidOperationException error) { errors.Add(error.Message); }
+            }
+            Snapshot(window, folder, "04-cards");
+            Probe(() => VerifyColumns(cards, window.TaskWrap, seed.Tags));
+            Probe(() => Require(cards.All(c => c.Card.Background is SolidColorBrush { Color: { R: 255, G: 254, B: 253, A: 255 } } &&
+                c.BodyText.Foreground is SolidColorBrush { Color: { R: 49, G: 52, B: 86, A: 255 } }), "便签应为珍珠白纸面与暮蓝正文"));
+            Probe(() => VerifyHandoff(window, cards, folder));
+            var scroll = window.FloatingBodyScroller;
+            var reminder = cards[6].ReminderText ?? throw new InvalidOperationException("缺少提醒");
+            window.ScrollBodyForValidation(scroll.VerticalOffset + BoundsIn(reminder, scroll).Top - 28);
+            Snapshot(window, folder, "04-reminders");
+            window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
+            Probe(() => VerifyMenuInterruption(window, More(cards[^1]), folder));
+            if (!window.IsVisible) window.Show();
+            window.Activate();
+            window.CloseNoteOverflowMenu(immediate: true);
+            Probe(() => VerifyCompletion(fixture, store, folder));
+            Probe(() => VerifyLaterReminderEdit(fixture, seed.Notes[6]));
+            if (errors.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+        });
+
+        private static void Run(ApplicationTheme theme, Action<DualWindowValidationFixture, SettingsStore, CountdownSettings, string> exercise)
         {
             var seed = Seed();
             var store = new SettingsStore(clock: new ValidationClock(Now));
             try
             {
-                using var motion = ApplicationTheme.OverrideAnimationPreferenceForValidation(false);
+                using var motion = ApplicationTheme.OverrideAnimationPreferenceForValidation(true);
                 theme.Apply();
-                return DualWindowValidationFixture.Run("floating-reading", fixture =>
+                DualWindowValidationFixture.Run("floating-reading", fixture =>
                 {
                     fixture.WriteTemporaryFile("holiday-cache/2030.json", FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(2030));
                     var load = fixture.Calendar.RefreshAsync(Now, CancellationToken.None);
@@ -38,15 +69,14 @@ internal static partial class ValidationReport
                     var window = fixture.Floating;
                     window.Activate();
                     window.UpdateTime(Now);
+                    window.SettleScrollContextForValidation();
                     var folder = Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "logs", "ui-captures",
                         $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue387")).FullName;
                     try
                     {
                         SelectTab(window, window.FloatingNotesButton);
-                        VerifyReading(window, seed, folder);
-                        VerifyCompletion(fixture, store, folder);
-                        VerifyEmptyAndCommands(fixture, store, folder);
-                        return (true, "便签长卡、吸顶交接、固定命令与菜单中断");
+                        exercise(fixture, store, seed, folder);
+                        return true;
                     }
                     finally
                     {
@@ -119,25 +149,9 @@ internal static partial class ValidationReport
             MeasureClockContrast(root, [cards[0].BodyText, income]);
             VerifyColumns(cards, root, seed.Tags);
 
-            var current = cards[6];
-            var next = cards[7];
-            var middle = BoundsIn(current.Card, viewport).Top + 48;
-            var edge = BoundsIn(current.Card, viewport).Bottom - current.DateStamp.ActualHeight / 2;
-            var after = BoundsIn(next.Card, viewport).Top + 48;
-            foreach (var offset in new[] { middle, edge, after, edge, middle })
-            {
-                window.ScrollBodyForValidation(offset);
-                Require(Math.Abs(scroll.VerticalOffset - offset) <= .5, $"滚动未到达 {offset}");
-                var first = offset == after ? next : current;
-                var stamp = BoundsIn(first.DateStamp, viewport);
-                var card = BoundsIn(first.Card, viewport);
-                Require(card.Contains(stamp) && (offset == edge ? stamp.Top < 0 && stamp.Bottom <= card.Bottom : Math.Abs(stamp.Top) <= .5),
-                    $"{first.Note.Id} 日期未随本卡交接 offset={offset} stamp={stamp} card={card}");
-                if (offset == edge)
-                    Require(BoundsIn(next.DateStamp, viewport).Top >= BoundsIn(next.Card, viewport).Top, "下一张日期越过本卡顶缘");
-            }
+            VerifyHandoff(window, cards, folder);
             Capture("04-middle");
-            var trigger = More(current);
+            var trigger = More(cards[6]);
             RequireHit(window, trigger);
             Require(Keyboard.Focus(trigger) == trigger, "中段更多按钮未获焦");
             window.SettleScrollContextForValidation();
@@ -156,6 +170,30 @@ internal static partial class ValidationReport
             Require(Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= .5 &&
                 FloatingLongNoteAnchorReachable(last, viewport, "Bottom"), "末卡不可达");
             VerifyMenuInterruption(window, Descendants<Button>(last).Single(), folder);
+        }
+
+        private static void VerifyHandoff(FloatingWindow window, IReadOnlyList<FloatingNoteCardBinding> cards, string folder)
+        {
+            var scroll = window.FloatingBodyScroller;
+            var viewport = Descendants<ScrollContentPresenter>(scroll).Single();
+            var current = cards[6];
+            var next = cards[7];
+            var middle = BoundsIn(current.Card, viewport).Top + 48;
+            var edge = BoundsIn(current.Card, viewport).Bottom - current.DateStamp.ActualHeight / 2;
+            var after = BoundsIn(next.Card, viewport).Top + 48;
+            foreach (var offset in new[] { middle, edge, after, edge, middle })
+            {
+                window.ScrollBodyForValidation(offset);
+                Require(Math.Abs(scroll.VerticalOffset - offset) <= .5, $"滚动未到达 {offset}");
+                var first = offset == after ? next : current;
+                var stamp = BoundsIn(first.DateStamp, viewport);
+                var card = BoundsIn(first.Card, viewport);
+                Require(card.Contains(stamp) && (offset == edge ? stamp.Top < 0 && stamp.Bottom <= card.Bottom : Math.Abs(stamp.Top) <= .5),
+                    $"{first.Note.Id} 日期未随本卡交接 offset={offset} stamp={stamp} card={card}");
+                if (offset == edge)
+                    Require(BoundsIn(next.DateStamp, viewport).Top >= BoundsIn(next.Card, viewport).Top, "下一张日期越过本卡顶缘");
+            }
+            Snapshot(window, folder, "04-sticky");
         }
 
         private static void VerifyColumns(IReadOnlyList<FloatingNoteCardBinding> cards, Grid root, IReadOnlyList<TagRecord> tags)
@@ -185,7 +223,8 @@ internal static partial class ValidationReport
                 chips.Select(c => c.Uid).Order().SequenceEqual(tags.Select(t => t.Id).Order()) &&
                 chips.All(c => c.IsVisible && BoundsIn(c, root).Top >= BoundsIn(reminder, root).Bottom &&
                     BoundsIn(longCard.Body, root).Contains(BoundsIn(c, root))) &&
-                chips.Select(c => BoundsIn(c, root).Top).Distinct().Count() > 1, "140 字正文、双提醒或多标签未完整换行");
+                chips.Select(c => BoundsIn(c, root).Top).Distinct().Count() > 1,
+                $"140 字正文、双提醒或多标签未完整换行：{text.Text.Length} 字，{reminder?.Text}，{chips.Length} 标签");
         }
 
         private static Button More(FloatingNoteCardBinding card) => Descendants<Button>(card.Card).Single();
@@ -234,18 +273,27 @@ internal static partial class ValidationReport
                 "末卡菜单对象或命令错误");
             using (AcquireContextMenuInputForValidation(menu))
             {
+                var edit = menu.Items.OfType<MenuItem>().First();
+                if (!edit.IsKeyboardFocused)
+                {
+                    Keyboard.Focus(menu);
+                    RaiseKey(menu, Key.Down);
+                    window.SettleScrollContextForValidation();
+                }
+                Require(edit.IsKeyboardFocused && edit.IsHighlighted, "末卡菜单首项未获得焦点");
                 WriteNewPng(Path.Combine(folder, "33-menu.png"), RenderVisualToBitmap(menu,
                     (int)Math.Ceiling(menu.ActualWidth), (int)Math.Ceiling(menu.ActualHeight)));
                 window.Hide();
                 window.SettleScrollContextForValidation();
                 Require(!menu.IsOpen && menu.PlacementTarget is null && !menu.IsMouseCaptureWithin &&
-                    !menu.IsKeyboardFocusWithin && window.FindActiveNoteOverflowMenu() is null, "隐藏后菜单仍持有命中层或焦点");
+                    !menu.IsKeyboardFocusWithin && window.FindActiveNoteOverflowMenu() is null,
+                    $"隐藏后菜单仍持有命中层或焦点 open={menu.IsOpen} placement={menu.PlacementTarget} capture={menu.IsMouseCaptureWithin} focus={menu.IsKeyboardFocusWithin}");
             }
             window.Show();
             window.Activate();
             window.SettleScrollContextForValidation();
             Require(window.FindActiveNoteOverflowMenu() is null, "恢复后重新打开了旧菜单");
-            Footer(window);
+            RequireHit(window, window.FloatingAddNoteToggle);
         }
 
         private static void VerifyCompletion(DualWindowValidationFixture fixture, SettingsStore store, string folder)
@@ -253,6 +301,8 @@ internal static partial class ValidationReport
             var window = fixture.Floating;
             window.ScrollBodyForValidation(0);
             var rows = window.FloatingRows;
+            NoteCompletionExit? Exit() => AdornerLayer.GetAdornerLayer(window.FloatingBodyScroller)?
+                .GetAdorners(window.FloatingBodyScroller)?.OfType<NoteCompletionExit>().SingleOrDefault();
             var first = rows.Children.OfType<Border>().First();
             var check = Descendants<CheckBox>(first).Single();
             RequireHit(window, check);
@@ -260,30 +310,48 @@ internal static partial class ValidationReport
             Directory.CreateDirectory(blocker);
             try
             {
-                Require(ClickForFocusValidation(check), "完成指针未命中");
+                Require(ClickForFocusValidation(check, pumpAfterRelease: false) && Exit() is null, "完成指针未命中或失败时提前离场");
                 window.SettleScrollContextForValidation();
                 var error = AutomationProperties.GetHelpText(check);
                 Require(check.IsChecked == false && check.IsKeyboardFocused && rows.Children.Contains(first) &&
                     !string.IsNullOrWhiteSpace(error) && Descendants<TextBlock>(first).Any(t => t.IsVisible && t.Text == error) &&
                     fixture.Workspace.UndoOffer is null && !store.Load(fixture.SettingsPath).Settings.Notes.Single(n => n.Id == "trip-1").IsCompleted &&
-                    AdornerLayer.GetAdornerLayer(window.FloatingBodyScroller)?.GetAdorners(window.FloatingBodyScroller)?.OfType<NoteCompletionExit>().Any() != true,
+                    Exit() is null,
                     "写入失败未保留原卡、错误和重试焦点，或提前离场");
                 Snapshot(window, folder, "04-write-error");
             }
             finally { Directory.Delete(blocker, recursive: false); }
 
-            var oldTop = BoundsIn(first, window.TaskWrap).Top;
-            Require(ClickForFocusValidation(check), "无法从原卡重试");
+            var oldTop = BoundsIn(first, window.FloatingBodyScroller).Top;
+            Require(ClickForFocusValidation(check, pumpAfterRelease: false) && Exit() is { IsHitTestVisible: false }, "无法从原卡重试或未产生离场层");
+            Require(WaitUntil(window.Dispatcher, () => Exit() is null), "完成后离场未结束");
             window.SettleScrollContextForValidation();
             var next = rows.Children.OfType<Border>().First();
-            Require(store.Load(fixture.SettingsPath).Settings.Notes.Single(n => n.Id == "trip-1").IsCompleted &&
-                fixture.Workspace.UndoOffer?.Surface == WorkspaceUndoSurface.Floating &&
-                Descendants<CheckBox>(rows).Count() == 13 && Descendants<CheckBox>(next).Single().Tag is "trip-2" &&
-                Math.Abs(BoundsIn(next, window.TaskWrap).Top - oldTop) <= .5, "重试未落盘或次卡未原位补齐");
+            var top = BoundsIn(next, window.FloatingBodyScroller).Top;
             Snapshot(window, folder, "04-completed");
+            Require(store.Load(fixture.SettingsPath).Settings.Notes.Single(n => n.Id == "trip-1").IsCompleted &&
+                fixture.Workspace.UndoOffer?.Surface == WorkspaceUndoSurface.Floating, "重试未落盘或未提供撤销");
+            Require(Descendants<CheckBox>(rows).Count() == 13 && Descendants<CheckBox>(next).Single().Tag is "trip-2", "重试后补位顺序错误");
+            Require(Math.Abs(top - oldTop) <= .5, $"重试后次卡未原位补齐 {oldTop} -> {top}");
             Require(InvokeButton(window.FloatingDeleteUndoButton), "无法撤销完成");
             window.SettleScrollContextForValidation();
             Require(Descendants<CheckBox>(rows).Count() == 14, "撤销未恢复原列表");
+        }
+
+        private static void VerifyLaterReminderEdit(DualWindowValidationFixture fixture, NoteRecord original)
+        {
+            var window = fixture.Floating;
+            var workspace = fixture.Workspace;
+            var updated = new AbsoluteOnceReminderRule("return", new DateTimeOffset(2030, 7, 20, 13, 15, 0, TimeSpan.Zero));
+            EmptyStateScenarioSupport.Apply(workspace, new SaveNoteChange(original.Id, original.Text, new DateTime(2030, 7, 13),
+                false, original.TagIds, [updated, original.ReminderRules[1]]), window.Dispatcher);
+            var cards = CaptureFloatingNoteCardBindings(window.FloatingRows, workspace.Snapshot.Settings.Notes.ToDictionary(n => n.Id));
+            var summary = cards.Single(c => c.Note.Id == original.Id).ReminderText?.Text;
+            Require(summary is not null && summary.StartsWith("下次提醒：7 月 19 日 18:00", StringComparison.Ordinal) &&
+                summary.Contains("7 月 20 日 21:15") && !summary.Contains("19:00"), $"仅编辑第二条提醒未刷新 {summary}");
+            var count = window.FloatingNextReminderComputationCountForValidation;
+            window.UpdateTime(Now.AddSeconds(2));
+            Require(window.FloatingNextReminderComputationCountForValidation == count, "同一分钟稳定刷新重算了提醒");
         }
 
         private static void VerifyEmptyAndCommands(DualWindowValidationFixture fixture, SettingsStore store, string folder)

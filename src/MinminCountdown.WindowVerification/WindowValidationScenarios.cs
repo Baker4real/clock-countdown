@@ -5318,9 +5318,9 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
                         window.TryFindResource(stampPaletteKeys[pair.index % stampPaletteKeys.Length])));
             var cardSurfacesUseUnifiedVector =
                 cards.Count >= 3 &&
-                cards.All(card => BrushMatchesResource(
+                cards.All(card => card.Opacity == 1 && BrushMatchesResource(
                     card.Background,
-                    window.TryFindResource("FloatingVectorCardBrush")));
+                    window.TryFindResource("PearlBrush")));
 
             var tagResult = Workspace.Apply(new CreateTagChange(
                 $"悬浮探针-{Guid.NewGuid():N}"[..17],

@@ -68,7 +68,7 @@ internal static class FloatingVectorCardSurfaceScenario
                 Check(failures, $"八张便签均使用统一矢量衬底（actual={cards.Length}）", cards.Length == 8);
                 foreach (var card in cards)
                 {
-                    VerifyDaySurface(card, "便签卡", failures);
+                    VerifyNotePaper(card, failures);
                 }
 
                 var scroller = Required<ScrollViewer>(floating, "FloatingBodyScroller");
@@ -124,7 +124,7 @@ internal static class FloatingVectorCardSurfaceScenario
                 Settle(floating);
                 foreach (var card in cards)
                 {
-                    VerifyDaySurface(card, "高对比关闭后恢复便签卡", failures);
+                    VerifyNotePaper(card, failures);
                 }
                 return true;
             });
@@ -178,6 +178,20 @@ internal static class FloatingVectorCardSurfaceScenario
             surface.CornerRadius == new CornerRadius(12) &&
             surface.BorderThickness == new Thickness(1) &&
             surface.Opacity == 1.0);
+    }
+
+    private static void VerifyNotePaper(Border card, ICollection<string> failures)
+    {
+        var paper = ParseColor("#FFFEFD");
+        Check(failures, "便签卡使用珍珠白、12 DIP 圆角、1 DIP 海岸线色且无透明度叠加",
+            card.Background is SolidColorBrush { IsFrozen: true } && BrushColorEquals(card.Background, paper) &&
+            BrushColorEquals(card.BorderBrush, ParseColor("#E0CED7")) && card.CornerRadius == new CornerRadius(12) &&
+            card.BorderThickness == new Thickness(1) && card.Opacity == 1.0);
+        foreach (var key in new[] { "DuskInkBrush", "PlatformIndigoBrush", "DuskDangerBrush" })
+        {
+            var ink = ((SolidColorBrush)Application.Current.FindResource(key)).Color;
+            Check(failures, $"{key} 在便签纸面上达到文字对比度", ContrastRatio(ink, paper) >= (key == "DuskInkBrush" ? 7 : 4.5));
+        }
     }
 
     private static void VerifyContrastCards(

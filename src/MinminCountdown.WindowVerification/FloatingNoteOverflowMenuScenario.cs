@@ -16,7 +16,7 @@ using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
 namespace MinminCountdown.WindowVerification;
 
-// #319：悬浮窗便签「…」菜单改用懒创建并复用的共享暖粉原生 ContextMenu / MenuItem（#309），
+// #319：悬浮窗便签「…」菜单懒创建并复用原生 ContextMenu / MenuItem（#309），
 // 验证零预创建弹层与按钮、原生 Menu/MenuItem 自动化角色与名称、高对比、方向键/Enter/Space/Esc/点外部、
 // 确认与 10 秒撤销、卡片 Delete 行为不变，以及指针动效、键盘即时与减弱动画即时。
 internal static class FloatingNoteOverflowMenuScenario
@@ -87,9 +87,9 @@ internal static class FloatingNoteOverflowMenuScenario
             Require(menu1 is { IsOpen: true }, "按 Enter 打开「…」按钮后未出现原生 ContextMenu。");
             ContextMenu menu = menu1!;
             IDisposable? menuInput = null;
+            var items = menu.Items.OfType<MenuItem>().ToArray();
             try
             {
-                var items = menu.Items.OfType<MenuItem>().ToArray();
                 Require(items.Length == 2 &&
                         string.Equals(items[0].Header as string, "编辑", StringComparison.Ordinal) &&
                         string.Equals(items[1].Header as string, "删除", StringComparison.Ordinal),
@@ -118,7 +118,7 @@ internal static class FloatingNoteOverflowMenuScenario
                     deletePeer.GetAutomationControlType() == AutomationControlType.MenuItem &&
                     string.Equals(deletePeer.GetName(), $"删除便签 {FirstNoteText}", StringComparison.Ordinal));
 
-                // 共享暖粉样式 token。
+                // 复用共享模板。便签菜单使用暮蓝纸面与独立危险色。
                 menu.ApplyTemplate();
                 editItem.ApplyTemplate();
                 deleteItem.ApplyTemplate();
@@ -126,9 +126,10 @@ internal static class FloatingNoteOverflowMenuScenario
                 var expectedOverlayRadius = (CornerRadius)Application.Current.FindResource("RadiusOverlay");
                 var expectedBodySize = (double)Application.Current.FindResource("TypeBodyFontSize");
                 var expectedFontSource = ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source;
-                Check(failures, "菜单使用 #360 纯暖瓷表面与 1 DIP 暖瓷边",
-                    BrushColorEquals(menu.Background, "OverlaySurfaceBrush") &&
-                    BrushColorEquals(menu.BorderBrush, "OverlayBorderBrush") &&
+                Check(failures, "便签菜单使用珍珠白和 1 DIP 海岸线色边，原生分隔线不占焦点",
+                    menu.Items is { Count: 3 } && menu.Items[1] is Separator { Focusable: false, IsTabStop: false } &&
+                    BrushColorEquals(menu.Background, "PearlBrush") &&
+                    BrushColorEquals(menu.BorderBrush, "FloatingCoastRuleBrush") &&
                     menu.BorderThickness == new Thickness(1));
                 Check(failures, "菜单表面圆角消费 RadiusOverlay，透明安全槽为 10/6/10/14",
                     surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
@@ -177,21 +178,22 @@ internal static class FloatingNoteOverflowMenuScenario
                     deleteItem.Foreground is SolidColorBrush text && text.Color == foreground &&
                     IconFollowsText(deleteItem);
 
-                Check(failures, "首项「编辑」获焦高亮使用 MainActionBrush / MainActionTextBrush 且铅笔同色",
+                Check(failures, "首项「编辑」获焦高亮使用浅紫底暮蓝字且铅笔同色",
                     editItem.IsKeyboardFocused &&
                     editItem.IsHighlighted &&
-                    BrushColorEquals(editItem.Background, "MainActionBrush") &&
-                    BrushColorEquals(editItem.Foreground, "MainActionTextBrush") && IconFollowsText(editItem));
-                Check(failures, "次项「删除」未高亮时图文使用 DangerBrush 且背景全透明",
+                    BrushColorEquals(editItem.Background, "LavenderMistBrush") &&
+                    BrushColorEquals(editItem.Foreground, "DuskInkBrush") && IconFollowsText(editItem) &&
+                    ApplicationTheme.MeetsContrast(editItem.Background, editItem.Foreground, 4.5));
+                Check(failures, "次项「删除」未高亮时图文使用 DuskDangerBrush 且背景全透明",
                     !deleteItem.IsHighlighted &&
                     deleteItem.Background is SolidColorBrush dangerRestBackground && dangerRestBackground.Color.A == 0 &&
-                    BrushColorEquals(deleteItem.Foreground, "DangerBrush") && IconFollowsText(deleteItem));
+                    BrushColorEquals(deleteItem.Foreground, "DuskDangerBrush") && IconFollowsText(deleteItem));
 
                 WindowValidationInput.RaiseKey(editItem, Key.Down);
                 Settle(floating);
-                var dayDanger = ApplicationTheme.DayColorFor("DangerBrush");
+                var dayDanger = ApplicationTheme.DayColorFor("DuskDangerBrush");
                 var dayHighlightText = ApplicationTheme.DayColorFor("MainActionTextBrush");
-                Check(failures, "危险项聚焦使用 DangerBrush / 浅白图文且对比度至少 4.5:1",
+                Check(failures, "危险项聚焦使用 DuskDangerBrush / 浅白图文且对比度至少 4.5:1",
                     DeleteHighlighted(dayDanger, dayHighlightText) &&
                     ApplicationTheme.MeetsContrast(deleteItem.Background, deleteItem.Foreground, 4.5));
                 WindowValidationInput.RaiseKey(deleteItem, Key.Up);
@@ -232,7 +234,7 @@ internal static class FloatingNoteOverflowMenuScenario
                 WindowValidationInput.RaiseKey(deleteItem, Key.Up);
                 theme.Apply();
                 Settle(floating);
-                Check(failures, "关闭系统高对比度后恢复暖粉日间配色",
+                Check(failures, "关闭系统高对比度后恢复暮蓝日间配色",
                     menu.Background is SolidColorBrush restoredBg && restoredBg.Color == dayBackgroundColor);
 
                 WindowValidationInput.RaiseKey(editItem, Key.Escape);
@@ -263,8 +265,8 @@ internal static class FloatingNoteOverflowMenuScenario
                 Check(failures, "跨卡复用同一个 ContextMenu 实例", ReferenceEquals(menu, menu2));
                 Check(failures, "跨卡复用同一对 MenuItem 实例",
                     items2.Length == 2 &&
-                    ReferenceEquals(menu.Items[0], items2[0]) &&
-                    ReferenceEquals(menu.Items[1], items2[1]));
+                    ReferenceEquals(items[0], items2[0]) &&
+                    ReferenceEquals(items[1], items2[1]));
                 Check(failures, "复用打开第二张卡时自动化名称更新为第二张便签对象",
                     string.Equals(AutomationProperties.GetName(items2[0]), $"编辑便签 {SecondNoteText}", StringComparison.Ordinal) &&
                     string.Equals(AutomationProperties.GetName(items2[1]), $"删除便签 {SecondNoteText}", StringComparison.Ordinal) &&
@@ -352,7 +354,7 @@ internal static class FloatingNoteOverflowMenuScenario
                     Settle(floating);
                     Check(failures, "方向键 Down 移动到「删除」并高亮",
                         items[1].IsKeyboardFocused && items[1].IsHighlighted &&
-                        BrushColorEquals(items[1].Background, "DangerBrush") &&
+                        BrushColorEquals(items[1].Background, "DuskDangerBrush") &&
                         BrushColorEquals(items[1].Foreground, "MainActionTextBrush") &&
                         ApplicationTheme.MeetsContrast(items[1].Background, items[1].Foreground, 4.5));
 
@@ -607,6 +609,7 @@ internal static class FloatingNoteOverflowMenuScenario
             VerifyCardDeleteKeyUnchanged(workspace, floating, rows, note1Id, FirstNoteText, failures);
         });
 
+        ValidationReport.FloatingReadingScenario.RunCards(theme);
         return failures.Count == 0
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join("；", failures)}");

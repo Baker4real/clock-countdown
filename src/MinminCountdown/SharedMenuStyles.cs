@@ -10,7 +10,7 @@ namespace MinminCountdown;
 /// </summary>
 internal static class SharedMenuStyles
 {
-    internal static void Apply(ContextMenu menu)
+    internal static void Apply(ContextMenu menu, Action? applyLocalPalette = null)
     {
         ArgumentNullException.ThrowIfNull(menu);
         var styles = new ResourceDictionary
@@ -25,10 +25,14 @@ internal static class SharedMenuStyles
         menu.ItemContainerStyleSelector = new SharedMenuItemContainerStyleSelector(menu);
 
         // 应用资源整枚替换时，独立 ContextMenu 不会自动重取局部画刷。
-        EventHandler refreshTheme = (_, _) => ApplyThemeResources(menu);
-        menu.Opened += (_, _) =>
+        EventHandler refreshTheme = (_, _) =>
         {
             ApplyThemeResources(menu);
+            applyLocalPalette?.Invoke();
+        };
+        menu.Opened += (_, _) =>
+        {
+            refreshTheme(menu, EventArgs.Empty);
             ApplicationTheme.PaletteChanged += refreshTheme;
         };
         menu.Closed += (_, _) => ApplicationTheme.PaletteChanged -= refreshTheme;

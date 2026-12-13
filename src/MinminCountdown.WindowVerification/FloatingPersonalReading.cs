@@ -67,12 +67,28 @@ internal static partial class FloatingDuskScenario
         {
             var value = parts[index];
             var unit = parts[index + 1];
+            VerifyNumericColumn(value, group);
             Require((size == null || value.FontSize == size) && value.Typography.NumeralAlignment == FontNumeralAlignment.Tabular &&
                 value.Foreground.ToString() == (unit.Text == "秒" ? "#FFAD304B" : "#FF313456") && !value.HasAnimatedProperties,
                 $"{actual} 的 {value.Text}{unit.Text} 字号、表格数字、前景或动效错误，实为 {value.FontSize} DIP {value.Foreground}");
         }
         ValidationReport.MeasureClockContrast(window.TaskWrap, labels);
         return group;
+    }
+
+    private static void VerifyNumericColumn(TextBlock value, Grid group)
+    {
+        var natural = new TextBlock
+        {
+            Text = value.Text, FontFamily = value.FontFamily, FontSize = value.FontSize,
+            FontWeight = value.FontWeight, Padding = value.Padding
+        };
+        VisualTreeHelper.SetRootDpi(natural, VisualTreeHelper.GetDpi(value));
+        natural.Typography.NumeralAlignment = value.Typography.NumeralAlignment;
+        natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var slot = Bounds(value, group);
+        Require(natural.DesiredSize.Width <= slot.Width + .5 && slot.Left >= -.5 && slot.Right <= group.ActualWidth + .5,
+            $"数字列过窄或越界 {value.Text} 自然宽 {natural.DesiredSize.Width}，实际 {slot}，读数宽 {group.ActualWidth}");
     }
 
     private static void VerifyPersonalClipping(FloatingWindow window, string folder, Grid group)
@@ -139,8 +155,17 @@ internal static partial class FloatingDuskScenario
         at(start);
         save(new SaveCountdownChange("tide", LongTarget, start.AddDays(2_000_000), []));
         var extreme = VerifyPersonalReading(window, "5 月 21 日 18:00", "2000000 天 00 小时 00 分钟 00 秒", "2000000 天 00 时 00 分 00 秒");
-        Require(VisualDescendants<TextBlock>(extreme).First().ActualWidth > fourDigitWidth,
-            "极长天数未给首列让出宽度");
+        var days = VisualDescendants<TextBlock>(extreme).First();
+        Require(days.ActualWidth > fourDigitWidth, "极长天数未给首列让出宽度");
         Capture(window.TaskWrap, folder, "personal-2000000");
+        var width = days.Width;
+        try
+        {
+            days.Width = fourDigitWidth / 2;
+            window.UpdateLayout();
+            ExpectFailure(folder, "personal-narrow-days", "数字列过窄", () => VerifyNumericColumn(days, extreme));
+        }
+        finally { days.Width = width; window.UpdateLayout(); }
+        VerifyNumericColumn(days, extreme);
     }
 }

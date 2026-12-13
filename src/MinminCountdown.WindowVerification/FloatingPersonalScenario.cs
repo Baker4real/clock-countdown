@@ -12,8 +12,7 @@ namespace MinminCountdown.WindowVerification;
 internal static partial class FloatingDuskScenario
 {
     // #386 复用日历旅程已加载的 2030 年。7 月 20 日是夹具指定的补班日，下一周六才休息。
-    private static void VerifyPersonalCountdowns(DualWindowValidationFixture fixture, JourneyClock clock,
-        ApplicationTheme theme, string folder)
+    private static void VerifyPersonalCountdowns(DualWindowValidationFixture fixture, JourneyClock clock, string folder)
     {
         var workspace = fixture.Workspace;
         var window = fixture.Floating;
@@ -75,7 +74,7 @@ internal static partial class FloatingDuskScenario
             Save(new SaveCountdownChange("departure", "出发", saturday, []));
             VerifyPersonalOrder(window, "出发", "周日观潮");
             VerifyPersonalReading(window, "7 月 27 日 18:00", "0 天 00 小时 00 分钟 01 秒", "00 时 00 分 01 秒", 62);
-            VerifyPersonalHandoff(window, theme, folder, () => At(saturday));
+            VerifyPersonalHandoff(window, folder, () => At(saturday));
             VerifyPersonalPrecision(window, folder, saturday, preferences, Save, At);
             VerifyPersonalList(window, folder, saturday, Save, At);
         }
@@ -118,7 +117,7 @@ internal static partial class FloatingDuskScenario
         }
     }
 
-    private static void VerifyPersonalHandoff(FloatingWindow window, ApplicationTheme theme, string folder, Action expire)
+    private static void VerifyPersonalHandoff(FloatingWindow window, string folder, Action expire)
     {
         // 两拍均为全景且光照已到暮色端点。只比较列车和站房所在带，避开会变化的读数和列表。
         static byte[] Station(BitmapSource frame)
@@ -128,6 +127,7 @@ internal static partial class FloatingDuskScenario
             frame.CopyPixels(band, pixels, band.Width * 4, 0);
             return pixels;
         }
+        using var theme = new ApplicationTheme(Application.Current.Resources);
         try
         {
             using var motion = ApplicationTheme.OverrideAnimationPreferenceForValidation(true);

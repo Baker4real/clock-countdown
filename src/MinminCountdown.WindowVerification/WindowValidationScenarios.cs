@@ -1194,12 +1194,6 @@ internal sealed partial class MainWindowValidationScenariosRunner
     ///     管理窗最小/关闭为矢量窗铬、页签与分段激活胶囊短边一半全圆角、倒计时页手写体落装饰层、
     ///     管理窗请求 DWM 原生圆角与系统阴影且不开整窗透明、页签在装饰带之上（#135 工作台骨架次序）。
     /// </summary>
-    // 装饰 raster 原生 1165×1350，以 Fill 铺到 864×1000 管理窗画布；顶部装饰带下沿取
-    // tools/MainDecorationSceneBands.psd1 的 TopBandEnd（倒计时 395、便签 415）按画布高换算。
-    private const double DecorationRasterHeight = 1350;
-    private const double CountdownDecorationBandBottom = 395 * 1000 / DecorationRasterHeight;
-    private const double NotesDecorationBandBottom = 415 * 1000 / DecorationRasterHeight;
-
     internal MainVisualChromeScenarios ProbeVisualChromeScenarios()
     {
         var entryWorkspace = window.CurrentWorkspace;
@@ -1209,7 +1203,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
             ShowWorkspace(WorkspaceKind.Notes);
             window.UpdateLayout();
             WindowValidationInput.Pump(window.Dispatcher);
-            var notesEditorTop = window.NoteEditorPanel.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var notesTop = window.NotesListSurface.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var notesHeader = window.NotesReferenceDecoration.ActualHeight;
 
             // AC1：筛选漏斗改实心填充（InkBrush）——1.8px 描边漏斗在 Aliased 捕获下只剩「筛选」文字
             // （v22 实证）；门禁钉「漏斗 Path 存在 + Fill/Stroke 同绑 InkBrush + 可见」。
@@ -1269,10 +1264,12 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
             // 装饰带玩偶不被业务内容盖住：两页不透明编辑卡的顶边都落在各自装饰带下沿之下
             // （#221 曾把倒计时编辑卡上移进装饰带，三只玩偶只剩头顶）。
-            var countdownEditorTop = window.CountdownEditorSurface.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var countdownTop = window.CountdownListRegion.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var header = window.CountdownReferenceDecoration.ActualHeight;
+            var commandTop = window.MainCommandBarZone.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
             var decorationBandCharactersUnobstructed =
-                countdownEditorTop >= CountdownDecorationBandBottom &&
-                notesEditorTop >= NotesDecorationBandBottom;
+                header is 104 or 182 && header == notesHeader && Math.Abs(commandTop - header) <= .5 &&
+                notesTop >= commandTop + 44 && Math.Abs(notesTop - countdownTop) <= .5;
 
             // AC4：倒计时页手写体落装饰层——两处文案都是 CountdownWorkspace Canvas 直接子级
             // （绝对设计坐标落点），不在 CountdownWorkspaceBody 表单子树内参与测量。
@@ -1284,7 +1281,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 decoFont is not null &&
                 countdownDecoTexts.Count == 2 &&
                 countdownDecoTexts.All(textBlock =>
-                    textBlock.Visibility == Visibility.Visible &&
+                    textBlock.Visibility == Visibility.Collapsed &&
                     !textBlock.IsHitTestVisible &&
                     ReferenceEquals(textBlock.Parent, window.CountdownWorkspace) &&
                     Canvas.GetLeft(textBlock) > 0 &&
@@ -1861,7 +1858,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 WindowScenarioAccess.FindMainCountdownRow(window, record.Id) is { } rowAfter &&
                 !ReferenceEquals(rowBefore, rowAfter) &&
                 rowAfter is Border expiredCard &&
-                ReferenceEquals(expiredCard.Background, window.FindResource("ExpiredBrush"));
+                ReferenceEquals(expiredCard.Background, window.FindResource("MainCoastExpiredBrush"));
             var expiryRemainingTextFlipped =
                 window.CountdownRemainingTextsForValidation.TryGetValue(record.Id, out var textAfter) &&
                 !ReferenceEquals(textBefore, textAfter) &&
@@ -3184,7 +3181,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             WindowValidationInput.Pump(window.Dispatcher);
             window.UpdateLayout();
             var expiredRows = window.CountdownRows.Children.OfType<Border>().ToArray();
-            var expiredBrush = window.FindResource("ExpiredBrush");
+            var expiredBrush = window.FindResource("MainCoastExpiredBrush");
             var numberBrush = window.FindResource("PrimaryCountdownNumberBrush");
             var bodyBrush = window.FindResource("BodyBrush");
             var expiredPairs = expiredRows
@@ -3338,8 +3335,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                         continue;
                     }
 
-                    // 竖长 2:3：块高固定为基准块宽的 1.5 倍（主项 38x57、次项 34x51），
-                    // 长数值只允许加宽色块，不允许压扁比例或缩单位字。
+                    // 主项 38×57、次项 34×36 的透明数字槽。长数值可加宽，不压单位字。
                     var expectedBaseWidth = isPrimary ? 38 : 34;
                     var expectedHeight = isPrimary ? 57 : 36;
                     var expectedRadius = expectedBaseWidth / 4.0;

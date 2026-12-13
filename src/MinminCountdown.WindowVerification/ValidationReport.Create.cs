@@ -1026,7 +1026,7 @@ internal static partial class ValidationReport
                 mainCountdownRemainingSamples.All(sample => sample.PreferenceSaved),
                 mainCountdownRemainingSamples.Count == 6 &&
                     mainCountdownRemainingSamples.Take(4).All(sample => Math.Abs(sample.FontSize - 20) <= 0.01 &&
-                        sample.IsPrimary && sample.ValueFontSize is >= 20 and <= 22 && sample.ValueFontSize > sample.TitleFontSize) &&
+                        sample.IsPrimary && sample.ValueFontSize == 30 && sample.ValueFontSize > sample.TitleFontSize) &&
                     mainCountdownRemainingSamples[4].FontSize is >= 13 and < 20 &&
                     mainCountdownRemainingSamples[5].IsPrimary &&
                     mainCountdownRemainingSamples[5].ValueFontSize > mainCountdownRemainingSamples[5].TitleFontSize));

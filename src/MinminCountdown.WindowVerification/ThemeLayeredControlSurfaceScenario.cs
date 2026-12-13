@@ -396,11 +396,11 @@ internal static class ThemeLayeredControlSurfaceScenario
     {
         var phase = (highContrast ? "系统高对比" : "日间") + label;
         var hoverBackground = highContrast ? HighContrastPalette.Highlight : Color("#FCEAE3");
-        var hoverForeground = highContrast ? HighContrastPalette.HighlightText : Color("#3B190D");
+        var hoverForeground = highContrast ? HighContrastPalette.HighlightText : Color("#313456");
         var selectedBackground = highContrast ? HighContrastPalette.Highlight :
-            Color(selected is ComboBoxItem ? "#FEEFE1" : "#C33957");
+            Color(selected is ComboBoxItem ? "#FEEFE1" : "#403969");
         var selectedForeground = highContrast ? HighContrastPalette.HighlightText :
-            Color(selected is ComboBoxItem ? "#3B190D" : "#FFFDFB");
+            Color(selected is ComboBoxItem ? "#3B190D" : "#FFFEFD");
 
         void CheckColors(Control item, Color background, Color foreground, string state)
         {
@@ -412,7 +412,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         if (resting is not SolidColorBrush { Color.A: 0 })
             RequireSolidColor(resting, highContrast ? HighContrastPalette.Window : Color("#FFFFFE"),
                 $"{phase}未选中常态背景", failures);
-        RequireSolidColor(unselected.Foreground, highContrast ? HighContrastPalette.WindowText : Color("#3B190D"),
+        RequireSolidColor(unselected.Foreground, highContrast ? HighContrastPalette.WindowText : Color("#313456"),
             $"{phase}未选中常态前景", failures);
         CheckColors(selected, selectedBackground, selectedForeground, "选中常态");
         WithPointerHover(host, unselected, () =>
@@ -423,7 +423,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             {
                 CheckColors(today, hoverBackground, hoverForeground, "今日悬停");
                 RequireSolidColor(RequiredSurface(today).BorderBrush,
-                    highContrast ? HighContrastPalette.Highlight : Color("#E05A4A"),
+                    highContrast ? HighContrastPalette.Highlight : Color("#403969"),
                     $"{phase}今日悬停保留描边", failures);
             }, failures);
         }

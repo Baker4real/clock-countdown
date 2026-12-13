@@ -66,7 +66,7 @@ internal static class MainWindowIssue362PolishScenario
             : (false, $"{meaning}；{string.Join(" | ", failures)}");
     }
 
-    private static void VerifyMinimumPopupRightAxes(MainWindow main, DesktopWorkspace workspace, ICollection<string> failures)
+    internal static void VerifyMinimumPopupRightAxes(MainWindow main, DesktopWorkspace workspace, ICollection<string> failures)
     {
         var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
         var original = new Size(main.Width, main.Height);

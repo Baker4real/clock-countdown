@@ -1687,7 +1687,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         }
     }
 
-    private static void WithPointerHover(MainWindow main, Control target, Action verify)
+    internal static void WithPointerHover(MainWindow main, Control target, Action verify)
     {
         target.BringIntoView();
         SettleLayout(main);

@@ -1014,9 +1014,19 @@ internal static partial class ValidationReport
                 .Take(Grid.GetColumnSpan(titleHostElement))
                 .Sum(column => column.ActualWidth)
             : 0;
-        var textFit = allottedWidth > 0
-            ? new TextFit(allottedWidth >= measuredFit.Required, allottedWidth, measuredFit.Required)
-            : measuredFit;
+        var formatted = new FormattedText(title.Text, System.Globalization.CultureInfo.CurrentCulture,
+            title.FlowDirection, new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch),
+            title.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(title).PixelsPerDip);
+        var lineHeight = formatted.Height;
+        formatted.MaxTextWidth = Math.Max(1, title.ActualWidth);
+        var first = title.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward);
+        var last = title.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward);
+        var textFit = new TextFit(title.ActualWidth <= allottedWidth + .5 &&
+            formatted.Width <= title.ActualWidth + .5 && formatted.Height <= title.ActualHeight + .5 &&
+            first.Top >= -.5 && last.Bottom <= title.ActualHeight + .5 && last.Left <= title.ActualWidth + .5 &&
+            (measuredFit.Required <= title.ActualWidth + .5 ? Math.Abs(last.Top - first.Top) <= .5 :
+                last.Top - first.Top >= lineHeight - .5 && title.ActualHeight >= lineHeight * 2 - .5),
+            title.ActualWidth, formatted.Width);
         var fullyVisibleInViewport =
             titleBounds.Left >= viewportBounds.Left - 0.5 &&
             titleBounds.Top >= viewportBounds.Top - 0.5 &&

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Shell;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,6 +13,18 @@ namespace MinminCountdown.WindowVerification;
 
 internal static class MainCoastScenario
 {
+    internal static void SaveNarrowFixture(MainWindow main, string part)
+    {
+        var root = (FrameworkElement)main.Content;
+        var picture = new RenderTargetBitmap(720, 560, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(root);
+        var dir = Directory.CreateDirectory(Path.Combine("logs", "ui-captures"));
+        using var file = File.Create(Path.Combine(dir.FullName, $"{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-narrow-rows-{part}.png"));
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        encoder.Save(file);
+    }
+
     private sealed class Clock : IClock
     {
         public DateTimeOffset UtcNow { get; set; } = new(2026, 7, 17, 8, 31, 24, TimeSpan.Zero);
@@ -111,11 +124,11 @@ internal static class MainCoastScenario
                     foreach (var name in new[] { "CountdownTab", "NotesTab", "TopmostCheck", "MinimizeButton", "CloseButton", "PreferencesButton", "FilterButton", "TagManagerButton" })
                     {
                         var button = Get<ButtonBase>(name);
-                        var box = Bounds(button, root);
-                        var hit = root.InputHitTest(new Point(box.X + box.Width / 2, box.Y + box.Height / 2)) as DependencyObject;
-                        Check(box.Left >= 0 && box.Right <= width && box.Height >= 28 && hit != null &&
+                        var target = Bounds(button, root);
+                        var hit = root.InputHitTest(new Point(target.X + target.Width / 2, target.Y + target.Height / 2)) as DependencyObject;
+                        Check(target.Left >= 0 && target.Right <= width && target.Height >= 28 && hit != null &&
                             (hit == button || button.IsAncestorOf(hit)) &&
-                            (box.Top >= coast || WindowChrome.GetIsHitTestVisibleInChrome(button)), $"{id}: hit {name} {box}");
+                            (target.Top >= coast || WindowChrome.GetIsHitTestVisibleInChrome(button)), $"{id}: hit {name} {target}");
                     }
                     var pixels = new byte[shot.PixelWidth * shot.PixelHeight * 4];
                     shot.CopyPixels(pixels, shot.PixelWidth * 4, 0);
@@ -141,6 +154,65 @@ internal static class MainCoastScenario
             var list = Get<ScrollViewer>("CountdownListRegion");
             var entry = Get<TextBox>("CountdownName");
             Check(Bounds(list, root).Bottom <= Bounds(entry, root).Top && list.ViewportHeight >= 525, "bottom entry / density");
+            main.Activate();
+            MainWindowIssue362PolishScenario.VerifyMinimumPopupRightAxes(main, workspace, failures);
+            var save = Get<Button>("SaveCountdownButton");
+            var box = Bounds(save, root);
+            Border Part(string name) => (Border)save.Template.FindName(name, save);
+            var face = Part("EnamelFace");
+            var foot = Part("EnamelSupport");
+            var glint = Part("InnerHighlight");
+            var textLayer = Part("Surface");
+            var ring = Part("FocusRing");
+            void VerifyEnamel(string state)
+            {
+                var frame = Capture(state);
+                var baseBox = Bounds(face, root);
+                Check(Bounds(save, root) == box && Math.Abs(box.Width - 152) <= .5 &&
+                    Math.Abs(Bounds(foot, root).Bottom - baseBox.Bottom - 2) <= .5, $"{state} bounds {box}");
+                var color = ((SolidColorBrush)save.Foreground).Color;
+                static double Channel(byte b)
+                {
+                    var c = b / 255d;
+                    return c <= .04045 ? c / 12.92 : Math.Pow((c + .055) / 1.055, 2.4);
+                }
+                static double Luma(Color c) => .2126 * Channel(c.R) + .7152 * Channel(c.G) + .0722 * Channel(c.B);
+                var area = new Int32Rect((int)box.Left + 12, (int)Math.Ceiling(box.Top), (int)box.Width - 24, 6);
+                var pixels = new byte[area.Width * area.Height * 4];
+                frame.CopyPixels(area, pixels, 4 * area.Width, 0);
+                var peak = Enumerable.Range(0, pixels.Length / 4).Max(i => Luma(Color.FromRgb(pixels[4*i+2], pixels[4*i+1], pixels[4*i])));
+                var contrast = (Luma(color) + .05) / (peak + .05);
+                report.WriteLine($"{state} contrast={contrast:F3} foot={Bounds(foot, root)} face={baseBox}");
+                Check(contrast >= 5.1 && glint.IsVisible && face.Background is LinearGradientBrush { IsFrozen: true }, $"{state} contrast {contrast}");
+            }
+            Keyboard.Focus(entry);
+            SettleLayout(main);
+            VerifyEnamel("normal");
+            MainWindowAlignmentAndPolishScenario.WithPointerHover(main, save, () =>
+            {
+                Check(save.IsMouseOver, "missing real hover");
+                VerifyEnamel("hover");
+            });
+            Keyboard.Focus(save);
+            FocusVisualState.SetIsKeyboardFocusVisible(save, true);
+            SettleLayout(main);
+            Capture("focus");
+            Check(save.IsKeyboardFocused && ring.Margin == new Thickness(-4) && ring.BorderThickness == new Thickness(2) &&
+                  ring.BorderBrush is SolidColorBrush { Color.A: 255 } && save.FocusVisualStyle == null, "single 2+2 focus");
+            save.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(save), Environment.TickCount, Key.Space)
+                { RoutedEvent = Keyboard.KeyDownEvent });
+            SettleLayout(main);
+            Capture("press");
+            Check(save.IsPressed && Bounds(save, root) == box && Math.Abs(Bounds(foot, root).Bottom - Bounds(face, root).Bottom - 1) <= .5 &&
+                Math.Abs(textLayer.RenderTransform.Value.M11 - .97) < .001 && face.RenderTransform.Value.IsIdentity, "1 DIP press / label scale");
+            Keyboard.Focus(entry);
+            save.IsEnabled = false;
+            SettleLayout(main);
+            Capture("disabled");
+            Check(!foot.IsVisible && !glint.IsVisible && Bounds(save, root) == box, "flat disabled state");
+            save.ClearValue(UIElement.IsEnabledProperty);
+            FocusVisualState.SetIsKeyboardFocusVisible(save, false);
+            SettleLayout(main);
             SaveCountdown(workspace, "周末去看海", 1, main.Dispatcher);
             SaveCountdown(workspace, "插画展闭幕", 9, main.Dispatcher);
             SaveCountdown(workspace, "小屋摄影展", 15, main.Dispatcher);
@@ -178,6 +250,54 @@ internal static class MainCoastScenario
             Get<Button>("ResetEmptyCountdownFiltersButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             SettleLayout(main);
             Check(rows.Children.Count == 3 && workspace.Snapshot.Filter.NoteSearch == "保留" && !VisualDescendants<TextBlock>(rows).Any(t => t.Text == "最近期待"), "clear related filters / expired-only");
+            for (int i = 0; i < 9; i++)
+                SaveCountdown(workspace, i == 0 ? new string('夏', 30) : $"海边写生 {i}", 12 + i, main.Dispatcher);
+            SettleLayout(main);
+            var toolbar = Get<Grid>("MainCommandBarZone");
+            var toolsBefore = Bounds(toolbar, root);
+            var fieldBefore = Bounds(entry, root);
+            var lastRow = (Border)rows.Children[11];
+            var buttons = rows.Children.OfType<Border>().SelectMany(r => VisualDescendants<Button>(r)).ToArray();
+            Check(rows.Children.Count == 12 && buttons.Length == 24 && buttons.All(b =>
+                Math.Abs(b.ActualWidth - 64) <= .5 && Math.Abs(b.ActualHeight - 34) <= .5), "row action size/count");
+            Check(buttons.Chunk(2).All(pair => Math.Abs(Bounds(pair[1], root).Left - Bounds(pair[0], root).Right - 8) <= .5 &&
+                Math.Abs(Bounds(pair[1], root).Right - Bounds(buttons[1], root).Right) <= .5), "row command axes");
+            Capture("twelve-top");
+            list.ScrollToBottom();
+            SettleLayout(main);
+            Capture("twelve-bottom");
+            var last = Bounds(lastRow, list);
+            Check(list.VerticalOffset > 0 && last.Bottom <= list.ViewportHeight + .5 && last.Top >= -.5 &&
+                Bounds(toolbar, root) == toolsBefore && Bounds(entry, root) == fieldBefore, $"scroll to last {last}");
+            report.WriteLine($"list viewport={list.ViewportHeight}, scroll={list.VerticalOffset}, last={last}, tools={toolsBefore}, input={fieldBefore}");
+            foreach (var fault in new[] { "missing", "invalid", "locked" })
+            {
+                var isolated = Directory.CreateDirectory(Path.Combine(output.FullName, fault));
+                var assets = isolated.CreateSubdirectory("assets");
+                var bay = Path.Combine(assets.CreateSubdirectory("floating-plush").FullName, "dusk-bay.png");
+                if (fault != "missing") File.WriteAllBytes(bay, [0, 7, 3, 4]);
+                File.WriteAllBytes(Path.Combine(assets.FullName, "sanrio-official-cinnamoroll.png"), [3, 0, 2]);
+                using var locked = fault == "locked" ? File.Open(bay, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+                var log = Path.Combine(isolated.FullName, "diagnostic.jsonl");
+                var fallback = new MainWindow(workspace, calendar, new DiagnosticLogger(log), isolated.FullName)
+                    { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+                try
+                {
+                    fallback.Show();
+                    foreach (var page in new[] { WorkspaceKind.Countdowns, WorkspaceKind.Notes })
+                    {
+                        fallback.ShowWorkspace(page);
+                        SettleLayout(fallback);
+                        var input = (TextBox)fallback.FindName(page == WorkspaceKind.Countdowns ? "CountdownName" : "NoteText");
+                        Check(input.IsVisible && input.IsEnabled && fallback.CurrentWorkspace == page &&
+                            !fallback.MainReferenceDecorationsLoaded && fallback.MainReferenceDecorationsAreNonInteractive &&
+                            fallback.Content is Grid { Background: SolidColorBrush { Color.A: 255 } }, $"{fault}/{page}: artwork fallback");
+                    }
+                    var text = File.ReadAllText(log);
+                    Check(text.Contains("MainCoastUnavailable") && text.Contains("MainMascotUnavailable"), $"{fault}: diagnostic");
+                }
+                finally { fallback.Close(); }
+            }
             report.WriteLine(string.Join(Environment.NewLine, failures));
             return (failures.Count == 0, string.Join(" | ", failures));
         }

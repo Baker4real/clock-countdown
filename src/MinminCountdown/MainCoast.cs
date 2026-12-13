@@ -21,6 +21,9 @@ internal sealed class MainCoast(string root, DiagnosticLogger logger)
 
     private bool _failed;
 
+    internal static bool IsAssetError(Exception error) => error is IOException or UnauthorizedAccessException
+        or FormatException or NotSupportedException or ArgumentException or System.Runtime.InteropServices.COMException;
+
     internal DrawingImage? ForSize(bool compact, double dpiScale)
     {
         if (_failed) return null;
@@ -35,8 +38,7 @@ internal sealed class MainCoast(string root, DiagnosticLogger logger)
         {
             return compact ? _compact ??= Compose(true) : _regular ??= Compose(false);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FileFormatException
-            or NotSupportedException or ArgumentException or System.Runtime.InteropServices.COMException)
+        catch (Exception error) when (IsAssetError(error))
         {
             _failed = true;
             logger.Warning("MainCoastUnavailable", error);
@@ -105,12 +107,12 @@ public sealed partial class MainWindow
     // Keep the management palette local. Do not recolor floating or secondary windows.
     private void ApplyCoastPalette()
     {
-        var app = Application.Current.Resources;
+        var app = Application.Current;
         var contrast = ApplicationTheme.HighContrastEnabled;
         void Map(string role, string source)
         {
             if (contrast) Resources.Remove(role);
-            else Resources[role] = app[source];
+            else Resources[role] = app.FindResource(source);
         }
         Map("InkBrush", "DuskInkBrush");
         Map("BodyBrush", "PlatformIndigoBrush");
@@ -136,7 +138,6 @@ public sealed partial class MainWindow
         Map("InlineActionEditBrush", "PlatformIndigoBrush");
         Map("InlineActionDangerBrush", "DuskDangerBrush");
         Map("InlineActionDangerColor", "DuskDangerColor");
-        Map("ExpiredBrush", "MainCoastExpiredBrush");
         Map("CardBrush", "PearlBrush");
         Map("StatusBarBrush", "LavenderMistBrush");
         Map("BackgroundBrush", "LavenderMistBrush");

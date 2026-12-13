@@ -1324,12 +1324,13 @@
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="242" />
                             <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="175" />
+                            <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
                           <StackPanel Grid.Column="0">
                             <TextBlock x:Name="CountdownNameLabel" Text="名称" Style="{StaticResource MainCompactFieldLabel}" />
                             <Grid Margin="0,3,0,0">
                               <TextBox x:Name="CountdownName"
+                                       Height="40" MinHeight="40"
                                        Style="{StaticResource MainCompactTextInput}"
                                        Padding="36,0,12,0"
                                        MaxLength="30" />
@@ -1377,6 +1378,7 @@
                               <!-- #237/#312：日期框不按 0.74 取整——共享单框模板的 36px 箭头列不随之收缩，
                                    与便签日期框同宽 242，保证「2031 年 12 月 31 日」完整可见。 -->
                               <local:WpfUiDatePicker x:Name="CountdownDate"
+                                          Height="40" MinHeight="40"
                                           Width="242"
                                           Style="{StaticResource MainCompactDateInput}"
                                           Padding="36,0,12,0" />
@@ -1399,12 +1401,12 @@
                                        Visibility="Collapsed" />
                           </StackPanel>
                           <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19.5,0,0">
-                            <Button x:Name="SaveCountdownButton" Width="133" Height="41" MinHeight="41"
+                            <Button x:Name="SaveCountdownButton" Width="152" Height="40" MinHeight="40"
                                     Content="添加倒计时" Style="{StaticResource MainPrimaryButton}" />
                             <!-- 展开入口为矢量 V 形（与便签日期分组箭头同一画法，2px 圆头描边绑定按钮前景）：
                                  收起态朝下，展开态转 180°。原「⌄」「⌃」文本字形在 v52–v57 参考帧里只剩一个小点：
                                  共享内边距让 36 宽按钮的内容区只剩 4 DIP，所以 Padding 归零。 -->
-                            <Button x:Name="CountdownEditorExpandButton" Width="36" Height="41" Margin="6,0,0,0" Padding="0"
+                            <Button x:Name="CountdownEditorExpandButton" Width="36" Height="40" Margin="8,0,0,0" Padding="0"
                                     ToolTip="展开时间、标签和提醒" AutomationProperties.Name="展开新增倒计时选项"
                                     Style="{StaticResource MainSecondaryButton}">
                               <Path Width="16"
@@ -1771,8 +1773,8 @@
                                      日期列由便签内容列让出宽度，保证「2031 年 12 月 31 日」完整可见。 -->
                                 <local:WpfUiDatePicker x:Name="NoteDate"
                                             Width="242"
-                                            Height="41"
-                                            MinHeight="41"
+                                            Height="40"
+                                            MinHeight="40"
                                             Padding="36,0,12,0" />
                                 <Path Width="15"
                                       Height="15"
@@ -1794,13 +1796,13 @@
                             </StackPanel>
                             <StackPanel Grid.Row="2" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top">
                               <Button x:Name="SaveNoteButton"
-                                      Width="98"
-                                      Height="41"
+                                      Width="126"
+                                      Height="40"
                                       Padding="7,0"
                                       Content="添加"
                                       Style="{StaticResource MainPrimaryButton}" />
                               <Button x:Name="CancelNoteEdit"
-                                      Height="41"
+                                      Height="40"
                                       Margin="6,0,0,0"
                                       Content="取消"
                                       Visibility="Collapsed"
@@ -2459,7 +2461,7 @@
                             <Button x:Name="CancelPreferencesButton" Width="76" Height="41" MinHeight="41"
                                     Margin="{local:SpacingThickness Right=SpacingUnit}" Content="取消"
                                     Style="{StaticResource MainSecondarySolidButton}" />
-                            <Button x:Name="SavePreferencesButton" Width="104" Height="41" MinHeight="41"
+                            <Button x:Name="SavePreferencesButton" Width="116" Height="40" MinHeight="40"
                                     Content="保存设置" Style="{StaticResource MainPrimaryButton}" />
                           </StackPanel>
                         </Grid>

@@ -704,7 +704,7 @@ internal static partial class ValidationReport
                 .OfType<Border>()
                 .ToArray();
             var countdownCardsFollowTheme = countdownCards.All(card =>
-                    UsesAnyResource(card, Border.BackgroundProperty, "CardBrush", "ExpiredBrush", "MainPrimaryCountdownGradientBrush") &&
+                    UsesAnyResource(card, Border.BackgroundProperty, "CardBrush", "MainCoastExpiredBrush", "MainPrimaryCountdownGradientBrush") &&
                     UsesResource(card, Border.BorderBrushProperty, "PeachLineBrush") &&
                     CardBodiesUseTheme(card, requirePrimaryColumn: true));
 

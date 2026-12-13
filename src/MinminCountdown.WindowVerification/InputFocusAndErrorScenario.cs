@@ -377,7 +377,7 @@ internal static class InputFocusAndErrorScenario
         string state)
     {
         input.ApplyTemplate();
-        var expectedBrush = (Brush)main.FindResource(expectedBrushKey);
+        var expectedBrush = (Brush)input.FindResource(expectedBrushKey);
         var boundaries = ReadBoundaries(input);
         Require(boundaries.Length > 0, $"{input.Name} 没有可取读的输入边界。");
         foreach (var boundary in boundaries)

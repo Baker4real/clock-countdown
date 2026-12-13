@@ -1940,12 +1940,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             layout.Children.Add(blocksHost.Surface);
             layout.Children.Add(band);
             layout.Children.Add(actions);
-            var card = Card(layout, isHero ? "MainPrimaryCountdownGradientBrush" : active ? "CardBrush" : "ExpiredBrush");
+            var card = Card(layout, isHero ? "MainPrimaryCountdownGradientBrush" : active ? "CardBrush" : "MainCoastExpiredBrush");
             card.MinHeight = isHero ? 158 : 100;
             card.Margin = new Thickness(0, 0, 0, isHero ? 16 : 8);
             card.Padding = new Thickness(23, 6, 11, 6);
             layout.VerticalAlignment = VerticalAlignment.Center;
-            blocksHost.Surface.Margin = new Thickness(0, 0, 12, 0);
             AttachRowDeleteShortcut(card, delete);
             _countdownSourceRows[record.Id] = card;
             _countdownSourceFocusTargets[record.Id] = edit;
@@ -3058,6 +3057,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             CountdownEditorTitle.Text = "编辑倒计时";
             SetCountdownEditorExpanded(true);
             SaveCountdownButton.Content = "保存修改";
+            SaveCountdownButton.Width = 116;
             CancelCountdownEdit.Visibility = Visibility.Visible;
             ClearCountdownFieldErrors();
         }
@@ -3100,6 +3100,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var note = _desktopWorkspace.Snapshot.Settings.Notes.First(item => item.Id == id);
         LoadNoteIntoEditor(note);
         SaveNoteButton.Content = "保存";
+        SaveNoteButton.Width = 116;
         CancelNoteEdit.Visibility = Visibility.Visible;
     }
 
@@ -3120,6 +3121,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _noteReminderRules = Array.AsReadOnly(note.ReminderRules.ToArray());
         UpdateNoteReminderRulesSummary();
         SaveNoteButton.Content = "保存";
+        SaveNoteButton.Width = 116;
         CancelNoteEdit.Visibility = Visibility.Visible;
     }
 
@@ -3255,6 +3257,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             CountdownEditorTitle.Text = "新增倒计时";
             SetCountdownEditorExpanded(false);
             SaveCountdownButton.Content = "添加倒计时";
+            SaveCountdownButton.Width = 152;
             CancelCountdownEdit.Visibility = Visibility.Collapsed;
             ClearCountdownFieldErrors();
             UiAccessibility.Announce(CountdownMessage, string.Empty);
@@ -3286,6 +3289,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _noteReminderRules = Array.Empty<ReminderRule>();
         UpdateNoteReminderRulesSummary();
         SaveNoteButton.Content = "添加";
+        SaveNoteButton.Width = 126;
         CancelNoteEdit.Visibility = Visibility.Collapsed;
         UiAccessibility.Announce(NoteMessage, string.Empty);
     }
@@ -4781,25 +4785,21 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         _coast = new MainCoast(assetRoot, _logger);
         var characterRoot = Path.Combine(assetRoot, "assets");
-        // #231：三丽鸥立绘运行时只以 92x64 空态吉祥物显示，按显示盒的受限边解码并保留宽高比；
-        // 角色背景与面板层仅在装饰图缺失时兜底显示，共用同一解码结果。
-        var myMelody = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-mymelody.png"),
-            decodePixelHeight: 64);
-        var cinnamoroll = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-cinnamoroll.png"),
-            decodePixelWidth: 92);
-        var kuromi = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-kuromi.png"),
-            decodePixelHeight: 64);
-        MyMelodyBackground.Source = myMelody;
-        CinnamorollBackground.Source = cinnamoroll;
-        KuromiBackground.Source = kuromi;
-        MyMelodyPanelCharacter.Source = myMelody;
-        CinnamorollPanelCharacter.Source = cinnamoroll;
-        KuromiPanelCharacter.Source = kuromi;
-        CountdownEmptyMascot.Source = cinnamoroll;
-        NotesEmptyMascot.Source = myMelody;
+        // #231 空态插画只用于两页空列表，保持原 92×64 解码预算。
+        BitmapImage? Mascot(string file, int width, int height)
+        {
+            try
+            {
+                return LoadImage(Path.Combine(characterRoot, file), width, height) ?? throw new FileNotFoundException(file);
+            }
+            catch (Exception error) when (MainCoast.IsAssetError(error))
+            {
+                _logger.Warning("MainMascotUnavailable", error);
+                return null;
+            }
+        }
+        CountdownEmptyMascot.Source = Mascot("sanrio-official-cinnamoroll.png", 92, 0);
+        NotesEmptyMascot.Source = Mascot("sanrio-official-mymelody.png", 0, 64);
     }
 
     private void UpdateReferenceDecorationVisibility()
@@ -4819,7 +4819,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             ? Visibility.Visible : Visibility.Collapsed;
         NotesEmptyMascot.Visibility = !contrast && _desktopWorkspace.Snapshot.Settings.Notes.Count == 0
             ? Visibility.Visible : Visibility.Collapsed;
-        // #231：按当前页装饰图是否已解码判定，未解码页回到角色兜底层。
+        // 任意海岸分层失败时保持不透明同色底和全部原生命令，不叠加旧角色面板。
         var useReferenceDecorations = _workspace == WorkspaceKind.Notes
             ? NotesReferenceDecoration.Source is not null
             : CountdownReferenceDecoration.Source is not null;

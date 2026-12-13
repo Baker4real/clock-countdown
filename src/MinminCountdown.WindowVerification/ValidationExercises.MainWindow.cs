@@ -1512,7 +1512,10 @@ internal static partial class ValidationExercises
     // #221/#247：截止行与危险色删除保持；名称与剩余分格同一主阅读轴，截止与标签成辅助带，
     // 七行滚动条、百万天主项与到期主项三种排布下文本、分格、芯片与动作都不裁切、不重叠、不挤压命中区，
     // 编辑与删除和便签行同一套次级动作几何与状态语言。违反项汇总后一次报出。
-    public static bool RunCountdownRowDeadlineAndSecondaryDeleteBehavior()
+    public static bool RunCountdownRowDeadlineAndSecondaryDeleteBehavior() =>
+        RunCountdownRowDeadlineAndSecondaryDeleteBehavior(AppContext.BaseDirectory);
+
+    internal static bool RunCountdownRowDeadlineAndSecondaryDeleteBehavior(string assetRoot)
     {
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-row-deadline-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(
@@ -1524,7 +1527,7 @@ internal static partial class ValidationExercises
         // 与列表优先探针同一口径固定首选 864×1000：七行必出纵向滚动条，两行以内不出。
         using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), assetRoot);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1585,6 +1588,19 @@ internal static partial class ValidationExercises
                 violations.Add("#221：倒计时列表应显示北京时区的月日时分截止行");
             }
 
+            main.Width = 720;
+            main.Height = 560;
+            VerifyPass("720 七行滚动", CountdownRowFixtureOrder, expectScrollBar: true);
+            var before = BoundsOn(main.MainCommandBarZone, main);
+            WindowVerification.MainCoastScenario.SaveNarrowFixture(main, "first");
+            list!.ScrollToBottom();
+            VerifyPass("720 末行", CountdownRowFixtureOrder, expectScrollBar: true);
+            WindowVerification.MainCoastScenario.SaveNarrowFixture(main, "last");
+            var last = BoundsOn((Border)rows.Children[^1], viewport!);
+            Must(list.VerticalOffset > 0 && last.Top >= -.5 && last.Bottom <= viewport!.ActualHeight + .5 &&
+                before == BoundsOn(main.MainCommandBarZone, main), $"窄窗末行或固定工具区被遮挡 {last}");
+            main.Width = 864;
+            main.Height = 1000;
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { SelectedTagIds = [fixture.LongestTagId] });
             VerifyPass("百万天主项", ["百万天", "已到期行"], expectScrollBar: false);
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { SelectedTagIds = [fixture.ExpiredTagId] });
@@ -1758,7 +1774,9 @@ internal static partial class ValidationExercises
             }
         }
 
-        if (!Inside(BoundsOn(surface, layout), blocksBounds) ||
+        var clip = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(surface);
+        if ((clip is not null && !Inside(clip.Bounds, BoundsOn(blocks, surface))) ||
+            !Inside(BoundsOn(surface, layout), blocksBounds) ||
             VisualDescendants<TextBlock>(blocks).Prepend(blocks as TextBlock).OfType<TextBlock>()
                 .Any(text => !SingleLineFits(text)))
         {
@@ -1776,7 +1794,7 @@ internal static partial class ValidationExercises
         }
 
         var expectedCardResource = isExpired
-            ? "ExpiredBrush"
+            ? "MainCoastExpiredBrush"
             : isPrimary ? "MainPrimaryCountdownGradientBrush" : "CardBrush";
         if (!ReferenceEquals(card.Background, main.FindResource(expectedCardResource)))
         {

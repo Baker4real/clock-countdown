@@ -54,7 +54,7 @@ internal static partial class ValidationReport
             }
         }
 
-        Check("CountdownRowActionGeometry", ValidationExercises.RunCountdownRowDeadlineAndSecondaryDeleteBehavior);
+        Check("CountdownRowActionGeometry", () => ValidationExercises.RunCountdownRowDeadlineAndSecondaryDeleteBehavior(assetRoot));
         Check("NoteRowContentGeometry", ValidationExercises.RunNoteRowContentGeometryBehavior);
         Check("SharedSurfaceRadii", ValidationExercises.RunSharedSurfaceRadiusBehavior);
         Check("MainWorkbenchDensity", ValidationExercises.RunMainWorkbenchDensityPreflight);

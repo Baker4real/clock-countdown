@@ -5119,12 +5119,15 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $interactiveLegacySettings = $fixture | ConvertFrom-Json
     $interactiveLegacySettings.schemaVersion = 9
     $interactiveLegacySettings | Add-Member -NotePropertyName themePreference -NotePropertyValue 'Auto' -Force
+    # 让已运行十个周期的提醒在本次启动前刚好到期。下次送达留在首实例自退之后，
+    # 避免跨整分钟时，首实例正常写回送达状态干扰第二实例激活的文件哈希断言。
+    $interactiveReminderAnchor = [DateTimeOffset]::FromUnixTimeSeconds([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
     foreach ($note in @($interactiveLegacySettings.notes)) {
         $note.PSObject.Properties.Remove('reminderIntervalMinutes')
         $note.PSObject.Properties.Remove('reminderStartUtc')
         $note | Add-Member -NotePropertyName reminder -NotePropertyValue ([pscustomobject]@{
                 type = 'repeat'
-                firstDueUtc = '2026-07-20T01:00:00.0000000+00:00'
+                firstDueUtc = $interactiveReminderAnchor.AddMinutes(-10).ToString('o')
                 intervalMinutes = 1
             }) -Force
     }
@@ -5205,7 +5208,8 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $interactiveRuleId = [string] $interactiveMigratedSettings.notes[0].reminderRules[0].id
     $interactiveReminderState = $interactiveMigratedSettings.reminderStates.PSObject.Properties[$interactiveRuleId].Value
     $interactiveMigrationUtc = ([DateTimeOffset] $interactiveReminderState.handledThroughUtc).ToUniversalTime()
-    # handledThroughUtc 是不大于迁移墙钟的最后一个整分钟发生点，最多自然早 1 分钟，不等于迁移墙钟本身。
+    # 游标应落在启动时已经到达的最后一个一分钟周期上。
+    Assert-Equal $interactiveReminderAnchor $interactiveMigrationUtc '迁移按提醒起点计算最近的完整周期'
     Assert-Equal $true ($interactiveMigrationUtc -gt $interactiveMigrationStartedUtc.AddMinutes(-1) -and $interactiveMigrationUtc -le $interactiveMigrationFinishedUtc) `
         '正常迁移游标来自本次启动实时时钟的一分钟发生点，而不是安装器请求冻结时刻'
     $interactiveEquivalenceResult = Invoke-CapturedNativeProcess -FilePath $interactiveApplicationPath -WorkingDirectory $testRoot -ArgumentList @(

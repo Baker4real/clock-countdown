@@ -1506,7 +1506,7 @@ internal static partial class ValidationReport
                 hoverUnchanged,
                 tabRingGapAvoidsSelectedFill,
                 floatingCapsule.MeetsNeighborContrast,
-                floatingCapsule.UsesWarmGoldToken,
+                floatingCapsule.UsesWorkspaceFocusToken,
                 measurements,
                 ringMeasurements);
         }
@@ -1519,7 +1519,7 @@ internal static partial class ValidationReport
         }
     }
 
-    private static (bool MeetsNeighborContrast, bool UsesWarmGoldToken)
+    private static (bool MeetsNeighborContrast, bool UsesWorkspaceFocusToken)
         ValidateFloatingCapsuleFocusRing(FloatingWindow floating)
     {
         var countdownButton = Required<ToggleButton>(floating, "FloatingCountdownsButton");
@@ -1535,7 +1535,7 @@ internal static partial class ValidationReport
             var countdowns = MeasureFromAdjacentButton(notesButton, countdownButton, FocusNavigationDirection.Previous, root);
             return (
                 notes.MeetsNeighborContrast && countdowns.MeetsNeighborContrast,
-                notes.UsesWarmGoldToken && countdowns.UsesWarmGoldToken);
+                notes.UsesWorkspaceFocusToken && countdowns.UsesWorkspaceFocusToken);
         }
         finally
         {
@@ -1543,7 +1543,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
         }
 
-        static (bool MeetsNeighborContrast, bool UsesWarmGoldToken) MeasureFromAdjacentButton(
+        (bool MeetsNeighborContrast, bool UsesWorkspaceFocusToken) MeasureFromAdjacentButton(
             ToggleButton adjacent,
             ToggleButton selected,
             FocusNavigationDirection direction,
@@ -1556,13 +1556,14 @@ internal static partial class ValidationReport
             selected.ApplyTemplate();
             var focusRing = selected.Template?.FindName("FocusRing", selected) as Border;
             if (!moved || !selected.IsKeyboardFocused || selected.IsChecked != true ||
-                focusRing?.BorderBrush is not SolidColorBrush ring ||
-                Application.Current.FindResource("MainActionFocusBrush") is not SolidColorBrush warmGold)
+                focusRing?.BorderBrush is not SolidColorBrush ring)
             {
                 return (false, false);
             }
 
-            var usesWarmGold = ring.Color == warmGold.Color;
+            var coast = selected == countdownButton && WindowScenarioAccess.ExpectsCoast(floating);
+            var expected = Application.Current.FindResource(coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
+            var usesRole = ReferenceEquals(ring, expected);
             var thickness = new[]
             {
                 focusRing.BorderThickness.Left,
@@ -1570,12 +1571,12 @@ internal static partial class ValidationReport
                 focusRing.BorderThickness.Right,
                 focusRing.BorderThickness.Bottom
             }.Min();
-            var contrastPasses = usesWarmGold && thickness >= 2 &&
-                RenderedOuterContrast(root, focusRing) >= 3;
+            var contrastPasses = thickness >= 2 && RenderedOuterContrast(root, focusRing) >= 3 &&
+                (!coast || CoastFocusGapPasses(floating, focusRing));
             var pointerClearsKeyboardRing = WindowValidationInput.ClickForFocusValidation(selected) &&
                 !FocusVisualState.GetIsKeyboardFocusVisible(selected) &&
                 focusRing.BorderBrush is SolidColorBrush pointerRing && pointerRing.Color.A == 0;
-            return (contrastPasses && pointerClearsKeyboardRing, usesWarmGold);
+            return (contrastPasses && pointerClearsKeyboardRing, usesRole);
         }
     }
 

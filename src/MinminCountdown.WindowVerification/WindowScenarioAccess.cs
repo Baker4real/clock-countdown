@@ -234,13 +234,17 @@ internal static class WindowScenarioAccess
     internal static string PlushGlowColor(this FloatingWindow window) =>
         window.FindResource(FloatingThemePalette.Daylight.PlushGlowBrushKey)?.ToString() ?? string.Empty;
 
+    internal static bool ExpectsPanorama(this FloatingWindow window) =>
+        window.FloatingCountdownsButton.IsChecked == true && !window.SettingsRecoveryCompletedStatus.IsVisible &&
+        window.FloatingRows.Children.OfType<Border>().Count() <= 2;
+
+    internal static bool ExpectsCoast(this FloatingWindow window) =>
+        window.ExpectsPanorama() || (window.FloatingCountdownsButton.IsChecked == true &&
+            window.FloatingRows.Children.OfType<Border>().FirstOrDefault() is { } first &&
+            VisualDescendants<TextBlock>(first).Any(text => text.Text == "距离下班" && text.Parent is StackPanel));
+
     internal static string MascotPresentationMode(this FloatingWindow window) =>
-        window.DayMascotsImage.Visibility == Visibility.Visible &&
-        window.FloatingPlushScene.IsVisible &&
-        window.DayMascotsImage.IsVisible &&
-        window.DayMascotsImage.Source is not null
-            ? "DayRaster"
-            : "Text";
+        window.PlushSceneFollowsActiveTheme() ? "DayRaster" : "Text";
 
     internal static bool SurfacesFollowActiveTheme(this FloatingWindow window)
     {
@@ -253,14 +257,26 @@ internal static class WindowScenarioAccess
             IsTransparent(window.TaskCard.BorderBrush) &&
             IsTransparent(window.FloatingHeaderSurface.Background) &&
             IsTransparent(window.FloatingHeaderSurface.BorderBrush) &&
-            IsTransparent(window.FloatingThemeBackdrop.Background) &&
+            (window.ExpectsCoast() && !window.ExpectsPanorama()
+                ? ReferenceEquals(window.FloatingThemeBackdrop.Background, window.FindResource("FloatingDuskSurfaceBrush"))
+                : IsTransparent(window.FloatingThemeBackdrop.Background)) &&
             IsTransparent(window.FloatingThemeBackdrop.BorderBrush) &&
-            window.FloatingRows.Margin.Equals(new Thickness(9, 13, 10, 0));
+            window.FloatingRows.Margin.Equals(window.ExpectsCoast() ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
     }
 
-    internal static bool PlushSceneFollowsActiveTheme(this FloatingWindow window) =>
-        string.Equals(window.MascotPresentationMode(), "DayRaster", StringComparison.Ordinal) &&
-        window.DayMascotsImage.Source is not null;
+    internal static bool PlushSceneFollowsActiveTheme(this FloatingWindow window)
+    {
+        if (!window.FloatingPlushScene.IsVisible) return false;
+        var layers = new[] { window.DuskCloud, window.DuskFlowers, window.DuskStation, window.DuskPetals,
+            window.DuskTram, window.DuskBay };
+        if (!window.ExpectsCoast())
+            return window.DayMascotsImage.IsVisible && window.DayMascotsImage.Source is not null &&
+                layers.All(layer => !layer.IsVisible);
+        var full = window.ExpectsPanorama();
+        return !window.DayMascotsImage.IsVisible && !window.DayHeaderImage.IsVisible && !window.DayOuterShellImage.IsVisible &&
+            layers.All(layer => layer.IsVisible == (full || layer == window.DuskCloud) && layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible &&
+                !layer.Focusable && layer.Opacity == 1);
+    }
 
     internal static bool HeaderControlHasAccessibleContrast(this FloatingWindow window, Control control)
     {

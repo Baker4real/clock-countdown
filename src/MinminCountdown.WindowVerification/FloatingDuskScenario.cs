@@ -135,6 +135,9 @@ internal static partial class FloatingDuskScenario
             Check(() => VerifyLegacyRails(folder));
         }
         Check(() => VerifySwitching(window, folder, theme));
+        Check(() => VerifyTramJourney(fixture, folder));
+        Check(() => VerifyCoastLight(fixture, folder));
+        Check(() => VerifyCalendarJourney(folder));
         if (failures.Count != 0) throw new AggregateException(failures);
         VerifyList(fixture, folder);
         return (true, "工作日暮色");
@@ -144,6 +147,7 @@ internal static partial class FloatingDuskScenario
     {
         var window = fixture.Floating;
         Apply(fixture.Workspace, new SaveCountdownChange(null, "插画展闭幕", Now.AddDays(9).AddHours(1).AddMinutes(28).AddSeconds(36), []), window.Dispatcher);
+        VerifyCompactHeader(window, folder, true);
         using var contrast = ApplicationTheme.OverrideHighContrastForValidation(true);
         contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(Colors.Black, Colors.White, Colors.Black,
             Colors.White, Colors.Yellow, Colors.Black, Colors.Silver));
@@ -157,6 +161,26 @@ internal static partial class FloatingDuskScenario
             window.FloatingRows.Children.Count == 3 && window.FloatingBodyScroller.ScrollableHeight == 0 &&
             new[] { "周末去看海", "插画展闭幕" }.All(label => VisualDescendants<TextBlock>(window.FloatingRows).Any(t =>
                 t.Text == label && t.IsVisible && t.Foreground.ToString() == "#FFFFFFFF")), "系统对比度未展示完整列表或键盘焦点");
+    }
+
+    private static void VerifyCompactHeader(FloatingWindow window, string folder, bool workday)
+    {
+        window.Activate();
+        var tab = window.FloatingCountdownsButton;
+        Keyboard.Focus(window.FloatingNotesButton);
+        Require(window.FloatingNotesButton.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)), "未回到紧凑倒计时页签");
+        WindowValidationInput.Pump(window.Dispatcher);
+        window.UpdateLayout();
+        var frame = Capture(window.TaskWrap, folder, workday ? "compact-workday" : "compact-personal");
+        var ring = (Border)tab.Template.FindName("FocusRing", tab);
+        var role = workday ? "EnamelBaseBrush" : "MainActionFocusBrush";
+        Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() && window.ExpectsCoast() == workday &&
+            window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme() && window.UsesDedicatedThemePalette &&
+            window.DuskCloud.IsVisible == workday && !window.DuskTram.IsVisible && window.DayMascotsImage.IsVisible != workday &&
+            tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource(role)) &&
+            ValidationReport.RenderedOuterContrast(window.TaskWrap, ring) >= 3,
+            $"紧凑页的角色、实际邻色或场景有误 workday={workday} ring={ring.BorderBrush}");
+        if (workday) VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
     }
 
     private static void VerifyInput(FloatingWindow window, string folder)

@@ -4629,8 +4629,8 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.PairsMeetContrast) '键盘焦点环对画布/状态带/便签卡/容器浅色达到 3:1'
     # #152 主窗可操作：常驻焦点环、唯一焦点描边、悬停区分、按压禁用、帮助聚焦、紧凑命中。
     Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.TabRingGapAvoidsSelectedFill) '选中粉底页签的焦点环以 1px 间隙避开粉底，邻色为容器浅色'
-    Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.FloatingCapsuleFocusRingMeetsContrast) '悬浮选中实心粉胶囊焦点环（暖金）对深粉邻色达到 3:1'
-    Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.FloatingCapsuleUsesWarmGoldToken) '悬浮实心粉胶囊焦点环使用主按钮焦点色暖金且无旧强调色放过分支'
+    Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.FloatingCapsuleFocusRingMeetsContrast) '悬浮两页签的键盘焦点环对实际外邻色达到 3:1，海湾页的内侧留有浅色间隙'
+    Assert-Equal $true ([bool] $applicationValidation.KeyboardFocusRingContrast.FloatingCapsuleUsesWorkspaceFocusToken) '悬浮焦点环按工作区使用唯一角色：海湾页深靛，便签页主按钮焦点色'
     $countdownDesignSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'DESIGN.md') -Raw -Encoding UTF8
     Assert-Equal $true (

@@ -32,7 +32,13 @@
             Panel.ZIndex="0"
             IsHitTestVisible="False">
       <local:CoastLayer x:Name="DuskBay" Width="520" Height="390" />
-      <local:CoastLayer x:Name="DuskTram" Width="122" Height="40" Canvas.Left="206" Canvas.Top="224" />
+      <Rectangle x:Name="DawnLight" Width="520" Height="390" IsHitTestVisible="False" />
+      <Rectangle x:Name="PinkLight" Width="520" Height="390" IsHitTestVisible="False" />
+      <local:CoastLayer x:Name="DuskTram" Width="122" Height="40" Canvas.Left="206" Canvas.Top="224">
+        <Image.RenderTransform>
+          <TranslateTransform x:Name="TramOffset" />
+        </Image.RenderTransform>
+      </local:CoastLayer>
       <Image x:Name="DayOuterShellImage"
              Width="520"
              Height="390"

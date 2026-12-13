@@ -54,6 +54,16 @@ internal sealed class HolidayCalendar : IDisposable
     // 首次渲染早于首次刷新完成，初始文案必须是加载中而不是未就绪（#218）。
     public string StatusText { get; private set; } = "节假日日历正在加载";
 
+    // 北京时间跨年后，在首次刷新新年份前也不能沿用上一年的就绪提示。
+    internal string StateFor(DateTimeOffset nowUtc)
+    {
+        var year = ChinaStandardTime.ToBeijingTime(nowUtc).Year;
+        lock (_sync)
+        {
+            return State == "Ready" && _readyYear != year ? "Unavailable" : State;
+        }
+    }
+
     public Task<bool> RefreshAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         var year = ChinaStandardTime.ToBeijingTime(nowUtc).Year;

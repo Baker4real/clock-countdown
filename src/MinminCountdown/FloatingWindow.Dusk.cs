@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 
 namespace MinminCountdown;
@@ -29,6 +30,7 @@ public sealed partial class FloatingWindow
     private double _coastScale;
     private bool _coastLoaded;
     private bool _workday;
+    private bool _coast => _workday || _panorama;
     private bool _panorama;
     private Grid? _clock;
 
@@ -62,7 +64,7 @@ public sealed partial class FloatingWindow
 
     private void LoadCoast(double scale)
     {
-        if (!_assetsLoaded || !_workday || _coastScale == scale) return;
+        if (!_assetsLoaded || !_coast || _coastScale == scale) return;
         _coastScale = scale;
         _coastLoaded = true;
         foreach (var (layer, part) in new[] { (DuskBay, "bay"), (DuskTram, "tram"), (DuskCloud, "cinnamoroll"),
@@ -83,32 +85,59 @@ public sealed partial class FloatingWindow
                 _diagnostics?.Warning($"FloatingCoastAssetMissing-{part}");
             }
         }
+        if (_coastLoaded && DuskBay.Source is BitmapSource bay)
+            (DawnLight.Fill, PinkLight.Fill) = FloatingCoastLight.FromBay(bay);
+        else
+            DawnLight.Fill = PinkLight.Fill = null;
     }
 
     private void ApplyCoastScene(bool contrast, double scale)
     {
         if (!contrast) LoadCoast(scale);
-        var show = _workday && _coastLoaded && !contrast;
-        var legacy = !_workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
+        var show = _coast && _coastLoaded && !contrast;
+        var legacy = !_coast && !contrast ? Visibility.Visible : Visibility.Collapsed;
         DayMascotsImage.Visibility = DayHeaderImage.Visibility = DayOuterShellImage.Visibility = legacy;
         DuskCloud.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        DuskBay.Visibility = DuskTram.Visibility = DuskFlowers.Visibility = DuskStation.Visibility = DuskPetals.Visibility =
+        DawnLight.Visibility = PinkLight.Visibility = DuskBay.Visibility = DuskTram.Visibility =
+            DuskFlowers.Visibility = DuskStation.Visibility = DuskPetals.Visibility =
             show && _panorama ? Visibility.Visible : Visibility.Collapsed;
-        FloatingThemeBackdrop.Margin = !_workday ? new Thickness(27, 54, 32, 26) :
+        FloatingThemeBackdrop.Margin = !_coast ? new Thickness(27, 54, 32, 26) :
             contrast ? new Thickness(14) : new Thickness(15, 43, 15, 14);
         FloatingThemeBackdrop.Background = contrast ? ThemeBrush("CanvasBrush") :
-            _workday && !(show && _panorama) ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
-        TaskWrap.Background = _workday && contrast ? ThemeBrush("CanvasBrush") : Brushes.Transparent;
-        FloatingHeaderSurface.BorderBrush = contrast && !_workday ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
-        TaskCard.BorderBrush = contrast && !_workday ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
+            _coast && !(show && _panorama) ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
+        TaskWrap.Background = _coast && contrast ? ThemeBrush("CanvasBrush") : Brushes.Transparent;
+        FloatingHeaderSurface.BorderBrush = contrast && !_coast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
+        TaskCard.BorderBrush = contrast && !_coast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
     }
 
     private void SetClockLayout(FloatingCountdownView? view)
     {
         _workday = view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
-        _panorama = _workday && view!.Rows.Count <= 2 && SettingsRecoveryCompletedStatus.Visibility != Visibility.Visible;
+        _panorama = view is not null &&
+            view.Rows.Count + (view.ShowsWorkdayCompletion ? 1 : 0) <= 2 &&
+            SettingsRecoveryCompletedStatus.Visibility != Visibility.Visible;
         _clock = null;
         ArrangeClockScene();
+    }
+
+    private void UpdateCoastTime(DateTimeOffset nowUtc, CountdownPreferences preferences, FloatingCountdownView view)
+    {
+        if (!_panorama) return;
+        var elapsed = ChinaStandardTime.ToBeijingTime(nowUtc).TimeOfDay - preferences.WorkStart;
+        var duration = preferences.WorkEnd - preferences.WorkStart;
+        // 光照只看设定工时，以整分钟混合。80% 以后直接露出原始暮色。
+        var phase = Math.Clamp(Math.Floor(elapsed.TotalMinutes) / duration.TotalMinutes, 0, .8);
+        var dawn = phase < .5 ? 1d : 0d;
+        var pink = phase < .5 ? phase * 2 : Math.Min(1, (.8 - phase) / .3);
+        if (DawnLight.Opacity != dawn) DawnLight.Opacity = dawn;
+        if (PinkLight.Opacity != pink) PinkLight.Opacity = pink;
+
+        // 从左侧电杆至站房。仅投影中真实存在的系统项可以带动车身。
+        var progress = Math.Clamp(elapsed / duration, 0, 1);
+        var left = view.ShowsWorkdayCompletion ? 222 : _workday ? 126 + 96 * progress : 206;
+        // 向下量化到 1/8 DIP，避免提前到站，也不为每个 250ms tick 失效整幅场景。
+        var offset = Math.Floor((left - 206) * 8) / 8;
+        if (TramOffset.X != offset) TramOffset.X = offset;
     }
 
     private void ArrangeClockScene()
@@ -116,36 +145,39 @@ public sealed partial class FloatingWindow
         var contrast = ApplicationTheme.HighContrastEnabled;
         ApplyCoastScene(contrast, VisualTreeHelper.GetDpi(this).DpiScaleX);
         CoastSignature.Visibility = _workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
-        FloatingTitle.Margin = _workday ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
-        FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _workday ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
-        FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, _workday ? "FloatingDuskSurfaceBrush" : "CardAltBrush");
-        FloatingHeaderSegmentTrack.SetResourceReference(Border.BorderBrushProperty, _workday ? "FloatingDuskSurfaceBrush" : "WhisperBorderBrush");
-        MinimizeToTrayButton.Margin = new Thickness(_workday ? 20 : 3, 0, 0, 0);
+        FloatingTitle.Margin = _coast ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
+        FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
+        FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingDuskSurfaceBrush" : "CardAltBrush");
+        FloatingHeaderSegmentTrack.SetResourceReference(Border.BorderBrushProperty,
+            _coast && (_workday || !contrast) ? "FloatingDuskSurfaceBrush" : "WhisperBorderBrush");
+        MinimizeToTrayButton.Margin = new Thickness(_coast ? 20 : 3, 0, 0, 0);
         var header = FloatingHeaderGrid.Resources;
-        header["FloatingHeaderDangerBrush"] = ThemeBrush(_workday ? "FloatingClockInkBrush" : "FloatingDayHeaderDangerBrush");
-        header["FloatingHeaderTextBrush"] = ThemeBrush(_workday ? "FloatingClockInkBrush" : "FloatingDayHeaderTextBrush");
-        header["FloatingHeaderHoverBrush"] = ThemeBrush(_workday ? "LavenderMistBrush" : "FloatingDayHeaderHoverBrush");
-        header["ActiveHoverBrush"] = ThemeBrush(_workday ? "PlatformIndigoBrush" : "ActiveHoverBrush");
-        header["ActiveBrush"] = ThemeBrush(_workday ? "EnamelBaseBrush" : "ActiveBrush");
-        header["MainActionFocusBrush"] = ThemeBrush(_workday ? "EnamelBaseBrush" : "MainActionFocusBrush");
-        header["FloatingTabFocusMargin"] = new Thickness(_workday ? -1 : 0);
-        var tabStyle = _workday ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton";
+        header["FloatingHeaderDangerBrush"] = ThemeBrush(_coast ? "FloatingClockInkBrush" : "FloatingDayHeaderDangerBrush");
+        header["FloatingHeaderTextBrush"] = ThemeBrush(_coast ? "FloatingClockInkBrush" : "FloatingDayHeaderTextBrush");
+        header["FloatingHeaderHoverBrush"] = ThemeBrush(_coast ? "LavenderMistBrush" : "FloatingDayHeaderHoverBrush");
+        header["ActiveHoverBrush"] = ThemeBrush(_coast ? "PlatformIndigoBrush" : "ActiveHoverBrush");
+        header["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
+        header["MainActionFocusBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
+        header["FloatingTabFocusMargin"] = new Thickness(_coast ? -1 : 0);
+        var tabStyle = _coast ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton";
         FloatingCountdownsButton.SetResourceReference(StyleProperty, tabStyle);
         FloatingNotesButton.SetResourceReference(StyleProperty, tabStyle);
-        CoastReflection.Visibility = contrast || !_workday ? Visibility.Collapsed : Visibility.Visible;
-        CoastIndicator.SetResourceReference(Border.BackgroundProperty, _workday ? "FloatingEnamelBrush" : "FloatingHeaderSelectedBrush");
-        TaskCard.Margin = !_workday ? new Thickness(45, 72, 47, 43)
+        CoastReflection.Visibility = contrast || !_coast ? Visibility.Collapsed : Visibility.Visible;
+        CoastIndicator.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingEnamelBrush" : "FloatingHeaderSelectedBrush");
+        TaskCard.Margin = !_coast ? new Thickness(45, 72, 47, 43)
             : contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
-        FloatingHeaderSurface.Height = _workday ? 42 : 62;
-        FloatingHeaderSurface.Padding = _workday ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
-        FloatingRows.Margin = _workday ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
-        FloatingStatusLine.Margin = !_workday ? new Thickness(12, 10, 0, 29) :
+        FloatingHeaderSurface.Height = _coast ? 42 : 62;
+        FloatingHeaderSurface.Padding = _coast ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
+        FloatingRows.Margin = _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
+        FloatingRows.MinHeight = _panorama && !contrast ? 193 : 0;
+        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29) :
             contrast ? new Thickness(11, 13, 11, 2) : new Thickness(11, 0, 11, 2);
-        FloatingStatusLine.MinHeight = !_workday ? 0 : contrast ? 34 : 24;
-        FloatingIncomeFocusRing.HorizontalAlignment = _workday ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        FloatingIncomeFocusRing.Width = _workday ? 166 : double.NaN;
-        FloatingIncome.Margin = _workday && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
-        FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_workday ? "EnamelBaseBrush" : "ActiveBrush");
+        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : 24;
+        FloatingIncomeFocusRing.HorizontalAlignment = _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        FloatingIncomeFocusRing.Width = _coast ? 166 : double.NaN;
+        FloatingIncome.Margin = _coast && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
+        FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
+        Resources["CoastPrimaryHeight"] = _panorama && !contrast ? 193d : 0d;
         if (_workday)
         {
             Resources["CoastValueSize"] = contrast ? 40d : FindResource("FloatingClockFontSize");
@@ -160,8 +192,8 @@ public sealed partial class FloatingWindow
             Resources["CoastRowHeight"] = contrast ? 48d : 39d;
         }
         FloatingStatusLine.VerticalAlignment = VerticalAlignment.Center;
-        FloatingIncome.VerticalAlignment = _workday ? VerticalAlignment.Center : VerticalAlignment.Stretch;
-        FloatingIncome.RenderTransform = _workday ? Transform.Identity : new TranslateTransform(2, 3);
+        FloatingIncome.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        FloatingIncome.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
         if (_clock is not null) _clock.Height = ClockHeight;
         UpdateFloatingBodyScrollBarPlacement();
     }

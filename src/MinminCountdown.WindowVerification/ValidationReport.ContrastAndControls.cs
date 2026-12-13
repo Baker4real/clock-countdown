@@ -1266,8 +1266,8 @@ internal static partial class ValidationReport
             };
             // 兼容既有报告字段名；#368 起同时核对共享语义资源与真实系统高对比映射。
             var usesActiveStaticPalette =
-                UsesActiveWarmShell(recovery) &&
-                UsesActiveWarmShell(activation);
+                UsesStartupShell(recovery) &&
+                UsesStartupShell(activation);
             var contrastPalette = new ApplicationTheme.SystemContrastPalette(
                 Color.FromRgb(10, 20, 36),
                 Colors.White,
@@ -1281,18 +1281,18 @@ internal static partial class ValidationReport
                 contrast.ChangeColors(contrastPalette);
                 PumpDispatcher();
                 usesActiveStaticPalette &=
-                    UsesActiveWarmShell(recovery) &&
-                    UsesActiveWarmShell(activation) &&
+                    UsesStartupShell(recovery) &&
+                    UsesStartupShell(activation) &&
                     UsesSystemContrastPalette(recovery, contrastPalette) &&
                     UsesSystemContrastPalette(activation, contrastPalette);
             }
             PumpDispatcher();
             return new SystemDialogPrimaryButtonContrastValidation(
-                measurements.All(measurement => measurement.ContrastRatio >= 4.5),
+                measurements.All(measurement => measurement.ContrastRatio >= 5.1),
                 measurements.All(measurement =>
-                    string.Equals(measurement.Background, "#FFC33957", StringComparison.Ordinal) &&
+                    string.Equals(measurement.Background, "#FF403969", StringComparison.Ordinal) &&
                     string.Equals(measurement.Foreground, "#FFFFFDFB", StringComparison.Ordinal)),
-                usesActiveStaticPalette,
+                usesActiveStaticPalette && UsesStartupShell(recovery) && UsesStartupShell(activation),
                 measurements);
         }
         finally
@@ -1302,20 +1302,20 @@ internal static partial class ValidationReport
         }
     }
 
-    private static bool UsesActiveWarmShell(Window window)
+    private static bool UsesStartupShell(Window window)
     {
-        var button = LogicalDescendants<Button>(window).First();
+        var button = LogicalDescendants<Button>(window).Single(control => control.IsDefault);
         return window.WindowStyle == WindowStyle.None &&
                !window.AllowsTransparency &&
-               Equals(window.Background, window.FindResource("CanvasBrush")) &&
+               Equals(window.Background, window.FindResource("LavenderMistBrush")) &&
                window.Content is Border shell &&
                Equals(shell.BorderThickness, new Thickness(1)) &&
                shell.CornerRadius == new CornerRadius(8) &&
-               Equals(shell.Background, window.FindResource("CanvasBrush")) &&
-               Equals(shell.BorderBrush, window.FindResource("PeachLineBrush")) &&
-               Equals(window.Foreground, window.FindResource("InkBrush")) &&
+               Equals(shell.Background, window.FindResource("LavenderMistBrush")) &&
+               Equals(shell.BorderBrush, window.FindResource("FloatingCoastRuleBrush")) &&
+               Equals(window.Foreground, window.FindResource("DuskInkBrush")) &&
                ReferenceEquals(button.Style, window.FindResource("PrimaryButton")) &&
-               Equals(button.Background, window.FindResource("MainActionGradientBrush")) &&
+               Equals(button.Background, window.FindResource("FloatingEnamelBrush")) &&
                Equals(button.Foreground, window.FindResource("MainActionTextBrush"));
     }
 
@@ -1506,7 +1506,7 @@ internal static partial class ValidationReport
                 hoverUnchanged,
                 tabRingGapAvoidsSelectedFill,
                 floatingCapsule.MeetsNeighborContrast,
-                floatingCapsule.UsesWarmGoldToken,
+                floatingCapsule.UsesWorkspaceFocusToken,
                 measurements,
                 ringMeasurements);
         }
@@ -1519,7 +1519,7 @@ internal static partial class ValidationReport
         }
     }
 
-    private static (bool MeetsNeighborContrast, bool UsesWarmGoldToken)
+    private static (bool MeetsNeighborContrast, bool UsesWorkspaceFocusToken)
         ValidateFloatingCapsuleFocusRing(FloatingWindow floating)
     {
         var countdownButton = Required<ToggleButton>(floating, "FloatingCountdownsButton");
@@ -1535,7 +1535,7 @@ internal static partial class ValidationReport
             var countdowns = MeasureFromAdjacentButton(notesButton, countdownButton, FocusNavigationDirection.Previous, root);
             return (
                 notes.MeetsNeighborContrast && countdowns.MeetsNeighborContrast,
-                notes.UsesWarmGoldToken && countdowns.UsesWarmGoldToken);
+                notes.UsesWorkspaceFocusToken && countdowns.UsesWorkspaceFocusToken);
         }
         finally
         {
@@ -1543,7 +1543,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
         }
 
-        static (bool MeetsNeighborContrast, bool UsesWarmGoldToken) MeasureFromAdjacentButton(
+        (bool MeetsNeighborContrast, bool UsesWorkspaceFocusToken) MeasureFromAdjacentButton(
             ToggleButton adjacent,
             ToggleButton selected,
             FocusNavigationDirection direction,
@@ -1556,13 +1556,14 @@ internal static partial class ValidationReport
             selected.ApplyTemplate();
             var focusRing = selected.Template?.FindName("FocusRing", selected) as Border;
             if (!moved || !selected.IsKeyboardFocused || selected.IsChecked != true ||
-                focusRing?.BorderBrush is not SolidColorBrush ring ||
-                Application.Current.FindResource("MainActionFocusBrush") is not SolidColorBrush warmGold)
+                focusRing?.BorderBrush is not SolidColorBrush ring)
             {
                 return (false, false);
             }
 
-            var usesWarmGold = ring.Color == warmGold.Color;
+            var coast = selected == countdownButton && WindowScenarioAccess.ExpectsCoast(floating);
+            var expected = Application.Current.FindResource(coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
+            var usesRole = ReferenceEquals(ring, expected);
             var thickness = new[]
             {
                 focusRing.BorderThickness.Left,
@@ -1570,12 +1571,12 @@ internal static partial class ValidationReport
                 focusRing.BorderThickness.Right,
                 focusRing.BorderThickness.Bottom
             }.Min();
-            var contrastPasses = usesWarmGold && thickness >= 2 &&
-                RenderedOuterContrast(root, focusRing) >= 3;
+            var contrastPasses = thickness >= 2 && RenderedOuterContrast(root, focusRing) >= 3 &&
+                (!coast || CoastFocusGapPasses(floating, focusRing));
             var pointerClearsKeyboardRing = WindowValidationInput.ClickForFocusValidation(selected) &&
                 !FocusVisualState.GetIsKeyboardFocusVisible(selected) &&
                 focusRing.BorderBrush is SolidColorBrush pointerRing && pointerRing.Color.A == 0;
-            return (contrastPasses && pointerClearsKeyboardRing, usesWarmGold);
+            return (contrastPasses && pointerClearsKeyboardRing, usesRole);
         }
     }
 

@@ -2291,6 +2291,8 @@ internal static partial class ValidationReport
             .Append(TextContentBounds(window.FloatingTitle, window.TaskWrap));
         if (scene.Bounds.Count(b => b != null) != 3) throw new InvalidOperationException("玩偶未合成");
         if (!AlphaAvoids(scene, protectedBounds, 32)) throw new InvalidOperationException("前景遮挡标题栏");
+        if (!CoastAnchorsMatch(scene, BoundsIn(window.TaskCard, window.TaskWrap), BoundsIn(window.FloatingHeaderSurface, window.TaskWrap)))
+            throw new InvalidOperationException("海湾玩偶偏离锚点或未接触窗沿");
     }
 
     private static PlushSceneCapture CapturePlushScene(Canvas scene)

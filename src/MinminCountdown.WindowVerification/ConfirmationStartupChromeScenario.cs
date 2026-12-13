@@ -66,6 +66,7 @@ internal static class ConfirmationStartupChromeScenario
     internal static (bool Passed, string Explanation) RunStartupNativeChromeAndStyles(string meaning)
     {
         var failures = new List<string>();
+        StartupSafetyScenario.Run(failures);
         foreach (var supported in new[] { true, false })
         {
             RunStartupCase(
@@ -204,7 +205,7 @@ internal static class ConfirmationStartupChromeScenario
 
             foreach (var button in buttons)
             {
-                var borderKey = ReferenceEquals(button.Style, primary) ? "MainActionBrush" : "SecondaryCapsuleBorderBrush";
+                var borderKey = ReferenceEquals(button.Style, primary) ? "EnamelBaseBrush" : "FloatingCoastRuleBrush";
                 var surface = VisualDescendants<Border>(button).SingleOrDefault(border => border.Name == "Surface");
                 if (surface?.BorderBrush is not SolidColorBrush actual ||
                     actual.Color != ((SolidColorBrush)window.FindResource(borderKey)).Color ||
@@ -216,9 +217,9 @@ internal static class ConfirmationStartupChromeScenario
 
             var secondaryButton = buttons.SingleOrDefault(button => ReferenceEquals(button.Style, secondary));
             if (secondaryButton is not null &&
-                !Equals(secondaryButton.Background, window.FindResource("SecondaryCapsuleBrush")))
+                !Equals(secondaryButton.Background, window.FindResource("PearlBrush")))
             {
-                failures.Add($"{label} 次级按钮未使用暖奶油软胶囊填充。");
+                failures.Add($"{label} 次级按钮未使用珍珠白填充。");
             }
 
             var headerId = recovery ? "SettingsRecoveryDragHeader" : "ActivationFailureDragHeader";
@@ -289,10 +290,12 @@ internal static class ConfirmationStartupChromeScenario
         var borderCalls = host.Calls
             .Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR)
             .ToArray();
-        var expectedColor = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+        var lineKey = window is SettingsRecoveryWindow or InstanceActivationFailureWindow
+            ? "FloatingCoastRuleBrush" : "PeachLineBrush";
+        var expectedColor = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor(lineKey));
         if (borderCalls.Any(call => call.Value != expectedColor))
         {
-            failures.Add($"{label} 原生暖边 COLORREF 与 PeachLineColor 不符。");
+            failures.Add($"{label} 原生边界 COLORREF 与 {lineKey} 不符。");
         }
 
         if (window.Content is not Border shell || shell.Child is not Grid and not StackPanel)
@@ -304,7 +307,8 @@ internal static class ConfirmationStartupChromeScenario
         var expectedRadius = new CornerRadius(expectNativeSurface ? 0 : 8);
         var expectedBorder = new Thickness(expectNativeSurface ? 0 : 1);
         var expectedPadding = new Thickness(expectNativeSurface ? 1 : 0);
-        if (shell.CornerRadius != expectedRadius ||
+        if ((!expectNativeSurface && !Equals(shell.BorderBrush, window.FindResource(lineKey))) ||
+            shell.CornerRadius != expectedRadius ||
             shell.BorderThickness != expectedBorder ||
             shell.Padding != expectedPadding)
         {

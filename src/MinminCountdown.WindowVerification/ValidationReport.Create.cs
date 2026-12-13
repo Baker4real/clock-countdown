@@ -779,7 +779,9 @@ internal static partial class ValidationReport
         var floatingPlushScene = Required<Canvas>(floating, "FloatingPlushScene");
         var renderedPlushScene = CapturePlushScene(floatingPlushScene);
         var visiblePlushBounds = renderedPlushScene.Bounds;
-        var topPlushBounds = visiblePlushBounds.Take(2).ToArray();
+        var panorama = WindowScenarioAccess.ExpectsPanorama(floating);
+        var topPlushBounds = visiblePlushBounds.Take(panorama ? 1 : 2).ToArray();
+        var coastFits = panorama && CoastAnchorsMatch(renderedPlushScene, taskCardBounds, floatingHeaderBounds);
         var plushBridgesTaskCardEdges = visiblePlushBounds.All(bounds =>
         {
             if (bounds is not { } visible)
@@ -787,6 +789,7 @@ internal static partial class ValidationReport
                 return false;
             }
 
+            if (panorama && visible == topPlushBounds[0]) return coastFits;
             var overlap = Rect.Intersect(visible, taskCardBounds);
             return overlap.Width >= 12 &&
                    overlap.Height >= 12 &&
@@ -794,7 +797,8 @@ internal static partial class ValidationReport
                     overlap.Height < visible.Height);
         });
         var visiblePlushDoesNotObscureTaskCardContent = visiblePlushBounds.All(bounds =>
-            bounds is { } visible && !floatingContentBounds.Any(visible.IntersectsWith));
+            bounds is { } visible && !floatingContentBounds.Any(visible.IntersectsWith)) &&
+            AlphaAvoids(renderedPlushScene, floatingContentBounds, 32);
         var plushDoesNotObscureTaskCardContent = visiblePlushDoesNotObscureTaskCardContent;
         var visiblePlushEdgesMeetTaskCard = visiblePlushBounds.All(bounds =>
         {
@@ -803,16 +807,18 @@ internal static partial class ValidationReport
                 return false;
             }
 
+            if (panorama && visible == topPlushBounds[0]) return coastFits;
             var overlap = Rect.Intersect(visible, taskCardBounds);
             return Math.Min(overlap.Width, overlap.Height) >= 6;
         });
         var plushSceneIntegratesWithPanel =
             Panel.GetZIndex(floatingPlushScene) > Panel.GetZIndex(taskCard) &&
+            WindowScenarioAccess.PlushSceneFollowsActiveTheme(floating) &&
             dayMascotsImage.Source is not null &&
             !dayMascotsImage.IsHitTestVisible;
-        var plushCharactersAreProminent = visiblePlushBounds.All(bounds =>
+        var plushCharactersAreProminent = panorama ? coastFits : visiblePlushBounds.All(bounds =>
             bounds is { } visible && visible.Width >= 96 && visible.Height >= 72);
-        var topPlushPressIntoHeaderBackground = topPlushBounds.All(bounds =>
+        var topPlushPressIntoHeaderBackground = panorama ? coastFits : topPlushBounds.All(bounds =>
         {
             if (bounds is not { } visible)
             {
@@ -828,7 +834,7 @@ internal static partial class ValidationReport
         var plushHeaderIntegration =
             topPlushPressIntoHeaderBackground &&
             topPlushKeepHeaderForegroundClear;
-        var plushPositionsMatchReference =
+        var plushPositionsMatchReference = panorama ? coastFits :
             visiblePlushBounds[0] is { } topLeft &&
             visiblePlushBounds[1] is { } topRight &&
             visiblePlushBounds[2] is { } bottomRight &&
@@ -1557,7 +1563,7 @@ internal static partial class ValidationReport
             ["RuleEditorInlineDeleteUsesDangerButton"] = Must(ruleEditorInlineDeleteUsesDangerButton, "规则编辑器行内删除使用 DangerButton"),
             ["InlineActionContract"] = Must(inlineActionContract, "倒计时、便签、标签与规则行内动作共享 Content、可访问性、样式、危险语义、焦点与 ToolTip 契约（#257）"),
             ["TagManagerInlineActionBehavior"] = Must(tagManagerInlineActionBehavior, "标签管理真实保存落盘、删除取消/确认、记录保留与解除关联（#257）"),
-            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用 SecondaryCapsuleBrush 暖奶油软胶囊与共享 SecondaryButton，主按钮、默认/取消角色保持 #368 契约"),
+            ["SettingsRecoverySecondaryUsesCanvas"] = Must(settingsRecoverySecondaryUsesCanvas, "设置恢复次级按钮使用珍珠白与共享 SecondaryButton，主按钮为靛蓝珐琅，默认/取消角色保持 #368 契约"),
             ["ReminderCenterTwoRowActionsLayout"] = Must(reminderCenterTwoRowActionsLayout, "提醒中心动作按 DESIGN 两行布局且按钮为图标加文字"),
             ["ReminderCenterEntryVisualIdentity"] = Must(reminderCenterEntryVisualIdentity, "提醒中心页面、卡片、相对时间徽章与来源图标符合 DESIGN，计划时间在卡片内完整显示，460 DIP 下「（北京时间）」与计划时刻同行，400 DIP 下整段换至下一行并左对齐（#250/#253/#367/#373）"),
             ["PopupAnimationIsInstant"] = Must(popupAnimationIsInstant, "五处生产弹层使用即时出现而不是系统淡入"),
@@ -1743,9 +1749,9 @@ internal static partial class ValidationReport
             ["KeyboardFocusRingFloatingCapsuleMeetsContrast"] = Must(
                 keyboardFocusRingContrast.FloatingCapsuleFocusRingMeetsContrast,
                 "悬浮窗胶囊键盘焦点环达到对比度要求"),
-            ["KeyboardFocusRingFloatingCapsuleUsesWarmGold"] = Must(
-                keyboardFocusRingContrast.FloatingCapsuleUsesWarmGoldToken,
-                "悬浮窗胶囊键盘焦点环使用暖金色 token"),
+            ["KeyboardFocusRingFloatingCapsuleUsesWorkspaceFocusToken"] = Must(
+                keyboardFocusRingContrast.FloatingCapsuleUsesWorkspaceFocusToken,
+                "悬浮窗选中页签键盘焦点环使用当前工作区指定的唯一语义画刷"),
             ["FloatingIncomeUsesTabularNumerals"] = Must(
                 floatingStructure.IncomeUsesTabularNumerals,
                 "悬浮窗今日已赚使用表格数字"),

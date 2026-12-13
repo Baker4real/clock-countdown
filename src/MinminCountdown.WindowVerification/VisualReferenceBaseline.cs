@@ -942,6 +942,7 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/ApplicationTheme.cs",
             "src/MinminCountdown/DeleteUndoOffer.cs",
             "src/MinminCountdown/FloatingBottomStatus.cs",
+            "src/MinminCountdown/FloatingCoastLight.cs",
             "src/MinminCountdown/FloatingWindow.Countdowns.cs",
             "src/MinminCountdown/FloatingWindow.Dusk.cs",
             "src/MinminCountdown/SegmentIndicator.cs",

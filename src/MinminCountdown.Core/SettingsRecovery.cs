@@ -34,7 +34,7 @@ public sealed class SettingsRecoveryDeclinedException : SettingsRecoveryExceptio
 public sealed class SettingsRecoveryUnavailableException : SettingsRecoveryException
 {
     public SettingsRecoveryUnavailableException(Exception innerException)
-        : base("主设置无法读取或未通过校验，并且没有可安全恢复的合法备份。应用将退出且不会写入设置。", innerException)
+        : base("设置无法读取或校验失败，且没有可用备份。\n应用将退出，不会更改设置。", innerException)
     {
     }
 }

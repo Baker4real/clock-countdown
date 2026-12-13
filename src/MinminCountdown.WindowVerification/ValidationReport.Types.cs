@@ -1035,7 +1035,7 @@ internal static partial class ValidationReport
         bool HoverTokenDistinctFromFocus,
         bool TabRingGapAvoidsSelectedFill,
         bool FloatingCapsuleFocusRingMeetsContrast,
-        bool FloatingCapsuleUsesWarmGoldToken,
+        bool FloatingCapsuleUsesWorkspaceFocusToken,
         IReadOnlyList<KeyboardFocusContrastMeasurement> Measurements,
         IReadOnlyList<KeyboardFocusRingMeasurement> Rings);
 

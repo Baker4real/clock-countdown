@@ -456,7 +456,7 @@ Add-ToolingCheck -Name 'visual-baseline:design-anchors' -Passed ($designAnchorFa
 # 每个类按它的全部 partial 文件合计。
 $controlNameLookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
 $controlNameLookupCeilings = [ordered]@{
-    'ValidationReport' = 338
+    'ValidationReport' = 334
     'ValidationExercises' = 204
 }
 $controlNameLookupFailures = [System.Collections.Generic.List[string]]::new()

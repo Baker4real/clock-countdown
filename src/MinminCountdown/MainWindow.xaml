@@ -326,17 +326,23 @@
                               BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}"
                               CornerRadius="{DynamicResource RadiusControl}" />
+                      <Border x:Name="Surface"
+                              Margin="0"
+                              Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="0"
+                              CornerRadius="{DynamicResource RadiusControl}"
+                              RenderTransformOrigin="0.5,0.5" />
                       <Border x:Name="EnamelSupport" Background="{DynamicResource MainEnamelFootBrush}"
                               Visibility="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource EnamelReliefWhenEnabled}}"
                               CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
-                      <Border x:Name="EnamelFace" Margin="0,0,0,2" Background="{TemplateBinding Background}"
+                      <Border x:Name="EnamelFace" Margin="0,0,0,2" Background="{Binding Background, ElementName=Surface}"
                               CornerRadius="{DynamicResource RadiusControl}" IsHitTestVisible="False" />
-                      <Border x:Name="Surface"
+                      <Border x:Name="SurfaceContentHost"
                               Margin="0,0,0,2"
                               Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
-                              CornerRadius="{DynamicResource RadiusControl}"
                               Padding="{TemplateBinding Padding}"
-                              RenderTransformOrigin="0.5,0.5">
+                              RenderTransformOrigin="0.5,0.5"
+                              RenderTransform="{Binding RenderTransform, ElementName=Surface}"
+                              IsHitTestVisible="False">
                         <ContentPresenter HorizontalAlignment="Center"
                                           VerticalAlignment="Center"
                                           RecognizesAccessKey="True" />
@@ -358,7 +364,7 @@
                       <Trigger Property="IsPressed" Value="True">
                         <Setter TargetName="EnamelFace" Property="Margin" Value="0,1,0,1" />
                         <Setter TargetName="EnamelFace" Property="Background" Value="{DynamicResource MainActionPressedBrush}" />
-                        <Setter TargetName="Surface" Property="Margin" Value="0,1,0,1" />
+                        <Setter TargetName="SurfaceContentHost" Property="Margin" Value="0,1,0,1" />
                         <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
                       </Trigger>
                       <MultiTrigger>
@@ -368,10 +374,15 @@
                         </MultiTrigger.Conditions>
                         <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
                       </MultiTrigger>
+                      <Trigger Property="IsEnabled" Value="False">
+                        <Setter TargetName="EnamelFace" Property="Margin" Value="0" />
+                        <Setter TargetName="SurfaceContentHost" Property="Margin" Value="0" />
+                      </Trigger>
                       <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
                         <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
                         <Setter TargetName="EnamelSupport" Property="Visibility" Value="Collapsed" />
                         <Setter TargetName="EnamelFace" Property="Margin" Value="0" />
+                        <Setter TargetName="SurfaceContentHost" Property="Margin" Value="0" />
                       </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>

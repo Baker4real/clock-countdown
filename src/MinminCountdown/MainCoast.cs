@@ -112,7 +112,8 @@ public sealed partial class MainWindow
         void Map(string role, string source)
         {
             if (contrast) Resources.Remove(role);
-            else Resources[role] = app.FindResource(source);
+            else Resources[role] = app.TryFindResource(source)
+                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
         }
         Map("InkBrush", "DuskInkBrush");
         Map("BodyBrush", "PlatformIndigoBrush");

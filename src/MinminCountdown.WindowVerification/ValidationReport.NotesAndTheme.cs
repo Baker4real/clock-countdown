@@ -102,11 +102,10 @@ internal static partial class ValidationReport
             return false;
         }
 
-        var expectedBackground = Application.Current.FindResource(
+        var expectedBackground = badge.FindResource(
             isActive ? "PeachBadgeBrush" : "PeachBadgeMutedBrush");
-        // #148：徽章文字必须达到信息文本对比门槛——激活段主文字（InkBrush，8.69），
-        // 未激活段正文色（BodyBrush，6.09）；不再接受白字/弱化字钉死的旧合同。
-        var expectedForeground = Application.Current.FindResource(
+        // #148/#389：徽章文字按管理窗口本地语义解析并满足 4.5:1 信息文本对比。
+        var expectedForeground = count.FindResource(
             isActive ? "InkBrush" : "BodyBrush");
         return ReferenceEquals(badge.Background, expectedBackground) &&
             ReferenceEquals(count.Foreground, expectedForeground) &&
@@ -448,7 +447,7 @@ internal static partial class ValidationReport
             characterOpacities.Add((int)Math.Round(main.CharacterBackgroundOpacity * 100));
             characterPanelColors.Add(BrushColor(characterPanel.Background));
             reminderLabelFollowsTheme &=
-                ReferenceEquals(reminderLabel.Foreground, Application.Current.FindResource("BodyBrush"));
+                ReferenceEquals(reminderLabel.Foreground, reminderLabel.FindResource("BodyBrush"));
             segmentSelectedTextContrast &= MainSegmentButtonsHaveAccessibleSelectedStates(main);
             characterPanelDocksFollowTheme &= main.CharacterPanelDocksFollowActiveTheme;
             referenceDecorationsFollowTheme &= main.MainReferenceDecorationsFollowActiveTheme;
@@ -584,11 +583,11 @@ internal static partial class ValidationReport
         MainWindow main,
         DateTimeOffset restoreUtc)
     {
-        static bool UsesResource(DependencyObject element, DependencyProperty property, string key) =>
-            ReferenceEquals(element.GetValue(property), Application.Current.FindResource(key));
+        static bool UsesResource(FrameworkElement element, DependencyProperty property, string key) =>
+            ReferenceEquals(element.GetValue(property), element.FindResource(key));
 
         static bool UsesAnyResource(
-            DependencyObject element,
+            FrameworkElement element,
             DependencyProperty property,
             params string[] keys) =>
             keys.Any(key => UsesResource(element, property, key));
@@ -619,16 +618,10 @@ internal static partial class ValidationReport
                 return false;
             }
 
-            // #364：主角轨道承载层只转发到原业务 Grid，其余主题检查不变。
-            if (grid.Children.OfType<System.Windows.Shapes.Rectangle>().Any(track =>
-                    AutomationProperties.GetAutomationId(track) == "MainPrimaryCountdownAccentTrack"))
-            {
-                grid = grid.Children.OfType<Grid>().Single();
-            }
-
             // #247：倒计时行的截止与标签收在辅助带网格里，检查随之下钻一层。
             var children = grid.Children
                 .OfType<UIElement>()
+                .Concat(grid.Children.OfType<DockPanel>().SelectMany(title => title.Children.OfType<TextBlock>()))
                 .Concat(grid.Children
                     .OfType<Grid>()
                     .Where(band => string.Equals(band.Uid, "CountdownRowAuxiliaryBand", StringComparison.Ordinal))

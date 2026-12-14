@@ -3741,7 +3741,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $themeExerciseHash (Get-FileHash -LiteralPath $themeExercisePath -Algorithm SHA256).Hash '主题迁移启动用例（Auto→日间）不报错且不被强制回写'
     Assert-Equal 'Auto' ([string] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).themePreference) '主题迁移启动用例隔离设置保留旧 Auto 偏好'
     Assert-Equal 'Day' ([string]::Join(',', @($applicationValidation.FloatingThemeBoundaryModes))) '旧 Auto 主题设置启动一律按日间解释：悬浮窗'
-    Assert-Equal '#FFFDF0E4' ([string] $applicationValidation.MainThemeBackgroundColors) '旧 Auto 主题设置启动一律按日间解释：主窗口背景'
+    Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '旧 Auto 主题设置启动一律按日间解释：主窗口背景'
 
     # 主题迁移启动用例（Night→日间）：旧设置 themePreference=Night 必须按日间解释、不报错、不被强制回写。
     Write-TestSegmentTiming -Name 'ApplicationValidationRun'
@@ -3768,7 +3768,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $nightMigrationHash (Get-FileHash -LiteralPath $nightMigrationPath -Algorithm SHA256).Hash '旧 Night 主题设置启动不报错且不被强制回写'
     $nightMigrationReport = [string] $nightMigrationResult.Stdout | ConvertFrom-Json
     Assert-Equal 'Day' ([string]::Join(',', @($nightMigrationReport.FloatingThemeBoundaryModes))) '旧 Night 主题设置启动一律按日间解释：悬浮窗'
-    Assert-Equal '#FFFDF0E4' ([string] $nightMigrationReport.MainThemeBackgroundColors) '旧 Night 主题设置启动一律按日间解释：主窗口背景'
+    Assert-Equal '#FFEEEAF9' ([string] $nightMigrationReport.MainThemeBackgroundColors) '旧 Night 主题设置启动一律按日间解释：主窗口背景'
     # #264：List populated fixture 含已到期记录，原 C2 的 Expired 无结果场景移到本原夹具报告，不断言削弱。
     Assert-Equal $true ([bool] $nightMigrationReport.CountdownNoResultsResetWorks) '倒计时筛选无结果状态通过指针重置完整筛选条件'
     Assert-Equal $true ([bool] $nightMigrationReport.CountdownEmptyPointerResetRestoresResults) '倒计时空态指针重置恢复默认筛选、列表和摘要'
@@ -4613,7 +4613,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal 0 @($applicationValidation.FloatingQuickAddDayResourceChecks.PSObject.Properties | Where-Object { -not [bool] $_.Value }).Count '悬浮窗快速新增日间资源枚举没有失败项'
     Assert-Equal '#FFFEFCFB' ([string] $applicationValidation.FloatingQuickAddLocalCanvasColor) '悬浮窗快速新增局部表面使用暖白'
     Assert-Equal '#FFE05A4A' ([string] $applicationValidation.FloatingQuickAddLocalActiveColor) '悬浮窗快速新增焦点和按压使用 Active，不复用 Danger（#232）'
-    Assert-Equal '#FFFDF0E4' ([string] $applicationValidation.MainThemeBackgroundColors) '主窗口背景使用预期的暖白配色'
+    Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '主窗口背景使用预期的海岸浅薰衣草底色'
     Assert-Equal '8' ([string] $applicationValidation.MainThemeCharacterOpacities) '主窗口角色装饰在日间主题下保持低对比度'
     Assert-Equal '#FFFFF7E8' ([string] $applicationValidation.MainThemeCharacterPanelColors) '主窗口角色场景栏使用暖白配色'
     Assert-Equal $true ([int] $applicationValidation.MainDynamicCountdownCardSampleCount -gt 0) '主窗口动态倒计时卡片至少命中一个样本'

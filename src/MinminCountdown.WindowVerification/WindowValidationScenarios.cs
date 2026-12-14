@@ -2968,7 +2968,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             return moved && target.IsKeyboardFocused &&
                 target.Template?.FindName("FocusRing", target) is Border ring &&
                 ring.BorderThickness == new Thickness(2) &&
-                UsesResourceBrush(ring.BorderBrush, resourceKey);
+                UsesResourceBrush(target, ring.BorderBrush, resourceKey);
         }
     }
 
@@ -3002,9 +3002,9 @@ internal sealed partial class MainWindowValidationScenariosRunner
     private static bool IsTransparent(Brush? brush) =>
         brush is SolidColorBrush solid && solid.Color.A == 0;
 
-    private static bool UsesResourceBrush(Brush? brush, string resourceKey) =>
+    private static bool UsesResourceBrush(FrameworkElement scope, Brush? brush, string resourceKey) =>
         brush is SolidColorBrush actual &&
-        Application.Current.FindResource(resourceKey) is SolidColorBrush expected &&
+        scope.FindResource(resourceKey) is SolidColorBrush expected &&
         actual.Color == expected.Color;
 
     private static bool SetsBackgroundTo(Trigger trigger, string targetName, string resourceKey) =>

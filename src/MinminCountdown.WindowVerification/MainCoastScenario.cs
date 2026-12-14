@@ -13,6 +13,24 @@ namespace MinminCountdown.WindowVerification;
 
 internal static class MainCoastScenario
 {
+    private static readonly string[] ExpectedLayers = ["bay", "tram", "cinnamoroll", "mymelody", "kuromi", "petals"];
+
+    internal static (bool Loaded, bool Exclusive) InspectSharedScene(MainWindow main)
+    {
+        if (main.CountdownReferenceDecoration.Source is not DrawingImage { IsFrozen: true } scene ||
+            !ReferenceEquals(scene, main.NotesReferenceDecoration.Source) || !main.MainReferenceDecorationsAreNonInteractive ||
+            main.CountdownReferenceDecoration.Focusable || main.NotesReferenceDecoration.Focusable)
+            return (false, false);
+        var layers = ReadLayers(scene.Drawing).ToArray();
+        return (layers.Length == 6 && layers.All(i => i is { PixelWidth: > 0, PixelHeight: > 0, IsFrozen: true }),
+            HasOnlyExpectedLayers(layers));
+    }
+
+    private static bool HasOnlyExpectedLayers(IEnumerable<BitmapImage> layers) =>
+        layers.Select(i => i.UriSource is { IsFile: true } file ? file.LocalPath : "")
+            .Select(path => Path.GetFileName(Path.GetDirectoryName(path)) == "floating-plush" ? Path.GetFileName(path) : "")
+            .SequenceEqual(ExpectedLayers.Select(name => $"dusk-{name}.png"), StringComparer.Ordinal);
+
     internal static void SaveNarrowFixture(MainWindow main, string part)
     {
         var root = (FrameworkElement)main.Content;
@@ -109,6 +127,12 @@ internal static class MainCoastScenario
                         Check(layers.Length == 6 && layers.Select(i => i.PixelWidth).SequenceEqual(expected) &&
                             layers.Select((i, n) => i.IsFrozen && i.DecodePixelWidth == expected[n] && i.PixelHeight <= heights[n]).All(v => v) &&
                             (decoded is null || decoded.SequenceEqual(layers)), $"{id}: decode budget / layer cache");
+                        Check(HasOnlyExpectedLayers(layers) && !HasOnlyExpectedLayers(layers.Where((_, n) => n != 3)) &&
+                            !HasOnlyExpectedLayers(layers.Append(layers[2])) &&
+                            !HasOnlyExpectedLayers(layers.Select((value, n) => n == 4 ? layers[3] : value)),
+                            $"{id}: missing, extra or substituted mascot");
+                        if (page == WorkspaceKind.Notes)
+                            Check(InspectSharedScene(main) == (true, true), $"{id}: shared non-interactive artwork");
                         decoded = layers;
                     }
                     var host = Get<ScrollViewer>("MainWindowScrollHost");

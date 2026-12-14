@@ -672,7 +672,7 @@ internal static partial class ValidationReport
         var originalMainWidth = main.Width;
         main.Width = main.MinWidth;
         main.UpdateLayout();
-        // #211/#221：最小宽度下经窗口级滚动到达齿轮，再实际打开弹层测量保存按钮。
+        // #211/#221/#389：最小 720 宽下紧凑工作台直接容纳齿轮且无横向溢出，打开弹层后保存按钮完整落入视口。
         var mainScrollHost = Required<ScrollViewer>(main, "MainWindowScrollHost");
         Required<Button>(main, "PreferencesButton").BringIntoView();
         PumpDispatcher();
@@ -683,7 +683,7 @@ internal static partial class ValidationReport
             savePreferencesButton.TranslatePoint(new Point(0, 0), mainScrollHost).X;
         var savePreferencesButtonIsVisibleAtMinimumWidth =
             savePreferencesButton.IsVisible &&
-            mainScrollHost.ScrollableWidth > 0.5 &&
+            mainScrollHost.ScrollableWidth <= 0.5 &&
             savePreferencesButtonLeftInViewport >= -0.5 &&
             savePreferencesButtonLeftInViewport + savePreferencesButton.ActualWidth <=
                 mainScrollHost.ViewportWidth + 0.5;
@@ -1161,23 +1161,7 @@ internal static partial class ValidationReport
             Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         main.ShowWorkspace(compactOriginalWorkspace);
         PumpDispatcher();
-        var characterBackgroundImages = Required<Canvas>(main, "CharacterBackgroundLayer")
-            .Children
-            .OfType<Image>()
-            .ToArray();
-        var officialCharacterBackgroundCharactersExclusive =
-            characterBackgroundImages.Length == 3 &&
-            characterBackgroundImages.All(image => image.Source is not null) &&
-            characterBackgroundImages.Select(image => image.Name)
-                .Order(StringComparer.Ordinal)
-                .SequenceEqual(
-                    new[]
-                    {
-                        "CinnamorollBackground",
-                        "KuromiBackground",
-                        "MyMelodyBackground"
-                    },
-                    StringComparer.Ordinal);
+        var coast = WindowVerification.MainCoastScenario.InspectSharedScene(main);
         var countdownInputsUseProjectTheme = new Control[]
             {
                 countdownName,
@@ -1188,11 +1172,11 @@ internal static partial class ValidationReport
                 workStart,
                 workEnd
             }
-            // #357 使用纯白输入槽与玫瑰陶土常态边。
+            // #357/#389 管理窗口使用本地海岸输入边与深靛墨色，槽底保持纯白。
             .All(control =>
-                ReferenceEquals(control.Background, Application.Current.FindResource("InputSlotBrush")) &&
-                ReferenceEquals(control.BorderBrush, Application.Current.FindResource("InputSlotBorderBrush")) &&
-                ReferenceEquals(control.Foreground, Application.Current.FindResource("InkBrush")));
+                ReferenceEquals(control.Background, control.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(control.BorderBrush, control.FindResource("InputSlotBorderBrush")) &&
+                ReferenceEquals(control.Foreground, control.FindResource("InkBrush")));
         countdownDate.ApplyTemplate();
         // 内部横向留白 16→12、前导图标位 48→36（管理窗等比收缩；#328 截止时刻同步带时钟图标位 36）。
         var compactInputHorizontalPaddingAligned =
@@ -1926,12 +1910,9 @@ internal static partial class ValidationReport
             ["ReminderCenterTypographyWeightWhitelist"] = Must(reminderCenterTypographyWeightWhitelist, "提醒中心字重只用 Regular 与 SemiBold 且感叹号为矢量图形"),
             ["ReminderCenterKeyboardGateIsolationBehavior"] = Must(reminderCenterKeyboardGateIsolationBehavior, "提醒中心 Tab 遍历、关闭守卫与初始焦点/可访问名负向夹具可独立失败"),
             ["OfficialCharacterBackgroundLoaded"] = Must(
-                Required<Image>(main, "MyMelodyBackground").Source is not null &&
-                Required<Image>(main, "CinnamorollBackground").Source is not null &&
-                Required<Image>(main, "KuromiBackground").Source is not null,
-                "应用验证角色图片资产已加载"),
+                coast.Loaded, "两页共享六层已解码、冻结且不拦截操作的海岸场景"),
             ["OfficialCharacterBackgroundCharactersExclusive"] = Must(
-                officialCharacterBackgroundCharactersExclusive,
+                coast.Exclusive,
                 "官方角色背景只包含美乐蒂、玉桂狗与库洛米（#129 自 U1 迁移）"),
             ["OfficialCharacterBackgroundLowContrast"] = Must(main.CharacterBackgroundRemainsSubtle, "官方角色背景保持低对比不干扰应用内容（#129 自 U1 迁移）"),
             ["MainCharacterPanelDockCount"] = mainCharacterDocks.Length,
@@ -2391,7 +2372,7 @@ internal static partial class ValidationReport
             ["SavePreferencesButtonIsFullyVisible"] = Must(savePreferencesButtonIsVisible, "设置保存按钮完整位于主窗口内"),
             ["SavePreferencesButtonIsFullyVisibleAtMinimumWidth"] = Must(
                 savePreferencesButtonIsVisibleAtMinimumWidth,
-                "最小主窗口宽度下经横向滚动到达齿轮，设置保存按钮完整落入视口（#211/#221）"),
+                "最小主窗口宽度下不靠横向滚动即可打开齿轮，设置保存按钮完整落入视口（#211/#221/#389）"),
             ["SavePreferencesButtonRight"] = Math.Round(savePreferencesButtonRight, 2),
             ["MainWindowActualWidth"] = Math.Round(main.ActualWidth, 2),
             ["FloatingCountdownCount"] = floatingWorkspace.CountdownCount,

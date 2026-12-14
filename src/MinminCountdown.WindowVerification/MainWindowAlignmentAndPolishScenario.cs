@@ -1278,9 +1278,11 @@ internal static class MainWindowAlignmentAndPolishScenario
                 $"便签编辑态日期标签未与日期框左对齐（label={dateLabelEdit.Left:0.##}, date={dateEdit.Left:0.##}）"));
         }
 
-        var expectedShrink = cancelEdit.Width + cancelButton.Margin.Left;
+        var expectedShrink = cancelEdit.Width + cancelButton.Margin.Left + saveEdit.Width - saveAdd.Width;
         var actualShrink = textAdd.Width - textEdit.Width;
-        if (actualShrink <= 20 || Math.Abs(actualShrink - expectedShrink) > 1.0)
+        bool CorrectShrink(double value) => value > 20 && Math.Abs(value - expectedShrink) <= GeometryTolerance;
+        if (Math.Abs(saveEdit.Width - 116) > GeometryTolerance || Math.Abs(saveAdd.Width - 126) > GeometryTolerance ||
+            !CorrectShrink(actualShrink) || CorrectShrink(expectedShrink + 1) || CorrectShrink(expectedShrink - 1))
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,

@@ -61,7 +61,7 @@ public sealed partial class FloatingWindow
         {
             Name = "FloatingWorkdayCompletionTitle",
             Text = "下班啦",
-            FontSize = Math.Round((double)FindResource("FloatingClockFontSize") * 2 / 3),
+            FontSize = (double)FindResource("FloatingArrivalTitleFontSize"),
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             LineHeight = 48,
             FontWeight = FontWeights.SemiBold,

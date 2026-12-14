@@ -1377,7 +1377,7 @@ public sealed partial class FloatingWindow : Window
         if (showsEarnings)
         {
             target.UpdatePrivacyHint();
-            FloatingBottomStatus.ApplyStableEarningsWidth(target, nextText);
+            FloatingBottomStatus.ApplyStableEarningsWidth(target, presentation.StableWidthText ?? nextText);
         }
         else
         {

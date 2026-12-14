@@ -17,7 +17,8 @@ internal enum FloatingBottomStatusKind
 
 internal sealed record FloatingBottomStatusPresentation(
     FloatingBottomStatusKind Kind,
-    string Text);
+    string Text,
+    string? StableWidthText = null);
 
 /// <summary>
 ///     悬浮窗两个工作区（倒计时、便签）共用的底部区域规则：
@@ -53,8 +54,11 @@ internal static class FloatingBottomStatus
                 return new(FloatingBottomStatusKind.Encouragement, encouragementText);
             }
 
-            return new(FloatingBottomStatusKind.Earnings,
-                hideEarnings ? HiddenEarningsText : $"今日已赚 ¥{earnings.Value:N2}");
+            var plainText = $"今日已赚 ¥{earnings.Value:N2}";
+            return new(
+                FloatingBottomStatusKind.Earnings,
+                hideEarnings ? HiddenEarningsText : plainText,
+                plainText);
         }
 
         if (monthlySalary <= 0 &&
@@ -71,8 +75,8 @@ internal static class FloatingBottomStatus
         return new(FloatingBottomStatusKind.Status, calendarStatusText);
     }
 
-    // #366：显示与遮罩共用字族/字重；最小槽宽至少容纳 3 个表格数字，并取当前金额与遮罩的较大值。
-    // 多余宽度自然留作尾随空白，切换只改字形，不改外层布局或相邻内容位置。
+    // #366：显示与遮罩共用字族/字重；最小槽宽至少容纳 3 个表格数字，并取明文金额与遮罩的较大值。
+    // 多余宽度自然留作尾随空白，切换或遮罩重建后首次显示只改字形，不改外层布局或眼睛位置。
     public static void ApplyStableEarningsWidth(InteractiveStatusTextBlock target, string text)
     {
         var zeroWidth = Measure(target, "0");
@@ -80,7 +84,7 @@ internal static class FloatingBottomStatus
         var required = Math.Max(
             prefixWidth + 3 * zeroWidth,
             Math.Max(Measure(target, text), Measure(target, HiddenEarningsText))) + 0.5 + target.Padding.Left + target.Padding.Right;
-        target.MinWidth = Math.Max(target.MinWidth, required);
+        target.MinWidth = required;
     }
 
     public static void Apply(
@@ -150,7 +154,7 @@ internal static class FloatingBottomStatus
             if (presentation.Kind == FloatingBottomStatusKind.Earnings)
             {
                 statusTarget.UpdatePrivacyHint();
-                ApplyStableEarningsWidth(statusTarget, presentation.Text);
+                ApplyStableEarningsWidth(statusTarget, presentation.StableWidthText ?? presentation.Text);
             }
             else
             {

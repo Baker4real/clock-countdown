@@ -63,24 +63,25 @@ function Test-SuiteProcessIdentity {
 
 function Read-SuiteRun {
     [CmdletBinding()]
-    param([Parameter(Mandatory)] [string] $Path)
+    param([Parameter(Mandatory)] [string] $Path, [switch] $ReadOnly)
     $run = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($run.SchemaVersion -ne 1) { throw "不支持的 suite run schema：$($run.SchemaVersion)" }
     if ($run.Status -eq 'Running' -and -not (Test-SuiteProcessIdentity $run.Owner)) {
         $run.Status = 'Interrupted'
         $run.ExitCode = 1
         $run.Failure = '启动器进程身份已失效；上次运行被中断，不能作为通过证据。'
-        $run.FinishedAtUtc = [datetime]::UtcNow.ToString('o')
+        # 查询副本时只报告失效的进程身份，无法从查询时间推断真实结束时间。
+        if (-not $ReadOnly) { $run.FinishedAtUtc = [datetime]::UtcNow.ToString('o') }
         foreach ($stage in $run.Stages) {
             if ($stage.Status -in @('Pending', 'Starting', 'Running')) {
                 $stage.Status = if ($stage.Status -eq 'Pending') { 'Skipped' } else { 'Interrupted' }
                 $stage.ExitCode = 1
-                $stage.FinishedAtUtc = $run.FinishedAtUtc
+                if (-not $ReadOnly) { $stage.FinishedAtUtc = $run.FinishedAtUtc }
                 $stage.Failure = $run.Failure
             }
         }
         # 回读只修复记录，不按旧 PID 终止任何进程。
-        Save-SuiteRun $run
+        if (-not $ReadOnly) { Save-SuiteRun $run }
     }
     return $run
 }

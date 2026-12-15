@@ -205,10 +205,14 @@ internal static class SharedScrollBarScenario
             SettleWindow(center);
             var scroller = VisualDescendants<ScrollViewer>(center)
                 .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            static Color WindowBrushColor(Window owner, string key) =>
+                owner.FindResource(key) is SolidColorBrush brush
+                    ? brush.Color
+                    : throw new InvalidOperationException($"缺少窗口画刷资源：{key}");
             var adjacentSurfaces = new[]
             {
-                RequiredBrushColor("ReminderPageBrush"),
-                RequiredBrushColor("ReminderCardBrush")
+                WindowBrushColor(center, "ReminderPageBrush"),
+                WindowBrushColor(center, "ReminderCardBrush")
             };
             var bar = RequireScrollBar(scroller, Orientation.Vertical, "ReminderCenterWindow", failures);
             if (bar is null)
@@ -254,9 +258,9 @@ internal static class SharedScrollBarScenario
                     $"ReminderCenterWindow：溢出态卡片右外缘与收起按钮右外缘偏差超过 0.5 DIP（card={cardRight:0.##}，minimize={minimizeRight:0.##}）"));
             }
 
-            // #375：日间静止态采用温润浅陶土 SecondaryCapsuleHoverBorderBrush (#FFCFA090)，4 DIP 静止条距卡片右外缘约 8 DIP。
-            var expectedRestingColor = RequiredBrushColor("SecondaryCapsuleHoverBorderBrush");
-            var expectedActiveColor = RequiredBrushColor("ActiveBrush");
+            // #375/#400：日间静止态采用窗口局部 SecondaryCapsuleHoverBorderBrush，4 DIP 静止条距卡片右外缘约 8 DIP。
+            var expectedRestingColor = WindowBrushColor(center, "SecondaryCapsuleHoverBorderBrush");
+            var expectedActiveColor = WindowBrushColor(center, "ActiveBrush");
             var restingVisible = VisibleThickness(bar, thumbSurface);
             var restingThumbBounds = thumbSurface.TransformToAncestor(center)
                 .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));

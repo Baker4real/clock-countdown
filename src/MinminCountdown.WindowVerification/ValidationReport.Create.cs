@@ -1085,7 +1085,7 @@ internal static partial class ValidationReport
         var reminderThemed =
             reminderCenterWindow.WindowStyle == WindowStyle.None &&
             reminderCenterWindow.Content is Border reminderBorder &&
-            Equals(reminderBorder.Background, Application.Current.FindResource("ReminderPageBrush"));
+            Equals(reminderBorder.Background, reminderCenterWindow.FindResource("ReminderPageBrush"));
         var reminderKeyboardExercise = ValidateReminderCenterKeyboardNavigation();
         var reminderCenterKeyboardGates = ValidationExercises.EvaluateReminderCenterKeyboardGates(
             new ReminderCenterKeyboardGateInputs(

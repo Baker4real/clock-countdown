@@ -1164,8 +1164,8 @@ internal static partial class ValidationReport
                 theme.Apply();
                 PumpDispatcher();
                 var expectedFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
-                var ink = Application.Current.FindResource("InkBrush");
-                var reminderCard = Application.Current.FindResource("ReminderCardBrush");
+                var ink = window.FindResource("InkBrush");
+                var reminderCard = window.FindResource("ReminderCardBrush");
                 foreach (var kind in new[] { "便签", "倒计时" })
                 {
                     var label = Descendants<TextBlock>(window)

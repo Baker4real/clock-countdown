@@ -715,10 +715,10 @@ internal static class ReminderCenterSnoozeMenuScenario
                         $"稍后菜单项「{item.Header}」自动化角色应为 MenuItem，实际为 {itemPeer?.GetAutomationControlType()}。");
                 }
 
-                // #360：共享纯暖瓷 Surface、透明安全槽、暖棕阴影和菜单项零框节奏。
-                Require(ReferenceEquals(snoozeMenu.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
-                        ReferenceEquals(snoozeMenu.BorderBrush, Application.Current.FindResource("OverlayBorderBrush")),
-                    "稍后菜单未使用 #360 共享纯暖瓷表面与暖瓷边。");
+                // #360/#401：复用共享菜单 Surface 模板与透明安全槽，并套用提醒中心暮蓝/珠光局部配色。
+                Require(ReferenceEquals(snoozeMenu.Background, Application.Current.FindResource("PearlBrush")) &&
+                        ReferenceEquals(snoozeMenu.BorderBrush, Application.Current.FindResource("MainCoastEdgeBrush")),
+                    "稍后菜单未使用暮蓝/珠光局部菜单表面与边线。");
                 var surfaceBorder = VisualDescendants<Border>(snoozeMenu).FirstOrDefault();
                 var expectedOverlayRadius = (CornerRadius)Application.Current.FindResource("RadiusOverlay");
                 Require(surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
@@ -743,8 +743,8 @@ internal static class ReminderCenterSnoozeMenuScenario
                 var separatorLine = VisualDescendants<Border>(separatorControl).SingleOrDefault();
                 Require(separatorLine is not null && separatorLine.Height == 1 &&
                         separatorLine.Margin == new Thickness(0, 4, 0, 4) &&
-                        ReferenceEquals(separatorLine.Background, Application.Current.FindResource("PeachLineBrush")),
-                    "共享菜单分隔线不是 1 DIP 暖粉线或上下 4 DIP 间距。");
+                        ReferenceEquals(separatorLine.Background, Application.Current.FindResource("MainCoastEdgeBrush")),
+                    "共享菜单分隔线不是 1 DIP 暮蓝细边线或上下 4 DIP 间距。");
                 var expectedBodySize = (double)Application.Current.FindResource("TypeBodyFontSize");
                 var expectedFontSource = ((FontFamily)Application.Current.FindResource("UiFontFamily")).Source;
                 Require(items.All(item =>
@@ -762,9 +762,10 @@ internal static class ReminderCenterSnoozeMenuScenario
                     Settle(center);
                 }
                 Require(items[0].IsKeyboardFocused && items[0].IsHighlighted &&
-                        ReferenceEquals(items[0].Background, Application.Current.FindResource("MainActionBrush")) &&
-                        ReferenceEquals(items[0].Foreground, Application.Current.FindResource("MainActionTextBrush")),
-                    $"稍后菜单首项未获得键盘高亮或未使用共享主行动高亮色：focused={Keyboard.FocusedElement}。");
+                        ReferenceEquals(items[0].Background, Application.Current.FindResource("LavenderMistBrush")) &&
+                        ReferenceEquals(items[0].Foreground, Application.Current.FindResource("DuskInkBrush")) &&
+                        ApplicationTheme.MeetsContrast(items[0].Background, items[0].Foreground, 4.5),
+                    $"稍后菜单首项未获得键盘高亮或未使用暮蓝/珠光局部高亮色：focused={Keyboard.FocusedElement}。");
 
                 CaptureVisual(center, snoozeMenu, captureDirectory, "snooze-menu-open");
 
@@ -794,7 +795,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                 }
                 Settle(center);
                 Require(snoozeMenu.Background is SolidColorBrush restoredBg && restoredBg.Color == dayMenuBackground,
-                    "关闭系统对比度后稍后菜单未恢复暖粉日间配色。");
+                    "关闭系统对比度后稍后菜单未恢复暮蓝/珠光日间配色。");
 
                 // Esc 关闭菜单并把焦点还给稍后提醒菜单按钮，不误触发任何稍后操作，也不抢跑到「知道了」。
                 var focusedBeforeEsc = items[^2];

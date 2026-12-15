@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -89,6 +90,8 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         Map("BackgroundBrush", "LavenderMistBrush");
         Map("ReminderCardBrush", "PearlBrush");
         Map("CardBrush", "PearlBrush");
+        Map("OverlaySurfaceBrush", "PearlBrush");
+        Map("OverlayBorderBrush", "MainCoastEdgeBrush");
         Map("WhisperBorderBrush", "MainCoastEdgeBrush");
         Map("PeachLineBrush", "MainCoastEdgeBrush");
         Map("PeachLineColor", "MainCoastEdgeColor");
@@ -128,6 +131,27 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         Map("InputSlotBorderBrush", "MainCoastFieldBrush");
         Map("InputSlotHoverBorderBrush", "EnamelTopBrush");
         Map("InputSlotInsetBrush", "MainCoastTintBrush");
+    }
+
+    internal static void ApplySnoozeMenuPalette(ContextMenu menu)
+    {
+        if (ApplicationTheme.HighContrastEnabled)
+        {
+            return;
+        }
+
+        var app = Application.Current;
+
+        void Map(string role, string source) =>
+            menu.Resources[role] = app.TryFindResource(source)
+                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
+
+        Map("OverlaySurfaceBrush", "PearlBrush");
+        Map("OverlayBorderBrush", "MainCoastEdgeBrush");
+        Map("PeachLineBrush", "MainCoastEdgeBrush");
+        Map("InkBrush", "DuskInkBrush");
+        Map("MainActionBrush", "LavenderMistBrush");
+        Map("MainActionTextBrush", "DuskInkBrush");
     }
 
     private DrawingImage Compose()

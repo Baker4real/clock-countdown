@@ -705,6 +705,7 @@ internal sealed class ReminderCenterWindow : Window
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.AcknowledgeCommand),
             viewModel);
+        GuardButtonRepeatActivation(acknowledge);
         // #320/#372/#374：时长选择与「稍后提醒」合并为 34 DIP 紧凑单一菜单按钮，常态绑定 CardAltBrush 清透浅暖瓷与柔和陶土边，
         // 悬停与按压继续复用共享次级胶囊平滑过渡；预设档位一次选择即稍后，自定义输入在首次选择「自定义」时才懒创建。
         var snooze = UiAccessibility.Name(
@@ -836,8 +837,16 @@ internal sealed class ReminderCenterWindow : Window
                 FocusFirstInvalidCustomSnoozeField(entry);
             }
         };
+        EventHandler customSnoozeCancelled = (_, _) =>
+        {
+            if (entry is not null)
+            {
+                RestoreFocusToSnoozeButton(entry);
+            }
+        };
         viewModel.PropertyChanged += customSnoozePropertyChanged;
         viewModel.CustomSnoozeValidationErrorFocusRequested += customSnoozeErrorFocusRequested;
+        viewModel.CustomSnoozeCancelled += customSnoozeCancelled;
 
         entry = new ReminderCenterEntry(
             item,
@@ -853,6 +862,7 @@ internal sealed class ReminderCenterWindow : Window
             titlePropertyChanged,
             customSnoozePropertyChanged,
             customSnoozeErrorFocusRequested,
+            customSnoozeCancelled,
             () => RefreshTitleOverflow(force: true));
         BindEntry(
             openSource,
@@ -908,6 +918,8 @@ internal sealed class ReminderCenterWindow : Window
         entry.ViewModel.PropertyChanged -= entry.TitlePropertyChanged;
         entry.ViewModel.PropertyChanged -= entry.CustomSnoozePropertyChanged;
         entry.ViewModel.CustomSnoozeValidationErrorFocusRequested -= entry.CustomSnoozeErrorFocusRequested;
+        entry.ViewModel.CustomSnoozeCancelled -= entry.CustomSnoozeCancelled;
+        entry.ViewModel.MarkRemoved();
         _viewModel.Remove(key);
         _itemsHost.Children.Remove(entry.Row);
         UpdateTitle();
@@ -1235,7 +1247,7 @@ internal sealed class ReminderCenterWindow : Window
             Placement = PlacementMode.Bottom,
             VerticalOffset = 4
         };
-        SharedMenuStyles.Apply(menu);
+        SharedMenuStyles.Apply(menu, () => ReminderCoast.ApplySnoozeMenuPalette(menu));
         // #367：复用 #360 菜单材质与 #361 附着宿主，由共享控制器执行 140/90ms 锚定微缩放。
         menu.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
         PopupMotionBehavior.AttachContextMenu(menu);
@@ -1301,9 +1313,27 @@ internal sealed class ReminderCenterWindow : Window
                 Tag = option
             };
             AutomationProperties.SetAutomationId(menuItem, automationId);
+            menuItem.PreviewKeyDown += (_, args) =>
+            {
+                if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+                {
+                    args.Handled = true;
+                }
+            };
+            menuItem.KeyDown += (_, args) =>
+            {
+                if (args.Handled || args.Key != Key.Space || args.IsRepeat ||
+                    MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)
+                {
+                    return;
+                }
+
+                args.Handled = true;
+                menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
+            };
             if (option == ReminderSnoozeOption.Custom)
             {
-                // #360：预设与自由输入之间使用共享不可聚焦暖粉分隔线。
+                // #360/#401：预设与自由输入之间使用共享不可聚焦分隔线。
                 menu.Items.Add(new Separator());
                 menuItem.Click += (_, _) =>
                 {
@@ -1319,7 +1349,7 @@ internal sealed class ReminderCenterWindow : Window
                         {
                             if (IsActive && viewModel.IsCustomSnoozeVisible && customDate.IsVisible && customDate.IsEnabled)
                             {
-                                Keyboard.Focus(customDate);
+                                FocusControlOrCalendarTrigger(customDate);
                             }
                         }));
                     }
@@ -1355,10 +1385,14 @@ internal sealed class ReminderCenterWindow : Window
                 suppressNextClickReopen = false;
             }
         };
-        snooze.PreviewKeyDown += (_, _) =>
+        snooze.PreviewKeyDown += (_, args) =>
         {
             pointerOpeningMenu = false;
             suppressNextClickReopen = false;
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space or Key.Down)
+            {
+                args.Handled = true;
+            }
         };
         snooze.LostKeyboardFocus += (_, _) => pointerOpeningMenu = false;
         snooze.KeyDown += (_, args) =>
@@ -1469,11 +1503,48 @@ internal sealed class ReminderCenterWindow : Window
             return;
         }
 
+        FocusControlOrCalendarTrigger(target);
+    }
+
+    private void FocusControlOrCalendarTrigger(Control target)
+    {
+        if (target is WpfUiDatePicker picker)
+        {
+            picker.FocusCalendarTrigger();
+            return;
+        }
+
         target.Focus();
         if (IsActive || IsKeyboardFocusWithin)
         {
             Keyboard.Focus(target);
         }
+    }
+
+    private void RestoreFocusToSnoozeButton(ReminderCenterEntry entry)
+    {
+        var snooze = entry.Snooze;
+        if (!snooze.IsEnabled || !snooze.IsVisible || !IsVisible)
+        {
+            return;
+        }
+
+        snooze.Focus();
+        if (IsActive || IsKeyboardFocusWithin)
+        {
+            Keyboard.Focus(snooze);
+        }
+    }
+
+    private static void GuardButtonRepeatActivation(Button button)
+    {
+        button.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+            {
+                args.Handled = true;
+            }
+        };
     }
 
     private void ApplyCustomSnoozePresentation(ReminderCenterEntry entry)
@@ -1499,6 +1570,32 @@ internal sealed class ReminderCenterWindow : Window
         var item = entry.Item;
         var viewModel = entry.ViewModel;
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
+        var customHeading = new TextBlock
+        {
+            Text = "自定义提醒时间",
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap
+        };
+        customHeading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        customHeading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+        var customTimeZone = new TextBlock
+        {
+            Text = "（北京时间）",
+            FontWeight = FontWeights.Normal,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap
+        };
+        customTimeZone.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        customTimeZone.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(customTimeZone, "ReminderEntryCustomSnoozeTimeZone");
+        var customHeaderRow = new WrapPanel
+        {
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        AutomationProperties.SetAutomationId(customHeaderRow, "ReminderEntryCustomSnoozeHeader");
+        customHeaderRow.Children.Add(customHeading);
+        customHeaderRow.Children.Add(customTimeZone);
         var customDate = UiAccessibility.Name(
             new WpfUiDatePicker
             {
@@ -1563,12 +1660,19 @@ internal sealed class ReminderCenterWindow : Window
         customTime.LostKeyboardFocus += (_, _) => viewModel.ValidateCustomTimeOnBlur();
         customTime.PreviewKeyDown += (_, args) =>
         {
-            if (args.Key == Key.Enter &&
-                Keyboard.Modifiers == ModifierKeys.None &&
-                viewModel.ConfirmCustomSnoozeCommand.CanExecute(null))
+            if (args.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
             {
-                viewModel.ConfirmCustomSnoozeCommand.Execute(null);
-                args.Handled = true;
+                if (args.IsRepeat)
+                {
+                    args.Handled = true;
+                    return;
+                }
+
+                if (viewModel.ConfirmCustomSnoozeCommand.CanExecute(null))
+                {
+                    viewModel.ConfirmCustomSnoozeCommand.Execute(null);
+                    args.Handled = true;
+                }
             }
         };
         var customTimePlaceholder = new SilentTextBlock
@@ -1588,7 +1692,7 @@ internal sealed class ReminderCenterWindow : Window
                 : Visibility.Collapsed;
         var customTimeSlot = new Grid
         {
-            Width = 108,
+            Width = 90,
             Margin = new Thickness(0, 0, unitSpacing, 0)
         };
         customTimeSlot.Children.Add(customTime);
@@ -1597,8 +1701,10 @@ internal sealed class ReminderCenterWindow : Window
             new Button
             {
                 Content = "确认稍后",
-                MinWidth = 88,
-                Padding = new Thickness(10, 0, 10, 0)
+                MinWidth = 84,
+                Margin = new Thickness(0, 0, unitSpacing, 0),
+                Padding = new Thickness(10, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
             },
             $"确认自定义稍后：{item.Source.DisplayText}");
         AutomationProperties.SetAutomationId(customConfirm, "ReminderEntryCustomSnoozeConfirm");
@@ -1612,6 +1718,30 @@ internal sealed class ReminderCenterWindow : Window
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.ConfirmCustomSnoozeCommand),
             viewModel);
+        GuardButtonRepeatActivation(customConfirm);
+        var customCancel = UiAccessibility.Name(
+            new Button
+            {
+                Content = "取消",
+                MinWidth = 0,
+                MinHeight = 34,
+                Padding = new Thickness(8, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Style = _secondaryActionButtonStyle
+            },
+            $"取消自定义稍后：{item.Source.DisplayText}");
+        AutomationProperties.SetAutomationId(customCancel, "ReminderEntryCustomSnoozeCancel");
+        BindEntry(
+            customCancel,
+            Button.IsEnabledProperty,
+            nameof(ReminderCenterEntryViewModel.IsSnoozeEnabled),
+            viewModel);
+        BindEntry(
+            customCancel,
+            Button.CommandProperty,
+            nameof(ReminderCenterEntryViewModel.CancelCustomSnoozeCommand),
+            viewModel);
+        GuardButtonRepeatActivation(customCancel);
         var customTimeRow = new WrapPanel
         {
             Margin = new Thickness(0, unitSpacing, 0, 0)
@@ -1620,6 +1750,7 @@ internal sealed class ReminderCenterWindow : Window
         customTimeRow.Children.Add(customTimeLabel);
         customTimeRow.Children.Add(customTimeSlot);
         customTimeRow.Children.Add(customConfirm);
+        customTimeRow.Children.Add(customCancel);
         var customError = new TextBlock
         {
             Margin = new Thickness(0, 6, 0, 0),
@@ -1645,6 +1776,20 @@ internal sealed class ReminderCenterWindow : Window
             Margin = new Thickness(0, 10, 0, 0)
         };
         AutomationProperties.SetAutomationId(customPanel, "ReminderEntryCustomSnoozePanel");
+        customPanel.KeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key != Key.Escape || args.IsRepeat || customDate.IsDropDownOpen)
+            {
+                return;
+            }
+
+            if (viewModel.CancelCustomSnoozeCommand.CanExecute(null))
+            {
+                args.Handled = true;
+                viewModel.CancelCustomSnoozeCommand.Execute(null);
+            }
+        };
+        customPanel.Children.Add(customHeaderRow);
         customPanel.Children.Add(customDate);
         customPanel.Children.Add(customTimeRow);
         customPanel.Children.Add(customError);
@@ -2067,6 +2212,7 @@ internal sealed class ReminderCenterWindow : Window
         PropertyChangedEventHandler titlePropertyChanged,
         PropertyChangedEventHandler customSnoozePropertyChanged,
         EventHandler customSnoozeErrorFocusRequested,
+        EventHandler customSnoozeCancelled,
         Action refreshTitleOverflow)
     {
         public ReminderCenterItem Item { get; } = item;
@@ -2104,6 +2250,8 @@ internal sealed class ReminderCenterWindow : Window
         public PropertyChangedEventHandler CustomSnoozePropertyChanged { get; } = customSnoozePropertyChanged;
 
         public EventHandler CustomSnoozeErrorFocusRequested { get; } = customSnoozeErrorFocusRequested;
+
+        public EventHandler CustomSnoozeCancelled { get; } = customSnoozeCancelled;
 
         public Action RefreshTitleOverflow { get; } = refreshTitleOverflow;
 

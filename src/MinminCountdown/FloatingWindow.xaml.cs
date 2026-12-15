@@ -736,6 +736,8 @@ public sealed partial class FloatingWindow : Window
         UiAccessibility.Name(FloatingNoteSearchClear, "清空当前搜索词");
         UiAccessibility.Name(FloatingNoteSearchHintClear, "清除搜索");
         FloatingNoteSearch.IsTabStop = false;
+        FloatingNoteSearchHintTerm.IsTabStop = false;
+        FloatingNoteSearchHintClear.IsTabStop = false;
         UiAccessibility.MarkLive(FloatingNoteTextError);
         AutomationProperties.SetAutomationId(FloatingNoteTextError, "FloatingNoteTextError");
         UiAccessibility.MarkLive(FloatingNoteDateError);
@@ -1157,7 +1159,7 @@ public sealed partial class FloatingWindow : Window
             PruneNoteCardErrors(notes);
             for (var index = 0; index < notes.Count; index++)
             {
-                FloatingRows.Children.Add(BuildCalendarIndexNoteCard(notes[index], nowUtc, index));
+                FloatingRows.Children.Add(BuildCalendarIndexNoteCard(notes[index], nowUtc, index, snapshot.Filter.NoteSearch));
             }
 
             if (notes.Count == 0)
@@ -1465,8 +1467,10 @@ public sealed partial class FloatingWindow : Window
         {
             Text = text,
             FontSize = (double)FindResource("TypeCaptionFontSize"),
-            Margin = new Thickness(2, 8, 2, 8),
-            HorizontalAlignment = HorizontalAlignment.Center
+            Margin = _notes ? new Thickness(0, 12, 0, 8) : new Thickness(2, 8, 2, 8),
+            HorizontalAlignment = _notes ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            Width = _notes ? CalendarIndexNoteCardWidth : double.NaN
         };
         empty.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : ActiveTheme.MutedBrushKey);
         return empty;
@@ -1486,14 +1490,18 @@ public sealed partial class FloatingWindow : Window
     {
         var panel = new StackPanel
         {
-            Margin = new Thickness(2, 8, 2, 8)
+            Margin = _notes ? new Thickness(0, 12, 0, 8) : new Thickness(2, 8, 2, 8),
+            HorizontalAlignment = _notes ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+            Width = _notes ? CalendarIndexNoteCardWidth : double.NaN
         };
         var message = new TextBlock
         {
             FontSize = (double)FindResource("TypeCaptionFontSize"),
+            FontWeight = _notes ? FontWeights.SemiBold : FontWeights.Normal,
             Text = "没有匹配的便签。",
             Margin = new Thickness(0, 0, 0, SpacingTokens.Resolve(this, SpacingTokens.Unit)),
             HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
         message.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : ActiveTheme.MutedBrushKey);
@@ -1506,7 +1514,7 @@ public sealed partial class FloatingWindow : Window
                 Style = TryFindResource("SecondaryButton") as Style
             },
             "清除搜索");
-        clear.Click += (_, _) => ClearNoteSearch();
+        clear.Click += (_, _) => ClearNoteSearch(returnFocusToTrigger: true);
         panel.Children.Add(clear);
         return panel;
     }
@@ -1526,7 +1534,18 @@ public sealed partial class FloatingWindow : Window
             },
             "清除便签筛选");
         clear.Click += (_, _) => ClearNoteFilterConstraints();
-        return clear;
+        if (!_notes)
+        {
+            return clear;
+        }
+
+        var host = new Grid
+        {
+            Width = CalendarIndexNoteCardWidth,
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        host.Children.Add(clear);
+        return host;
     }
 
     private FrameworkElement BuildCountdownConstrainedEmptyStateAction()
@@ -1766,8 +1785,13 @@ public sealed partial class FloatingWindow : Window
         Keyboard.Focus(FloatingNoteSearch);
     }
 
-    private void ClearNoteSearch(bool immediate = true)
+    private void ClearNoteSearch(bool immediate = true, bool returnFocusToTrigger = false)
     {
+        var shouldRestoreFocus = returnFocusToTrigger ||
+            FloatingNoteSearchSlot.IsKeyboardFocusWithin ||
+            (FocusedFloatingNoteTag() is null &&
+             Keyboard.FocusedElement is DependencyObject focused &&
+             IsVisualDescendantOf(focused, FloatingRows));
         _searchExpanded = false;
         if (FloatingNoteSearch.Text.Length > 0)
         {
@@ -1779,6 +1803,10 @@ public sealed partial class FloatingWindow : Window
         }
 
         UpdateSearchPresentation(immediate);
+        if (shouldRestoreFocus)
+        {
+            ReleaseCollapsedSearchFocus(hadSearchFocus: true);
+        }
     }
 
     private void OnNoteSearchTextChanged()
@@ -1854,20 +1882,32 @@ public sealed partial class FloatingWindow : Window
         }), DispatcherPriority.Loaded);
     }
 
-    private void UpdateSearchPresentationCore(bool immediate)
+    private void UpdateSearchActiveSlotBrush()
     {
-        var notesWorkspace = _workspace == WorkspaceKind.Notes;
-        FloatingSearchNotes.Visibility = notesWorkspace ? Visibility.Visible : Visibility.Collapsed;
-        FloatingSearchNotes.IsTabStop = notesWorkspace;
         var term = FloatingNoteSearch.Text;
-        if (_searchExpanded || term.Length > 0)
+        if (_searchExpanded || !string.IsNullOrWhiteSpace(term))
         {
-            FloatingSearchNotesActiveSlot.SetResourceReference(Border.BackgroundProperty, "PeachTintBrush");
+            var activeKey = _notes && !ApplicationTheme.HighContrastEnabled
+                ? "MainCoastTintBrush"
+                : "PeachTintBrush";
+            FloatingSearchNotesActiveSlot.SetResourceReference(Border.BackgroundProperty, activeKey);
         }
         else
         {
             FloatingSearchNotesActiveSlot.Background = System.Windows.Media.Brushes.Transparent;
         }
+    }
+
+    private void UpdateSearchPresentationCore(bool immediate)
+    {
+        // #388：在折叠任何搜索子容器前先捕获焦点归属，避免 WPF 同步清除折叠元素焦点后返焦失效。
+        var hadInputFocus = FloatingNoteSearchInputRow.IsKeyboardFocusWithin;
+        var hadSlotFocus = FloatingNoteSearchSlot.IsKeyboardFocusWithin;
+        var notesWorkspace = _workspace == WorkspaceKind.Notes;
+        FloatingSearchNotes.Visibility = notesWorkspace ? Visibility.Visible : Visibility.Collapsed;
+        FloatingSearchNotes.IsTabStop = notesWorkspace;
+        var term = FloatingNoteSearch.Text;
+        UpdateSearchActiveSlotBrush();
 
         FloatingNoteSearchClear.Visibility = notesWorkspace && _searchExpanded && term.Length > 0
             ? Visibility.Visible
@@ -1878,8 +1918,10 @@ public sealed partial class FloatingWindow : Window
             FloatingNoteSearchHint.Visibility = Visibility.Collapsed;
             FloatingNoteSearchPlaceholder.Visibility = Visibility.Collapsed;
             FloatingNoteSearch.IsTabStop = false;
+            FloatingNoteSearchHintTerm.IsTabStop = false;
+            FloatingNoteSearchHintClear.IsTabStop = false;
             HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, false, immediate);
-            ReleaseCollapsedSearchFocus();
+            ReleaseCollapsedSearchFocus(hadSlotFocus);
             return;
         }
 
@@ -1890,6 +1932,8 @@ public sealed partial class FloatingWindow : Window
             FloatingNoteSearchPlaceholder.Visibility =
                 string.IsNullOrEmpty(term) ? Visibility.Visible : Visibility.Collapsed;
             FloatingNoteSearch.IsTabStop = true;
+            FloatingNoteSearchHintTerm.IsTabStop = false;
+            FloatingNoteSearchHintClear.IsTabStop = false;
             HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, true, immediate);
             return;
         }
@@ -1902,8 +1946,10 @@ public sealed partial class FloatingWindow : Window
             FloatingNoteSearchHintTerm.Content = $"搜索:{term}";
             UiAccessibility.Name(FloatingNoteSearchHintTerm, $"展开搜索：{term}");
             FloatingNoteSearch.IsTabStop = false;
+            FloatingNoteSearchHintTerm.IsTabStop = true;
+            FloatingNoteSearchHintClear.IsTabStop = true;
             HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, true, immediate);
-            ReleaseCollapsedSearchFocus();
+            ReleaseCollapsedSearchFocus(hadInputFocus);
             return;
         }
 
@@ -1911,14 +1957,16 @@ public sealed partial class FloatingWindow : Window
         FloatingNoteSearchHint.Visibility = Visibility.Collapsed;
         FloatingNoteSearchPlaceholder.Visibility = Visibility.Collapsed;
         FloatingNoteSearch.IsTabStop = false;
+        FloatingNoteSearchHintTerm.IsTabStop = false;
+        FloatingNoteSearchHintClear.IsTabStop = false;
         HeightRevealMotion.SetExpanded(FloatingNoteSearchSlot, false, immediate);
-        ReleaseCollapsedSearchFocus();
+        ReleaseCollapsedSearchFocus(hadSlotFocus);
     }
 
-    private void ReleaseCollapsedSearchFocus()
+    private void ReleaseCollapsedSearchFocus(bool hadSearchFocus)
     {
         CancelPendingSearchFocus();
-        if (!FloatingNoteSearch.IsKeyboardFocusWithin)
+        if (!hadSearchFocus && !FloatingNoteSearchSlot.IsKeyboardFocusWithin)
         {
             return;
         }

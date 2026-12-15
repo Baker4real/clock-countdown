@@ -269,17 +269,12 @@ public sealed partial class FloatingWindow
             commands["InkBrush"] = ThemeBrush("DuskInkBrush");
             commands["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
             commands["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
-
-            var rowsResources = FloatingRows.Resources;
-            rowsResources["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
-            rowsResources["ActiveHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
-            rowsResources["FloatingHeaderHoverBrush"] = ThemeBrush("LavenderMistBrush");
         }
         else
         {
             FloatingCommandButtons.Resources.Clear();
-            FloatingRows.Resources.Clear();
         }
+        ApplyNotesSearchAndRowsPalette(_notes && !contrast, contrast);
         ArrangeNotesCommandAreaLayout();
         if (_workday || _personal)
         {
@@ -356,6 +351,71 @@ public sealed partial class FloatingWindow
         }
 
         FloatingNotesStatusHost.Visibility = fixedAtBottom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyNotesSearchAndRowsPalette(bool duskNotes, bool contrast)
+    {
+        // #388：便签搜索槽与无结果空态按钮统一接入暮蓝/珠光语义；
+        // 输入槽三枚画刷同步写入各快速新增作用域，保持资源引用一致性并在高对比下退回系统色。
+        var inputBg = duskNotes ? ThemeBrush("PearlBrush") : ApplicationThemeBrush("InputSlotBrush");
+        var inputBorder = duskNotes ? ThemeBrush("MainCoastFieldBrush") : ApplicationThemeBrush("InputSlotBorderBrush");
+        var inputHoverBorder = duskNotes ? ThemeBrush("EnamelTopBrush") : ApplicationThemeBrush("InputSlotHoverBorderBrush");
+        foreach (var scope in QuickAddThemeResourceScopes())
+        {
+            scope["InputSlotBrush"] = inputBg;
+            scope["InputSlotBorderBrush"] = inputBorder;
+            scope["InputSlotHoverBorderBrush"] = inputHoverBorder;
+        }
+
+        if (duskNotes)
+        {
+            var inputRow = FloatingNoteSearchInputRow.Resources;
+            inputRow["FloatingNoteInputTextBrush"] = ThemeBrush("DuskInkBrush");
+            inputRow["FloatingMutedBrush"] = ThemeBrush("MainCoastMutedBrush");
+
+            var clearBtn = FloatingNoteSearchClear.Resources;
+            clearBtn["InkBrush"] = ThemeBrush("DuskInkBrush");
+            clearBtn["SecondaryCapsuleHoverBrush"] = ThemeBrush("LavenderMistBrush");
+            clearBtn["SecondaryCapsuleHoverBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+            clearBtn["SecondaryCapsulePressedBrush"] = ThemeBrush("MainCoastTintBrush");
+
+            var hintResources = FloatingNoteSearchHint.Resources;
+            hintResources["SecondaryCapsuleBrush"] = ThemeBrush("PearlBrush");
+            hintResources["SecondaryCapsuleBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+            hintResources["SecondaryCapsuleHoverBrush"] = ThemeBrush("LavenderMistBrush");
+            hintResources["SecondaryCapsuleHoverBorderBrush"] = ThemeBrush("PlatformIndigoBrush");
+            hintResources["SecondaryCapsulePressedBrush"] = ThemeBrush("MainCoastTintBrush");
+            hintResources["InkBrush"] = ThemeBrush("DuskInkBrush");
+            hintResources["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+            hintResources["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
+
+            var rowsResources = FloatingRows.Resources;
+            rowsResources["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+            rowsResources["ActiveHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
+            rowsResources["FloatingHeaderHoverBrush"] = ThemeBrush("LavenderMistBrush");
+            rowsResources["SecondaryCapsuleBrush"] = ThemeBrush("PearlBrush");
+            rowsResources["SecondaryCapsuleBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+            rowsResources["SecondaryCapsuleHoverBrush"] = ThemeBrush("LavenderMistBrush");
+            rowsResources["SecondaryCapsuleHoverBorderBrush"] = ThemeBrush("PlatformIndigoBrush");
+            rowsResources["SecondaryCapsulePressedBrush"] = ThemeBrush("MainCoastTintBrush");
+            rowsResources["InkBrush"] = ThemeBrush("DuskInkBrush");
+            rowsResources["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
+            rowsResources["FloatingNoteMatchBackgroundBrush"] = ThemeBrush("SunsetGoldBrush");
+            rowsResources["FloatingNoteMatchForegroundBrush"] = ThemeBrush("DuskInkBrush");
+        }
+        else
+        {
+            FloatingNoteSearchInputRow.Resources.Clear();
+            FloatingNoteSearchClear.Resources.Clear();
+            FloatingNoteSearchHint.Resources.Clear();
+            FloatingRows.Resources.Clear();
+            FloatingRows.Resources["FloatingNoteMatchBackgroundBrush"] =
+                ApplicationThemeBrush(contrast ? "MainActionBrush" : "SunsetGoldBrush");
+            FloatingRows.Resources["FloatingNoteMatchForegroundBrush"] =
+                ApplicationThemeBrush(contrast ? "MainActionTextBrush" : "DuskInkBrush");
+        }
+
+        UpdateSearchActiveSlotBrush();
     }
 
     private void ArrangeNotesCommandAreaLayout()

@@ -225,6 +225,7 @@
             <TextBox x:Name="FloatingNoteSearch"
                      MaxLength="140"
                      MinHeight="36"
+                     FontSize="{DynamicResource TypeCaptionFontSize}"
                      Padding="32,0,44,0"
                      VerticalContentAlignment="Center"
                      Background="{DynamicResource InputSlotBrush}"

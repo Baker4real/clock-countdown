@@ -281,6 +281,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private long _lastCountdownCommitTick;
     private string? _editingCountdownOriginalName;
     private bool IsCountdownEditorInline => ReferenceEquals(CountdownEditorSurface.Parent, CountdownRows);
+    private const long NoteDoubleCommitWindowMs = 300;
+    private bool _loadingNoteEditor;
+    private bool _savingNote;
+    private long _lastNoteCommitTick;
+    private string? _editingNoteOriginalPreview;
+    private UIElement? _lastNotesFocus;
+    private UIElement? _focusBeforeHide;
+    private bool _wasHidden;
+    private bool IsNoteEditorInline =>
+        NoteEditorCard.Parent is Panel parent && !ReferenceEquals(parent, NotesWorkspaceBody);
     // #211：用户经真实拖动/缩放（WM_EXITSIZEMOVE）调整过的几何在本次运行内保留，不持久化。
     private bool _hasUserWindowPlacement;
     private DwmWindowChromeResult _dwmWindowChromeResult = DwmWindowChromeResult.NotAttempted;
@@ -432,6 +442,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         MainWindowScrollHost.SizeChanged += (_, _) => UpdateScrollAxes();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();
         NoteEditorCard.SizeChanged += (_, _) => UpdateCountdownListHeight();
+        NoteInlineEditingBanner.SizeChanged += (_, _) => UpdateCountdownListHeight();
         PreviewKeyDown += OnPreviewKeyDown;
         _desktopWorkspace.StateChanged += OnWorkspaceStateChanged;
         ResetCountdownEditor();
@@ -454,10 +465,22 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 // 隐藏期间选定的工作区在揭示首帧直接对齐，不恢复不可见时遗留的过渡。
                 UpdateWorkspaceTabIndicator(immediate: true);
                 UpdateTime(ChinaStandardTime.ToBeijingTime(_desktopWorkspace.Snapshot.UtcNow));
+                if (_wasHidden)
+                {
+                    _wasHidden = false;
+                    RestoreFocusAfterWindowRestore();
+                }
             }
-            else if (args.NewValue is false && _noteSearchDebounceTimer.IsEnabled)
+            else if (args.NewValue is false)
             {
-                ApplyNoteSearchInput();
+                _wasHidden = true;
+                _focusBeforeHide = Keyboard.FocusedElement is UIElement focused && IsAncestorOf(focused)
+                    ? focused
+                    : null;
+                if (_noteSearchDebounceTimer.IsEnabled)
+                {
+                    ApplyNoteSearchInput();
+                }
             }
         };
         Loaded += (_, _) =>
@@ -478,6 +501,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _dwmWindowChromeResult;
 
     internal string? EditingCountdownId => _editingCountdownId;
+
+    internal string? EditingNoteId => _editingNoteId;
 
     internal bool CompletedNotesAreCollapsed => !_completedSegmentSelected;
 
@@ -714,6 +739,18 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void ShowWorkspaceCore(WorkspaceKind workspace, bool immediateIndicator, bool pointerInitiated)
     {
         var workspaceChanged = _workspace != workspace;
+        var previousWorkspacePanel = _workspace == WorkspaceKind.Countdowns
+            ? CountdownWorkspace
+            : NotesWorkspace;
+        var hadFocusInPreviousWorkspace = workspaceChanged && previousWorkspacePanel.IsKeyboardFocusWithin;
+        var hadFocusInWindow = IsKeyboardFocusWithin;
+        if (workspaceChanged && _workspace == WorkspaceKind.Notes &&
+            Keyboard.FocusedElement is UIElement currentNotesFocus &&
+            NotesWorkspace.IsAncestorOf(currentNotesFocus))
+        {
+            _lastNotesFocus = currentNotesFocus;
+        }
+
         _workspace = workspace;
         var showCountdowns = workspace == WorkspaceKind.Countdowns;
         MainPageHeading.Text = showCountdowns ? "我的倒计时" : "我的便签";
@@ -741,6 +778,97 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             showCountdowns ? CountdownWorkspace : NotesWorkspace,
             showCountdowns ? WorkspaceEntryDirection.Backward : WorkspaceEntryDirection.Forward,
             immediate: !pointerInitiated || !workspaceChanged);
+
+        if (workspaceChanged && IsVisible && (hadFocusInPreviousWorkspace || hadFocusInWindow || IsActive))
+        {
+            RestoreWorkspaceFocusAfterSwitch(workspace, hadFocusInPreviousWorkspace);
+        }
+    }
+
+    private bool HasActiveNoteDraftOrEdit() =>
+        _editingNoteId is not null ||
+        _noteDateDirty ||
+        !string.IsNullOrEmpty(NoteText.Text) ||
+        _noteReminderRules.Count > 0;
+
+    private void RestoreWorkspaceFocusAfterSwitch(WorkspaceKind workspace, bool hadFocusInPreviousWorkspace)
+    {
+        if (workspace == WorkspaceKind.Notes)
+        {
+            if (HasActiveNoteDraftOrEdit())
+            {
+                UpdateLayout();
+                NoteEditorCard.BringIntoView();
+                var target = _lastNotesFocus is { IsVisible: true, IsEnabled: true } saved &&
+                    NoteEditorCard.IsAncestorOf(saved)
+                    ? saved
+                    : NoteText;
+                target.Focus();
+                Keyboard.Focus(target);
+                return;
+            }
+
+            if (hadFocusInPreviousWorkspace)
+            {
+                var target = _lastNotesFocus is { IsVisible: true, IsEnabled: true } saved &&
+                    NotesWorkspace.IsAncestorOf(saved)
+                    ? saved
+                    : (UIElement)NotesTab;
+                target.Focus();
+                Keyboard.Focus(target);
+            }
+
+            return;
+        }
+
+        if (hadFocusInPreviousWorkspace)
+        {
+            var target = _editingCountdownId is not null || !string.IsNullOrEmpty(CountdownName.Text)
+                ? (UIElement)CountdownName
+                : CountdownTab;
+            target.Focus();
+            Keyboard.Focus(target);
+        }
+    }
+
+    private void RestoreFocusAfterWindowRestore()
+    {
+        UpdateLayout();
+        UIElement? target = null;
+        if (_workspace == WorkspaceKind.Notes && HasActiveNoteDraftOrEdit())
+        {
+            if (_focusBeforeHide is { IsVisible: true, IsEnabled: true } hiddenTarget &&
+                NoteEditorCard.IsAncestorOf(hiddenTarget))
+            {
+                target = hiddenTarget;
+            }
+            else if (_lastNotesFocus is { IsVisible: true, IsEnabled: true } savedNotesTarget &&
+                     NoteEditorCard.IsAncestorOf(savedNotesTarget))
+            {
+                target = savedNotesTarget;
+            }
+            else
+            {
+                target = NoteText;
+            }
+
+            NoteEditorCard.BringIntoView();
+        }
+        else if (_focusBeforeHide is { IsVisible: true, IsEnabled: true } previous &&
+                 IsAncestorOf(previous))
+        {
+            target = previous;
+        }
+        else if (Keyboard.FocusedElement is null)
+        {
+            target = _workspace == WorkspaceKind.Notes ? NotesTab : CountdownTab;
+        }
+
+        if (target is not null)
+        {
+            target.Focus();
+            Keyboard.Focus(target);
+        }
     }
 
     void IManagerWorkspaceHost.Reveal(WorkspaceKind workspace) => Reveal(workspace);
@@ -793,7 +921,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             MainWorkbenchLayout.RowDefinitions[4].Height.Value;
         var editor = _workspace == WorkspaceKind.Countdowns
             ? (IsCountdownEditorInline ? CountdownInlineEditingBanner.ActualHeight : CountdownEditorSurface.ActualHeight)
-            : NoteEditorCard.ActualHeight;
+            : (IsNoteEditorInline ? NoteInlineEditingBanner.ActualHeight : NoteEditorCard.ActualHeight);
         var minimumList = _workspace == WorkspaceKind.Countdowns ? CountdownListContent.MinHeight : 170;
         if (NotesEmptyMascot.Parent is Grid mascotHost)
             mascotHost.Visibility = available < 690 || contrast || _desktopWorkspace.Snapshot.Settings.Notes.Count != 0
@@ -880,14 +1008,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal void Reveal(WorkspaceKind workspace)
     {
+        var wasHidden = !IsVisible;
         ShowWorkspace(workspace);
-        if (!IsVisible)
+        if (wasHidden)
         {
             Show();
         }
 
         WindowState = WindowState.Normal;
         Activate();
+        if (wasHidden)
+        {
+            RestoreFocusAfterWindowRestore();
+        }
     }
 
     internal bool OpenReminderSource(string noteId) =>
@@ -1423,11 +1556,33 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         WorkStart.LostKeyboardFocus += (_, _) => ValidateWorkStartOnBlur();
         WorkEnd.TextChanged += (_, _) => OnWorkEndTextChanged();
         WorkEnd.LostKeyboardFocus += (_, _) => ValidateWorkEndOnBlur();
+        SaveNoteButton.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+            {
+                args.Handled = true;
+            }
+        };
         SaveNoteButton.Click += (_, _) => SaveNote();
-        CancelNoteEdit.Click += (_, _) => ResetNoteEditor();
+        CancelNoteEdit.Click += (_, _) => CancelNoteEditAndRestoreFocus();
         AddEmptyNoteButton.Click += (_, _) => FocusNoteTextFromEmptyState();
         ManageNoteReminderRulesButton.Click += (_, _) => OpenNoteReminderRulesEditor();
-        NoteText.TextChanged += (_, _) => ClearNoteFieldError(NoteTextError);
+        NoteText.TextChanged += (_, _) =>
+        {
+            if (!_loadingNoteEditor)
+            {
+                _lastNoteCommitTick = 0;
+            }
+
+            ClearNoteFieldError(NoteTextError);
+        };
+        NotesWorkspace.GotKeyboardFocus += (_, args) =>
+        {
+            if (args.NewFocus is UIElement element && NotesWorkspace.IsAncestorOf(element))
+            {
+                _lastNotesFocus = element;
+            }
+        };
         MainStatusUndoButton.Click += (_, _) => CommitMainUndo();
         MainStatusUndoButton.MouseEnter += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, true);
         MainStatusUndoButton.MouseLeave += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
@@ -1457,6 +1612,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (!_settingDefaultDate)
             {
                 _noteDateDirty = true;
+            }
+
+            if (!_loadingNoteEditor && !_settingDefaultDate)
+            {
+                _lastNoteCommitTick = 0;
             }
 
             ClearNoteFieldError(NoteDateError);
@@ -2206,6 +2366,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _renderedNoteRevealId = _reminderSourceNoteId;
         _noteCompletionExit?.Dispose();
         _noteCompletionExit = null;
+        var (hadInlineNoteFocus, previousInlineNoteFocused) = DetachInlineNoteEditorBeforeClear();
         ActiveNoteRows.Children.Clear();
         CompletedNoteRows.Children.Clear();
         _noteCompletionBoxes.Clear();
@@ -2262,6 +2423,28 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ResetEmptyNotesFiltersButton.Visibility = showEmpty && emptyState.ShowReset
             ? Visibility.Visible
             : Visibility.Collapsed;
+        ReattachInlineNoteEditorAfterRebuild(hadInlineNoteFocus, previousInlineNoteFocused);
+    }
+
+    private (bool HadFocusInEditor, IInputElement? PreviousFocused) DetachInlineNoteEditorBeforeClear()
+    {
+        var hadFocus = NoteEditorCard.IsKeyboardFocusWithin;
+        var previousFocused = hadFocus ? Keyboard.FocusedElement : null;
+        if (NoteEditorCard.Parent is Panel parent && !ReferenceEquals(parent, NotesWorkspaceBody))
+        {
+            parent.Children.Remove(NoteEditorCard);
+        }
+
+        return (hadFocus, previousFocused);
+    }
+
+    private void ReattachInlineNoteEditorAfterRebuild(bool hadFocusInEditor, IInputElement? previousFocused)
+    {
+        SyncNoteEditorHost();
+        if (hadFocusInEditor && previousFocused is UIElement { IsVisible: true, IsEnabled: true } element)
+        {
+            Keyboard.Focus(element);
+        }
     }
 
     private void SelectNotesSegment(bool showCompleted, bool animate = false)
@@ -2326,7 +2509,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     // 日期轨道延伸到卡片外边距，不能用轨道底端判断最后一条便签是否仍被裁切。
     private sealed class NoteDateSection(Button heading, StackPanel cards) : Grid
     {
-        internal FrameworkElement LastContent => cards.IsVisible ? (FrameworkElement)cards.Children[^1] : heading;
+        internal FrameworkElement LastContent =>
+            cards.IsVisible && cards.Children.Count > 0 ? (FrameworkElement)cards.Children[^1] : heading;
     }
 
     private void AddNotesGroupedByDay(
@@ -2393,6 +2577,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     isCompleted,
                     expand,
                     animate);
+                if (_editingNoteId is not null)
+                {
+                    SyncNoteEditorHost();
+                }
+
                 UpdateNoteSelection();
             });
             var dateText = ((Grid)sectionToggle.Content).Children.OfType<TextBlock>()
@@ -3067,6 +3256,32 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void SaveNote()
     {
+        if (_savingNote)
+        {
+            return;
+        }
+
+        if (_editingNoteId is null &&
+            _lastNoteCommitTick != 0 &&
+            Environment.TickCount64 - _lastNoteCommitTick <= NoteDoubleCommitWindowMs &&
+            string.IsNullOrEmpty(NoteText.Text))
+        {
+            return;
+        }
+
+        _savingNote = true;
+        try
+        {
+            SaveNoteCore();
+        }
+        finally
+        {
+            _savingNote = false;
+        }
+    }
+
+    private void SaveNoteCore()
+    {
         var existing = _editingNoteId is null
             ? null
             : _desktopWorkspace.Snapshot.Settings.Notes
@@ -3098,12 +3313,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             SetMessage(NoteMessage, validations[0].Message, true);
-            validations[0].Source.Focus();
+            FocusNoteControl(validations[0].Source);
             return;
         }
 
+        var editingIdBeforeSave = _editingNoteId;
+        var hadFocusInEditor = NoteEditorCard.IsKeyboardFocusWithin;
         var result = _desktopWorkspace.Apply(new SaveNoteChange(
-            _editingNoteId,
+            editingIdBeforeSave,
             NoteText.Text,
             NoteDate.SelectedDate,
             existing?.IsCompleted ?? false,
@@ -3112,6 +3329,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         if (!result.Succeeded)
         {
             SetMessage(NoteMessage, $"保存失败：{result.Error}", true);
+            UpdateLayout();
+            NoteMessage.BringIntoView();
             if (result.ReminderRuleErrorTarget != ReminderRuleEditingErrorTarget.None)
             {
                 OpenNoteReminderRulesEditor(
@@ -3121,8 +3340,44 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
+        _lastNoteCommitTick = Environment.TickCount64;
         SetMessage(StatusText, "便签已保存。", false);
         ResetNoteEditor();
+        RestoreFocusAfterNoteExit(editingIdBeforeSave, hadFocusInEditor);
+    }
+
+    private void FocusNoteControl(Control control)
+    {
+        UpdateLayout();
+        control.BringIntoView();
+        control.Focus();
+        Keyboard.Focus(control);
+    }
+
+    private void RestoreFocusAfterNoteExit(string? exitedEditingId, bool hadFocusInEditor)
+    {
+        if (exitedEditingId is not null)
+        {
+            UpdateLayout();
+            if (_noteSourceFocusTargets.TryGetValue(exitedEditingId, out var editButton) &&
+                editButton.IsVisible && editButton.IsEnabled)
+            {
+                if (_noteSourceRows.TryGetValue(exitedEditingId, out var row))
+                {
+                    row.BringIntoView();
+                }
+
+                editButton.Focus();
+                Keyboard.Focus(editButton);
+                return;
+            }
+        }
+
+        if (hadFocusInEditor || Keyboard.FocusedElement is null)
+        {
+            NoteText.Focus();
+            Keyboard.Focus(NoteText);
+        }
     }
 
     private const string InvalidMonthlySalaryFormatError = "月薪格式无效。";
@@ -3438,30 +3693,84 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         var note = _desktopWorkspace.Snapshot.Settings.Notes.First(item => item.Id == id);
         LoadNoteIntoEditor(note);
-        SaveNoteButton.Content = "保存";
-        SaveNoteButton.Width = 116;
-        CancelNoteEdit.Visibility = Visibility.Visible;
     }
 
     internal void LoadNoteIntoEditor(NoteRecord note)
     {
-        ClearNoteFieldErrors();
-        UiAccessibility.Announce(NoteMessage, string.Empty);
-        _editingNoteId = note.Id;
-        NoteEditorTitle.Visibility = Visibility.Visible;
-        NoteText.Text = note.Text;
-        _settingDefaultDate = true;
-        NoteDate.SelectedDate = note.Date is null
-            ? null
-            : DateTime.ParseExact(note.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        _settingDefaultDate = false;
-        _noteDateDirty = true;
-        NoteTags.SetSelection(note.TagIds);
-        _noteReminderRules = Array.AsReadOnly(note.ReminderRules.ToArray());
-        UpdateNoteReminderRulesSummary();
-        SaveNoteButton.Content = "保存";
-        SaveNoteButton.Width = 116;
-        CancelNoteEdit.Visibility = Visibility.Visible;
+        _lastNoteCommitTick = 0;
+        _loadingNoteEditor = true;
+        try
+        {
+            ClearNoteFieldErrors();
+            UiAccessibility.Announce(NoteMessage, string.Empty);
+            _editingNoteId = note.Id;
+            _editingNoteOriginalPreview = note.Text;
+            NoteEditorTitle.Visibility = Visibility.Visible;
+            NoteText.Text = note.Text;
+            _settingDefaultDate = true;
+            NoteDate.SelectedDate = note.Date is null
+                ? null
+                : DateTime.ParseExact(note.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            _settingDefaultDate = false;
+            _noteDateDirty = true;
+            NoteTags.SetSelection(note.TagIds);
+            _noteReminderRules = Array.AsReadOnly(note.ReminderRules.ToArray());
+            UpdateNoteReminderRulesSummary();
+            SaveNoteButton.Content = "保存";
+            SaveNoteButton.Width = 116;
+            CancelNoteEdit.Visibility = Visibility.Visible;
+
+            var persisted = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item =>
+                string.Equals(item.Id, note.Id, StringComparison.OrdinalIgnoreCase));
+            if (persisted is not null)
+            {
+                var needRender = false;
+                if (_collapsedNoteDateSections.Remove((persisted.IsCompleted, persisted.Date)))
+                {
+                    needRender = true;
+                }
+
+                if (_completedSegmentSelected != persisted.IsCompleted)
+                {
+                    _completedSegmentSelected = persisted.IsCompleted;
+                    needRender = true;
+                }
+
+                if (needRender)
+                {
+                    RenderNotes();
+                }
+            }
+
+            SyncNoteEditorHost();
+        }
+        finally
+        {
+            _loadingNoteEditor = false;
+        }
+
+        UpdateLayout();
+        if (_noteSourceRows.TryGetValue(note.Id, out var editedRow))
+        {
+            editedRow.BringIntoView();
+        }
+
+        NoteEditorCard.BringIntoView();
+        NoteText.Focus();
+        Keyboard.Focus(NoteText);
+        NoteText.CaretIndex = NoteText.Text.Length;
+    }
+
+    private void CancelNoteEditAndRestoreFocus()
+    {
+        _lastNoteCommitTick = 0;
+        var cancelledId = _editingNoteId;
+        var hadFocus = NoteEditorCard.IsKeyboardFocusWithin;
+        ResetNoteEditor();
+        if (cancelledId is not null)
+        {
+            RestoreFocusAfterNoteExit(cancelledId, hadFocus);
+        }
     }
 
     private void OnDeleteNote(object sender, RoutedEventArgs eventArgs)
@@ -3541,7 +3850,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             parts.Add("倒计时编辑器有未保存的更改。");
         }
 
-        if (_editingNoteId is not null || _noteDateDirty || !string.IsNullOrEmpty(NoteText.Text))
+        if (HasActiveNoteDraftOrEdit())
         {
             parts.Add("便签编辑器有未保存的草稿。");
         }
@@ -3737,22 +4046,102 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void ResetNoteEditor()
     {
-        _editingNoteId = null;
-        NoteEditorTitle.Visibility = Visibility.Collapsed;
-        ClearNoteFieldErrors();
-        NoteText.Clear();
-        _settingDefaultDate = true;
-        var snapshot = _desktopWorkspace.Snapshot;
-        NoteDate.SelectedDate = snapshot.BeijingNow.Date;
-        _settingDefaultDate = false;
-        _noteDateDirty = false;
-        NoteTags.SetSelection(snapshot.Filter.SelectedTagIds);
-        _noteReminderRules = Array.Empty<ReminderRule>();
-        UpdateNoteReminderRulesSummary();
-        SaveNoteButton.Content = "添加";
-        SaveNoteButton.Width = 126;
-        CancelNoteEdit.Visibility = Visibility.Collapsed;
-        UiAccessibility.Announce(NoteMessage, string.Empty);
+        _loadingNoteEditor = true;
+        try
+        {
+            _editingNoteId = null;
+            _editingNoteOriginalPreview = null;
+            NoteEditorTitle.Visibility = Visibility.Collapsed;
+            ClearNoteFieldErrors();
+            NoteText.Clear();
+            _settingDefaultDate = true;
+            var snapshot = _desktopWorkspace.Snapshot;
+            NoteDate.SelectedDate = snapshot.BeijingNow.Date;
+            _settingDefaultDate = false;
+            _noteDateDirty = false;
+            NoteTags.SetSelection(snapshot.Filter.SelectedTagIds);
+            _noteReminderRules = Array.Empty<ReminderRule>();
+            UpdateNoteReminderRulesSummary();
+            SaveNoteButton.Content = "添加";
+            SaveNoteButton.Width = 126;
+            CancelNoteEdit.Visibility = Visibility.Collapsed;
+            UiAccessibility.Announce(NoteMessage, string.Empty);
+            SyncNoteEditorHost();
+        }
+        finally
+        {
+            _loadingNoteEditor = false;
+        }
+    }
+
+    private bool TryGetInlineNoteHost(string noteId, out StackPanel rowsPanel, out FrameworkElement editedRow)
+    {
+        rowsPanel = null!;
+        editedRow = null!;
+        if (!_noteSourceRows.TryGetValue(noteId, out var row) ||
+            row.Parent is not StackPanel sectionRows ||
+            !sectionRows.Children.Contains(row))
+        {
+            return false;
+        }
+
+        var displayedRoot = _displayedCompletedNotes ? CompletedNoteRows : ActiveNoteRows;
+        if (!displayedRoot.IsAncestorOf(sectionRows))
+        {
+            return false;
+        }
+
+        var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item =>
+            string.Equals(item.Id, noteId, StringComparison.OrdinalIgnoreCase));
+        if (note is not null && _collapsedNoteDateSections.Contains((note.IsCompleted, note.Date)))
+        {
+            return false;
+        }
+
+        rowsPanel = sectionRows;
+        editedRow = row;
+        return true;
+    }
+
+    private void SyncNoteEditorHost()
+    {
+        var editing = _editingNoteId is not null;
+        if (editing && TryGetInlineNoteHost(_editingNoteId!, out var sectionRows, out var editedRow))
+        {
+            if (ReferenceEquals(NoteEditorCard.Parent, sectionRows))
+            {
+                sectionRows.Children.Remove(NoteEditorCard);
+            }
+
+            var insertAt = sectionRows.Children.IndexOf(editedRow) + 1;
+            MoveChild(NoteEditorCard, sectionRows, insertAt);
+            NoteEditorCard.Margin = new Thickness(0, 0, 0, (double)FindResource("SpacingUnit"));
+            NoteInlineEditingBannerText.Text = FormatInlineNoteBannerText(_editingNoteOriginalPreview ?? NoteText.Text);
+            NoteInlineEditingBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            Grid.SetRow(NoteEditorCard, 3);
+            var listIndex = NotesWorkspaceBody.Children.IndexOf(NotesListCard);
+            MoveChild(NoteEditorCard, NotesWorkspaceBody, listIndex >= 0 ? listIndex : null);
+            NoteEditorCard.Margin = new Thickness(0);
+            NoteInlineEditingBanner.Visibility = Visibility.Collapsed;
+        }
+
+        UpdateCountdownListHeight();
+    }
+
+    private static string FormatInlineNoteBannerText(string raw)
+    {
+        var singleLine = string.Join(
+            " ",
+            raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        if (singleLine.Length > 28)
+        {
+            singleLine = singleLine[..28] + "…";
+        }
+
+        return string.IsNullOrEmpty(singleLine) ? "正在编辑便签" : $"正在编辑「{singleLine}」";
     }
 
     // #248：同上，只聚焦表单的正文输入。
@@ -3851,6 +4240,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
+        _lastNoteCommitTick = 0;
         _noteReminderRules = Array.AsReadOnly(editor.ResultRules.ToArray());
         UpdateNoteReminderRulesSummary();
         UiAccessibility.Announce(NoteMessage, string.Empty);

@@ -1779,13 +1779,14 @@
                                          AcceptsReturn="True" TextWrapping="Wrap"
                                          MaxHeight="46" VerticalScrollBarVisibility="Auto"
                                          MaxLength="140" />
-                                <TextBlock Margin="12,0,0,0"
+                                <TextBlock Margin="12,0,12,0"
                                            Height="21"
-                                           HorizontalAlignment="Left"
+                                           HorizontalAlignment="Stretch"
                                            VerticalAlignment="Center"
                                            FontSize="{DynamicResource TypeBodyFontSize}"
                                            Foreground="{DynamicResource MutedBrush}"
                                            IsHitTestVisible="False"
+                                           TextTrimming="CharacterEllipsis"
                                            Text="写下要记住的事情吧…">
                                   <TextBlock.Style>
                                     <Style TargetType="{x:Type TextBlock}">
@@ -1827,6 +1828,8 @@
                                       IsHitTestVisible="False" />
                               </Grid>
                               <TextBlock x:Name="NoteDateError"
+                                         MaxWidth="242"
+                                         HorizontalAlignment="Left"
                                          Margin="{local:SpacingThickness Top=SpacingUnit}"
                                          FontSize="{StaticResource TypeCaptionFontSize}"
                                          Foreground="{DynamicResource DangerBrush}"
@@ -1922,6 +1925,19 @@
                         </Border>
                       </Border>
                     </Grid>
+                    <Border x:Name="NoteInlineEditingBanner"
+                            Grid.Row="3"
+                            Visibility="Collapsed"
+                            Margin="0,2,0,2"
+                            Padding="2,4"
+                            Background="Transparent"
+                            BorderThickness="0">
+                      <TextBlock x:Name="NoteInlineEditingBannerText"
+                                 FontSize="{DynamicResource TypeBodyFontSize}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource InkBrush}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </Border>
                     <Grid Grid.Row="1" x:Name="NotesListCard">
                       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                       <Border x:Name="NotesListSurface" Grid.RowSpan="3"

@@ -2098,7 +2098,7 @@ internal static partial class ValidationReport
         var workspaceSurfaceGeometryMatches =
             !isNoteWorkspace ||
             (renderedCardBounds.All(bounds =>
-                 Math.Abs(bounds.Width - 319) <= 0.5 &&
+                 Math.Abs(bounds.Width - 272) <= 0.5 &&
                  bounds.Right <= 396.5) &&
              viewportRightContractMatches &&
              noteEntryFitsSafeArea &&

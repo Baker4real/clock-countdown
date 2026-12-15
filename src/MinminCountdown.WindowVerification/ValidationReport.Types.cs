@@ -946,7 +946,7 @@ internal static partial class ValidationReport
             !VerticalScrollBarVisible ||
             (VerticalScrollBarIsHitTestVisible &&
              VerticalScrollBarLeft >= 0 &&
-             VerticalScrollBarRight <= (Name == "nine-countdowns-scrolled" ? 485.5 : 396.5) &&
+             VerticalScrollBarRight <= (Name == "nine-countdowns-scrolled" ? 485.5 : 408.5) &&
              (Name != "nine-countdowns-scrolled" || VerticalScrollBarLeft >= MaximumRenderedCardRight));
     }
 

@@ -93,16 +93,16 @@ internal static class FloatingVectorCardSurfaceScenario
                     var thumbBounds = Bounds(thumbVisual, floating);
                     var farthestCardRight = cards.Max(card => Bounds(card, floating).Right);
                     var gap = thumbBounds.Left - farthestCardRight;
-                    Check(failures, $"thumb实测宽{thumbBounds.Width:F2}=4 DIP、右界{thumbBounds.Right:F2}≤396、卡片净间距{gap:F2}>0",
+                    Check(failures, $"thumb实测宽{thumbBounds.Width:F2}=4 DIP、右界{thumbBounds.Right:F2}≤408、卡片净间距{gap:F2}>0",
                         Math.Abs(thumbBounds.Width - 4) <= 0.5 &&
-                        thumbBounds.Right <= 396.5 && gap > 0.5);
+                        thumbBounds.Right <= 408.5 && gap > 0.5);
                 }
 
                 foreach (var card in cards)
                 {
                     var cardBounds = Bounds(card, floating);
-                    Check(failures, $"便签卡宽319且右界{cardBounds.Right:F2}≤396",
-                        Math.Abs(cardBounds.Width - 319) <= 0.5 && cardBounds.Right <= 396.5);
+                    Check(failures, $"便签卡宽272且右界{cardBounds.Right:F2}≤396",
+                        Math.Abs(cardBounds.Width - 272) <= 0.5 && cardBounds.Right <= 396.5);
                     Check(failures, "便签正文及提醒文本不越出x=396正文右界",
                         VisualDescendants<TextBlock>(card).All(text => Bounds(text, floating).Right <= 396.5));
                 }
@@ -232,7 +232,7 @@ internal static class FloatingVectorCardSurfaceScenario
 
     private static Border[] FindNoteVectorCards(StackPanel rows) =>
         rows.Children.OfType<Border>()
-            .Where(card => Math.Abs(card.Width - 319) <= 0.5)
+            .Where(card => Math.Abs(card.Width - 272) <= 0.5)
             .ToArray();
 
     private static Color AlphaComposite(Color foreground, Color background)

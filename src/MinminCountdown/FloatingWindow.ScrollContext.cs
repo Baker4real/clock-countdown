@@ -61,13 +61,16 @@ public sealed partial class FloatingWindow
             }
         }
 
-        if (!string.IsNullOrEmpty(FloatingIncome.Text))
+        if (ReferenceEquals(FloatingStatusLine.Parent, FloatingBodyContentStack))
         {
-            Consider(FloatingIncome);
-        }
-        else if (!string.IsNullOrEmpty(FloatingEncouragement.Text))
-        {
-            Consider(FloatingEncouragement);
+            if (!string.IsNullOrEmpty(FloatingIncome.Text))
+            {
+                Consider(FloatingIncome);
+            }
+            else if (!string.IsNullOrEmpty(FloatingEncouragement.Text))
+            {
+                Consider(FloatingEncouragement);
+            }
         }
 
         return ScrollContextHint.LayoutSpan(presenter, first, last);

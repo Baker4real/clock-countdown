@@ -1561,7 +1561,7 @@ internal static partial class ValidationReport
                 return (false, false);
             }
 
-            var coast = selected == countdownButton && WindowScenarioAccess.ExpectsCoast(floating);
+            var coast = WindowScenarioAccess.ExpectsCoast(floating);
             var expected = Application.Current.FindResource(coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
             var usesRole = ReferenceEquals(ring, expected);
             var thickness = new[]

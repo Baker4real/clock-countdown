@@ -4086,7 +4086,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
 }
 internal sealed partial class FloatingWindowValidationScenariosRunner
 {
-  private const double CalendarIndexNoteCardWidth = 319;
+  private const double CalendarIndexNoteCardWidth = 272;
   private readonly FloatingWindow window;
   private readonly DesktopWorkspace? desktopWorkspace;
   private readonly IManagerWorkspaceHost? _manager;
@@ -5282,10 +5282,10 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
             var deco = window.FloatingNotesDecoText;
             var decoLeft = window.FloatingNotesDecoTextLeft;
-            // #149：520 外壳上的手写体保持 13 DIP（相对 17 设计坐标的外壳例外，DESIGN §4）。
+            // #149/#387：520 暮蓝海岸便签以花瓣饰层替代旧手写尾注，非海岸回退态保持 13 DIP 手写体且不可命中/聚焦。
+            var expectsCoast = window.ExpectsCoast();
             var handwrittenDecorationLands =
-                deco.IsVisible &&
-                decoLeft.IsVisible &&
+                (expectsCoast ? !deco.IsVisible && !decoLeft.IsVisible : deco.IsVisible && decoLeft.IsVisible) &&
                 !deco.IsHitTestVisible &&
                 !decoLeft.IsHitTestVisible &&
                 !deco.Focusable &&

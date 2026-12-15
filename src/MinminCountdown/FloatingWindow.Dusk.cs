@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
@@ -36,9 +37,10 @@ public sealed partial class FloatingWindow
     private bool _coastReady => _coastLoaded && _seasonLoaded;
     private bool _workday;
     private bool _personal;
-    private bool _coast => _workday || _personal || _panorama;
+    private bool _notes;
+    private bool _coast => _workday || _personal || _panorama || _notes;
     private bool _recovery => SettingsRecoveryCompletedStatus.Visibility == Visibility.Visible;
-    private bool _compact => _coast && !_panorama && !_recovery;
+    private bool _compact => (_workday || _personal) && !_panorama && !_recovery;
     private bool _panorama;
     private Grid? _clock;
 
@@ -173,7 +175,8 @@ public sealed partial class FloatingWindow
 
     private void SetClockLayout(FloatingCountdownView? view, DateTimeOffset nowUtc)
     {
-        _coastSeason = view is null ? null : FloatingCoastSeason.OverlayAt(nowUtc);
+        _notes = view is null && _workspace == WorkspaceKind.Notes;
+        _coastSeason = view is null && !_notes ? null : FloatingCoastSeason.OverlayAt(nowUtc);
         _workday = view?.ShowsWorkdayCompletion == true || view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
         _personal = !_workday && view?.Rows.FirstOrDefault() is { IsPrimary: true, Kind: FloatingCountdownRowKind.Countdown };
         _panorama = view is not null &&
@@ -183,7 +186,7 @@ public sealed partial class FloatingWindow
         ArrangeClockScene();
     }
 
-    private void UpdateCoastTime(DateTimeOffset nowUtc, CountdownPreferences preferences, FloatingCountdownView view)
+    private void UpdateCoastTime(DateTimeOffset nowUtc, CountdownPreferences preferences, FloatingCountdownView? view)
     {
         if (!_coast || _recovery) return;
         var season = FloatingCoastSeason.OverlayAt(nowUtc);
@@ -200,7 +203,7 @@ public sealed partial class FloatingWindow
         var pink = phase < .5 ? phase * 2 : Math.Min(1, (.8 - phase) / .3);
         if (DawnLight.Opacity != dawn) DawnLight.Opacity = dawn;
         if (PinkLight.Opacity != pink) PinkLight.Opacity = pink;
-        if (!_panorama) return;
+        if (!_panorama || view is null) return;
 
         // 从左侧电杆至站房。仅投影中真实存在的系统项可以带动车身。
         var progress = Math.Clamp(elapsed / duration, 0, 1);
@@ -237,16 +240,47 @@ public sealed partial class FloatingWindow
             : contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
         FloatingHeaderSurface.Height = _coast ? 42 : 62;
         FloatingHeaderSurface.Padding = _coast ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
-        FloatingRows.Margin = _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
-        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : _compact ? 28 : 24;
-        FloatingBodyScroller.Resources["CoastScrollTrackBrush"] = _compact && !contrast
+        FloatingBodyScroller.Margin = _notes
+            ? (contrast ? new Thickness(94, 0, 82, 0) : new Thickness(89, 0, 77, 0))
+            : new Thickness(0);
+        FloatingNoteSearchSlot.Margin = _notes
+            ? (contrast ? new Thickness(94, 8, 94, 0) : new Thickness(89, 8, 89, 0))
+            : new Thickness(8, 8, 76, 0);
+        SettingsRecoveryCompletedStatus.Margin = _notes ? new Thickness(0, 6, 0, 0) : new Thickness(12, 10, 12, 0);
+        FloatingRows.Margin = _notes ? new Thickness(0, 6, 0, 0) : _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
+        PlaceFloatingStatusLine(_notes);
+        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : _compact ? 28 : _notes ? 26 : 24;
+        var duskScroll = (_compact || (_notes && !_recovery)) && !contrast;
+        FloatingBodyScroller.Resources["CoastScrollTrackBrush"] = duskScroll
             ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
-        FloatingBodyScroller.Resources["CoastScrollThumbAlignment"] = _compact && !contrast
+        FloatingBodyScroller.Resources["CoastScrollThumbAlignment"] = duskScroll
             ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-        FloatingIncomeFocusRing.HorizontalAlignment = _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        FloatingIncomeFocusRing.HorizontalAlignment = _notes ? HorizontalAlignment.Center : _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         FloatingIncomeFocusRing.Width = _coast ? 166 : double.NaN;
-        FloatingIncome.Margin = _coast && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
+        FloatingIncome.Margin = _coast && contrast && !_notes ? new Thickness(10, 0, 0, 0) : new Thickness();
         FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
+        if (_notes && !contrast)
+        {
+            var commands = FloatingCommandButtons.Resources;
+            commands["PinkAccentStrongBrush"] = ThemeBrush("EnamelBaseBrush");
+            commands["SecondaryCapsuleBrush"] = ThemeBrush("LavenderMistBrush");
+            commands["SecondaryCapsuleBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+            commands["SecondaryCapsuleHoverBrush"] = ThemeBrush("FloatingDuskSurfaceBrush");
+            commands["InkBrush"] = ThemeBrush("DuskInkBrush");
+            commands["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
+            commands["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+
+            var rowsResources = FloatingRows.Resources;
+            rowsResources["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+            rowsResources["ActiveHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
+            rowsResources["FloatingHeaderHoverBrush"] = ThemeBrush("LavenderMistBrush");
+        }
+        else
+        {
+            FloatingCommandButtons.Resources.Clear();
+            FloatingRows.Resources.Clear();
+        }
+        ArrangeNotesCommandAreaLayout();
         if (_workday || _personal)
         {
             var compactDay = _compact && !contrast;
@@ -290,15 +324,85 @@ public sealed partial class FloatingWindow
         var arrival = _workdayCompletionIncome is not null;
         FloatingRows.MinHeight = contrast ? 0 : _panorama ? (unavailable ? 230 : 193) : _compact ? 230 : 0;
         CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable ? Visibility.Visible : Visibility.Collapsed;
-        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29) : contrast ? new Thickness(11, 13, 11, 2) :
-            new Thickness(11, 0, 11, unavailable ? 0 : 2);
+        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29)
+            : _notes ? new Thickness(11, contrast ? 4 : 0, 11, 2)
+            : contrast ? new Thickness(11, 13, 11, 2)
+            : new Thickness(11, 0, 11, unavailable ? 0 : 2);
         FloatingEncouragement.FontWeight = _coast && !arrival ? FontWeights.SemiBold : FontWeights.Normal;
         FloatingEncouragement.FontSize = (double)FindResource(_coast && !arrival ? "WorkdayCompletionBadgeFontSize" : "TypeCaptionFontSize");
-        FloatingIncome.HorizontalAlignment = unavailable ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        FloatingIncome.HorizontalAlignment = unavailable || _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         // 两条个人目标时从读数与次项之间回收 2 DIP，不压低状态字号或挤占前景。
         var primaryHeight = _panorama && !contrast ? unavailable ? 191d : 193d : 0d;
         if (!Equals(Resources["CoastPrimaryHeight"], primaryHeight)) Resources["CoastPrimaryHeight"] = primaryHeight;
         if (_clock is not null) _clock.Height = ClockHeight;
+    }
+
+    private void PlaceFloatingStatusLine(bool fixedAtBottom)
+    {
+        Panel target = fixedAtBottom ? FloatingNotesStatusHost : FloatingBodyContentStack;
+        if (!ReferenceEquals(FloatingStatusLine.Parent, target))
+        {
+            var restoreIncomeFocus = FloatingIncome.IsKeyboardFocused;
+            if (FloatingStatusLine.Parent is Panel current)
+            {
+                current.Children.Remove(FloatingStatusLine);
+            }
+
+            target.Children.Add(FloatingStatusLine);
+            if (restoreIncomeFocus)
+            {
+                Keyboard.Focus(FloatingIncome);
+            }
+        }
+
+        FloatingNotesStatusHost.Visibility = fixedAtBottom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ArrangeNotesCommandAreaLayout()
+    {
+        var contrast = ApplicationTheme.HighContrastEnabled;
+        if (_quickAddExpanded)
+        {
+            FloatingNotesUndoRow.Height = GridLength.Auto;
+            var entryLeft = _coast ? (contrast ? 47d : 42d) : 9d;
+            FloatingNoteEntry.Margin = new Thickness(entryLeft, 0, 0, 0);
+            FloatingNotesCommandBar.Margin = new Thickness(
+                entryLeft,
+                0,
+                0,
+                FloatingNoteEntry.BorderThickness.Bottom + FloatingNoteActionRow.Padding.Bottom);
+            FloatingNotesCommandBar.HorizontalAlignment = HorizontalAlignment.Left;
+            FloatingNotesCommandBar.Width =
+                FloatingNoteEntry.Width - FloatingNoteEntry.BorderThickness.Right - FloatingNoteActionRow.Padding.Right;
+            FloatingCommandButtons.HorizontalAlignment = HorizontalAlignment.Right;
+            var undoRight = _coast ? (contrast ? 94d : 89d) + 5d : 22d;
+            FloatingDeleteUndoLine.Margin = new Thickness(entryLeft + 39, 1, undoRight, 0);
+            FloatingDeleteUndoLine.Background = Brushes.Transparent;
+            FloatingNotesDecoRow.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            var reservePetals = _notes && !contrast && !_recovery;
+            FloatingNotesUndoRow.Height = reservePetals ? new GridLength(31) : GridLength.Auto;
+            FloatingNotesCommandBar.Margin = reservePetals
+                ? new Thickness(0, 0, 0, 2)
+                : _notes ? new Thickness(0, 4, 0, 4) : new Thickness(9, 4, 0, 6);
+            FloatingNotesCommandBar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            FloatingNotesCommandBar.Width = double.NaN;
+            FloatingCommandButtons.HorizontalAlignment = HorizontalAlignment.Center;
+            FloatingDeleteUndoLine.Margin = _notes
+                ? new Thickness(contrast ? 94 : 89, 2, contrast ? 94 : 89, 0)
+                : new Thickness(9, 0, 0, 0);
+            FloatingDeleteUndoLine.Background =
+                reservePetals && FloatingDeleteUndoLine.Visibility == Visibility.Visible
+                    ? ThemeBrush("FloatingDuskSurfaceBrush")
+                    : Brushes.Transparent;
+            FloatingNotesDecoRow.Visibility = _coast || contrast ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        FloatingDeleteUndoText.SetResourceReference(
+            TextBlock.ForegroundProperty,
+            _notes && !contrast ? "DuskInkBrush" : "FloatingMutedBrush");
     }
 
     private Border BuildCoastTarget(FloatingCountdownRow row)

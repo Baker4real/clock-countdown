@@ -14,10 +14,10 @@ namespace MinminCountdown;
 
 public sealed partial class FloatingWindow
 {
-    // Current row origins are x=60 in the single day theme; card width 319 keeps x <= 396.
-    // #143：复选框槽位与“…”触发器命中区按 36px 下限收紧（DESIGN §10 小尺寸命中区合同）。
-    // #335（方案 B）：移除右侧 48 DIP 印记列，改为正文列上缘 18 DIP 单行日期条（与正文间隔 4 DIP），正文可用宽 237 DIP。
-    private const double CalendarIndexNoteCardWidth = 319;
+    // #387：暮蓝海岸便签纸面宽 272 DIP（x=124..396，严格居中于 520 外壳中轴 x=260），
+    // 左右各保留 36×36 DIP 勾选与“…”触发器（#143），正文列 198 DIP（内缩 4+4 后可用 190 DIP），
+    // 避开两侧玩偶与花瓣，右侧留出 10 DIP 滚动条与净间隙（100%/125%/150% DPI 零裁切）。
+    private const double CalendarIndexNoteCardWidth = 272;
     private const double CalendarIndexDateStripHeight = 18;
     private const double CalendarIndexDateStripBodyGap = 4;
     private const double CalendarIndexCardVerticalInset = 9;

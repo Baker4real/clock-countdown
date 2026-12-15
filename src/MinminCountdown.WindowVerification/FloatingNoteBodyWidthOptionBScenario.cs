@@ -75,7 +75,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             var mondayCard = FindCardForNote(rows, mondayNoteId);
             var undatedCard = FindCardForNote(rows, undatedNoteId);
 
-            // 1. 卡片总体几何、安全区与 3 列布局（36 / 245 / 36）。
+            // 1. 卡片总体几何、安全区与 3 列布局（36 / 198 / 36，正文可用 190 DIP）。
             var expectedRadiusChip = (CornerRadius)Application.Current.FindResource("RadiusChip");
             var expectedCardBg = (SolidColorBrush)Application.Current.FindResource("PearlBrush");
             var stampBgKeys = new[] { "StampPinkBrush", "StampBlueBrush", "StampGreenBrush" };
@@ -85,8 +85,8 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             {
                 var card = cards[index];
                 var cardBounds = Bounds(card, root);
-                Check(failures, $"卡#{index + 1} 宽 319 DIP、最小高 ≥72 DIP 且右界 ≤396",
-                    Math.Abs(card.ActualWidth - 319) <= 0.5 &&
+                Check(failures, $"卡#{index + 1} 宽 272 DIP、最小高 ≥72 DIP 且右界 ≤396",
+                    Math.Abs(card.ActualWidth - 272) <= 0.5 &&
                     card.ActualHeight >= 71.5 &&
                     cardBounds.Right <= 396.5);
 
@@ -100,10 +100,10 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                     continue;
                 }
 
-                Check(failures, $"卡#{index + 1} 改为 3 列布局（36 / 245 / 36）",
+                Check(failures, $"卡#{index + 1} 改为 3 列布局（36 / 198 / 36）",
                     layout.ColumnDefinitions.Count == 3 &&
                     Math.Abs(layout.ColumnDefinitions[0].ActualWidth - 36) <= 0.5 &&
-                    Math.Abs(layout.ColumnDefinitions[1].ActualWidth - 245) <= 1.0 &&
+                    Math.Abs(layout.ColumnDefinitions[1].ActualWidth - 198) <= 1.0 &&
                     Math.Abs(layout.ColumnDefinitions[2].ActualWidth - 36) <= 0.5);
 
                 var completion = layout.Children.OfType<CheckBox>().SingleOrDefault(box => Grid.GetColumn(box) == 0);
@@ -118,9 +118,9 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 }
 
                 var bodyText = body.Children.OfType<TextBlock>().FirstOrDefault();
-                Check(failures, $"卡#{index + 1} 正文可用宽 237 DIP 且上边距 31 DIP（9+18+4）",
+                Check(failures, $"卡#{index + 1} 正文可用宽 190 DIP 且上边距 31 DIP（9+18+4）",
                     bodyText is not null &&
-                    Math.Abs(bodyText.ActualWidth - 237) <= 1.0 &&
+                    Math.Abs(bodyText.ActualWidth - 190) <= 1.0 &&
                     Math.Abs(layout.ColumnDefinitions[1].ActualWidth - bodyText.ActualWidth - 8) <= 0.5 &&
                     body.Margin == new Thickness(4, 31, 4, 9));
 
@@ -134,9 +134,9 @@ internal static class FloatingNoteBodyWidthOptionBScenario
                 var expectedStampBg = (SolidColorBrush)Application.Current.FindResource(stampBgKeys[index % stampBgKeys.Length]);
                 var expectedStampFg = (SolidColorBrush)Application.Current.FindResource(stampFgKeys[index % stampFgKeys.Length]);
                 var dateLabel = dateStamp.Child as TextBlock;
-                Check(failures, $"卡#{index + 1} 上缘日期条 18×237 DIP、RadiusChip(5)、边框 1、内边距 7,0,7,0、ZIndex≥1 且不可命中/聚焦",
+                Check(failures, $"卡#{index + 1} 上缘日期条 18×190 DIP、RadiusChip(5)、边框 1、内边距 7,0,7,0、ZIndex≥1 且不可命中/聚焦",
                     Math.Abs(dateStamp.ActualHeight - 18) <= 0.5 &&
-                    Math.Abs(dateStamp.ActualWidth - 237) <= 1.0 &&
+                    Math.Abs(dateStamp.ActualWidth - 190) <= 1.0 &&
                     dateStamp.Margin == new Thickness(4, 9, 4, 0) &&
                     dateStamp.CornerRadius == expectedRadiusChip &&
                     dateStamp.BorderThickness == new Thickness(1) &&
@@ -325,7 +325,7 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             Check(failures, "6 条长便签触发唯一外层 FloatingBodyScroller 溢出滚动",
                 scroller.ScrollableHeight > 80);
 
-            // 3. 长便签在 237 DIP 宽下自然折行且含提醒摘要行，卡片互不重叠。
+            // 3. 长便签在 190 DIP 宽下自然折行且含提醒摘要行，卡片互不重叠。
             var firstCard = FindCardForNote(rows, fiveTagNoteId);
             var firstLayout = firstCard.Child as Grid;
             Require(firstLayout is not null && firstLayout.ColumnDefinitions.Count == 3,
@@ -334,8 +334,8 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             var firstBodyText = firstBody.Children.OfType<TextBlock>().First();
             var firstReminderText = firstBody.Children.OfType<TextBlock>()
                 .SingleOrDefault(block => block.Text.StartsWith("下次提醒：", StringComparison.Ordinal));
-            Check(failures, "5 标签长便签在 237 DIP 下自然多行折行并完整显示提醒摘要",
-                Math.Abs(firstBodyText.ActualWidth - 237) <= 1.0 &&
+            Check(failures, "5 标签长便签在 190 DIP 下自然多行折行并完整显示提醒摘要",
+                Math.Abs(firstBodyText.ActualWidth - 190) <= 1.0 &&
                 TextWouldNaturallyWrap(firstBodyText) &&
                 firstBodyText.ActualHeight >= 54 &&
                 firstReminderText is not null &&

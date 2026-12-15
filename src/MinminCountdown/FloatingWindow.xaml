@@ -96,6 +96,7 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Border x:Name="FloatingHeaderSurface"
                 Grid.Row="0"
@@ -217,7 +218,7 @@
 
         <Grid x:Name="FloatingNoteSearchSlot"
               Grid.Row="1"
-              Margin="8,8,76,0"
+              Margin="89,8,89,0"
               Visibility="Collapsed">
           <Grid x:Name="FloatingNoteSearchInputRow"
                 Visibility="Collapsed">
@@ -335,6 +336,7 @@
             <HorizontalAlignment x:Key="CoastScrollThumbAlignment">Right</HorizontalAlignment>
             <Style TargetType="{x:Type ScrollBar}">
               <Setter Property="Width" Value="10" />
+              <Setter Property="MinWidth" Value="10" />
               <Setter Property="Height" Value="Auto" />
               <Setter Property="Background" Value="Transparent" />
               <Setter Property="Foreground" Value="{DynamicResource ControlBorderBrush}" />
@@ -404,7 +406,9 @@
                     <ControlTemplate.Triggers>
                       <Trigger Property="Orientation" Value="Horizontal">
                         <Setter Property="Width" Value="Auto" />
+                        <Setter Property="MinWidth" Value="0" />
                         <Setter Property="Height" Value="10" />
+                        <Setter Property="MinHeight" Value="10" />
                         <Setter TargetName="FloatingScrollBarHitRail" Property="Width" Value="Auto" />
                         <Setter TargetName="FloatingScrollBarHitRail" Property="Height" Value="10" />
                         <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
@@ -415,7 +419,7 @@
               </Setter>
             </Style>
           </ScrollViewer.Resources>
-          <StackPanel>
+          <StackPanel x:Name="FloatingBodyContentStack">
             <TextBlock x:Name="SettingsRecoveryCompletedStatus"
                        AutomationProperties.AutomationId="SettingsRecoveryCompletedStatus"
                        Visibility="Collapsed"
@@ -467,12 +471,12 @@
              常驻命令与表单共用末行，不随字段滚动；收起时仅显示原命令与装饰。 -->
         <Grid x:Name="FloatingNotesCommandArea"
               Grid.Row="3"
-              Margin="0,0,76,0"
+              Margin="0"
               MaxHeight="170"
               ClipToBounds="True"
               Visibility="Collapsed">
           <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="FloatingNotesUndoRow" Height="Auto" />
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <!-- 收起态撤销独占首行；展开态同一入口落在短标右侧，仍保持原键盘顺序。 -->
@@ -508,7 +512,7 @@
                   MaxHeight="{Binding MaxHeight, ElementName=FloatingNotesCommandArea}"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Bottom"
-                  Margin="9,0,0,0"
+                  Margin="42,0,0,0"
                   Background="{DynamicResource PanelBrush}"
                   BorderBrush="{DynamicResource FloatingDayBorderBrush}"
                   BorderThickness="1"
@@ -558,6 +562,7 @@
           <ScrollViewer.Resources>
             <Style TargetType="{x:Type ScrollBar}">
               <Setter Property="Width" Value="10" />
+              <Setter Property="MinWidth" Value="10" />
               <Setter Property="Height" Value="Auto" />
               <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{DynamicResource ControlBorderBrush}" />
@@ -892,6 +897,9 @@
             </Grid>
           </Grid>
         </Grid>
+        <Grid x:Name="FloatingNotesStatusHost"
+              Grid.Row="4"
+              Visibility="Collapsed" />
       </Grid>
     </Border>
 

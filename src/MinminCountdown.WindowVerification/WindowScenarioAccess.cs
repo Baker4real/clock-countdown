@@ -239,6 +239,7 @@ internal static class WindowScenarioAccess
         window.FloatingRows.Children.OfType<Border>().Count() <= 2;
 
     internal static bool ExpectsCoast(this FloatingWindow window) =>
+        window.FloatingNotesButton.IsChecked == true ||
         window.ExpectsPanorama() || (window.FloatingCountdownsButton.IsChecked == true &&
             window.FloatingRows.Children.OfType<Border>().FirstOrDefault() is { } first &&
             first.Child is FrameworkElement row && AutomationProperties.GetName(row).StartsWith("主要倒计时 ", StringComparison.Ordinal));
@@ -262,7 +263,10 @@ internal static class WindowScenarioAccess
                 ? ReferenceEquals(window.FloatingThemeBackdrop.Background, window.FindResource("FloatingDuskSurfaceBrush"))
                 : IsTransparent(window.FloatingThemeBackdrop.Background)) &&
             IsTransparent(window.FloatingThemeBackdrop.BorderBrush) &&
-            window.FloatingRows.Margin.Equals(window.ExpectsCoast() ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
+            window.FloatingRows.Margin.Equals(
+                window.FloatingNotesButton.IsChecked == true
+                    ? new Thickness(0, 6, 0, 0)
+                    : window.ExpectsCoast() ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
     }
 
     internal static bool PlushSceneFollowsActiveTheme(this FloatingWindow window)

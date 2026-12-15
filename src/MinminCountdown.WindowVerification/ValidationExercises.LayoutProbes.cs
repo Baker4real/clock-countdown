@@ -936,7 +936,7 @@ internal static partial class ValidationExercises
             scroller.UpdateLayout();
             var probeNoteId = ResolveProbeNoteId(workspace, createdIds);
             var cards = rows.Children.OfType<Border>()
-                .Where(card => Math.Abs(card.Width - 319) <= 0.5)
+                .Where(card => Math.Abs(card.Width - 272) <= 0.5)
                 .Where(card => VisualDescendants<CheckBox>(card).Any(checkBox =>
                     string.Equals(checkBox.Tag as string, probeNoteId, StringComparison.Ordinal)))
                 .ToArray();
@@ -1013,7 +1013,7 @@ internal static partial class ValidationExercises
             var scroller = (ScrollViewer)floating.FindName("FloatingBodyScroller");
             var rows = (Panel)floating.FindName("FloatingRows");
             var cards = rows.Children.OfType<Border>()
-                .Where(card => Math.Abs(card.Width - 319) <= 0.5)
+                .Where(card => Math.Abs(card.Width - 272) <= 0.5)
                 .ToArray();
             // 尾随内边距与生产实现同型：普通 FrameworkElement（非 Border，不干扰基线计卡）。
             var trailingPadding = rows.Children.OfType<FrameworkElement>().LastOrDefault();
@@ -1227,7 +1227,7 @@ internal static partial class ValidationExercises
                !stamp.IsHitTestVisible &&
                !stamp.Focusable &&
                Math.Abs(stamp.ActualHeight - 18) <= 0.5 &&
-               Math.Abs(stamp.ActualWidth - 237) <= 1.0;
+               Math.Abs(stamp.ActualWidth - 190) <= 1.0;
     }
 
     private static bool StampDensityMatches(Border stamp)
@@ -1573,7 +1573,7 @@ internal static partial class ValidationExercises
             var cardRight = card.TranslatePoint(new Point(card.ActualWidth, 0), floating).X;
             var entryRight = entry.TranslatePoint(new Point(entry.ActualWidth, 0), floating).X;
             return Math.Abs(cardRight - entryRight) <= 1.5 &&
-                   Math.Abs(card.ActualWidth - 319) <= 0.5;
+                   Math.Abs(card.ActualWidth - 272) <= 0.5;
         }
         finally
         {

@@ -278,7 +278,7 @@ internal static class SpacingTokenWiringScenario
             CheckValue("Floating.QuickAddDateRow.Margin.Top", quickAddDateRow.Margin.Top, ProbeUnit, failures);
 
             var rows = Required<Panel>(floating, "FloatingRows");
-            var noteCard = rows.Children.OfType<Border>().FirstOrDefault(border => Math.Abs(border.Width - 319) <= 0.5);
+            var noteCard = rows.Children.OfType<Border>().FirstOrDefault(border => Math.Abs(border.Width - 272) <= 0.5);
             if (noteCard is null)
             {
                 failures.Add("Floating.FloatingRows 未生成便签卡片");
@@ -301,7 +301,7 @@ internal static class SpacingTokenWiringScenario
 
             // 碰巧同值但不同义的字面量不得随 token 变化
             CheckValue("Floating.FloatingAddNoteToggle.Padding.Left(excluded)", Required<Control>(floating, "FloatingAddNoteToggle").Padding.Left, 14, failures);
-            CheckValue("Floating.FloatingHeaderSurface.Padding.Top(excluded)", Required<Border>(floating, "FloatingHeaderSurface").Padding.Top, 8, failures);
+            CheckValue("Floating.FloatingHeaderSurface.Padding.Right(excluded)", Required<Border>(floating, "FloatingHeaderSurface").Padding.Right, 7, failures);
             CheckValue("Floating.FloatingNoteFields.Padding.Left(excluded)", Required<Border>(floating, "FloatingNoteFields").Padding.Left, 2, failures);
             CheckValue("Floating.FloatingOpenSettings.Padding.Left(excluded)", Required<Control>(floating, "FloatingOpenSettings").Padding.Left, 12, failures);
         }

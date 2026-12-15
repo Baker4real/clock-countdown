@@ -23,6 +23,8 @@ public sealed partial class FloatingWindow : Window
     private WorkspaceKind _workspace = WorkspaceKind.Countdowns;
     private WorkspaceKind _renderedWorkspace = WorkspaceKind.Countdowns;
     private readonly Dictionary<WorkspaceKind, double> _workspaceScrollOffsets = new();
+    private (string NoteId, string? Role)? _lastFocusedNoteControl;
+    private bool _recoveryAnnounced;
     private readonly Dictionary<string, string> _noteCardErrors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderedRemainingBlocks> _countdownRemainingBlocks = new(StringComparer.Ordinal);
     // #240：倒计时行根（卡片 Border 里承载行名的 Grid），按行键登记，逐拍随剩余时间改名。
@@ -290,9 +292,6 @@ public sealed partial class FloatingWindow : Window
         FloatingCountdownsButton.IsChecked = workspace == WorkspaceKind.Countdowns;
         FloatingNotesButton.IsChecked = workspace == WorkspaceKind.Notes;
         UpdateHeaderDateTitle(_desktopWorkspace.Snapshot.UtcNow);
-        FloatingBodyScroller.Margin = workspace == WorkspaceKind.Notes
-            ? new Thickness(0, 0, 76, 0)
-            : new Thickness(0);
         UpdateFloatingBodyScrollBarPlacement();
         FloatingNotesCommandArea.Visibility =
             workspace == WorkspaceKind.Notes ? Visibility.Visible : Visibility.Collapsed;
@@ -365,17 +364,7 @@ public sealed partial class FloatingWindow : Window
     private void ApplyQuickAddTogglePresentation(bool expanded)
     {
         // 同一组命令留在表单之后，Tab 顺序与焦点不变。展开时与动作行共用右、下内距。
-        FloatingNotesCommandBar.Margin = expanded
-            ? new Thickness(FloatingNoteEntry.Margin.Left, 0, 0,
-                FloatingNoteEntry.BorderThickness.Bottom + FloatingNoteActionRow.Padding.Bottom)
-            : new Thickness(9, 4, 0, 6);
-        FloatingNotesCommandBar.HorizontalAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        FloatingNotesCommandBar.Width = expanded
-            ? FloatingNoteEntry.Width - FloatingNoteEntry.BorderThickness.Right - FloatingNoteActionRow.Padding.Right
-            : double.NaN;
-        FloatingCommandButtons.HorizontalAlignment = expanded ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        FloatingDeleteUndoLine.Margin = expanded ? new Thickness(48, 1, 22, 0) : new Thickness(9, 0, 0, 0);
-        FloatingNotesDecoRow.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        ArrangeNotesCommandAreaLayout();
         // 展开底栏只有 38 DIP 宽的设置槽；图文纵排，保留选择标签和各按钮的原有命中区。
         FloatingSettingsContent.Orientation = expanded ? Orientation.Vertical : Orientation.Horizontal;
         FloatingSettingsLabel.Margin = expanded ? new Thickness(0, 1, 0, 0) : new Thickness(6, 0, 0, 0);
@@ -841,6 +830,7 @@ public sealed partial class FloatingWindow : Window
             _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, false);
             _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Floating, false);
             _lastFocusedControl = null;
+            _lastFocusedNoteControl = null;
             _focusBeforeHide = null;
         };
         GotKeyboardFocus += (_, args) =>
@@ -849,6 +839,18 @@ public sealed partial class FloatingWindow : Window
             {
                 _lastFocusedControl = new WeakReference<FrameworkElement>(focused);
                 _focusBeforeHide = null;
+                if (_workspace == WorkspaceKind.Notes)
+                {
+                    if (FocusedFloatingNoteTag() is { } noteTag)
+                    {
+                        _lastFocusedNoteControl = noteTag;
+                    }
+                    else if (!ReferenceEquals(focused, FloatingCountdownsButton) &&
+                             !ReferenceEquals(focused, FloatingNotesButton))
+                    {
+                        _lastFocusedNoteControl = null;
+                    }
+                }
             }
         };
         Activated += (_, _) => RestoreHiddenFocus(onlyWhenUnfocused: false);
@@ -949,7 +951,12 @@ public sealed partial class FloatingWindow : Window
         {
             SettingsRecoveryCompletedStatus.Visibility = Visibility.Visible;
             UiAccessibility.MarkLive(SettingsRecoveryCompletedStatus);
-            Loaded += (_, _) => UiAccessibility.Announce(SettingsRecoveryCompletedStatus, recoveryMessage);
+            Loaded += (_, _) =>
+            {
+                if (_recoveryAnnounced) return;
+                _recoveryAnnounced = true;
+                UiAccessibility.Announce(SettingsRecoveryCompletedStatus, recoveryMessage);
+            };
         }
         Loaded += (_, _) =>
         {
@@ -1084,9 +1091,9 @@ public sealed partial class FloatingWindow : Window
             // 不 bump _floatingRowsRenderVersion：上一次重建排队的视口恢复回调仍然有效，
             // 避免同周期内的就地 tick 把尚未执行的滚动/焦点恢复取消掉。
             FloatingLastRenderWasInPlaceForValidation = true;
+            UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
             if (countdownView is not null)
             {
-                UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
                 UpdateCountdownRowsInPlace(countdownView);
             }
 
@@ -1101,7 +1108,9 @@ public sealed partial class FloatingWindow : Window
             : 0;
         var focusedNoteTag = previouslyRenderedWorkspace == workspace
             ? FocusedFloatingNoteTag()
-            : null;
+            : workspace == WorkspaceKind.Notes
+                ? _lastFocusedNoteControl
+                : null;
         var renderVersion = ++_floatingRowsRenderVersion;
 
         CloseNoteOverflowMenu(immediate: true);
@@ -1121,9 +1130,9 @@ public sealed partial class FloatingWindow : Window
         _workdayIncomeHovered = false;
         ClearNoteDateStampStickyEntries();
         SetClockLayout(countdownView, nowUtc);
+        UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
         if (countdownView is not null)
         {
-            UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
             FloatingCountdownTexts = countdownView.UserRemainingTexts;
             FloatingCountdownCount = FloatingCountdownTexts.Count;
             if (countdownView.ShowsWorkdayCompletion)
@@ -1188,6 +1197,7 @@ public sealed partial class FloatingWindow : Window
             workspace,
             targetScrollOffset,
             focusedNoteTag,
+            previouslyRenderedWorkspace == workspace,
             renderVersion);
         _floatingRenderSignature = signature;
         FloatingRowsRebuildGenerationForValidation++;
@@ -1486,7 +1496,7 @@ public sealed partial class FloatingWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
-        message.SetResourceReference(TextBlock.ForegroundProperty, ActiveTheme.MutedBrushKey);
+        message.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : ActiveTheme.MutedBrushKey);
         panel.Children.Add(message);
         var clear = UiAccessibility.Name(
             new Button
@@ -1567,6 +1577,7 @@ public sealed partial class FloatingWindow : Window
                 offer.Payload.AccessibleName);
             FloatingDeleteUndoButton.Visibility = Visibility.Visible;
             FloatingDeleteUndoLine.Visibility = Visibility.Visible;
+            ArrangeNotesCommandAreaLayout();
             return;
         }
 
@@ -1574,11 +1585,13 @@ public sealed partial class FloatingWindow : Window
         if (change.Ended is { Surface: WorkspaceUndoSurface.Floating } &&
             change.EndReason is WorkspaceUndoEnd.Restored or WorkspaceUndoEnd.Expired)
         {
+            ArrangeNotesCommandAreaLayout();
             return;
         }
 
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoText.Text = string.Empty;
+        ArrangeNotesCommandAreaLayout();
     }
 
     private void CommitFloatingUndo()
@@ -1593,10 +1606,12 @@ public sealed partial class FloatingWindow : Window
         {
             FloatingDeleteUndoText.Text = $"撤销失败：{result.Error}";
             FloatingDeleteUndoLine.Visibility = Visibility.Visible;
+            ArrangeNotesCommandAreaLayout();
             return;
         }
 
         FloatingDeleteUndoText.Text = offer.Payload.RestoredMessage;
+        ArrangeNotesCommandAreaLayout();
     }
 
     internal DeletedRecordUndo? DeleteUndoForValidation =>
@@ -1610,6 +1625,7 @@ public sealed partial class FloatingWindow : Window
         FloatingDeleteUndoButton.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoText.Text = string.Empty;
+        ArrangeNotesCommandAreaLayout();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
@@ -2130,6 +2146,7 @@ public sealed partial class FloatingWindow : Window
         WorkspaceKind workspace,
         double targetScrollOffset,
         (string NoteId, string? Role)? focusedNoteTag,
+        bool sameWorkspaceRebuild,
         int renderVersion)
     {
         Dispatcher.BeginInvoke(new Action(() =>
@@ -2142,16 +2159,38 @@ public sealed partial class FloatingWindow : Window
             }
 
             FloatingBodyScroller.UpdateLayout();
-            if (focusedNoteTag is { } focusTag &&
-                FindFocusableFloatingNoteControl(focusTag.NoteId, focusTag.Role) is { } focusTarget)
-            {
-                focusTarget.Focus();
-            }
-
             var restoredOffset = ClampScrollOffset(targetScrollOffset);
             FloatingBodyScroller.ScrollToVerticalOffset(restoredOffset);
             // #149：滚动位置恢复后同步日期印记粘性位移（ScrollToVerticalOffset 幅度相同时不触发 ScrollChanged）。
             UpdateNoteDateStampStickyOffsets();
+            if (focusedNoteTag is { } focusTag &&
+                FindFocusableFloatingNoteControl(focusTag.NoteId, focusTag.Role) is { } focusTarget)
+            {
+                var currentFocus = Keyboard.FocusedElement;
+                var canRestoreFocus = sameWorkspaceRebuild ||
+                    currentFocus is null ||
+                    ReferenceEquals(currentFocus, this) ||
+                    ReferenceEquals(currentFocus, FloatingBodyScroller) ||
+                    ReferenceEquals(currentFocus, FloatingNotesButton) ||
+                    ReferenceEquals(currentFocus, FloatingCountdownsButton) ||
+                    (currentFocus is DependencyObject dep && IsVisualDescendantOf(dep, FloatingRows));
+                if (canRestoreFocus)
+                {
+                    RequestBringIntoViewEventHandler suppressScroll = (_, args) => args.Handled = true;
+                    focusTarget.AddHandler(FrameworkElement.RequestBringIntoViewEvent, suppressScroll);
+                    try
+                    {
+                        focusTarget.Focus();
+                    }
+                    finally
+                    {
+                        focusTarget.RemoveHandler(FrameworkElement.RequestBringIntoViewEvent, suppressScroll);
+                    }
+
+                    FloatingBodyScroller.ScrollToVerticalOffset(restoredOffset);
+                    UpdateNoteDateStampStickyOffsets();
+                }
+            }
             // #251：同理，重建后内容高度不变时没有 ScrollChanged，滚动提示在这里按新内容重算。
             UpdateScrollContextHint();
             UpdateCompactViewport();

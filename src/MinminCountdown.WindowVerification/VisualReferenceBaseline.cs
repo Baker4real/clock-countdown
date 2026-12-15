@@ -952,6 +952,7 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/FloatingWindow.Dusk.cs",
             "src/MinminCountdown/FloatingWindow.Personal.cs",
             "src/MinminCountdown/SegmentIndicator.cs",
+            "src/MinminCountdown/SharedMenuStyles.cs",
             "src/MinminCountdown/FloatingWindow.Notes.cs",
             "src/MinminCountdown/FloatingWindow.ScrollContext.cs",
             "src/MinminCountdown/FloatingWindow.xaml",

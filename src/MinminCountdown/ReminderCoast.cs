@@ -115,7 +115,7 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         // Secondary ceramic capsules, ghost hover, and scrollbar resting track
         Map("SecondaryCapsuleBrush", "PearlBrush");
         Map("SecondaryCapsuleBorderBrush", "MainCoastEdgeBrush");
-        Map("SecondaryCapsuleHoverBrush", "MainCoastCeramicBrush");
+        Map("SecondaryCapsuleHoverBrush", "MainCoastExpiredBrush");
         Map("SecondaryCapsuleHoverBorderBrush", "MainCoastFieldBrush");
         Map("SecondaryCapsulePressedBrush", "MainCoastTintBrush");
         Map("CardAltBrush", "MainCoastCeramicBrush");

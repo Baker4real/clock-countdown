@@ -627,7 +627,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
 
         SetButtonInput(center, interaction, isMouseOver: true, isPressed: false);
-        RequireSameBrush(surface.Background, ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE"), "稍后提醒悬停填充", failures);
+        RequireSameBrush(surface.Background, ExpectedBrush("MainCoastExpiredBrush", "#F6F4FA"), "稍后提醒悬停填充", failures);
         RequireSameBrush(surface.BorderBrush, ExpectedBrush("MainCoastFieldBrush", "#807B96"), "稍后提醒悬停边", failures);
 
         SetButtonInput(center, interaction, isMouseOver: true, isPressed: true);
@@ -705,7 +705,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         RequireSameBrush(minSurface.Background, ExpectedBrush("PearlBrush", "#FFFEFD"), "顶栏收起胶囊按钮常态珠光白底", failures);
         RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "顶栏收起胶囊按钮常态冷紫细边", failures);
         SetButtonInput(center, minInteraction, isMouseOver: true, isPressed: false);
-        RequireSameBrush(minSurface.Background, ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE"), "顶栏收起悬停轻瓷底", failures);
+        RequireSameBrush(minSurface.Background, ExpectedBrush("MainCoastExpiredBrush", "#F6F4FA"), "顶栏收起悬停轻瓷底", failures);
         RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("MainCoastFieldBrush", "#807B96"), "顶栏收起悬停细边", failures);
         if (minSurface.Background is SolidColorBrush minHoverBg && minimize.Foreground is SolidColorBrush minFg)
         {

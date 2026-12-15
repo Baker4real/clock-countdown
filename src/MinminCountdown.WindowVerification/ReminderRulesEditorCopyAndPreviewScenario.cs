@@ -298,8 +298,8 @@ internal static class ReminderRulesEditorCopyAndPreviewScenario
             var calendarLastDay = FindByAutomationId<CheckBox>(editor, "ReminderRuleCalendarLastDay");
             var preview = FindByAutomationId<TextBlock>(editor, "ReminderRulePreview");
             var saveButton = FindByAutomationId<Button>(editor, "SaveReminderRuleButton");
-            var inkBrush = (Brush)Application.Current.FindResource("InkBrush");
-            var mutedBrush = (Brush)Application.Current.FindResource("MutedBrush");
+            var inkBrush = (Brush)editor.FindResource("InkBrush");
+            var mutedBrush = (Brush)editor.FindResource("MutedBrush");
 
             // 1. 提醒一次：实时更新 + 保存后与规则行摘要一致
             mode.SelectedIndex = 0;

@@ -24,6 +24,8 @@ internal sealed class ReminderRulesEditorWindow : Window
     private const int WsMaximizeBox = 0x00010000;
 
     private readonly ReminderRulesEditorViewModel _viewModel;
+    private readonly ReminderCoast _coast;
+    private readonly ReminderCoastImage _coastHeaderImage;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private readonly StackPanel _rulesHost = new();
     private readonly TextBlock _countText = new();
@@ -67,12 +69,14 @@ internal sealed class ReminderRulesEditorWindow : Window
         MinWidth = 92
     };
     private TextBlock _firstDueLabel = null!;
+    private Button _acceptDraftButton = null!;
     private Button _cancelDraftButton = null!;
     private Border _dragHeader = null!;
     private Grid _calendarMonthSlot = null!;
     private Grid _calendarDaySlot = null!;
     private bool _hasManualWindowPlacement;
     private bool _placementInitialized;
+    private bool _dialogClosing;
     private int _nativeWindowDragRequestCount;
     private int _nativeWindowDragCompletionCount;
 
@@ -84,7 +88,8 @@ internal sealed class ReminderRulesEditorWindow : Window
         string initialError = "",
         DateTimeOffset? countdownTargetUtc = null,
         DiagnosticLogger? logger = null,
-        IDwmWindowChromeHost? dwmChromeHost = null)
+        IDwmWindowChromeHost? dwmChromeHost = null,
+        string? assetRoot = null)
     {
         _viewModel = new ReminderRulesEditorViewModel(
             initialRules,
@@ -93,6 +98,13 @@ internal sealed class ReminderRulesEditorWindow : Window
             initialErrorTarget,
             initialError,
             countdownTargetUtc);
+        var resolvedAssetRoot = string.IsNullOrWhiteSpace(assetRoot)
+            ? AppContext.BaseDirectory
+            : assetRoot;
+        _coast = new ReminderCoast(
+            resolvedAssetRoot,
+            logger ?? (Application.Current as App)?.DiagnosticLogger);
+        _coastHeaderImage = ReminderRulesCoast.CreateHeaderImage();
 
         Title = "提醒规则";
         Width = InitialWindowWidth;
@@ -104,15 +116,21 @@ internal sealed class ReminderRulesEditorWindow : Window
         // #322：SizeToContent.Height 下由 ReapplyPlacement 统一按多屏工作区居中于所有者并夹取，
         // 避免 WPF 延迟 CenterOwner 把副屏负坐标夹回系统主屏。
         WindowStartupLocation = WindowStartupLocation.Manual;
-        // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 暖边。
+        // #398：先写入暮蓝海岸局部色板并早于 DWM 边框监听订阅 PaletteChanged，
+        // 确保高对比切换时先清/恢复局部键再同步原生边框。
+        ReminderRulesCoast.ApplyPalette(this);
+        ApplicationTheme.PaletteChanged += OnPaletteChanged;
+        // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 边框。
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
+        SetResourceReference(ApplicationTheme.IsSystemContrastProperty, "SystemContrastEnabled");
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         ResizeMode = ResizeMode.CanResizeWithGrip;
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒规则编辑器");
 
         ConfigureControls();
+        RefreshCoastHeader();
         var surface = BuildContent();
         DwmWindowChrome.AttachSecondaryWindow(
             this,
@@ -140,6 +158,8 @@ internal sealed class ReminderRulesEditorWindow : Window
     internal int NativeWindowDragCompletionCount => _nativeWindowDragCompletionCount;
 
     internal Border DragHeader => _dragHeader;
+
+    internal ReminderCoastImage CoastHeaderImage => _coastHeaderImage;
 
     internal void ReapplyPlacement()
     {
@@ -402,18 +422,23 @@ internal sealed class ReminderRulesEditorWindow : Window
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
         heading.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         _countText.Margin = new Thickness(0);
+        _countText.FontWeight = FontWeights.SemiBold;
+        _countText.TextWrapping = TextWrapping.NoWrap;
         _countText.VerticalAlignment = VerticalAlignment.Center;
+        Typography.SetNumeralAlignment(_countText, FontNumeralAlignment.Tabular);
         _countText.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
-        _countText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        _countText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
         var countBadge = new Border
         {
             Margin = new Thickness(12, 0, 0, 0),
-            Padding = new Thickness(8, 2, 8, 2),
+            Padding = new Thickness(9, 2, 9, 2),
             CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center,
             Child = _countText
         };
         countBadge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+        countBadge.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
         AutomationProperties.SetAutomationId(countBadge, "ReminderRulesCountBadge");
         var titleRow = new StackPanel
         {
@@ -556,6 +581,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         NameControl(accept, "接受提醒规则草稿");
         AutomationProperties.SetAutomationId(accept, "AcceptReminderRulesButton");
         Bind(accept, Button.CommandProperty, nameof(ReminderRulesEditorViewModel.AcceptDraftCommand), _viewModel);
+        _acceptDraftButton = accept;
         var cancel = new Button
         {
             Content = "取消",
@@ -618,9 +644,13 @@ internal sealed class ReminderRulesEditorWindow : Window
         layout.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");
         AutomationProperties.SetAutomationId(layout, "ReminderRulesEditorContentRoot");
 
+        var shellHost = new Grid();
+        shellHost.Children.Add(_coastHeaderImage);
+        shellHost.Children.Add(layout);
+
         var surface = new Border
         {
-            Child = layout
+            Child = shellHost
         };
         surface.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
         return surface;
@@ -858,10 +888,27 @@ internal sealed class ReminderRulesEditorWindow : Window
                 UpdateCalendarIntervalUnit();
             }
         };
-        _viewModel.DraftAccepted += (_, _) => DialogResult = true;
-        _viewModel.DraftCancelled += (_, _) => DialogResult = false;
+        _viewModel.DraftAccepted += (_, _) =>
+        {
+            if (!_dialogClosing && IsVisible)
+            {
+                _dialogClosing = true;
+                DialogResult = true;
+            }
+        };
+        _viewModel.DraftCancelled += (_, _) =>
+        {
+            if (!_dialogClosing && IsVisible)
+            {
+                _dialogClosing = true;
+                DialogResult = false;
+            }
+        };
         _viewModel.ValidationErrorRaised += OnValidationErrorRaised;
         _viewModel.FormFocusRequested += OnFormFocusRequested;
+        _viewModel.RuleEditCancelled += OnRuleEditCancelled;
+        _saveRuleButton.PreviewKeyDown += SuppressRepeatedActivation;
+        _acceptDraftButton.PreviewKeyDown += SuppressRepeatedActivation;
         _firstDueTime.LostKeyboardFocus += (_, args) =>
         {
             if (!ReferenceEquals(args.NewFocus, _cancelRuleEditButton) &&
@@ -871,8 +918,10 @@ internal sealed class ReminderRulesEditorWindow : Window
             }
         };
         SizeChanged += (_, _) => ClampToCurrentWorkArea();
+        DpiChanged += (_, _) => RefreshCoastHeader();
         Loaded += (_, _) =>
         {
+            RefreshCoastHeader();
             ReapplyPlacement();
             if (_viewModel.HasInitialError)
             {
@@ -883,6 +932,41 @@ internal sealed class ReminderRulesEditorWindow : Window
                 _mode.Focus();
             }
         };
+        Closed += (_, _) => ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+    }
+
+    private void OnPaletteChanged(object? sender, EventArgs args)
+    {
+        ReminderRulesCoast.ApplyPalette(this);
+        RefreshCoastHeader();
+    }
+
+    private void RefreshCoastHeader() =>
+        ReminderRulesCoast.RefreshHeader(this, _coast, _coastHeaderImage);
+
+    private static void SuppressRepeatedActivation(object sender, KeyEventArgs args)
+    {
+        if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+        {
+            args.Handled = true;
+        }
+    }
+
+    private void OnRuleEditCancelled(object? sender, EventArgs args)
+    {
+        if (!IsLoaded || !IsVisible)
+        {
+            return;
+        }
+
+        if (IsActive || IsKeyboardFocusWithin || Keyboard.FocusedElement is null)
+        {
+            _mode.Focus();
+            if (IsActive || IsKeyboardFocusWithin)
+            {
+                Keyboard.Focus(_mode);
+            }
+        }
     }
 
     private void ClampToCurrentWorkArea()
@@ -982,15 +1066,36 @@ internal sealed class ReminderRulesEditorWindow : Window
 
     private void RenderRules()
     {
+        var hadFocusInRules = _rulesHost.IsKeyboardFocusWithin;
+        var focusedCardIndex = -1;
+        if (hadFocusInRules && Keyboard.FocusedElement is DependencyObject focusedElement)
+        {
+            for (var index = 0; index < _rulesHost.Children.Count; index++)
+            {
+                if (ReferenceEquals(_rulesHost.Children[index], focusedElement) ||
+                    (_rulesHost.Children[index] is Visual visual && visual.IsAncestorOf(focusedElement)))
+                {
+                    focusedCardIndex = index;
+                    break;
+                }
+            }
+        }
+
         _rulesHost.Children.Clear();
         if (_viewModel.IsEmpty)
         {
             _rulesHost.Children.Add(CreateEmptyRuleState());
+            if (hadFocusInRules)
+            {
+                RestoreFocusToControl(_mode);
+            }
             return;
         }
 
         var itemSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         var itemCount = _viewModel.RuleItems.Count;
+        Button? firstFocusCandidate = null;
+        var targetCardIndex = focusedCardIndex < 0 ? 0 : Math.Min(focusedCardIndex, itemCount - 1);
         for (var index = 0; index < itemCount; index++)
         {
             var item = _viewModel.RuleItems[index];
@@ -1012,6 +1117,10 @@ internal sealed class ReminderRulesEditorWindow : Window
             Bind(edit, Button.CommandProperty, nameof(ReminderRuleItemViewModel.EditCommand), item);
             Bind(copy, Button.CommandProperty, nameof(ReminderRuleItemViewModel.CopyCommand), item);
             Bind(delete, Button.CommandProperty, nameof(ReminderRuleItemViewModel.DeleteCommand), item);
+            if (index == targetCardIndex)
+            {
+                firstFocusCandidate = edit;
+            }
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -1037,6 +1146,20 @@ internal sealed class ReminderRulesEditorWindow : Window
             surface.SetResourceReference(Border.BackgroundProperty, "NoteBrush");
             surface.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
             _rulesHost.Children.Add(surface);
+        }
+
+        if (hadFocusInRules)
+        {
+            RestoreFocusToControl(firstFocusCandidate ?? (Control)_mode);
+        }
+    }
+
+    private void RestoreFocusToControl(Control target)
+    {
+        target.Focus();
+        if (IsActive || IsKeyboardFocusWithin)
+        {
+            Keyboard.Focus(target);
         }
     }
 

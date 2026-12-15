@@ -920,8 +920,8 @@ internal static partial class ValidationReport
                     button.ApplyTemplate();
                     checks[id] = button.IsVisible && button.IsEnabled &&
                         button.Template.FindName("Surface", button) is Border surface &&
-                        BrushMatchesExpected(surface.Background, Application.Current.FindResource("SecondaryCapsuleBrush")) &&
-                        BrushMatchesExpected(surface.BorderBrush, Application.Current.FindResource("SecondaryCapsuleBorderBrush"));
+                        BrushMatchesExpected(surface.Background, editor.FindResource("SecondaryCapsuleBrush")) &&
+                        BrushMatchesExpected(surface.BorderBrush, editor.FindResource("SecondaryCapsuleBorderBrush"));
                 }
             }
             finally { editor.Close(); }

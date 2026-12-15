@@ -1503,8 +1503,8 @@ internal static class FormErrorBordersSpreadScenario
         var restoredFocusColor = BrushColor(resourceOwner.FindResource("MainActionFocusBrush"));
         var restoredDangerColor = BrushColor(resourceOwner.FindResource("DangerBrush"));
         Check(failures, $"{surfaceLabel} 退出系统对比度后恢复日间色板",
-            restoredFocusColor == ApplicationTheme.DayColorFor(host is MainWindow or ReminderCenterWindow ? "PlatformIndigoBrush" : "MainActionFocusBrush") &&
-            restoredDangerColor == ApplicationTheme.DayColorFor(host is ReminderCenterWindow ? "DuskDangerBrush" : "DangerBrush"));
+            restoredFocusColor == ApplicationTheme.DayColorFor(host is MainWindow or ReminderCenterWindow or ReminderRulesEditorWindow ? "PlatformIndigoBrush" : "MainActionFocusBrush") &&
+            restoredDangerColor == ApplicationTheme.DayColorFor(host is ReminderCenterWindow or ReminderRulesEditorWindow ? "DuskDangerBrush" : "DangerBrush"));
     }
 
     private static void RequireAccessibleFieldError(

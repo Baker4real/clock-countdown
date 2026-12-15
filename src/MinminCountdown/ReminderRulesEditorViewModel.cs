@@ -362,6 +362,8 @@ internal sealed partial class ReminderRulesEditorViewModel : ObservableObject
 
     internal event EventHandler? FormFocusRequested;
 
+    internal event EventHandler? RuleEditCancelled;
+
     internal void ShowInitialError()
     {
         if (HasInitialError)
@@ -470,7 +472,11 @@ internal sealed partial class ReminderRulesEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void CancelRuleEdit() => BeginAddRule();
+    private void CancelRuleEdit()
+    {
+        BeginAddRule();
+        RuleEditCancelled?.Invoke(this, EventArgs.Empty);
+    }
 
     private void BeginAddRule()
     {

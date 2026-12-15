@@ -64,6 +64,7 @@ internal static class ReminderRulesEditorScenario
         CheckIssue367PlaceholdersAndUnits(failures);
         CheckIssue367CloseDiscardsDraft(failures);
         CheckEscapeWhileEditingDiscardsDraft(failures);
+        ReminderRulesDraftAndValidationScenario.RunAll(failures);
         return failures.Count == 0
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
@@ -101,7 +102,7 @@ internal static class ReminderRulesEditorScenario
             var countBadge = FindByAutomationId<Border>(editor, "ReminderRulesCountBadge");
             CheckIssue367(countBadge.Child == FindByAutomationId<TextBlock>(editor, "ReminderRulesCount") &&
                 countBadge.CornerRadius == new CornerRadius(9) &&
-                ReferenceEquals(countBadge.Background, Application.Current.FindResource("PinkTintSoftBrush")),
+                ReferenceEquals(countBadge.Background, editor.FindResource("PinkTintSoftBrush")),
                 "0 / 8 条计数未收入胶囊。",
                 failures);
             var empty = FindByAutomationId<Border>(editor, "ReminderRulesEmptyState");
@@ -109,7 +110,7 @@ internal static class ReminderRulesEditorScenario
             var guide = FindByAutomationId<TextBlock>(editor, "ReminderRulesEmptyStateGuide");
             CheckIssue367(empty.Padding == new Thickness(14) && empty.BorderThickness == new Thickness(1) &&
                 empty.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
-                ReferenceEquals(empty.Background, Application.Current.FindResource("PanelBrush")) &&
+                ReferenceEquals(empty.Background, editor.FindResource("PanelBrush")) &&
                 emptyIcon.Width == 14 && emptyIcon.Height == 14 &&
                 guide.IsVisible && !string.IsNullOrWhiteSpace(guide.Text) &&
                 VisualDescendants<TextBlock>(empty).Count(text => text.IsVisible) >= 2,
@@ -122,7 +123,7 @@ internal static class ReminderRulesEditorScenario
             var accept = FindByAutomationId<Button>(editor, "AcceptReminderRulesButton");
             CheckIssue367(formCard.Padding == new Thickness(14) && formCard.BorderThickness == new Thickness(1) &&
                 formCard.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
-                ReferenceEquals(formCard.Background, Application.Current.FindResource("PanelBrush")) &&
+                ReferenceEquals(formCard.Background, editor.FindResource("PanelBrush")) &&
                 VisualDescendants<Button>(formCard).Contains(save) &&
                 VisualDescendants<Button>(formCard).Contains(cancelEdit) &&
                 !VisualDescendants<Button>(formCard).Contains(accept),
@@ -132,8 +133,8 @@ internal static class ReminderRulesEditorScenario
 
             InvokeButton(editor, save);
             SettleWindow(editor);
-            var noteBrush = Application.Current.FindResource("NoteBrush");
-            var ruleCard = VisualDescendants<Border>(editor).FirstOrDefault(border =>
+            var noteBrush = editor.FindResource("NoteBrush");
+            var ruleCard = VisualDescendants<Border>(FindRulesScroller(editor)).FirstOrDefault(border =>
                 ReferenceEquals(border.Background, noteBrush) && border.Child is Grid);
             CheckIssue367(ruleCard is not null && ruleCard.Padding == new Thickness(14) &&
                 ruleCard.BorderThickness == new Thickness(1) &&
@@ -402,9 +403,9 @@ internal static class ReminderRulesEditorScenario
     {
         var primaryStyle = (Style)Application.Current.FindResource("PrimaryButton");
         var secondaryStyle = (Style)Application.Current.FindResource("SecondaryButton");
-        var mainActionBrush = (Brush)Application.Current.FindResource("MainActionGradientBrush");
-        var secondaryBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBrush");
-        var secondaryBorderBrush = (Brush)Application.Current.FindResource("SecondaryCapsuleBorderBrush");
+        var mainActionBrush = (Brush)editor.FindResource("MainActionGradientBrush");
+        var secondaryBrush = (Brush)editor.FindResource("SecondaryCapsuleBrush");
+        var secondaryBorderBrush = (Brush)editor.FindResource("SecondaryCapsuleBorderBrush");
 
         var visibleButtons = VisualDescendants<Button>(editor)
             .Where(button => button.IsVisible)

@@ -410,7 +410,7 @@ internal static class SecondaryWindowDwmChromeScenario
         var centerHost = new RecordingDwmHost(isSupportedOperatingSystem: true);
         var editorHost = new RecordingDwmHost(isSupportedOperatingSystem: true);
         var expectedReminderDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("MainCoastEdgeBrush"));
-        var expectedEditorDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+        var expectedEditorDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("MainCoastEdgeBrush"));
         var customContrastWindowText = Color.FromRgb(0x00, 0xFF, 0x80);
         var expectedContrastColorRef = DwmWindowChrome.ToColorRef(customContrastWindowText);
         ReminderCenterWindow? center = null;
@@ -471,7 +471,7 @@ internal static class SecondaryWindowDwmChromeScenario
             Settle(center);
             Settle(editor);
             AssertLastBorderColor(centerHost, "提醒中心（恢复暮色海岸日间）", expectedReminderDayColorRef, failures);
-            AssertLastBorderColor(editorHost, "规则编辑器（恢复暖粉日间）", expectedEditorDayColorRef, failures);
+            AssertLastBorderColor(editorHost, "规则编辑器（恢复暮色海岸日间）", expectedEditorDayColorRef, failures);
 
             var centerCallsBeforeClose = centerHost.Calls.Count;
             var editorCallsBeforeClose = editorHost.Calls.Count;

@@ -496,10 +496,10 @@ internal static class ReminderRulesFixedIntervalScenario
             }
 
             // #357：文字/焦点/错误对比度不变；浅玫瑰常态边由独立真实模板场景钉住精确语义。
-            var inputSurfaceBrush = (Brush)Application.Current.FindResource("InputSlotBrush");
-            var inkBrush = (Brush)Application.Current.FindResource("InkBrush");
-            var focusBrush = (Brush)Application.Current.FindResource("MainActionFocusBrush");
-            var dangerBrush = (Brush)Application.Current.FindResource("DangerBrush");
+            var inputSurfaceBrush = (Brush)editor.FindResource("InputSlotBrush");
+            var inkBrush = (Brush)editor.FindResource("InkBrush");
+            var focusBrush = (Brush)editor.FindResource("MainActionFocusBrush");
+            var dangerBrush = (Brush)editor.FindResource("DangerBrush");
             if (!ApplicationTheme.MeetsContrast(inputSurfaceBrush, inkBrush, 4.5) ||
                 !ApplicationTheme.MeetsContrast(inputSurfaceBrush, dangerBrush, 4.5) ||
                 !ApplicationTheme.MeetsContrast(inputSurfaceBrush, focusBrush, 3.0) ||
@@ -535,7 +535,7 @@ internal static class ReminderRulesFixedIntervalScenario
             }
 
             AssertBorderState(surface, "MainActionFocusBrush", 2, "日间有效有焦点", failures);
-            if (BrushMatches(surface.BorderBrush, (Brush)Application.Current.FindResource("ActiveBrush")) ||
+            if (BrushMatches(surface.BorderBrush, (Brush)editor.FindResource("ActiveBrush")) ||
                 BrushMatches(surface.BorderBrush, dangerBrush))
             {
                 failures.Add("固定间隔有效焦点仍与 ActiveBrush / DangerBrush 混用");
@@ -620,7 +620,7 @@ internal static class ReminderRulesFixedIntervalScenario
 
             SettleWindow(editor);
             AssertBorderState(surface, "MainActionFocusBrush", 2, "退出系统对比度后恢复主行动色焦点", failures);
-            if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor("MainActionFocusBrush"))))
+            if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor("PlatformIndigoBrush"))))
             {
                 failures.Add("退出系统对比度后固定间隔焦点色未恢复暖粉日间主行动色");
             }
@@ -754,7 +754,7 @@ internal static class ReminderRulesFixedIntervalScenario
         string state,
         List<string> failures)
     {
-        var expectedBrush = (Brush)Application.Current.FindResource(expectedBrushKey);
+        var expectedBrush = (Brush)surface.FindResource(expectedBrushKey);
         if (!BrushMatches(surface.BorderBrush, expectedBrush))
         {
             failures.Add($"{state} 边框颜色不符：期望 {expectedBrushKey}（{expectedBrush}），实际 {surface.BorderBrush}");

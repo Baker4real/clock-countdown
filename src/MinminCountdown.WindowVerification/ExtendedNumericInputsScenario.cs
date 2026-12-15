@@ -1415,7 +1415,7 @@ internal static class ExtendedNumericInputsScenario
         SettleWindow(hostWindow);
         AssertBorderState(surface, "MainActionFocusBrush", 2, $"{fieldLabel}退出系统对比度后恢复暖金焦点", failures);
         if (!BrushMatches(surface.BorderBrush, new SolidColorBrush(ApplicationTheme.DayColorFor(
-                hostWindow is MainWindow ? "PlatformIndigoBrush" : "MainActionFocusBrush"))))
+                hostWindow is MainWindow or ReminderRulesEditorWindow ? "PlatformIndigoBrush" : "MainActionFocusBrush"))))
         {
             failures.Add($"{fieldLabel}退出系统对比度后焦点色未恢复暖粉日间暖金");
         }

@@ -81,33 +81,36 @@ internal static partial class FloatingDuskScenario
             if (frame == "bottom")
             {
                 string Text(int index) => string.Join(" ", VisualDescendants<TextBlock>(Reading(rows[index])).Select(t => t.Text));
-                Require(indices.Contains(10) && Text(10) == "999 天 01 时 28 分 35 秒" && Text(11) == "1999999 天 23 时 59 分 59 秒",
-                    "末屏长天数次项未完整更新");
+                Require(indices.Contains(10) && Text(10) == "999 天 01 时 28 分 36 秒" && Text(11) == "2000000 天 00 时 00 分 00 秒",
+                    "末屏长天数次项未完整显示");
             }
             ValidationReport.MeasureClockContrast(root, visible.Append(window.FloatingIncome));
             var shown = string.Join(",", indices.Select(i => names[i]));
             File.AppendAllText(Path.Combine(folder, "personal-scroll.txt"),
                 $"{frame} offset={state.Offset}/{state.Scrollable} visible={shown} viewport={viewport} rail={rail}{Environment.NewLine}");
             CheckFocus();
-            if (frame == "middle")
-            {
-                var groups = rows.Select(Reading).ToArray();
-                var values = groups.SelectMany(VisualDescendants<TextBlock>).ToArray();
-                var before = values.Select(t => Bounds(t, root)).ToArray();
-                var builds = window.FloatingRemainingBlocksBuildCountForValidation;
-                var seconds = values.Where(t => t.Text == "36").ToArray();
-                at(start.AddSeconds(1));
-                window.SettleScrollContextForValidation();
-                Require(window.FloatingLastRenderWasInPlaceForValidation && groups.SequenceEqual(rows.Select(Reading)) &&
-                    builds == window.FloatingRemainingBlocksBuildCountForValidation && seconds.Length == 11 && seconds.All(t => t.Text == "35") &&
-                    values.All(t => t.IsVisible && !t.HasAnimatedProperties) && before.SequenceEqual(values.Select(t => Bounds(t, root))) &&
-                    state.Offset == body.VerticalOffset && new Point(window.Left, window.Top) == position,
-                    "稳定秒刷新重建了读数、改变了位置或未直接切换秒位");
-                CheckFocus();
-                Capture(root, folder, "08-personal-next");
-                VerifyPersonalReading(window, "7 月 27 日 19:28", "0 天 01 小时 28 分钟 35 秒", "01 时 28 分 35 秒");
-            }
         }
+        window.ScrollBodyForValidation(middle);
+        var middleState = window.ScrollContextStateForValidation();
+        var groups = rows.Select(Reading).ToArray();
+        var values = groups.SelectMany(VisualDescendants<TextBlock>).ToArray();
+        var before = values.Select(t => Bounds(t, root)).ToArray();
+        var builds = window.FloatingRemainingBlocksBuildCountForValidation;
+        var seconds = values.Where(t => t.Text == "36").ToArray();
+        at(start.AddSeconds(1));
+        window.SettleScrollContextForValidation();
+        Require(window.FloatingLastRenderWasInPlaceForValidation && groups.SequenceEqual(rows.Select(Reading)) &&
+            builds == window.FloatingRemainingBlocksBuildCountForValidation && seconds.Length == 11 && seconds.All(t => t.Text == "35") &&
+            values.All(t => t.IsVisible && !t.HasAnimatedProperties) && before.SequenceEqual(values.Select(t => Bounds(t, root))) &&
+            middleState.Offset == body.VerticalOffset && new Point(window.Left, window.Top) == position,
+            "稳定秒刷新重建了读数、改变了位置或未直接切换秒位");
+        CheckFocus();
+        Capture(root, folder, "08-personal-next");
+        VerifyPersonalReading(window, "7 月 27 日 19:28", "0 天 01 小时 28 分钟 35 秒", "01 时 28 分 35 秒");
+        window.ScrollBodyForValidation(body.ScrollableHeight);
+        string BottomText(int index) => string.Join(" ", VisualDescendants<TextBlock>(Reading(rows[index])).Select(t => t.Text));
+        Require(BottomText(10) == "999 天 01 时 28 分 35 秒" && BottomText(11) == "1999999 天 23 时 59 分 59 秒",
+            "秒更新后末屏长天数次项未完整同步");
         for (var step = 1; step < 6; step++)
         {
             window.ScrollBodyForValidation(body.ScrollableHeight * step / 6);

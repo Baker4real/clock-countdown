@@ -2045,9 +2045,12 @@ internal static partial class ValidationReport
                              target.Bounds.Width > 0 &&
                              target.Bounds.Height > 0)
             .ToArray();
-        var plushScene = CapturePlushScene(
-            Required<Canvas>(window, "FloatingPlushScene"));
-        var contentOverlapTargets = protectedContent
+        var plushCanvas = Required<Canvas>(window, "FloatingPlushScene");
+        var plushScene = CapturePlushScene(plushCanvas);
+        var checkedContent = Panel.GetZIndex(plushCanvas) <= Panel.GetZIndex(window.TaskCard)
+            ? protectedHeaderContent.Where(target => !target.Bounds.IsEmpty && target.Bounds.Width > 0 && target.Bounds.Height > 0)
+            : protectedContent;
+        var contentOverlapTargets = checkedContent
             .Where(target => !AlphaAvoids(plushScene, new[] { target.Bounds }, 32))
             .Select(target => target.Name)
             .Distinct(StringComparer.Ordinal)

@@ -954,10 +954,8 @@ public sealed partial class FloatingWindow : Window
             return;
         }
 
-        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !ApplicationTheme.HighContrastEnabled
-            ? _compact ? new TranslateTransform(-58, 0)
-            : !_workday && !_personal ? new TranslateTransform(-CountdownScrollBarSafeOffset, 0)
-            : Transform.Identity
+        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday && !_personal
+            ? new TranslateTransform(-CountdownScrollBarSafeOffset, 0)
             : Transform.Identity;
     }
 

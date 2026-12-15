@@ -178,7 +178,11 @@ public sealed partial class FloatingWindow
         FloatingHeaderSurface.Height = _coast ? 42 : 62;
         FloatingHeaderSurface.Padding = _coast ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
         FloatingRows.Margin = _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
-        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : 24;
+        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : _compact ? 28 : 24;
+        FloatingBodyScroller.Resources["CoastScrollTrackBrush"] = _compact && !contrast
+            ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
+        FloatingBodyScroller.Resources["CoastScrollThumbAlignment"] = _compact && !contrast
+            ? HorizontalAlignment.Center : HorizontalAlignment.Right;
         FloatingIncomeFocusRing.HorizontalAlignment = _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         FloatingIncomeFocusRing.Width = _coast ? 166 : double.NaN;
         FloatingIncome.Margin = _coast && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
@@ -224,7 +228,7 @@ public sealed partial class FloatingWindow
         var contrast = ApplicationTheme.HighContrastEnabled;
         var unavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
         var arrival = _workdayCompletionIncome is not null;
-        FloatingRows.MinHeight = contrast ? 0 : _panorama ? (unavailable ? 230 : 193) : _compact ? 234 : 0;
+        FloatingRows.MinHeight = contrast ? 0 : _panorama ? (unavailable ? 230 : 193) : _compact ? 230 : 0;
         CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable ? Visibility.Visible : Visibility.Collapsed;
         FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29) : contrast ? new Thickness(11, 13, 11, 2) :
             new Thickness(11, 0, 11, unavailable ? 0 : 2);
@@ -321,6 +325,7 @@ public sealed partial class FloatingWindow
                 label.TextTrimming = TextTrimming.CharacterEllipsis;
                 label.ToolTip = row.Name;
             }
+            if (heading.Children.Count == 2) label.Padding = new Thickness(0, 0, 3, 0);
             Typography.SetNumeralAlignment(label, FontNumeralAlignment.Tabular);
             label.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
             heading.Children.Add(label);

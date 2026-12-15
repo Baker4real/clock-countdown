@@ -57,7 +57,7 @@ internal static class FloatingVectorCardSurfaceScenario
                 var list = floating.ScrollContextStateForValidation();
                 var rail = list.ScrollBarBounds.Right - list.RailWidth;
                 Check(failures, "紧凑页保留海岸与玩偶、隐藏列车且滚动条可达",
-                    list.RailWidth == 10 && !list.ScrollBarBounds.IsEmpty && list.ScrollBarBounds.Right <= 430 &&
+                    list.RailWidth == 10 && !list.ScrollBarBounds.IsEmpty && list.ScrollBarBounds.Right <= 485.5 &&
                     floating.DuskBay.IsVisible && floating.DuskCloud.IsVisible && floating.DuskFlowers.IsVisible &&
                     floating.DuskStation.IsVisible && floating.DuskPetals.IsVisible &&
                     !floating.DuskTram.IsVisible && !floating.DayMascotsImage.IsVisible);
@@ -65,8 +65,8 @@ internal static class FloatingVectorCardSurfaceScenario
                 {
                     VerifyDaySurface(secondary, "倒计时次项", failures);
                     var bounds = Bounds(secondary, floating);
-                    Check(failures, $"次项右界 {bounds.Right:F2} 不进入宽度 {list.RailWidth} 的滚动条与文字安全区",
-                        bounds.Right <= rail - 8 && bounds.Left >= list.PresenterBounds.Left && !secondary.Focusable &&
+                    Check(failures, $"次项右界 {bounds.Right:F2} 不进入宽度 {list.RailWidth} 的滚动条与角色安全区",
+                        bounds.Right <= rail - 8 && bounds.Right <= 405 && bounds.Left >= list.PresenterBounds.Left && !secondary.Focusable &&
                         VisualDescendants<TextBlock>((Grid)secondary.Parent).All(t => Bounds(t, floating).Right <= bounds.Right));
                 }
 

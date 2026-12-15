@@ -308,8 +308,7 @@ public sealed partial class FloatingWindow
         scene.RowDefinitions.Add(new RowDefinition());
         UiAccessibility.Name(clock, CountdownRowAccessibleName(row));
         var heading = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        var deadline = _personal ? DateDisplay.Deadline(row.TargetUtc) :
-            ChinaStandardTime.ToBeijingTime(row.TargetUtc).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var deadline = CountdownRowDeadline(row);
         foreach (var part in new[] { row.Name, " · ", deadline })
         {
             var label = new TextBlock

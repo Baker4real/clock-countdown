@@ -31,6 +31,11 @@ public sealed partial class FloatingWindow
     private static string CountdownRowAccessibleName(FloatingCountdownRow row) =>
         row.IsPrimary ? $"主要倒计时 {row.Name}，{row.Remaining}" : $"倒计时 {row.Name}，{row.Remaining}";
 
+    private static string CountdownRowDeadline(FloatingCountdownRow row) =>
+        row.Kind == FloatingCountdownRowKind.WorkdayEnd
+            ? ChinaStandardTime.ToBeijingTime(row.TargetUtc).ToString("HH:mm", CultureInfo.InvariantCulture)
+            : DateDisplay.Deadline(row.TargetUtc);
+
     private FrameworkElement BuildWorkdayCompletionRow(TimeSpan workEnd)
     {
         var content = new Grid

@@ -567,34 +567,34 @@ internal static class ThemeLayeredControlSurfaceScenario
             return;
         }
 
-        RequireSameBrush(pageSurface.Background, ExpectedBrush("ReminderPageBrush", "#FDF6EF"),
-            "提醒中心暖奶油窗底", failures);
-        var whisperBorder = ExpectedBrush("WhisperBorderBrush", "#F2DCD0");
-        var reminderCard = ExpectedBrush("ReminderCardBrush", "#FFFDFA");
+        RequireSameBrush(pageSurface.Background, ExpectedBrush("LavenderMistBrush", "#EEEAF9"),
+            "提醒中心暮雾紫窗底", failures);
+        var whisperBorder = ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2");
+        var reminderCard = ExpectedBrush("PearlBrush", "#FFFEFD");
         var noteRow = VisualDescendants<Border>(center).Single(border =>
             border.Tag is ActiveReminderOccurrenceKey key && key == noteKey);
         var countdownRow = VisualDescendants<Border>(center).Single(border =>
             border.Tag is ActiveReminderOccurrenceKey key && key == countdownKey);
         foreach (var (row, label) in new[] { (noteRow, "便签卡"), (countdownRow, "倒计时卡") })
         {
-            RequireSameBrush(row.Background, reminderCard, $"提醒中心{label}清透暖瓷底", failures);
-            RequireSameBrush(row.BorderBrush, whisperBorder, $"提醒中心{label}柔边外框", failures);
+            RequireSameBrush(row.Background, reminderCard, $"提醒中心{label}珠光白底", failures);
+            RequireSameBrush(row.BorderBrush, whisperBorder, $"提醒中心{label}冷紫细边", failures);
             if (row.CornerRadius != new CornerRadius(12) || row.BorderThickness != new Thickness(1))
                 failures.Add($"提醒中心{label}圆角/边厚不符：radius={row.CornerRadius}，border={row.BorderThickness}。");
             var divider = VisualDescendants<Border>(row).SingleOrDefault(border =>
                 border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
-            RequireSameBrush(divider?.Background, whisperBorder, $"提醒中心{label}中部柔边分隔线", failures);
+            RequireSameBrush(divider?.Background, whisperBorder, $"提醒中心{label}中部冷紫分隔线", failures);
             var sourceIcon = ByAutomationId<Border>(row, "ReminderEntrySourceIcon");
             if (sourceIcon.CornerRadius != new CornerRadius(8))
                 failures.Add($"提醒中心{label}来源图标圆角应为 8 DIP，实际为 {sourceIcon.CornerRadius}。");
         }
 
         var noteIcon = ByAutomationId<Border>(noteRow, "ReminderEntrySourceIcon");
-        RequireSameBrush(noteIcon.Background, ExpectedBrush("SourceNoteIconBrush", "#FED67F"), "便签来源图标暖黄底", failures);
-        RequireSameBrush(noteIcon.BorderBrush, ExpectedBrush("NoteLineBrush", "#F6D9B2"), "便签来源图标暖边", failures);
+        RequireSameBrush(noteIcon.Background, ExpectedBrush("MainCoastTintBrush", "#E0DAF1"), "便签来源图标雾紫底", failures);
+        RequireSameBrush(noteIcon.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "便签来源图标冷紫边", failures);
         var countdownIcon = ByAutomationId<Border>(countdownRow, "ReminderEntrySourceIcon");
         RequireSameBrush(countdownIcon.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"), "倒计时来源图标柔粉底", failures);
-        RequireSameBrush(countdownIcon.BorderBrush, ExpectedBrush("PinkAccentStrongBrush", "#C33957"), "倒计时来源图标粉边", failures);
+        RequireSameBrush(countdownIcon.BorderBrush, ExpectedBrush("EnamelRoseBrush", "#AD304B"), "倒计时来源图标玫红边", failures);
 
         var snooze = ByAutomationId<Button>(noteRow, "ReminderEntrySnoozeButton");
         snooze.ApplyTemplate();
@@ -611,27 +611,27 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add("ReminderEntrySnoozeButton 不应以控件本地值覆盖 Background/BorderBrush，避免阻断禁用/高对比状态行为。");
         }
 
-        var normalFill = ExpectedBrush("CardAltBrush", "#FEF9F5");
-        var normalBorder = ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0");
-        RequireSameBrush(surface.Background, normalFill, "稍后提醒常态清透浅暖瓷填充", failures);
-        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒常态柔和陶土边", failures);
+        var normalFill = ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE");
+        var normalBorder = ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2");
+        RequireSameBrush(surface.Background, normalFill, "稍后提醒常态轻瓷填充", failures);
+        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒常态冷紫细边", failures);
         if (surface.Background is SolidColorBrush snoozeBg &&
             snooze.Foreground is SolidColorBrush snoozeFg &&
             noteRow.Background is SolidColorBrush cardBg)
         {
             var snoozeContrast = ContrastRatio(snoozeBg.Color, snoozeFg.Color);
             if (snoozeContrast < 7)
-                failures.Add($"稍后提醒浓墨文字对比度 {snoozeContrast:0.####} < 7:1。");
+                failures.Add($"稍后提醒暮蓝文字对比度 {snoozeContrast:0.####} < 7:1。");
             if (snoozeBg.Color == cardBg.Color)
-                failures.Add("稍后提醒常态 CardAltBrush 与外侧 ReminderCardBrush 缺少表面区分。");
+                failures.Add("稍后提醒常态轻瓷底与外侧珠光白卡片缺少表面区分。");
         }
 
         SetButtonInput(center, interaction, isMouseOver: true, isPressed: false);
-        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7"), "稍后提醒悬停填充", failures);
-        RequireSameBrush(surface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"), "稍后提醒悬停边", failures);
+        RequireSameBrush(surface.Background, ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE"), "稍后提醒悬停填充", failures);
+        RequireSameBrush(surface.BorderBrush, ExpectedBrush("MainCoastFieldBrush", "#807B96"), "稍后提醒悬停边", failures);
 
         SetButtonInput(center, interaction, isMouseOver: true, isPressed: true);
-        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8"), "稍后提醒按压填充", failures);
+        RequireSameBrush(surface.Background, ExpectedBrush("MainCoastTintBrush", "#E0DAF1"), "稍后提醒按压填充", failures);
         if (surface.RenderTransform is not ScaleTransform scale ||
             Math.Abs(scale.ScaleX - 0.97) > 0.001 ||
             Math.Abs(scale.ScaleY - 0.97) > 0.001)
@@ -641,8 +641,8 @@ internal static class ThemeLayeredControlSurfaceScenario
         MotionBehavior.ClearInputForValidation(interaction);
         WindowValidationInput.Pump(center.Dispatcher);
         center.UpdateLayout();
-        RequireSameBrush(surface.Background, normalFill, "稍后提醒结束交互后恢复浅暖瓷填充", failures);
-        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒结束交互后恢复柔和陶土边", failures);
+        RequireSameBrush(surface.Background, normalFill, "稍后提醒结束交互后恢复轻瓷填充", failures);
+        RequireSameBrush(surface.BorderBrush, normalBorder, "稍后提醒结束交互后恢复冷紫细边", failures);
 
         var heading = VisualDescendants<TextBlock>(center).Single(text => text.Text == "提醒中心");
         var noteSource = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "便签");
@@ -676,13 +676,13 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
 
         var countBadge = ByAutomationId<Border>(center, "ReminderCenterCountBadge");
-        RequireSameBrush(countBadge.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"), "顶栏计数胶囊柔粉浅底", failures);
-        RequireSameBrush(countBadge.BorderBrush, ExpectedBrush("PeachLineBrush", "#F6DFD3"), "顶栏计数胶囊暖细边", failures);
+        RequireSameBrush(countBadge.Background, ExpectedBrush("PearlBrush", "#FFFEFD"), "顶栏计数胶囊珠光白底", failures);
+        RequireSameBrush(countBadge.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "顶栏计数胶囊冷紫细边", failures);
         if (countBadge.Child is TextBlock countText &&
             countBadge.Background is SolidColorBrush badgeBg &&
             countText.Foreground is SolidColorBrush badgeFg)
         {
-            RequireSameBrush(countText.Foreground, ExpectedBrush("InkBrush", "#3B190D"), "顶栏计数胶囊深暖墨文字", failures);
+            RequireSameBrush(countText.Foreground, ExpectedBrush("DuskInkBrush", "#313456"), "顶栏计数胶囊暮蓝文字", failures);
             var badgeRatio = ContrastRatio(badgeBg.Color, badgeFg.Color);
             if (badgeRatio < 4.5)
                 failures.Add($"顶栏计数胶囊文字对比度 {badgeRatio:0.####} < 4.5:1。");
@@ -701,15 +701,12 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add("ReminderCenterMinimizeToTaskbar 缺少真实 Surface/InteractionSurface。");
             return;
         }
-        RequireSameBrush(minimize.Foreground, ExpectedBrush("BodyBrush", "#6B4A3C"), "顶栏收起幽灵按钮正文暖棕前景", failures);
-        if (minSurface.Background is not SolidColorBrush { Color.A: 0 } ||
-            minSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
-        {
-            failures.Add("顶栏收起幽灵按钮常态背景与边框未全透明。");
-        }
+        RequireSameBrush(minimize.Foreground, ExpectedBrush("DuskInkBrush", "#313456"), "顶栏收起胶囊按钮暮蓝前景", failures);
+        RequireSameBrush(minSurface.Background, ExpectedBrush("PearlBrush", "#FFFEFD"), "顶栏收起胶囊按钮常态珠光白底", failures);
+        RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "顶栏收起胶囊按钮常态冷紫细边", failures);
         SetButtonInput(center, minInteraction, isMouseOver: true, isPressed: false);
-        RequireSameBrush(minSurface.Background, ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7"), "顶栏收起悬停暖胶囊底", failures);
-        RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"), "顶栏收起悬停细暖边", failures);
+        RequireSameBrush(minSurface.Background, ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE"), "顶栏收起悬停轻瓷底", failures);
+        RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("MainCoastFieldBrush", "#807B96"), "顶栏收起悬停细边", failures);
         if (minSurface.Background is SolidColorBrush minHoverBg && minimize.Foreground is SolidColorBrush minFg)
         {
             var minHoverRatio = ContrastRatio(minHoverBg.Color, minFg.Color);
@@ -719,11 +716,8 @@ internal static class ThemeLayeredControlSurfaceScenario
         MotionBehavior.ClearInputForValidation(minInteraction);
         WindowValidationInput.Pump(center.Dispatcher);
         center.UpdateLayout();
-        if (minSurface.Background is not SolidColorBrush { Color.A: 0 } ||
-            minSurface.BorderBrush is not SolidColorBrush { Color.A: 0 })
-        {
-            failures.Add("顶栏收起幽灵按钮移开后未恢复全透明。");
-        }
+        RequireSameBrush(minSurface.Background, ExpectedBrush("PearlBrush", "#FFFEFD"), "顶栏收起移开后恢复常态珠光白底", failures);
+        RequireSameBrush(minSurface.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "顶栏收起移开后恢复常态冷紫细边", failures);
 
         // #374：第一行 34 DIP 紧凑主次按钮与第二行 30 DIP 轻量幽灵延伸按钮（常态透明零外框、InlineActionEditBrush 图文对比度 >= 4.5:1、悬停 OverlayHoverBrush+细暖边、按压 0.97 微缩放）。
         var noteAck = VisualDescendants<Button>(noteRow)
@@ -743,10 +737,10 @@ internal static class ThemeLayeredControlSurfaceScenario
             .Single(button => AutomationProperties.GetName(button).StartsWith("打开便签来源：", StringComparison.Ordinal));
         var countdownOpenSource = VisualDescendants<Button>(countdownRow)
             .Single(button => AutomationProperties.GetName(button).StartsWith("打开倒计时来源：", StringComparison.Ordinal));
-        var inlineEdit = ExpectedBrush("InlineActionEditBrush", "#7A4B3A");
-        var overlayHover = ExpectedBrush("OverlayHoverBrush", "#FCEAE3");
-        var hoverBorder = ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090");
-        var pressedFill = ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8");
+        var inlineEdit = ExpectedBrush("PlatformIndigoBrush", "#484371");
+        var overlayHover = ExpectedBrush("MainCoastTintBrush", "#E0DAF1");
+        var hoverBorder = ExpectedBrush("MainCoastFieldBrush", "#807B96");
+        var pressedFill = ExpectedBrush("MainCoastTintBrush", "#E0DAF1");
         foreach (var (ghost, ghostName) in new[]
                  {
                      (noteComplete, "便签完成便签幽灵按钮"),
@@ -820,9 +814,10 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少真实 Surface/InteractionSurface。");
             return;
         }
-        var normal = host is MainWindow ? ExpectedGradient("FloatingEnamelBrush", "#585383", "#403969") : ExpectedGradient("MainActionGradientBrush", "#BD405C", "#C33957");
-        VerifyGradient(surface.Background, $"{label} 常态", host is MainWindow ? "#585383" : "#BD405C", host is MainWindow ? "#403969" : "#C33957", failures);
-        RequireSameBrush(button.Foreground, host is MainWindow ? ExpectedBrush("PearlBrush", "#FFFEFD") : ExpectedBrush("MainActionTextBrush", "#FFFDFB"),
+        var usesDuskEnamel = host is MainWindow or ReminderCenterWindow;
+        var normal = usesDuskEnamel ? ExpectedGradient("FloatingEnamelBrush", "#585383", "#403969") : ExpectedGradient("MainActionGradientBrush", "#BD405C", "#C33957");
+        VerifyGradient(surface.Background, $"{label} 常态", usesDuskEnamel ? "#585383" : "#BD405C", usesDuskEnamel ? "#403969" : "#C33957", failures);
+        RequireSameBrush(button.Foreground, usesDuskEnamel ? ExpectedBrush("PearlBrush", "#FFFEFD") : ExpectedBrush("MainActionTextBrush", "#FFFDFB"),
             $"{label} 浅白文字", failures);
         if (normal is LinearGradientBrush gradient && button.Foreground is SolidColorBrush foreground)
         {
@@ -837,9 +832,9 @@ internal static class ThemeLayeredControlSurfaceScenario
         VerifyInnerHighlight(host, surface, button, label, failures);
 
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: false);
-        VerifyGradient(surface.Background, $"{label} 悬停", host is MainWindow ? "#585383" : "#C23A58", host is MainWindow ? "#403969" : "#B82E4C", failures);
+        VerifyGradient(surface.Background, $"{label} 悬停", usesDuskEnamel ? "#585383" : "#C23A58", usesDuskEnamel ? "#403969" : "#B82E4C", failures);
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: true);
-        RequireSameBrush(surface.Background, host is MainWindow ? ExpectedBrush("EnamelBaseBrush", "#403969") : ExpectedBrush("MainActionPressedBrush", "#A62642"),
+        RequireSameBrush(surface.Background, usesDuskEnamel ? ExpectedBrush("EnamelBaseBrush", "#403969") : ExpectedBrush("MainActionPressedBrush", "#A62642"),
             $"{label} 按压", failures);
         MotionBehavior.ClearInputForValidation(interaction);
         WindowValidationInput.Pump(host.Dispatcher);
@@ -857,7 +852,8 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少 InnerHighlight 顶缘内高光。");
             return;
         }
-        RequireSameBrush(highlight.BorderBrush, host is MainWindow ? ExpectedBrush("MainEnamelGlintBrush", "#14FFFFFF") : ExpectedBrush("MainActionInnerHighlightBrush", "#38FFFFFF"),
+        var usesDuskEnamel = host is MainWindow or ReminderCenterWindow;
+        RequireSameBrush(highlight.BorderBrush, usesDuskEnamel ? ExpectedBrush("MainEnamelGlintBrush", "#14FFFFFF") : ExpectedBrush("MainActionInnerHighlightBrush", "#38FFFFFF"),
             $"{label} 内高光色", failures);
         host.UpdateLayout();
         if (Math.Abs(highlight.ActualHeight - 1) > 0.01 ||
@@ -1083,26 +1079,26 @@ internal static class ThemeLayeredControlSurfaceScenario
         var restoredNoteIcon = ByAutomationId<Border>(restoredNoteRow, "ReminderEntrySourceIcon");
         var restoredCountdownIcon = ByAutomationId<Border>(restoredCountdownRow, "ReminderEntrySourceIcon");
         var restoredNoteSnooze = ByAutomationId<Button>(restoredNoteRow, "ReminderEntrySnoozeButton");
-        RequireSameBrush(restoredPageSurface.Background, ExpectedBrush("ReminderPageBrush", "#FDF6EF"),
-            "关闭系统高对比后提醒中心窗底 #FDF6EF", failures);
-        RequireSameBrush(restoredNoteRow.Background, ExpectedBrush("ReminderCardBrush", "#FFFDFA"),
-            "关闭系统高对比后提醒中心卡片底 #FFFDFA", failures);
-        RequireSameBrush(restoredNoteRow.BorderBrush, ExpectedBrush("WhisperBorderBrush", "#F2DCD0"),
-            "关闭系统高对比后提醒中心卡片柔边 #F2DCD0", failures);
-        RequireSameBrush(restoredNoteDivider.Background, ExpectedBrush("WhisperBorderBrush", "#F2DCD0"),
-            "关闭系统高对比后提醒中心分隔线 #F2DCD0", failures);
-        RequireSameBrush(restoredNoteIcon.Background, ExpectedBrush("SourceNoteIconBrush", "#FED67F"),
-            "关闭系统高对比后便签来源图标暖黄底", failures);
-        RequireSameBrush(restoredNoteIcon.BorderBrush, ExpectedBrush("NoteLineBrush", "#F6D9B2"),
-            "关闭系统高对比后便签来源图标暖边", failures);
+        RequireSameBrush(restoredPageSurface.Background, ExpectedBrush("LavenderMistBrush", "#EEEAF9"),
+            "关闭系统高对比后提醒中心窗底 #EEEAF9", failures);
+        RequireSameBrush(restoredNoteRow.Background, ExpectedBrush("PearlBrush", "#FFFEFD"),
+            "关闭系统高对比后提醒中心卡片底 #FFFEFD", failures);
+        RequireSameBrush(restoredNoteRow.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"),
+            "关闭系统高对比后提醒中心卡片冷紫边 #D2CCE2", failures);
+        RequireSameBrush(restoredNoteDivider.Background, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"),
+            "关闭系统高对比后提醒中心分隔线 #D2CCE2", failures);
+        RequireSameBrush(restoredNoteIcon.Background, ExpectedBrush("MainCoastTintBrush", "#E0DAF1"),
+            "关闭系统高对比后便签来源图标雾紫底", failures);
+        RequireSameBrush(restoredNoteIcon.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"),
+            "关闭系统高对比后便签来源图标冷紫边", failures);
         RequireSameBrush(restoredCountdownIcon.Background, ExpectedBrush("PinkTintSoftBrush", "#FEF0F1"),
             "关闭系统高对比后倒计时来源图标柔粉底", failures);
-        RequireSameBrush(restoredCountdownIcon.BorderBrush, ExpectedBrush("PinkAccentStrongBrush", "#C33957"),
-            "关闭系统高对比后倒计时来源图标粉边", failures);
-        RequireSameBrush(RequiredSurface(restoredNoteSnooze).Background, ExpectedBrush("CardAltBrush", "#FEF9F5"),
-            "关闭系统高对比后稍后提醒浅暖瓷底", failures);
-        RequireSameBrush(RequiredSurface(restoredNoteSnooze).BorderBrush, ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0"),
-            "关闭系统高对比后稍后提醒柔和陶土边", failures);
+        RequireSameBrush(restoredCountdownIcon.BorderBrush, ExpectedBrush("EnamelRoseBrush", "#AD304B"),
+            "关闭系统高对比后倒计时来源图标玫红边", failures);
+        RequireSameBrush(RequiredSurface(restoredNoteSnooze).Background, ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE"),
+            "关闭系统高对比后稍后提醒轻瓷底", failures);
+        RequireSameBrush(RequiredSurface(restoredNoteSnooze).BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"),
+            "关闭系统高对比后稍后提醒冷紫细边", failures);
         var restoredNoteComplete = VisualDescendants<Button>(restoredNoteRow)
             .Single(button => AutomationProperties.GetName(button).StartsWith("完成便签：", StringComparison.Ordinal));
         restoredNoteComplete.ApplyTemplate();
@@ -1117,8 +1113,8 @@ internal static class ThemeLayeredControlSurfaceScenario
             try
             {
                 SetButtonInput(reminderCenter, restoredGhostInteraction, isMouseOver: true, isPressed: false);
-                RequireSameBrush(restoredGhostSurface.Background, ExpectedBrush("OverlayHoverBrush", "#FCEAE3"),
-                    "关闭系统高对比后第二行幽灵按钮悬停蜜桃浅底 #FCEAE3", failures);
+                RequireSameBrush(restoredGhostSurface.Background, ExpectedBrush("MainCoastTintBrush", "#E0DAF1"),
+                    "关闭系统高对比后第二行幽灵按钮悬停雾紫底 #E0DAF1", failures);
             }
             finally
             {

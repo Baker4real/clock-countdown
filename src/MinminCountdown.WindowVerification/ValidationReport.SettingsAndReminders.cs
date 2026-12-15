@@ -1050,7 +1050,7 @@ internal static partial class ValidationReport
                 var surface = ((Border)layoutWindow.Content).Background;
                 var followsDayTheme =
                     surface is SolidColorBrush brush &&
-                    brush.Color == ((SolidColorBrush)Application.Current.FindResource("ReminderPageBrush")).Color;
+                    brush.Color == ((SolidColorBrush)layoutWindow.FindResource("ReminderPageBrush")).Color;
 
                 return new ReminderCenterExerciseResult(
                     singleWindowBeforeRender,

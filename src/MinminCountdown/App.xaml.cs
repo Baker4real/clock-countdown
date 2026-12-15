@@ -992,12 +992,33 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
               _active.Values.Single().NextCompletionRetryUtc
             : null;
 
+    internal int GetFailureCount(ActiveReminderOccurrenceKey key) =>
+        _active.TryGetValue(key, out var active)
+            ? active.PersistenceFailureCount +
+              active.AcknowledgementFailureCount +
+              active.SnoozeFailureCount +
+              active.CompletionFailureCount
+            : 0;
+
+    internal DateTimeOffset? GetNextRetryUtc(ActiveReminderOccurrenceKey key) =>
+        _active.TryGetValue(key, out var active)
+            ? active.NextPersistenceRetryUtc ??
+              active.NextAcknowledgementRetryUtc ??
+              active.NextSnoozeRetryUtc ??
+              active.NextCompletionRetryUtc
+            : null;
+
     public void Tick(DateTimeOffset nowUtc)
     {
         if (_active.Count > 0)
         {
             foreach (var active in _active.Values.ToArray())
             {
+                if (!IsActive(active))
+                {
+                    continue;
+                }
+
                 if (!OccurrenceIsCurrent(active))
                 {
                     Remove(active);
@@ -1009,7 +1030,11 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
                 {
                     if (active.AcknowledgementBatch is { } batch)
                     {
-                        AcknowledgeAll(batch.Where(member => IsActive(member) && OccurrenceIsCurrent(member)).ToArray(), nowUtc);
+                        var remaining = ResolveActiveBatch(batch);
+                        if (remaining.Length > 0)
+                        {
+                            AcknowledgeAll(remaining, nowUtc);
+                        }
                     }
                     else
                     {
@@ -1157,6 +1182,7 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         window.SnoozeRequested += (_, args) => OnSnoozeRequested(args);
         window.CompleteRequested += (_, args) => OnCompleteRequested(args.Key);
         window.OpenSourceRequested += (_, args) => OnOpenSourceRequested(args.Key);
+        window.RetryRequested += (_, args) => OnRetryRequested(args.Key);
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_window, window))
@@ -1214,7 +1240,8 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
         if (_persistenceWriteInFlight)
         {
-            active.NextPersistenceRetryUtc ??= nowUtc.AddSeconds(5);
+            var delay = TimeSpan.FromSeconds(5);
+            active.NextPersistenceRetryUtc ??= nowUtc.Add(delay);
             return;
         }
 
@@ -1236,15 +1263,16 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         if (result.Succeeded)
         {
             active.Confirmed = true;
+            active.PersistenceFailureCount = 0;
             active.NextPersistenceRetryUtc = null;
             _window?.SetDeliveryReady(active.Key);
             return;
         }
 
         active.PersistenceFailureCount++;
-        active.NextPersistenceRetryUtc = nowUtc.Add(
-            ReminderPersistenceRetrySchedule.GetDelay(active.PersistenceFailureCount));
-        _window?.ShowDeliveryFailure(active.Key);
+        var retryDelay = ReminderPersistenceRetrySchedule.GetDelay(active.PersistenceFailureCount);
+        active.NextPersistenceRetryUtc = nowUtc.Add(retryDelay);
+        _window?.ShowDeliveryFailure(active.Key, retryDelay);
         _logger?.Error(
             "OneTimeReminderDeliveryPersistFailed",
             new IOException(result.Error));
@@ -1254,7 +1282,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
     {
         if (_active.TryGetValue(key, out var active) &&
             active.Confirmed &&
-            active.NextAcknowledgementRetryUtc is null)
+            active.NextAcknowledgementRetryUtc is null &&
+            active.NextSnoozeRetryUtc is null &&
+            active.NextCompletionRetryUtc is null)
         {
             Acknowledge(active, _workspace.Snapshot.UtcNow);
         }
@@ -1269,8 +1299,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
         if (_persistenceWriteInFlight)
         {
-            active.NextAcknowledgementRetryUtc ??= nowUtc.AddSeconds(5);
-            _window?.ShowAcknowledgementFailure(active.Key);
+            var delay = TimeSpan.FromSeconds(5);
+            active.NextAcknowledgementRetryUtc ??= nowUtc.Add(delay);
+            _window?.ShowAcknowledgementFailure(active.Key, delay);
             return;
         }
 
@@ -1296,9 +1327,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         }
 
         active.AcknowledgementFailureCount++;
-        active.NextAcknowledgementRetryUtc = nowUtc.Add(
-            ReminderPersistenceRetrySchedule.GetDelay(active.AcknowledgementFailureCount));
-        _window?.ShowAcknowledgementFailure(active.Key);
+        var retryDelay = ReminderPersistenceRetrySchedule.GetDelay(active.AcknowledgementFailureCount);
+        active.NextAcknowledgementRetryUtc = nowUtc.Add(retryDelay);
+        _window?.ShowAcknowledgementFailure(active.Key, retryDelay);
         _logger?.Error(
             "ReminderAcknowledgementPersistFailed",
             new IOException(result.Error));
@@ -1309,7 +1340,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         var eligible = _active.Values
             .Where(active =>
                 active.Confirmed &&
-                active.NextAcknowledgementRetryUtc is null)
+                active.NextAcknowledgementRetryUtc is null &&
+                active.NextSnoozeRetryUtc is null &&
+                active.NextCompletionRetryUtc is null)
             .OrderBy(active => active.Key.ScheduledUtc)
             .ThenBy(active => active.Key.RuleId, StringComparer.Ordinal)
             .ToArray();
@@ -1323,16 +1356,22 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
     private void AcknowledgeAll(IReadOnlyList<ActiveReminder> batch, DateTimeOffset nowUtc)
     {
+        if (batch.Count == 0)
+        {
+            return;
+        }
+
         foreach (var active in batch)
         {
             active.AcknowledgementBatch = batch;
         }
         if (_persistenceWriteInFlight)
         {
+            var delay = TimeSpan.FromSeconds(5);
             foreach (var active in batch)
             {
-                active.NextAcknowledgementRetryUtc ??= nowUtc.AddSeconds(5);
-                _window?.ShowAcknowledgementFailure(active.Key);
+                active.NextAcknowledgementRetryUtc ??= nowUtc.Add(delay);
+                _window?.ShowAcknowledgementFailure(active.Key, delay);
             }
 
             return;
@@ -1368,9 +1407,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         foreach (var active in batch)
         {
             active.AcknowledgementFailureCount++;
-            active.NextAcknowledgementRetryUtc = nowUtc.Add(
-                ReminderPersistenceRetrySchedule.GetDelay(active.AcknowledgementFailureCount));
-            _window?.ShowAcknowledgementFailure(active.Key);
+            var retryDelay = ReminderPersistenceRetrySchedule.GetDelay(active.AcknowledgementFailureCount);
+            active.NextAcknowledgementRetryUtc = nowUtc.Add(retryDelay);
+            _window?.ShowAcknowledgementFailure(active.Key, retryDelay);
         }
 
         _logger?.Error(
@@ -1418,10 +1457,11 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
         if (_persistenceWriteInFlight)
         {
+            var delay = TimeSpan.FromSeconds(5);
             active.PendingSnoozeOption = option;
             active.PendingCustomSnoozeBeijing = customBeijing;
-            active.NextSnoozeRetryUtc ??= nowUtc.AddSeconds(5);
-            _window?.ShowSnoozeFailure(active.Key);
+            active.NextSnoozeRetryUtc ??= nowUtc.Add(delay);
+            _window?.ShowSnoozeFailure(active.Key, delay);
             return;
         }
 
@@ -1461,9 +1501,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         active.PendingSnoozeOption = option;
         active.PendingCustomSnoozeBeijing = customBeijing;
         active.SnoozeFailureCount++;
-        active.NextSnoozeRetryUtc = nowUtc.Add(
-            ReminderPersistenceRetrySchedule.GetDelay(active.SnoozeFailureCount));
-        _window?.ShowSnoozeFailure(active.Key);
+        var retryDelay = ReminderPersistenceRetrySchedule.GetDelay(active.SnoozeFailureCount);
+        active.NextSnoozeRetryUtc = nowUtc.Add(retryDelay);
+        _window?.ShowSnoozeFailure(active.Key, retryDelay);
         _logger?.Error(
             "ReminderSnoozePersistFailed",
             new IOException(result.Error));
@@ -1507,8 +1547,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
         if (_persistenceWriteInFlight)
         {
-            active.NextCompletionRetryUtc ??= nowUtc.AddSeconds(5);
-            _window?.ShowCompletionFailure(active.Key);
+            var delay = TimeSpan.FromSeconds(5);
+            active.NextCompletionRetryUtc ??= nowUtc.Add(delay);
+            _window?.ShowCompletionFailure(active.Key, delay);
             return;
         }
 
@@ -1541,9 +1582,9 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         }
 
         active.CompletionFailureCount++;
-        active.NextCompletionRetryUtc = nowUtc.Add(
-            ReminderPersistenceRetrySchedule.GetDelay(active.CompletionFailureCount));
-        _window?.ShowCompletionFailure(active.Key);
+        var retryDelay = ReminderPersistenceRetrySchedule.GetDelay(active.CompletionFailureCount);
+        active.NextCompletionRetryUtc = nowUtc.Add(retryDelay);
+        _window?.ShowCompletionFailure(active.Key, retryDelay);
         _logger?.Error(
             "ReminderNoteCompletionPersistFailed",
             new IOException(result.Error));
@@ -1555,6 +1596,82 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
         {
             _openSource?.Invoke(active.Source.Kind, active.Source.Id);
         }
+    }
+
+    private void OnRetryRequested(ActiveReminderOccurrenceKey key)
+    {
+        if (_disposed || _persistenceWriteInFlight || !_active.TryGetValue(key, out var active))
+        {
+            return;
+        }
+
+        if (!OccurrenceIsCurrent(active))
+        {
+            Remove(active);
+            return;
+        }
+
+        var nowUtc = _workspace.Snapshot.UtcNow;
+        if (active.NextAcknowledgementRetryUtc is not null)
+        {
+            if (active.AcknowledgementBatch is { } batch)
+            {
+                var remaining = ResolveActiveBatch(batch);
+                if (remaining.Length > 0)
+                {
+                    AcknowledgeAll(remaining, nowUtc);
+                }
+            }
+            else
+            {
+                Acknowledge(active, nowUtc);
+            }
+
+            return;
+        }
+
+        if (active.NextSnoozeRetryUtc is not null)
+        {
+            Snooze(
+                active,
+                active.PendingSnoozeOption,
+                active.PendingCustomSnoozeBeijing,
+                nowUtc);
+            return;
+        }
+
+        if (active.NextCompletionRetryUtc is not null)
+        {
+            CompleteNote(active, nowUtc);
+            return;
+        }
+
+        if (active.NextPersistenceRetryUtc is not null)
+        {
+            ConfirmRenderedOccurrence(active, nowUtc);
+        }
+    }
+
+    private ActiveReminder[] ResolveActiveBatch(IReadOnlyList<ActiveReminder> batch)
+    {
+        var remaining = new List<ActiveReminder>(batch.Count);
+        foreach (var member in batch)
+        {
+            if (!IsActive(member))
+            {
+                continue;
+            }
+
+            if (!OccurrenceIsCurrent(member))
+            {
+                Remove(member);
+                continue;
+            }
+
+            remaining.Add(member);
+        }
+
+        return remaining.ToArray();
     }
 
     private void Remove(ActiveReminder active)

@@ -171,6 +171,7 @@ internal sealed class ReminderCenterWindow : Window
         _acknowledgeAll.SetBinding(
             Button.CommandProperty,
             new Binding(nameof(ReminderCenterViewModel.AcknowledgeAllCommand)));
+        GuardButtonRepeatActivation(_acknowledgeAll);
         // #215/#400：头部右端「收起」在暮色海岸页头上使用不透明珍珠白次级胶囊以保证清晰对比度，点击将窗口最小化到任务栏；关闭守卫不变。
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         _minimizeToTaskbar = UiAccessibility.Name(
@@ -417,6 +418,8 @@ internal sealed class ReminderCenterWindow : Window
 
     internal event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
 
+    internal event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
+
     internal bool PersistenceFailureVisible =>
         _entries.Values.Any(entry => entry.ViewModel.IsFailureVisible);
 
@@ -446,6 +449,9 @@ internal sealed class ReminderCenterWindow : Window
     internal bool IsOpenSourceEnabled(ActiveReminderOccurrenceKey key) =>
         _entries.TryGetValue(key, out var entry) && entry.OpenSource.IsEnabled;
 
+    internal bool IsRetryEnabled(ActiveReminderOccurrenceKey key) =>
+        _entries.TryGetValue(key, out var entry) && entry.ViewModel.IsFailureVisible;
+
     internal bool IsCustomSnoozeErrorVisible(ActiveReminderOccurrenceKey key) =>
         _entries.TryGetValue(key, out var entry) &&
         entry.ViewModel.IsCustomErrorVisible;
@@ -466,6 +472,7 @@ internal sealed class ReminderCenterWindow : Window
         viewModel.SnoozeRequested += OnViewModelSnoozeRequested;
         viewModel.CompleteRequested += OnViewModelCompleteRequested;
         viewModel.OpenSourceRequested += OnViewModelOpenSourceRequested;
+        viewModel.RetryRequested += OnViewModelRetryRequested;
 
         var isCountdown = item.Source.Kind == ReminderSourceKind.Countdown;
         var sourceLabel = isCountdown ? "倒计时" : "便签";
@@ -677,6 +684,54 @@ internal sealed class ReminderCenterWindow : Window
             nameof(ReminderCenterEntryViewModel.IsFailureVisible),
             viewModel,
             _visibilityConverter);
+        var retryButton = UiAccessibility.Name(
+            new Button
+            {
+                Content = "立即重试",
+                MinWidth = 0,
+                MinHeight = 30,
+                Padding = new Thickness(10, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Style = (Style)FindResource("SecondaryButton")
+            },
+            $"重试：{item.Source.DisplayText}");
+        retryButton.SetResourceReference(Control.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        AutomationProperties.SetAutomationId(retryButton, "ReminderEntryRetryButton");
+        BindEntry(
+            retryButton,
+            ButtonBase.CommandProperty,
+            nameof(ReminderCenterEntryViewModel.RetryCommand),
+            viewModel);
+        GuardButtonRepeatActivation(retryButton);
+        var retryHint = new TextBlock
+        {
+            Margin = new Thickness(unitSpacing, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        };
+        retryHint.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
+        retryHint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        AutomationProperties.SetAutomationId(retryHint, "ReminderEntryRetryScheduleHint");
+        BindEntry(
+            retryHint,
+            TextBlock.TextProperty,
+            nameof(ReminderCenterEntryViewModel.RetryHintText),
+            viewModel);
+        BindEntry(
+            retryHint,
+            UIElement.VisibilityProperty,
+            nameof(ReminderCenterEntryViewModel.HasRetryHint),
+            viewModel,
+            _visibilityConverter);
+        var failureActionRow = new WrapPanel
+        {
+            Margin = new Thickness(0, 6, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        AutomationProperties.SetAutomationId(failureActionRow, "ReminderEntryFailureActions");
+        failureActionRow.Children.Add(retryButton);
+        failureActionRow.Children.Add(retryHint);
+        var retrySlot = new Border();
         var divider = new Border
         {
             Height = 1,
@@ -746,6 +801,7 @@ internal sealed class ReminderCenterWindow : Window
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.CompleteCommand),
             viewModel);
+        GuardButtonRepeatActivation(complete);
         var openSource = UiAccessibility.Name(
             new Button
             {
@@ -783,6 +839,7 @@ internal sealed class ReminderCenterWindow : Window
         content.Children.Add(titleDisclosureSlot);
         content.Children.Add(scheduleFlow);
         content.Children.Add(error);
+        content.Children.Add(retrySlot);
         content.Children.Add(divider);
         content.Children.Add(primaryActions);
         content.Children.Add(secondaryActions);
@@ -844,6 +901,42 @@ internal sealed class ReminderCenterWindow : Window
                 RestoreFocusToSnoozeButton(entry);
             }
         };
+        void ApplyFailurePresentation()
+        {
+            if (viewModel.IsFailureVisible)
+            {
+                if (!ReferenceEquals(retrySlot.Child, failureActionRow))
+                {
+                    retrySlot.Child = failureActionRow;
+                }
+            }
+            else if (retrySlot.Child is not null)
+            {
+                var restoreFocusToAcknowledge =
+                    retryButton.IsKeyboardFocusWithin &&
+                    viewModel.IsAcknowledgeEnabled &&
+                    acknowledge.IsVisible &&
+                    IsVisible;
+                retrySlot.Child = null;
+                if (restoreFocusToAcknowledge)
+                {
+                    acknowledge.Focus();
+                    if (IsActive || IsKeyboardFocusWithin)
+                    {
+                        Keyboard.Focus(acknowledge);
+                    }
+                }
+            }
+        }
+
+        PropertyChangedEventHandler failurePropertyChanged = (_, args) =>
+        {
+            if (args.PropertyName == nameof(ReminderCenterEntryViewModel.IsFailureVisible))
+            {
+                ApplyFailurePresentation();
+            }
+        };
+        viewModel.PropertyChanged += failurePropertyChanged;
         viewModel.PropertyChanged += customSnoozePropertyChanged;
         viewModel.CustomSnoozeValidationErrorFocusRequested += customSnoozeErrorFocusRequested;
         viewModel.CustomSnoozeCancelled += customSnoozeCancelled;
@@ -860,6 +953,7 @@ internal sealed class ReminderCenterWindow : Window
             openSource,
             error,
             titlePropertyChanged,
+            failurePropertyChanged,
             customSnoozePropertyChanged,
             customSnoozeErrorFocusRequested,
             customSnoozeCancelled,
@@ -915,7 +1009,9 @@ internal sealed class ReminderCenterWindow : Window
         entry.ViewModel.SnoozeRequested -= OnViewModelSnoozeRequested;
         entry.ViewModel.CompleteRequested -= OnViewModelCompleteRequested;
         entry.ViewModel.OpenSourceRequested -= OnViewModelOpenSourceRequested;
+        entry.ViewModel.RetryRequested -= OnViewModelRetryRequested;
         entry.ViewModel.PropertyChanged -= entry.TitlePropertyChanged;
+        entry.ViewModel.PropertyChanged -= entry.FailurePropertyChanged;
         entry.ViewModel.PropertyChanged -= entry.CustomSnoozePropertyChanged;
         entry.ViewModel.CustomSnoozeValidationErrorFocusRequested -= entry.CustomSnoozeErrorFocusRequested;
         entry.ViewModel.CustomSnoozeCancelled -= entry.CustomSnoozeCancelled;
@@ -945,35 +1041,35 @@ internal sealed class ReminderCenterWindow : Window
         EnsureInitialFocus();
     }
 
-    internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key)
+    internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
     {
         if (_entries.TryGetValue(key, out var entry))
         {
-            entry.ViewModel.ShowFailure("送达状态保存失败，正在自动重试。打开来源仍然可用。");
+            entry.ViewModel.ShowFailure("送达状态保存失败，正在自动重试。打开来源仍然可用。", retryDelay);
         }
     }
 
-    internal void ShowAcknowledgementFailure(ActiveReminderOccurrenceKey key)
+    internal void ShowAcknowledgementFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
     {
         if (_entries.TryGetValue(key, out var entry))
         {
-            entry.ViewModel.ShowFailure("“知道了”状态保存失败，正在自动重试。条目仍保留在提醒中心。");
+            entry.ViewModel.ShowFailure("“知道了”状态保存失败，正在自动重试。条目仍保留在提醒中心。", retryDelay);
         }
     }
 
-    internal void ShowSnoozeFailure(ActiveReminderOccurrenceKey key)
+    internal void ShowSnoozeFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
     {
         if (_entries.TryGetValue(key, out var entry))
         {
-            entry.ViewModel.ShowFailure("稍后提醒状态保存失败，正在自动重试。条目仍保留在提醒中心。");
+            entry.ViewModel.ShowFailure("稍后提醒状态保存失败，正在自动重试。条目仍保留在提醒中心。", retryDelay);
         }
     }
 
-    internal void ShowCompletionFailure(ActiveReminderOccurrenceKey key)
+    internal void ShowCompletionFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
     {
         if (_entries.TryGetValue(key, out var entry))
         {
-            entry.ViewModel.ShowFailure("完成便签状态保存失败，正在自动重试。便签与提醒条目均保持不变。");
+            entry.ViewModel.ShowFailure("完成便签状态保存失败，正在自动重试。便签与提醒条目均保持不变。", retryDelay);
         }
     }
 
@@ -1070,6 +1166,17 @@ internal sealed class ReminderCenterWindow : Window
         }
 
         entry.ViewModel.OpenSourceCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestRetry(ActiveReminderOccurrenceKey key)
+    {
+        if (!_entries.TryGetValue(key, out var entry) || !entry.ViewModel.RetryCommand.CanExecute(null))
+        {
+            return false;
+        }
+
+        entry.ViewModel.RetryCommand.Execute(null);
         return true;
     }
 
@@ -1217,6 +1324,11 @@ internal sealed class ReminderCenterWindow : Window
         object? sender,
         ReminderCenterEntryEventArgs args) =>
         OpenSourceRequested?.Invoke(this, args);
+
+    private void OnViewModelRetryRequested(
+        object? sender,
+        ReminderCenterEntryEventArgs args) =>
+        RetryRequested?.Invoke(this, args);
 
     private static void BindEntry(
         DependencyObject target,
@@ -2210,6 +2322,7 @@ internal sealed class ReminderCenterWindow : Window
         Button openSource,
         TextBlock error,
         PropertyChangedEventHandler titlePropertyChanged,
+        PropertyChangedEventHandler failurePropertyChanged,
         PropertyChangedEventHandler customSnoozePropertyChanged,
         EventHandler customSnoozeErrorFocusRequested,
         EventHandler customSnoozeCancelled,
@@ -2246,6 +2359,8 @@ internal sealed class ReminderCenterWindow : Window
         public TextBlock Error { get; } = error;
 
         public PropertyChangedEventHandler TitlePropertyChanged { get; } = titlePropertyChanged;
+
+        public PropertyChangedEventHandler FailurePropertyChanged { get; } = failurePropertyChanged;
 
         public PropertyChangedEventHandler CustomSnoozePropertyChanged { get; } = customSnoozePropertyChanged;
 

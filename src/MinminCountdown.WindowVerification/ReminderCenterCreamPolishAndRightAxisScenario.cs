@@ -27,6 +27,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             VerifyOutsetScrollRailRightAxisLockMotionContextHintAndHighContrast(theme, failures);
             ReminderCenterCoastAndLongTitleScenario.Run(theme, failures);
             ReminderCenterSnoozePresetsAndCustomScenario.Run(theme, failures);
+            ReminderDeliveryAndBatchRetryScenario.Run(theme, failures);
         }
         catch (Exception exception)
         {

@@ -14,6 +14,7 @@ namespace MinminCountdown;
 internal sealed partial class ReminderCenterViewModel : ObservableObject
 {
     private readonly ObservableCollection<ReminderCenterEntryViewModel> _entries = new();
+    private bool _acknowledgeAllInFlight;
 
     public ReminderCenterViewModel()
     {
@@ -36,7 +37,23 @@ internal sealed partial class ReminderCenterViewModel : ObservableObject
     internal event EventHandler<EventArgs>? AcknowledgeAllRequested;
 
     [RelayCommand(CanExecute = nameof(CanAcknowledgeAll))]
-    private void AcknowledgeAll() => AcknowledgeAllRequested?.Invoke(this, EventArgs.Empty);
+    private void AcknowledgeAll()
+    {
+        if (!CanAcknowledgeAll || _acknowledgeAllInFlight)
+        {
+            return;
+        }
+
+        _acknowledgeAllInFlight = true;
+        try
+        {
+            AcknowledgeAllRequested?.Invoke(this, EventArgs.Empty);
+        }
+        finally
+        {
+            _acknowledgeAllInFlight = false;
+        }
+    }
 
     internal ReminderCenterEntryViewModel Add(ReminderCenterItem item) =>
         Add(new ReminderCenterEntryViewModel(item));
@@ -105,6 +122,7 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     private readonly bool _canComplete;
     private bool _customTimeTouched;
     private bool _snoozeSubmissionInFlight;
+    private bool _dispositionSubmissionInFlight;
     private bool _isRemoved;
 
     public ReminderCenterEntryViewModel(ReminderCenterItem item)
@@ -113,6 +131,7 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
         _canComplete = item.CanComplete;
         RelativeTimeText = "刚刚";
         ErrorMessage = string.Empty;
+        RetryHintText = string.Empty;
         CustomErrorMessage = string.Empty;
     }
 
@@ -159,6 +178,7 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     public partial bool IsCustomSnoozeVisible { get; private set; }
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
     public partial bool IsFailureVisible { get; private set; }
 
     [ObservableProperty]
@@ -204,6 +224,12 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     public partial string ErrorMessage { get; private set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRetryHint))]
+    public partial string RetryHintText { get; private set; }
+
+    public bool HasRetryHint => !string.IsNullOrEmpty(RetryHintText);
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CustomDateHelpText))]
     [NotifyPropertyChangedFor(nameof(CustomTimeHelpText))]
     public partial string CustomErrorMessage { get; private set; }
@@ -225,21 +251,24 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
 
     internal event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
 
+    internal event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
+
     internal event EventHandler? CustomSnoozeValidationErrorFocusRequested;
 
     internal event EventHandler? CustomSnoozeCancelled;
 
     internal void SetDeliveryReady()
     {
-        ClearFailure();
         IsAcknowledgeEnabled = true;
         IsSnoozeEnabled = true;
         IsCompleteEnabled = CanComplete;
+        ClearFailure();
     }
 
-    internal void ShowFailure(string message)
+    internal void ShowFailure(string message, TimeSpan? retryDelay = null)
     {
         ErrorMessage = message;
+        RetryHintText = FormatRetryHint(retryDelay);
         IsFailureVisible = true;
         IsAcknowledgeEnabled = false;
         IsSnoozeEnabled = false;
@@ -274,7 +303,9 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
         IsSnoozeEnabled = false;
         IsCompleteEnabled = false;
         IsCustomSnoozeVisible = false;
+        ClearFailure();
         NotifySnoozeCommandsCanExecuteChanged();
+        RetryCommand.NotifyCanExecuteChanged();
     }
 
     internal void BeginCustomSnooze()
@@ -288,16 +319,16 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     }
 
     private bool CanSelectSnoozePreset(ReminderSnoozeOption option) =>
-        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && option != ReminderSnoozeOption.Custom;
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && !_dispositionSubmissionInFlight && option != ReminderSnoozeOption.Custom;
 
     private bool CanOpenCustomSnooze() =>
-        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && !_dispositionSubmissionInFlight;
 
     private bool CanConfirmCustomSnooze() =>
-        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && !_dispositionSubmissionInFlight;
 
     private bool CanCancelCustomSnooze() =>
-        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && !_dispositionSubmissionInFlight;
 
     [RelayCommand(CanExecute = nameof(CanSelectSnoozePreset))]
     internal void SelectSnoozePreset(ReminderSnoozeOption option)
@@ -325,8 +356,23 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(IsAcknowledgeEnabled))]
-    private void Acknowledge() =>
-        AcknowledgeRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
+    private void Acknowledge()
+    {
+        if (!IsAcknowledgeEnabled || _isRemoved || _dispositionSubmissionInFlight || _snoozeSubmissionInFlight)
+        {
+            return;
+        }
+
+        _dispositionSubmissionInFlight = true;
+        try
+        {
+            AcknowledgeRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
+        }
+        finally
+        {
+            _dispositionSubmissionInFlight = false;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanOpenCustomSnooze))]
     private void OpenCustomSnooze() => BeginCustomSnooze();
@@ -349,8 +395,44 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(IsCompleteEnabled))]
-    private void Complete() =>
-        CompleteRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
+    private void Complete()
+    {
+        if (!IsCompleteEnabled || _isRemoved || _dispositionSubmissionInFlight || _snoozeSubmissionInFlight)
+        {
+            return;
+        }
+
+        _dispositionSubmissionInFlight = true;
+        try
+        {
+            CompleteRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
+        }
+        finally
+        {
+            _dispositionSubmissionInFlight = false;
+        }
+    }
+
+    private bool CanRetry() => IsFailureVisible && !_isRemoved;
+
+    [RelayCommand(CanExecute = nameof(CanRetry))]
+    private void Retry()
+    {
+        if (!CanRetry() || _dispositionSubmissionInFlight || _snoozeSubmissionInFlight)
+        {
+            return;
+        }
+
+        _dispositionSubmissionInFlight = true;
+        try
+        {
+            RetryRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
+        }
+        finally
+        {
+            _dispositionSubmissionInFlight = false;
+        }
+    }
 
     [RelayCommand]
     private void OpenSource() =>
@@ -488,7 +570,19 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     private void ClearFailure()
     {
         ErrorMessage = string.Empty;
+        RetryHintText = string.Empty;
         IsFailureVisible = false;
+    }
+
+    private static string FormatRetryHint(TimeSpan? retryDelay)
+    {
+        if (retryDelay is not { } delay || delay <= TimeSpan.Zero)
+        {
+            return string.Empty;
+        }
+
+        var seconds = Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds));
+        return string.Create(CultureInfo.InvariantCulture, $"{seconds} 秒后自动重试");
     }
 
     private void ClearCustomError()

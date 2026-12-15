@@ -33,10 +33,12 @@ internal static partial class ValidationReport
                 catch (InvalidOperationException error) { errors.Add(error.Message); }
             }
             Snapshot(window, folder, "04-cards");
+            Probe(() => VerifyVisibleWidth(window, cards[0], folder, "top"));
             Probe(() => VerifyColumns(cards, window.TaskWrap, seed.Tags));
             Probe(() => Require(cards.All(c => c.Card.Background is SolidColorBrush { Color: { R: 255, G: 254, B: 253, A: 255 } } &&
                 c.BodyText.Foreground is SolidColorBrush { Color: { R: 49, G: 52, B: 86, A: 255 } }), "便签应为珍珠白纸面与暮蓝正文"));
             Probe(() => VerifyHandoff(window, cards, folder));
+            Probe(() => VerifyVisibleWidth(window, cards[6], folder, "middle"));
             var scroll = window.FloatingBodyScroller;
             var reminder = cards[6].ReminderText ?? throw new InvalidOperationException("缺少提醒");
             window.ScrollBodyForValidation(scroll.VerticalOffset + BoundsIn(reminder, scroll).Top - 28);
@@ -44,6 +46,8 @@ internal static partial class ValidationReport
             Probe(() => VerifyEdges(window, folder, "04-reminders"));
             Probe(() => VerifyReachableLines(window, cards.Skip(6).Take(2), folder));
             window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
+            Snapshot(window, folder, "04-last");
+            Probe(() => VerifyVisibleWidth(window, cards[^1], folder, "bottom"));
             Probe(() => VerifyMenuInterruption(window, More(cards[^1]), folder));
             if (!window.IsVisible) window.Show();
             window.Activate();
@@ -123,7 +127,6 @@ internal static partial class ValidationReport
             var cards = CaptureFloatingNoteCardBindings(rows, seed.Notes.ToDictionary(n => n.Id));
             var viewport = Descendants<ScrollContentPresenter>(scroll).Single();
             var location = new Point(window.Left, window.Top);
-            VerifyVisibleWidth(window, cards[0], folder);
             Require(cards.Select(c => c.Note.Id).SequenceEqual(seed.Notes.Take(14).Select(n => n.Id)) &&
                 Descendants<CheckBox>(rows).Count() == 14 && !Descendants<ScrollViewer>(rows).Any() &&
                 CalendarIndexStampTexts(cards[^1].Card).SequenceEqual(["无日期"]), "未完成列表、日期顺序或无日期状态错误");
@@ -255,15 +258,15 @@ internal static partial class ValidationReport
             }
         }
 
-        private static void VerifyVisibleWidth(FloatingWindow window, FloatingNoteCardBinding first, string folder)
+        private static void VerifyVisibleWidth(FloatingWindow window, FloatingNoteCardBinding card, string folder, string state)
         {
             var root = window.TaskWrap;
             var scroll = window.FloatingBodyScroller;
             var presenter = Descendants<ScrollContentPresenter>(scroll).Single();
             var bar = RequiredFloatingScrollBarParts(scroll);
             var view = BoundsIn(presenter, root);
-            var details = new List<string>();
-            for (FrameworkElement? parent = first.Card; parent is not null; parent = VisualTreeHelper.GetParent(parent) as FrameworkElement)
+            var details = new List<string> { $"{state} {card.Note.Id} offset={scroll.VerticalOffset:0.###}/{scroll.ScrollableHeight:0.###} dpi={VisualTreeHelper.GetDpi(root).PixelsPerInchX}" };
+            for (FrameworkElement? parent = card.Card; parent is not null; parent = VisualTreeHelper.GetParent(parent) as FrameworkElement)
             {
                 var bounds = BoundsIn(parent, root);
                 var clip = VisualTreeHelper.GetClip(parent);
@@ -273,21 +276,34 @@ internal static partial class ValidationReport
                 if (parent == root) break;
             }
             var rail = BoundsIn(bar.HitRail, root);
-            var more = More(first);
-            var paper = BoundsIn(first.Card, root);
-            details.Add($"scrollbar={BoundsIn(bar.ScrollBar, root)} min={bar.ScrollBar.MinWidth} rail={rail} paperRight={paper.Right} viewRight={view.Right} check={BoundsIn(first.Completion, root)} more={BoundsIn(more, root)}");
-            File.WriteAllLines(Path.Combine(folder, "layout.txt"), details);
-            foreach (var target in new FrameworkElement[] { first.Completion, more })
+            var more = More(card);
+            var paper = BoundsIn(card.Card, root);
+            var check = BoundsIn(card.Completion, root);
+            var trigger = BoundsIn(more, root);
+            details.Add($"scrollbar={BoundsIn(bar.ScrollBar, root)} min={bar.ScrollBar.MinWidth} rail={rail} body={BoundsIn(card.Body, root)} check={check} more={trigger}");
+            var missed = new List<Point>();
+            foreach (var target in new FrameworkElement[] { card.Completion, more })
             {
                 var command = BoundsIn(target, root);
-                foreach (var x in new[] { command.Left + 1, command.Right - 1 })
+                foreach (var x in new[] { command.Left + 1, command.Left + command.Width / 2, command.Right - 1 })
+                foreach (var y in new[] { command.Top + 1, command.Top + command.Height / 2, command.Bottom - 1 })
                 {
-                    var point = new Point(x, command.Top + command.Height / 2);
-                    Require(view.Contains(point) && root.InputHitTest(point) is DependencyObject hit &&
-                        WindowScenarioAccess.IsVisualDescendantOf(hit, target), $"操作区末端未命中 {point} {details[^1]}");
+                    var point = new Point(x, y);
+                    if (root.InputHitTest(point) is not DependencyObject hit || !WindowScenarioAccess.IsVisualDescendantOf(hit, target))
+                        missed.Add(point);
                 }
             }
-            Require(view.Contains(paper) && paper.Right < rail.Left, $"卡片被裁切或撞上滚动条 {details[^1]}");
+            var center = (paper.Left + paper.Right) / 2;
+            var result = $"{state} center={center:0.###} paperWidth={paper.Width:0.###} visibleWidth={view.Width:0.###} railGap={rail.Left-paper.Right:0.###} missed={missed.Count}/18 {string.Join(" ", missed)}";
+            details.Add(result);
+            File.AppendAllLines(Path.Combine(folder, "layout.txt"), details);
+            Require(missed.Count == 0 && view.Contains(check) && view.Contains(trigger) &&
+                new[] { check, trigger }.All(r => r.Width >= 36 && r.Height >= 36) && Math.Abs(check.Y - trigger.Y) <= .5 &&
+                Math.Abs(center - root.ActualWidth / 2) <= .5 && Math.Abs(paper.Width - 319) <= .5 &&
+                view.Width >= paper.Width - .5 && rail.Left > paper.Right && bar.ScrollBar.IsVisible &&
+                (state != "top" || scroll.VerticalOffset == 0 && view.Top <= paper.Top + .5) &&
+                (state != "bottom" || Math.Abs(scroll.VerticalOffset - scroll.ScrollableHeight) <= .5 && view.Bottom >= paper.Bottom - .5),
+                $"纸面或操作区错位、裁切或无法命中 {result}");
         }
 
         private static void VerifyColumns(IReadOnlyList<FloatingNoteCardBinding> cards, Grid root, IReadOnlyList<TagRecord> tags)

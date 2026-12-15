@@ -41,17 +41,25 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var visible = VisibleNoteSelectionRows().Select(row => (string)row.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _selectedNoteIds.IntersectWith(visible);
         if (_noteSelectionAnchor is not null && !visible.Contains(_noteSelectionAnchor)) _noteSelectionAnchor = null;
+        var cardPadding = (double)FindResource("SpacingCardPadding");
+        var highContrast = ApplicationTheme.HighContrastEnabled;
         foreach (var row in _noteSourceRows.Values.OfType<Border>())
         {
             var selected = _selectedNoteIds.Contains((string)row.Tag);
             var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item => item.Id == (string)row.Tag);
             if (note is null) continue;
             var selectionCard = (NoteSelectionCard)row;
+            var isReminderSource = string.Equals(note.Id, _reminderSourceNoteId, StringComparison.OrdinalIgnoreCase);
+            var emphasized = selected || isReminderSource;
             selectionCard.IsSelected = selected;
-            row.SetResourceReference(Border.BorderBrushProperty, selected || note.Id == _reminderSourceNoteId
-                ? "ActiveBrush" : selectionCard.BoundaryResource);
+            // #391：多选采用 2 DIP 暮紫轮廓并同步内缩 1 DIP Padding，保持卡内几何 0 DIP 漂移；提醒来源保持 ActiveBrush。
+            row.BorderThickness = new Thickness(emphasized ? 2 : 1);
+            row.Padding = new Thickness(emphasized ? cardPadding - 1 : cardPadding);
+            row.SetResourceReference(Border.BorderBrushProperty, isReminderSource
+                ? "ActiveBrush" : selected ? "PeachRailBrush" : selectionCard.BoundaryResource);
             row.SetResourceReference(Border.BackgroundProperty, selected ? "PeachTintBrush" : selectionCard.SurfaceResource);
-            UiAccessibility.Name(row, note.Id == _reminderSourceNoteId ? $"当前提醒来源便签：{note.Text}；{(selected ? "已选择" : "未选择")}" :
+            SetNotePaperSheenVisibility(row, visible: !emphasized && !highContrast);
+            UiAccessibility.Name(row, isReminderSource ? $"当前提醒来源便签：{note.Text}；{(selected ? "已选择" : "未选择")}" :
                 $"{(selected ? "已选择" : "未选择")}便签：{note.Text}");
         }
         HeightRevealMotion.SetExpanded(
@@ -60,6 +68,31 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             immediate: !animateBanner);
         CompleteSelectedNotesButton.IsEnabled = _selectedNoteIds.Count > 0 && CompletedNotesSegment.IsChecked != true;
         UiAccessibility.Announce(SelectedNotesCount, $"已选择 {_selectedNoteIds.Count} 条");
+    }
+
+    private static void SetNotePaperSheenVisibility(Border row, bool visible)
+    {
+        if (row.Child is Grid layout)
+        {
+            foreach (var child in layout.Children)
+            {
+                if (child is Border border && string.Equals(border.Uid, "NotePaperSheen", StringComparison.Ordinal))
+                {
+                    border.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                    break;
+                }
+            }
+        }
+    }
+
+    private void SyncNotePaperSheens()
+    {
+        var highContrast = ApplicationTheme.HighContrastEnabled;
+        foreach (var row in _noteSourceRows.Values.OfType<Border>())
+        {
+            var emphasized = row.BorderThickness.Left >= 1.5;
+            SetNotePaperSheenVisibility(row, visible: !emphasized && !highContrast);
+        }
     }
 
     private void SelectNoteRow(Border row, ModifierKeys modifiers, bool animateBanner = false)
@@ -173,14 +206,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private const double CountdownRemainingUnitFontSize = 13;
     internal const string NoteCardReminderSummaryAutomationId = "MainNoteCardReminderSummary";
     // #153/#197/#227：便签正文显式取管理窗 caption 13px（#237 由 body 降一档），按悬浮窗 §10「13/18」同一比例取 18 的显式行高，
-    // 多行正文与「下次提醒」摘要分开，不再挤成一块（§3 便签正文行距合同）。
-    private const double NoteCardBodyLineHeight = 18;
+    // #391：便签正文优先使用 16 DIP 主阅读字号（行高 23），明显大于 13 DIP 提醒摘要（行高 18）与标签，
+    // 首行与 34 DIP 行内编辑/删除及 28 DIP 完成勾选槽共用同一中线（17 DIP）。
+    private const double NoteCardBodyFontSize = 16;
+    private const double NoteCardBodyLineHeight = 23;
+    private const double NoteCardDetailLineHeight = 18;
     // #153：标签芯片单行不折字，集合由 WrapPanel 先折行；超长芯片按此上限省略并以 ToolTip 提供全文。
     internal const double TagChipMaxWidth = 148;
-    // #247：倒计时行与便签行共用的次级动作最小高度（紧凑命中 53×33）。#249 便签卡以它为首行带：
-    // 勾选框、正文首行与编辑/删除在这条带内共用同一中线。
-    // #257：行高由共享行内动作契约拥有，便签卡首行继续按同一 33 DIP 对齐。
-    private const double RowActionMinHeight = InlineActionButton.MainRowMinHeight;
+    // #247/#389/#391：行内编辑与删除为 64×34（AlignRowCommands）；便签卡首行带按 34 DIP 对齐中线。
+    private const double RowActionMinHeight = 34;
     // #152/#208：便签完成勾选的真实 DIP 命中槽，与 MainNoteCompletionCheck 模板 Surface 同为 28×28。
     private const double NoteCompletionHitSlot = 28;
     // #249：便签卡标签在正文与提醒摘要下方 6 DIP 处起排，折行后的芯片行之间留 4 DIP。
@@ -988,6 +1022,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         ApplyCoastPalette();
         ApplyTheme();
+        SyncNotePaperSheens();
         if (!ApplicationTheme.ClientAreaAnimationEnabled && _statusSuccessFadeClock is not null)
         {
             CompleteStatusSuccess();
@@ -2566,13 +2601,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var noteText = new TextBlock
         {
             Uid = "NoteRowBodyText",
-            FontSize = (double)FindResource("TypeCaptionFontSize"),
+            FontSize = NoteCardBodyFontSize,
             Text = note.Text,
             TextWrapping = TextWrapping.Wrap,
-            // #153：正文行距足够分开正文与提醒摘要（NoteCardBodyLineHeight 注释推导）。
+            // #391：主阅读正文 16 DIP / 23 行高，与 34 DIP 行内命令共用首行中线。
             LineHeight = NoteCardBodyLineHeight,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-            // #249：首行在首行带内居中。
+            // #249/#391：首行在 34 DIP 首行带内居中。
             Margin = new Thickness(0, (RowActionMinHeight - NoteCardBodyLineHeight) / 2, 0, 0),
             SnapsToDevicePixels = true,
             UseLayoutRounding = true
@@ -2591,9 +2626,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var detailText = new TextBlock
             {
                 Text = details,
-                // #249：摘要随内容列宽度换行，行高与正文同为 18，时钟图标对齐首行。
+                // #249/#391：摘要随内容列宽度换行，保持 13 DIP 紧凑信息行高 18，时钟图标对齐首行。
                 TextWrapping = TextWrapping.Wrap,
-                LineHeight = NoteCardBodyLineHeight,
+                LineHeight = NoteCardDetailLineHeight,
                 LineStackingStrategy = LineStackingStrategy.BlockLineHeight
             };
             // #227：摘要不得大于正文，仍保留真实 DIP 可读下限。
@@ -2623,12 +2658,18 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             content.Children.Add(tagChips);
         }
 
+        var cardPadding = (double)FindResource("SpacingCardPadding");
+        var sheen = CreateNotePaperSheen(cardPadding);
+        Grid.SetColumnSpan(sheen, 3);
+        Panel.SetZIndex(sheen, -1);
+
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(content, 1);
         Grid.SetColumn(actions, 2);
+        grid.Children.Add(sheen);
         grid.Children.Add(completion);
         grid.Children.Add(content);
         grid.Children.Add(actions);
@@ -2649,12 +2690,55 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             // #249：来源强调边界加粗 1 DIP，内边距同步收 1 DIP，内容与动作槽不随强调位移。
             card.BorderThickness = new Thickness(2);
-            card.Padding = new Thickness((double)FindResource("SpacingCardPadding") - 1);
+            card.Padding = new Thickness(cardPadding - 1);
             card.SetResourceReference(Border.BorderBrushProperty, "ActiveBrush");
+            sheen.Visibility = Visibility.Collapsed;
             UiAccessibility.Name(card, $"当前提醒来源便签：{note.Text}；{(_selectedNoteIds.Contains(note.Id) ? "已选择" : "未选择")}");
         }
 
         return card;
+    }
+
+    private Border CreateNotePaperSheen(double cardPadding)
+    {
+        var topGlint = new Border
+        {
+            Height = 1,
+            Margin = new Thickness(6, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Brushes.White,
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        var bottomWarmReflect = new Border
+        {
+            Height = 1,
+            Margin = new Thickness(6, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        bottomWarmReflect.SetResourceReference(Border.BackgroundProperty, "MainCoastWarmEdgeBrush");
+        var trimHost = new Grid
+        {
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        trimHost.Children.Add(topGlint);
+        trimHost.Children.Add(bottomWarmReflect);
+        return new Border
+        {
+            Uid = "NotePaperSheen",
+            Child = trimHost,
+            Margin = new Thickness(-cardPadding),
+            CornerRadius = new CornerRadius(7),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            IsHitTestVisible = false,
+            Focusable = false,
+            SnapsToDevicePixels = true,
+            Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible
+        };
     }
 
     private WpfPath CreateNoteRowGlyph(string geometryKey, string brushKey)
@@ -2664,8 +2748,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             Width = size,
             Height = size,
-            // #249：摘要可换行，图标顶对齐并居中在摘要首行（行高 NoteCardBodyLineHeight）上。
-            Margin = new Thickness(0, (NoteCardBodyLineHeight - size) / 2, 5, 0),
+            // #249/#391：摘要可换行，图标顶对齐并居中在摘要首行（行高 NoteCardDetailLineHeight）上。
+            Margin = new Thickness(0, (NoteCardDetailLineHeight - size) / 2, 5, 0),
             Data = IconGeometries.Resolve(this, geometryKey),
             Stretch = Stretch.Uniform,
             StrokeThickness = 1.6,

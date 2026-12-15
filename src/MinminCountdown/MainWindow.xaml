@@ -1925,14 +1925,13 @@
                     <Grid Grid.Row="1" x:Name="NotesListCard">
                       <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                       <Border x:Name="NotesListSurface" Grid.RowSpan="3"
-                              Background="{DynamicResource CardBrush}"
+                              Background="{DynamicResource BackgroundBrush}"
                               BorderBrush="{DynamicResource PeachLineBrush}"
-                              BorderThickness="1"
+                              BorderThickness="0"
                               CornerRadius="{DynamicResource RadiusOverlay}" />
-                      <!-- #251：列表工具条固定在滚动视口之上——状态分段靠左、搜索靠右同处一行。长列表滚动、搜索、
-                           筛选与多选时状态上下文始终可见；原搜索行左侧空着的宽度让给分段，分段不再占列表首行。
+                      <!-- #251/#391：列表工具条固定在滚动视口之上——状态分段靠左、搜索靠右同处一行，直接落在薰衣草雾底上。
                            Tab 顺序随视觉从左到右：未完成 → 已完成 → 搜索便签 → 列表。 -->
-                      <Grid x:Name="NotesListToolbar" Grid.Row="0" Margin="15,9,15,0">
+                      <Grid x:Name="NotesListToolbar" Grid.Row="0" Margin="0,6,0,0">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="*" />
@@ -2222,7 +2221,7 @@
                       <!-- #237：批量操作栏随管理窗口等比收缩，按钮改用 MainSecondaryButton（说明字号、28/30 最小命中）。 -->
                       <Border x:Name="NoteBatchActionsBanner"
                               Grid.Row="1"
-                              Margin="15,6,15,0"
+                              Margin="0,6,0,0"
                               Padding="10,4"
                               Visibility="Collapsed"
                               Background="{DynamicResource PeachTintBrush}"
@@ -2297,10 +2296,10 @@
                           <RowDefinition Height="Auto" />
                           <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <Border x:Name="ActiveNoteRowsReveal" Grid.Row="0" Margin="21,4,9,16">
+                        <Border x:Name="ActiveNoteRowsReveal" Grid.Row="0" Margin="0,4,10,16">
                           <StackPanel x:Name="ActiveNoteRows" />
                         </Border>
-                        <Border x:Name="CompletedNoteRowsReveal" Grid.Row="1" Margin="21,4,9,16" Visibility="Collapsed">
+                        <Border x:Name="CompletedNoteRowsReveal" Grid.Row="1" Margin="0,4,10,16" Visibility="Collapsed">
                           <StackPanel x:Name="CompletedNoteRows" />
                         </Border>
                         <Grid x:Name="NotesEmptyStateContent"

@@ -3850,7 +3850,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             parts.Add("倒计时编辑器有未保存的更改。");
         }
 
-        if (HasActiveNoteDraftOrEdit())
+        if (_editingNoteId is not null || _noteDateDirty || !string.IsNullOrEmpty(NoteText.Text) || _noteReminderRules.Count > 0)
         {
             parts.Add("便签编辑器有未保存的草稿。");
         }

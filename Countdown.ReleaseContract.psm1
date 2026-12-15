@@ -75,6 +75,21 @@ $script:buildAssetDefinitions = @(
         Category = 'CurrentFloating'
     },
     [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-spring.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-spring.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-autumn.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-autumn.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
+        SourcePath = 'assets\floating-plush\dusk-winter.png'
+        PublishedPath = 'app\assets\floating-plush\dusk-winter.png'
+        Category = 'CurrentFloating'
+    },
+    [pscustomobject]@{
         SourcePath = 'assets\main-decorations\main-countdown-scene-day.png'
         PublishedPath = 'app\assets\main-decorations\main-countdown-scene-day.png'
         Category = 'MainDecoration'
@@ -125,7 +140,10 @@ $script:floatingPlushAssets = @(
     'assets\floating-plush\dusk-cinnamoroll.png',
     'assets\floating-plush\dusk-mymelody.png',
     'assets\floating-plush\dusk-kuromi.png',
-    'assets\floating-plush\dusk-petals.png'
+    'assets\floating-plush\dusk-petals.png',
+    'assets\floating-plush\dusk-spring.png',
+    'assets\floating-plush\dusk-autumn.png',
+    'assets\floating-plush\dusk-winter.png'
 )
 
 $script:offlineHolidayDataFiles = @(

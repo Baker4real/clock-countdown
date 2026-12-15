@@ -121,6 +121,8 @@ foreach ($requiredPath in @(
         'tools/Invoke-CountdownCoreSegment.ps1',
         'tools/Test-CountdownCoreSegment.ps1',
         'tools/Countdown.SuiteRun.psm1',
+        'tools/Get-CountdownSuiteEvidence.ps1',
+        'tools/Test-SuiteInspection.ps1',
         'tools/Countdown.SuiteStages.psm1',
         'tools/Invoke-CountdownSuiteLowImpact.ps1',
         'tools/Countdown.IdleProcessorMeasurement.psm1',
@@ -346,6 +348,9 @@ Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($LASTEXITCODE 
 $suiteRunStateWrite = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteRunStateWrite.ps1') 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'suite-run:state-write-retry' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteRunStateWrite -join ' ') -replace '\s+', ' ')
 
+$inspection = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteInspection.ps1') 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'suite-run:read-only-evidence' -Passed ($LASTEXITCODE -eq 0) -Detail (($inspection -join ' ') -replace '\s+', ' ')
+
 # 套件截图留存只在临时日志树经受管回收移除测试夹具：30 次边界、摘要/部署引用保护、当前运行和清理失败隔离。
 $suiteScreenshotRetention = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteScreenshotRetention.ps1') 2>&1 | ForEach-Object { "$_" })
 Add-ToolingCheck -Name 'suite-run:screenshot-retention' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteScreenshotRetention -join ' ') -replace '\s+', ' ')
@@ -456,7 +461,7 @@ Add-ToolingCheck -Name 'visual-baseline:design-anchors' -Passed ($designAnchorFa
 # 每个类按它的全部 partial 文件合计。
 $controlNameLookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
 $controlNameLookupCeilings = [ordered]@{
-    'ValidationReport' = 338
+    'ValidationReport' = 334
     'ValidationExercises' = 204
 }
 $controlNameLookupFailures = [System.Collections.Generic.List[string]]::new()

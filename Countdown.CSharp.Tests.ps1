@@ -2291,7 +2291,7 @@ $dayRasterComponentFiles = @(
     'component-day-card-blank.png',
     'component-day-mascots.png'
 )
-$coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png')
+$coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png', 'dusk-spring.png', 'dusk-autumn.png', 'dusk-winter.png')
 foreach ($file in $coastLayers) {
     $source = Join-Path $PSScriptRoot "assets\floating-plush\$file"
     $copy = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
@@ -2571,6 +2571,7 @@ exit 23
 
     # #273/#274/#297/#298/#302/#303/#304/#305/#306/#310/#312/#314/#315/#316/#317/#318/#319/#320/#321/#322/#323/#324/#330：独立窗口验证项目是这些事实的唯一产物；缺字段、事实为假或非零退出都让 CSharp 阶段失败。
     $windowVerificationFacts = [ordered]@{
+        MainCoastWorkbenchAndNearestCountdown = '管理窗口海岸页头、最近目标与快速录入（#389）'
         MainEmptyStatesFitListViewport = '两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，在列表实际视口居中且滚进窗口后完整可见（#248）'
         MainEmptyStatesGuideToSingleAddEntry = '首次空态给说明与只聚焦表单、保留草稿的轻量填写引导，筛选无结果只给重置且重置恢复结果，分段无内容说明记录在另一分段，空态里没有写着「添加」的第二个入口（#248）'
         MainListOverflowScrollsAndReachesActions = '两个列表真实溢出时保留滚动条，滚轮、thumb 与 PageDown 能滚动并到底，末行与每行操作都能滚进视口（#248）'
@@ -2638,12 +2639,12 @@ exit 23
         FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky = '悬浮窗便签方案 B 下验证长便签自然折行、5 个标签绑定与筛选、唯一外层滚动与滚动提示、视口裁切与搜索展开时的上缘单行粘性置顶不覆盖搜索槽/底部命令栏/勾选/…菜单且回顶归零（#335）'
         FloatingVectorCardSurfacesGeometryAndContrast = '悬浮窗倒计时次项与便签卡使用 #EBFFFDFB 半透明暖白、12 DIP 圆角和 1 DIP #F2DCD0 柔边；次项右界≤396并保留54 DIP角色安全区，319 DIP便签卡与4 DIP滚动条保持净间距且正文不越界；Ink/Body/Muted在合成底对比度达标且白字负控制可辨，系统高对比Window/WindowText直角硬边换色与关闭恢复（#359）'
         ThemeLayeredControlSurfacesAndContrast = '真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）'
-        FormControlSurfaceAlignmentAndFocusRingOutset = '全局基础按钮与管理窗口主次按钮的可见 Surface 均实测填满标称框，2 DIP 单层键盘焦点环外扩 -3 DIP 且四边实际像素不被裁剪；倒计时、筛选日期、标签新建与显示设置同行输入和动作 Surface 顶底差均不超过 0.5 DIP；#363 便签正文 46 DIP，日期/保存/取消与提醒/标签 41 DIP 且顶对齐，其余题定行高为 41/40 DIP（#358/#363）'
+        FormControlSurfaceAlignmentAndFocusRingOutset = '全局基础按钮与管理窗口主次按钮可见面填满标称框，单层键盘焦点环宽 2 DIP，管理主行动外扩 4 DIP，其他按钮外扩 3 DIP，四边实际像素不被裁剪。倒计时、筛选日期、标签新建与显示设置同行输入和动作顶底差不超过 0.5 DIP。便签正文 46 DIP，日期和保存取消 40 DIP，提醒和标签 41 DIP，顶对齐（#358/#363/#389）'
         TextBoxSinglePaddingAndPlaceholderAlignment = '共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，倒计时名称/时刻与管理窗便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，悬浮搜索正文/占位为 32 DIP，首字符切换不跳动且不遮碰图标（#358/#366）'
         WorkspaceAndDedicatedCheckboxMotionWired = '管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）'
-        MainWindowPopupAxesFilterPreferencesHeaderAndMotion = '管理窗口筛选/标签弹层在两工作区分别测量可视 Surface 与 10 DIP 透明外槽并严格对齐 835/829 右轴；筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，Esc/窗外轻触保留草稿；便签小屋 24x22/2 DIP、标题 x=30、页签共享 14x14 图标/216 槽/51 总高；指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）'
-        MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期/保存/取消与提醒/标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口；搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
-        MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 732+52 几何均符合 #364'
+        MainWindowPopupAxesFilterPreferencesHeaderAndMotion = '管理窗口筛选和标签弹层在两工作区分别测量可视面与 10 DIP 透明外槽，两页右轴均距窗边 30 DIP。筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，Esc/窗外轻触保留草稿。便签小屋 16x16、描边 1.5 DIP、标题 x=30、页签 14x14 图标、216 槽、工具区高 44。指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）'
+        MainWindowNoteEditorSearchBatchAndGroupMotion = '管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期和保存取消 40 DIP、提醒和标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口。搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）'
+        MainTagPaletteChipsGhostActionsHeroAndStatus = '管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 720+52 几何均符合 #364/#389'
         FloatingStickyDateStripAndSharedScrollContextHint = '16 张长便签在中段与底端真实滚动时，同卡底护板覆盖日期条下沿外 2 DIP 且不漏残字，sticky 日期条 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）'
         FloatingDuskWorkdayReadingAndContrast = '夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）'
         FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
@@ -3740,7 +3741,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $themeExerciseHash (Get-FileHash -LiteralPath $themeExercisePath -Algorithm SHA256).Hash '主题迁移启动用例（Auto→日间）不报错且不被强制回写'
     Assert-Equal 'Auto' ([string] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).themePreference) '主题迁移启动用例隔离设置保留旧 Auto 偏好'
     Assert-Equal 'Day' ([string]::Join(',', @($applicationValidation.FloatingThemeBoundaryModes))) '旧 Auto 主题设置启动一律按日间解释：悬浮窗'
-    Assert-Equal '#FFFDF0E4' ([string] $applicationValidation.MainThemeBackgroundColors) '旧 Auto 主题设置启动一律按日间解释：主窗口背景'
+    Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '旧 Auto 主题设置启动一律按日间解释：主窗口背景'
 
     # 主题迁移启动用例（Night→日间）：旧设置 themePreference=Night 必须按日间解释、不报错、不被强制回写。
     Write-TestSegmentTiming -Name 'ApplicationValidationRun'
@@ -3767,7 +3768,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $nightMigrationHash (Get-FileHash -LiteralPath $nightMigrationPath -Algorithm SHA256).Hash '旧 Night 主题设置启动不报错且不被强制回写'
     $nightMigrationReport = [string] $nightMigrationResult.Stdout | ConvertFrom-Json
     Assert-Equal 'Day' ([string]::Join(',', @($nightMigrationReport.FloatingThemeBoundaryModes))) '旧 Night 主题设置启动一律按日间解释：悬浮窗'
-    Assert-Equal '#FFFDF0E4' ([string] $nightMigrationReport.MainThemeBackgroundColors) '旧 Night 主题设置启动一律按日间解释：主窗口背景'
+    Assert-Equal '#FFEEEAF9' ([string] $nightMigrationReport.MainThemeBackgroundColors) '旧 Night 主题设置启动一律按日间解释：主窗口背景'
     # #264：List populated fixture 含已到期记录，原 C2 的 Expired 无结果场景移到本原夹具报告，不断言削弱。
     Assert-Equal $true ([bool] $nightMigrationReport.CountdownNoResultsResetWorks) '倒计时筛选无结果状态通过指针重置完整筛选条件'
     Assert-Equal $true ([bool] $nightMigrationReport.CountdownEmptyPointerResetRestoresResults) '倒计时空态指针重置恢复默认筛选、列表和摘要'
@@ -4361,13 +4362,13 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal 0 @($stressCountdownTitleMeasurements | Where-Object {
         $_.RenderedText -ne '极长倒计时标题用于验证主窗口列表不会挤压操作区或破坏暖纸层级' -or
         -not $_.ExactTitleRendered -or
-        $_.TextWrapping -ne 'NoWrap' -or
+        $_.TextWrapping -ne 'Wrap' -or
         $_.TextTrimming -ne 'None' -or
         -not $_.TextFits -or
         -not $_.FullyVisibleInViewport -or
         -not $_.SeparatedFromRemaining -or
         -not $_.SeparatedFromActions
-    }).Count '主窗口 Stress 标题日间态完整单行显示且不与剩余时间或操作按钮相交'
+    }).Count '主窗口 Stress 标题日间态完整换行显示且不与剩余时间或操作按钮相交'
     $noteCardReminderMeasurements = @($applicationValidation.MainNoteCardReminderFontMeasurements)
     Assert-Equal 2 $noteCardReminderMeasurements.Count '主窗口 Representative/Stress 日间便签帧均有提醒摘要取样'
     Assert-Equal 'main-day-notes-representative,main-day-notes-stress' ((@($noteCardReminderMeasurements.CaptureId) | Sort-Object) -join ',') '主窗口便签卡提醒摘要测量 capture ID 固定'
@@ -4441,7 +4442,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal '20;20;20;20' ((@($applicationValidation.CountdownRemainingSamples)[0..3] | ForEach-Object { $_.FontSize }) -join ';') '主窗口四种普通精度保持 20 DIP'
     Assert-Equal $true ([bool] ([double] @($applicationValidation.CountdownRemainingSamples)[4].FontSize -ge 13 -and [double] @($applicationValidation.CountdownRemainingSamples)[4].FontSize -lt 20)) '主窗口超长天数仅对长文本执行有界字号适配'
     Assert-Equal 0 @($applicationValidation.CountdownRemainingSamples | Where-Object { -not $_.BlocksFullyVisible -or $_.RenderedBlockText -ne $_.ExpectedText.Replace('小时', '时').Replace('分钟', '分') }).Count '主窗口真实数字色块全部完整单行显示'
-    Assert-Equal 0 @(@($applicationValidation.CountdownRemainingSamples)[0..3] | Where-Object { -not $_.IsPrimary -or $_.ValueFontSize -lt 20 -or $_.ValueFontSize -gt 22 -or $_.ValueFontSize -le $_.TitleFontSize }).Count '主窗口普通主项实际数值为 20–22 DIP 且大于标题'
+    Assert-Equal 0 @(@($applicationValidation.CountdownRemainingSamples)[0..3] | Where-Object { -not $_.IsPrimary -or $_.ValueFontSize -ne 30 -or $_.ValueFontSize -le $_.TitleFontSize }).Count '主窗口普通主项实际数值为 30 DIP 且大于标题'
     $main999 = @($applicationValidation.CountdownRemainingSamples | Where-Object Precision -eq 'Second999Days')
     Assert-Equal 1 $main999.Count '主窗口显式覆盖 999 天主项'
     Assert-Equal '999 天 13 时 18 分 59 秒' $main999[0].RenderedBlockText '主窗口 999 天各数值和单位无裁切'
@@ -4571,12 +4572,16 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal '#FFAD304B' ([string] $dayPrimaryContrast.Foreground) '工作日秒位使用玫红 token'
     Assert-Equal 62 $dayPrimaryContrast.FontSize '工作日秒位真实字号 62 DIP'
     Assert-Equal $true ($dayPrimaryContrast.ContrastRatio -ge 4.5) '工作日全部字形下方最差底色对比度'
-    foreach ($ordinary in @($primaryContrastMeasurements | Where-Object Scenario -ne 'Workday')) {
-        Assert-Equal '#FFC0102F' ([string] $ordinary.Foreground) '普通主倒计时数字使用高饱和红粉主项数值 token'
-        Assert-Equal '#FFFEE0E4' ([string] $ordinary.PrimarySurfaceBackground) '普通主倒计时数字落在粉色色块上'
+    foreach ($scenario in @('Ordinary', '999Days')) {
+        $samples = @($primaryContrastMeasurements | Where-Object Scenario -eq $scenario)
+        Assert-Equal 1 $samples.Count "$scenario 应有且仅有一次普通主项实测"
+        $ordinary = $samples[0]
+        Assert-Equal '#FFAD304B' ([string] $ordinary.Foreground) "$scenario 秒位为真实玫红"
+        Assert-Equal 46 $ordinary.FontSize "$scenario 四组数值均为 46 DIP"
+        Assert-Equal $true ($ordinary.ContrastRatio -ge 4.5) "$scenario 所有字形下最差底色对比度达到 4.5"
+        Assert-Equal $true $ordinary.UsesExpectedSemanticAccent "$scenario 数字格无底色，暮蓝数字及单位、玫红秒位正确"
     }
-    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.UsesExpectedSemanticAccent -or -not $_.AccentTrackUsesAccentToken -or -not $_.AccentDiffersFromPlushGlow }).Count '日间主项轨和数字使用各自独立语义 token'
-    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { $_.Scenario -eq 'Ordinary' -and ($_.FontSize -lt 26 -or $_.FontSize -gt 28) }).Count '悬浮窗普通主项真实数字字号保持 26–28 DIP'
+    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.UsesExpectedSemanticAccent -or -not $_.AccentTrackUsesAccentToken -or -not $_.AccentDiffersFromPlushGlow }).Count '三组主读数的玫红秒位与暮蓝正文和玩偶阴影独立'
     Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.IsSingleLineAndFullyVisible -or $_.FontSize -le $_.TitleFontSize }).Count '悬浮窗主项数字完整单行且明确大于标题'
     Assert-Equal '999 天 13 时 18 分 59 秒' (@($primaryContrastMeasurements | Where-Object Scenario -eq '999Days')[0].RemainingText) '悬浮窗显式覆盖 999 天完整主项'
     $quickAddPaletteBindings = @($applicationValidation.FloatingQuickAddPaletteBindings)
@@ -4612,7 +4617,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal 0 @($applicationValidation.FloatingQuickAddDayResourceChecks.PSObject.Properties | Where-Object { -not [bool] $_.Value }).Count '悬浮窗快速新增日间资源枚举没有失败项'
     Assert-Equal '#FFFEFCFB' ([string] $applicationValidation.FloatingQuickAddLocalCanvasColor) '悬浮窗快速新增局部表面使用暖白'
     Assert-Equal '#FFE05A4A' ([string] $applicationValidation.FloatingQuickAddLocalActiveColor) '悬浮窗快速新增焦点和按压使用 Active，不复用 Danger（#232）'
-    Assert-Equal '#FFFDF0E4' ([string] $applicationValidation.MainThemeBackgroundColors) '主窗口背景使用预期的暖白配色'
+    Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '主窗口背景使用预期的海岸浅薰衣草底色'
     Assert-Equal '8' ([string] $applicationValidation.MainThemeCharacterOpacities) '主窗口角色装饰在日间主题下保持低对比度'
     Assert-Equal '#FFFFF7E8' ([string] $applicationValidation.MainThemeCharacterPanelColors) '主窗口角色场景栏使用暖白配色'
     Assert-Equal $true ([int] $applicationValidation.MainDynamicCountdownCardSampleCount -gt 0) '主窗口动态倒计时卡片至少命中一个样本'

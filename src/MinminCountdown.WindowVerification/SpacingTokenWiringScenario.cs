@@ -113,15 +113,15 @@ internal static class SpacingTokenWiringScenario
 
             // SpacingBlockGap (12 -> 23)
             var countdownBody = Required<Grid>(main, "CountdownWorkspaceBody");
-            CheckValue("Main.CountdownWorkspaceBody.Margin.Top", countdownBody.Margin.Top, ProbeBlockGap, failures);
-            CheckValue("Main.CountdownWorkspaceBody.Margin.Left", countdownBody.Margin.Left, 28, failures);
-            CheckValue("Main.CountdownWorkspaceBody.Margin.Right", countdownBody.Margin.Right, 29, failures);
+            CheckValue("Main.CountdownWorkspaceBody.Margin.Top", countdownBody.Margin.Top, 0, failures);
+            CheckValue("Main.CountdownWorkspaceBody.Margin.Left", countdownBody.Margin.Left, 30, failures);
+            CheckValue("Main.CountdownWorkspaceBody.Margin.Right", countdownBody.Margin.Right, 30, failures);
             CheckValue("Main.CountdownWorkspaceBody.Row2.Height", countdownBody.RowDefinitions[2].Height.Value, ProbeBlockGap, failures);
 
             var notesBody = Required<Grid>(main, "NotesWorkspaceBody");
-            CheckValue("Main.NotesWorkspaceBody.Margin.Top", notesBody.Margin.Top, ProbeBlockGap, failures);
-            CheckValue("Main.NotesWorkspaceBody.Margin.Left", notesBody.Margin.Left, 34, failures);
-            CheckValue("Main.NotesWorkspaceBody.Margin.Right", notesBody.Margin.Right, 35, failures);
+            CheckValue("Main.NotesWorkspaceBody.Margin.Top", notesBody.Margin.Top, 0, failures);
+            CheckValue("Main.NotesWorkspaceBody.Margin.Left", notesBody.Margin.Left, 30, failures);
+            CheckValue("Main.NotesWorkspaceBody.Margin.Right", notesBody.Margin.Right, 30, failures);
             CheckValue("Main.NotesWorkspaceBody.Row2.Height", notesBody.RowDefinitions[2].Height.Value, ProbeBlockGap, failures);
 
             // SpacingUnit (8 -> 17)
@@ -143,7 +143,7 @@ internal static class SpacingTokenWiringScenario
 
             var commandBar = Required<Grid>(main, "MainCommandBarZone");
             CheckValue("Main.MainCommandBarZone.Col3.Width", commandBar.ColumnDefinitions[3].Width.Value, ProbeUnit, failures);
-            CheckValue("Main.PreferencesButton.Margin.Right", Required<FrameworkElement>(main, "PreferencesButton").Margin.Right, ProbeUnit, failures);
+            CheckValue("Main.MainCommandBarZone.Col5.Width", commandBar.ColumnDefinitions[5].Width.Value, ProbeUnit, failures);
             CheckValue("Main.MainNotePrimaryInputs.Col3.Width", Required<Grid>(main, "MainNotePrimaryInputs").ColumnDefinitions[3].Width.Value, ProbeUnit, failures);
             CheckValue("Main.NoteSearchLabel.Margin.Right", Required<FrameworkElement>(main, "NoteSearchLabel").Margin.Right, ProbeUnit, failures);
 
@@ -212,9 +212,9 @@ internal static class SpacingTokenWiringScenario
             }
 
             // 碰巧同值但不同义的字面量不得随 token 变化
-            CheckValue("Main.TopmostCheck.Margin.Top(excluded)", Required<FrameworkElement>(main, "TopmostCheck").Margin.Top, 8, failures);
+            CheckValue("Main.TopmostCheck.Margin.Top(excluded)", Required<FrameworkElement>(main, "TopmostCheck").Margin.Top, 0, failures);
             CheckValue("Main.NotesTitleMotif.Margin.Left(excluded)", Required<FrameworkElement>(main, "NotesTitleMotif").Margin.Left, 10, failures);
-            CheckValue("Main.MainCommandBarZone.Col5.Width(excluded)", commandBar.ColumnDefinitions[5].Width.Value, 12, failures);
+            CheckValue("Main.PreferencesButton.Margin.Right(excluded)", Required<FrameworkElement>(main, "PreferencesButton").Margin.Right, 0, failures);
             CheckValue("Main.AddEmptyCountdownButton.Margin.Top(excluded)", Required<FrameworkElement>(main, "AddEmptyCountdownButton").Margin.Top, 10, failures);
             CheckValue("Main.AddEmptyNoteButton.Margin.Top(excluded)", Required<FrameworkElement>(main, "AddEmptyNoteButton").Margin.Top, 10, failures);
         }

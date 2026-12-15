@@ -510,7 +510,7 @@ internal static partial class ValidationReport
                             measurement.ExpectedText,
                             measurement.RenderedText,
                             StringComparison.Ordinal),
-                        string.Equals(measurement.TextWrapping, "NoWrap", StringComparison.Ordinal) &&
+                        string.Equals(measurement.TextWrapping, "Wrap", StringComparison.Ordinal) &&
                         string.Equals(measurement.TextTrimming, "None", StringComparison.Ordinal),
                         measurement.TextFits,
                         measurement.FullyVisibleInViewport,

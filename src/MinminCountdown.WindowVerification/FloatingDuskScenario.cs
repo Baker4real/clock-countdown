@@ -53,10 +53,16 @@ internal static partial class FloatingDuskScenario
         window.UpdateLayout();
         WindowValidationInput.RaiseKey(window.FloatingIncome, System.Windows.Input.Key.Space);
         window.UpdateLayout();
-        Require(window.IncomeText == "今日已赚 ¥••••", "原生收入隐私操作未生效");
+        var dpi = VisualTreeHelper.GetDpi(root);
+        var firstFrame = $"窗口 {window.RenderSize}，内容 {root.RenderSize}，DPI {dpi.PixelsPerInchX}×{dpi.PixelsPerInchY}，" +
+            $"行数 {rows.Children.Count}，倒计时选中={window.FloatingCountdownsButton.IsChecked}，便签选中={window.FloatingNotesButton.IsChecked}，" +
+            $"收入可见={window.FloatingIncome.IsVisible}，已遮罩={window.IncomeText == FloatingBottomStatus.HiddenEarningsText}";
+        Require(window.IncomeText == "今日已赚 ¥••••", "原生收入隐私操作未生效。" + firstFrame);
         VerifySelection(window, Capture(root, folder, "01-workday"), false);
-        Require(root.RenderSize == new Size(520, 390) && rows.Children.Count == 2 &&
-            window.FloatingCountdownsButton.IsChecked == true && window.FloatingNotesButton.IsChecked == false, "工作日首帧、选中或尺寸错误");
+        Require(root.RenderSize == new Size(520, 390), "工作日首帧尺寸错误。" + firstFrame);
+        Require(rows.Children.Count == 2, "工作日首帧条目错误。" + firstFrame);
+        Require(window.FloatingCountdownsButton.IsChecked == true && window.FloatingNotesButton.IsChecked == false,
+            "工作日首帧选中状态错误。" + firstFrame);
         var first = rows.Children[0];
         var texts = VisualDescendants<TextBlock>(first).Where(t => t.IsVisible).ToArray();
         var numbers = texts.Where(t => t.FontSize == 62).ToArray();
@@ -138,6 +144,11 @@ internal static partial class FloatingDuskScenario
         Check(() => VerifyTramJourney(fixture, folder));
         Check(() => VerifyCoastLight(fixture, folder));
         Check(() => VerifyCalendarJourney(folder));
+        Check(() => VerifyCalendarFooter(folder));
+        Check(() => VerifyArrival(folder, theme));
+        Check(() => VerifyPrivacyAcrossPresentations(folder));
+        Check(() => VerifySeasons(folder, theme, w => w.ArrivalClock is null &&
+            !w.ArrivalLights.HasAnimatedProperties && w.ArrivalLights.Opacity == 0));
         if (failures.Count != 0) throw new AggregateException(failures);
         VerifyList(fixture, folder);
         return (true, "工作日暮色");
@@ -148,6 +159,7 @@ internal static partial class FloatingDuskScenario
         var window = fixture.Floating;
         Apply(fixture.Workspace, new SaveCountdownChange(null, "插画展闭幕", Now.AddDays(9).AddHours(1).AddMinutes(28).AddSeconds(36), []), window.Dispatcher);
         VerifyCompactHeader(window, folder, true);
+        VerifyWorkdayCompactList(fixture, folder);
         using var contrast = ApplicationTheme.OverrideHighContrastForValidation(true);
         contrast.ChangeColors(new ApplicationTheme.SystemContrastPalette(Colors.Black, Colors.White, Colors.Black,
             Colors.White, Colors.Yellow, Colors.Black, Colors.Silver));
@@ -163,6 +175,91 @@ internal static partial class FloatingDuskScenario
                 t.Text == label && t.IsVisible && t.Foreground.ToString() == "#FFFFFFFF")), "系统对比度未展示完整列表或键盘焦点");
     }
 
+    private static void VerifyWorkdayCompactList(DualWindowValidationFixture fixture, string folder)
+    {
+        var window = fixture.Floating;
+        var root = window.TaskWrap;
+        var body = window.FloatingBodyScroller;
+        var added = new List<string>();
+        string[] extra = ["摄影展", "露营", "看日出", "沙滩排球", "环岛骑行", "看灯塔", "港口集市", "远行", "海风市集"];
+        try
+        {
+            for (var i = 0; i < extra.Length; i++)
+            {
+                var id = $"workday-compact-{i}";
+                added.Add(id);
+                Apply(fixture.Workspace, new SaveCountdownChange(id, extra[i], Now.AddDays(12 + i).AddHours(1).AddMinutes(28).AddSeconds(36), []), window.Dispatcher);
+            }
+            window.SettleScrollContextForValidation();
+            var rows = window.FloatingRows.Children.OfType<Border>().Select(card => (FrameworkElement)card.Child).ToArray();
+            var initial = Bounds(rows[0], root);
+            var initialStatus = Bounds(window.FloatingStatusLine, root);
+            var position = new Point(window.Left, window.Top);
+            Require(rows.Length == 12 && !window.ExpectsPanorama() && window.ExpectsCoast() &&
+                window.DuskBay.IsVisible && window.DuskCloud.IsVisible && !window.DuskTram.IsVisible &&
+                window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
+                window.FloatingIncome.IsVisible && initialStatus.Top >= 335 && initialStatus.Bottom <= 366 &&
+                body.ScrollableHeight > 0 && body.ComputedVerticalScrollBarVisibility == Visibility.Visible &&
+                VisualDescendants<TextBlock>(rows[0]).Any(t => t.IsVisible && t.Text == "距离下班"),
+                $"工作日十二条紧凑页缺少海岸、固定主项或底栏 rows={rows.Length} scroll={body.ScrollableHeight} status={initialStatus}");
+            var reached = new HashSet<int>();
+            foreach (var (frame, target) in new[] { ("top", 0d), ("middle", body.ScrollableHeight / 2), ("bottom", body.ScrollableHeight) })
+            {
+                window.ScrollBodyForValidation(target);
+                var state = window.ScrollContextStateForValidation();
+                var viewport = state.PresenterBounds;
+                var rail = state.ScrollBarBounds.Right - state.RailWidth;
+                var status = Bounds(window.FloatingStatusLine, root);
+                Capture(root, folder, $"08-workday-{frame}");
+                Require(Math.Abs(state.Offset - target) <= .5 && initial == Bounds(rows[0], root) &&
+                    status == initialStatus && new Point(window.Left, window.Top) == position,
+                    $"工作日紧凑页 {frame} 主项、底栏或窗口位移");
+                var list = Rect.Intersect(viewport, new Rect(0, initial.Bottom, root.ActualWidth, status.Top - initial.Bottom));
+                var visible = new List<TextBlock>();
+                for (var i = 1; i < rows.Length; i++)
+                {
+                    var card = (Border)rows[i].Parent;
+                    if (VisualTreeHelper.GetClip(card)?.Bounds.IsEmpty == true)
+                    {
+                        Require(!list.Contains(Bounds(card, root)), $"工作日紧凑页 {frame} 完整可见的第 {i + 1} 项被隐藏");
+                        continue;
+                    }
+                    var texts = VisualDescendants<TextBlock>(rows[i]).Where(t => t.IsVisible).ToArray();
+                    var bounds = texts.Select(text => text.TransformToAncestor(root).TransformBounds(
+                        VisualTreeHelper.GetDrawing(text)?.Bounds ?? Rect.Empty)).ToArray();
+                    if (!bounds.Any(b => b.Bottom > list.Top && b.Top < list.Bottom)) continue;
+                    Require(bounds.All(b => !b.IsEmpty && list.Contains(b) && b.Right <= rail - 8),
+                        $"工作日紧凑页 {frame} 第 {i + 1} 项有残字或遮挡 {string.Join(" / ", bounds)}");
+                    reached.Add(i);
+                    visible.AddRange(texts);
+                }
+                Require(visible.Count > 0, $"工作日紧凑页 {frame} 无可见次项");
+                ValidationReport.MeasureClockContrast(root, visible.Append(window.FloatingIncome));
+            }
+            for (var step = 1; step < 6; step++)
+            {
+                window.ScrollBodyForValidation(body.ScrollableHeight * step / 6);
+                var status = Bounds(window.FloatingStatusLine, root);
+                var list = Rect.Intersect(window.ScrollContextStateForValidation().PresenterBounds,
+                    new Rect(0, initial.Bottom, root.ActualWidth, status.Top - initial.Bottom));
+                for (var i = 1; i < rows.Length; i++)
+                {
+                    var card = (Border)rows[i].Parent;
+                    if (VisualTreeHelper.GetClip(card)?.Bounds.IsEmpty == true) continue;
+                    if (list.Contains(Bounds(card, root))) reached.Add(i);
+                }
+            }
+            Require(reached.Count == rows.Length - 1,
+                $"工作日十二条紧凑页未能滚达全部次项，仅到达 {string.Join(",", reached.OrderBy(i => i))}");
+        }
+        finally
+        {
+            foreach (var id in added) Apply(fixture.Workspace, new DeleteCountdownChange(id), window.Dispatcher);
+            window.ScrollBodyForValidation(0);
+            window.SettleScrollContextForValidation();
+        }
+    }
+
     private static void VerifyCompactHeader(FloatingWindow window, string folder, bool workday)
     {
         window.Activate();
@@ -173,14 +270,15 @@ internal static partial class FloatingDuskScenario
         window.UpdateLayout();
         var frame = Capture(window.TaskWrap, folder, workday ? "compact-workday" : "compact-personal");
         var ring = (Border)tab.Template.FindName("FocusRing", tab);
-        var role = workday ? "EnamelBaseBrush" : "MainActionFocusBrush";
-        Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() && window.ExpectsCoast() == workday &&
+        Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() && window.ExpectsCoast() &&
             window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme() && window.UsesDedicatedThemePalette &&
-            window.DuskCloud.IsVisible == workday && !window.DuskTram.IsVisible && window.DayMascotsImage.IsVisible != workday &&
-            tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource(role)) &&
+            window.DuskBay.IsVisible && window.DuskCloud.IsVisible && window.DuskFlowers.IsVisible &&
+            window.DuskStation.IsVisible && window.DuskPetals.IsVisible && !window.DuskTram.IsVisible &&
+            !window.DayMascotsImage.IsVisible &&
+            tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource("EnamelBaseBrush")) &&
             ValidationReport.RenderedOuterContrast(window.TaskWrap, ring) >= 3,
             $"紧凑页的角色、实际邻色或场景有误 workday={workday} ring={ring.BorderBrush}");
-        if (workday) VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
+        VerifyFocusGap(window, frame, Color.FromRgb(255, 254, 253));
     }
 
     private static void VerifyInput(FloatingWindow window, string folder)

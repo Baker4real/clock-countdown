@@ -37,9 +37,9 @@ internal static class ControlBoxModelScenario
 
             var layout = Required<Canvas>(main, "MainLayoutSurface");
             RequireAlignedRow(
-                "倒计时名称/日期/动作行 41 DIP",
+                "倒计时名称/日期/动作行 40 DIP",
                 layout,
-                41,
+                40,
                 new Control[]
                 {
                     Required<TextBox>(main, "CountdownName"),
@@ -443,13 +443,14 @@ internal static class ControlBoxModelScenario
                 failures.Add($"{styleCase.Name} 缺少 FocusRing。");
                 continue;
             }
-            if (ring.Margin != new Thickness(-3) ||
+            var outset = styleCase.Name == "MainPrimaryButton" ? 4 : 3;
+            if (ring.Margin != new Thickness(-outset) ||
                 ring.BorderThickness != new Thickness(2))
             {
                 failures.Add($"{styleCase.Name} 焦点环不是 2 DIP 厚、-3 DIP 外扩：Margin={ring.Margin}，BorderThickness={ring.BorderThickness}。");
             }
             var ringBounds = Bounds(ring, button);
-            var expectedRing = new Rect(-3, -3, button.ActualWidth + 6, button.ActualHeight + 6);
+            var expectedRing = new Rect(-outset, -outset, button.ActualWidth + 2 * outset, button.ActualHeight + 2 * outset);
             if (!RectNear(ringBounds, expectedRing, 0.5))
             {
                 failures.Add($"{styleCase.Name} 焦点环实测未外扩 3 DIP：actual={ringBounds}，expected={expectedRing}。");
@@ -481,7 +482,7 @@ internal static class ControlBoxModelScenario
         {
             failures.Add($"{label}：真实键盘焦点不是单层模板描边。");
         }
-        if (Application.Current.FindResource(focusBrushKey) is not SolidColorBrush expected)
+        if (button.FindResource(focusBrushKey) is not SolidColorBrush expected)
         {
             failures.Add($"{label}：找不到焦点画刷 {focusBrushKey}。");
             return;
@@ -524,8 +525,10 @@ internal static class ControlBoxModelScenario
         }
         if (directEffectSurface)
         {
-            // Effect 的重投影不改变“环是否存在四条边”的判定；直接检查实际焦点色连通区域的四个外边。
-            if (!HasFourRenderedSides(bitmap, expected.Color))
+            // 聚焦色同样用于文字。只量焦点环附近的像素，避免把面板内其它文字并入外包框。
+            var region = new Int32Rect((int)Math.Floor(ringBounds.Left) - 1, (int)Math.Floor(ringBounds.Top) - 1,
+                (int)Math.Ceiling(ringBounds.Width) + 2, (int)Math.Ceiling(ringBounds.Height) + 2);
+            if (!HasFourRenderedSides(new CroppedBitmap(bitmap, region), expected.Color))
                 failures.Add($"{label}：实际 {focusBrushKey} 焦点色未构成完整上/下/左/右四边，可能被 Effect 重投影或父容器裁切。");
         }
         else
@@ -750,7 +753,8 @@ internal static class ControlBoxModelScenario
     private static Border RequiredSurface(Control control)
     {
         control.ApplyTemplate();
-        return control.Template?.FindName("Surface", control) as Border
+        return control.Template?.FindName("EnamelSupport", control) as Border
+            ?? control.Template?.FindName("Surface", control) as Border
             ?? throw new InvalidOperationException($"{Label(control)} 缺少可见 Surface。");
     }
 
@@ -775,7 +779,7 @@ internal static class ControlBoxModelScenario
         return false;
     }
 
-    private static bool HasFourRenderedSides(RenderTargetBitmap bitmap, Color expected)
+    private static bool HasFourRenderedSides(BitmapSource bitmap, Color expected)
     {
         var bounds = FindColorBounds(bitmap, expected);
         if (bounds is not { } rect || rect.Width < 4 || rect.Height < 4) return false;
@@ -793,7 +797,7 @@ internal static class ControlBoxModelScenario
                new[] { right - 1, right }.Any(Vertical);
     }
 
-    private static Rect? FindColorBounds(RenderTargetBitmap bitmap, Color expected)
+    private static Rect? FindColorBounds(BitmapSource bitmap, Color expected)
     {
         var left = int.MaxValue;
         var top = int.MaxValue;
@@ -811,7 +815,7 @@ internal static class ControlBoxModelScenario
         return right < 0 ? null : new Rect(left, top, right - left + 1, bottom - top + 1);
     }
 
-    private static Color ReadPixel(RenderTargetBitmap bitmap, int x, int y)
+    private static Color ReadPixel(BitmapSource bitmap, int x, int y)
     {
         var bytes = new byte[4];
         bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), bytes, 4, 0);

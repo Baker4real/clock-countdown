@@ -19,7 +19,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
   // Expected layout values come from DESIGN.md, not from product-private constants.
   private const double CountdownRemainingColumnWidth = 228;
   private const double CountdownRemainingUnitFontSize = 13;
-  private const double NoteCardBodyLineHeight = 18;
+  private const double NoteCardBodyLineHeight = 23;
   private const double CalendarIndexNoteCardWidth = 319;
   private readonly MainWindow window;
   private readonly DesktopWorkspace? desktopWorkspace;
@@ -1135,14 +1135,14 @@ internal sealed partial class MainWindowValidationScenariosRunner
             ShowWorkspace(WorkspaceKind.Countdowns);
             window.UpdateLayout();
             WindowValidationInput.Pump(window.Dispatcher);
-            var rowTitleType = (double)window.FindResource("TypeBodyFontSize");
             var rowTitles = MainValidationDescendants<TextBlock>(window.CountdownRows)
                 .Where(text => string.Equals(text.Uid, "CountdownRowTitleText", StringComparison.Ordinal))
                 .ToArray();
             var rowTitleFallsToBlockTitleLevel =
                 window.CountdownRows.Children.Count == 0 ||
-                (rowTitles.Length > 0 &&
-                 rowTitles.All(text => Math.Abs(text.FontSize - rowTitleType) <= 0.01));
+                (rowTitles.Length == window.CountdownRows.Children.Count &&
+                 rowTitles.All(text => Math.Abs(text.FontSize -
+                     (MainValidationDescendants<TextBlock>(FindVisualParent<Border>(text)!).Any(t => t.Text == "最近期待") ? 24 : 18)) <= 0.01));
 
             // #227：非空真实便签行的编辑/删除键盘动作与取消后的焦点归还。
             var rowActionsKeyboard = ProbeMainWindowNoteRowActionsKeyboard(createdNoteId!);
@@ -1194,12 +1194,6 @@ internal sealed partial class MainWindowValidationScenariosRunner
     ///     管理窗最小/关闭为矢量窗铬、页签与分段激活胶囊短边一半全圆角、倒计时页手写体落装饰层、
     ///     管理窗请求 DWM 原生圆角与系统阴影且不开整窗透明、页签在装饰带之上（#135 工作台骨架次序）。
     /// </summary>
-    // 装饰 raster 原生 1165×1350，以 Fill 铺到 864×1000 管理窗画布；顶部装饰带下沿取
-    // tools/MainDecorationSceneBands.psd1 的 TopBandEnd（倒计时 395、便签 415）按画布高换算。
-    private const double DecorationRasterHeight = 1350;
-    private const double CountdownDecorationBandBottom = 395 * 1000 / DecorationRasterHeight;
-    private const double NotesDecorationBandBottom = 415 * 1000 / DecorationRasterHeight;
-
     internal MainVisualChromeScenarios ProbeVisualChromeScenarios()
     {
         var entryWorkspace = window.CurrentWorkspace;
@@ -1209,7 +1203,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
             ShowWorkspace(WorkspaceKind.Notes);
             window.UpdateLayout();
             WindowValidationInput.Pump(window.Dispatcher);
-            var notesEditorTop = window.NoteEditorPanel.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var notesTop = window.NotesListSurface.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var notesHeader = window.NotesReferenceDecoration.ActualHeight;
 
             // AC1：筛选漏斗改实心填充（InkBrush）——1.8px 描边漏斗在 Aliased 捕获下只剩「筛选」文字
             // （v22 实证）；门禁钉「漏斗 Path 存在 + Fill/Stroke 同绑 InkBrush + 可见」。
@@ -1269,10 +1264,12 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
             // 装饰带玩偶不被业务内容盖住：两页不透明编辑卡的顶边都落在各自装饰带下沿之下
             // （#221 曾把倒计时编辑卡上移进装饰带，三只玩偶只剩头顶）。
-            var countdownEditorTop = window.CountdownEditorSurface.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var countdownTop = window.CountdownListRegion.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
+            var header = window.CountdownReferenceDecoration.ActualHeight;
+            var commandTop = window.MainCommandBarZone.TranslatePoint(new Point(), window.MainLayoutSurface).Y;
             var decorationBandCharactersUnobstructed =
-                countdownEditorTop >= CountdownDecorationBandBottom &&
-                notesEditorTop >= NotesDecorationBandBottom;
+                header is 104 or 182 && header == notesHeader && Math.Abs(commandTop - header) <= .5 &&
+                notesTop >= commandTop + 44 && Math.Abs(notesTop - countdownTop) <= .5;
 
             // AC4：倒计时页手写体落装饰层——两处文案都是 CountdownWorkspace Canvas 直接子级
             // （绝对设计坐标落点），不在 CountdownWorkspaceBody 表单子树内参与测量。
@@ -1284,7 +1281,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 decoFont is not null &&
                 countdownDecoTexts.Count == 2 &&
                 countdownDecoTexts.All(textBlock =>
-                    textBlock.Visibility == Visibility.Visible &&
+                    textBlock.Visibility == Visibility.Collapsed &&
                     !textBlock.IsHitTestVisible &&
                     ReferenceEquals(textBlock.Parent, window.CountdownWorkspace) &&
                     Canvas.GetLeft(textBlock) > 0 &&
@@ -1861,7 +1858,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 WindowScenarioAccess.FindMainCountdownRow(window, record.Id) is { } rowAfter &&
                 !ReferenceEquals(rowBefore, rowAfter) &&
                 rowAfter is Border expiredCard &&
-                ReferenceEquals(expiredCard.Background, window.FindResource("ExpiredBrush"));
+                ReferenceEquals(expiredCard.Background, window.FindResource("MainCoastExpiredBrush"));
             var expiryRemainingTextFlipped =
                 window.CountdownRemainingTextsForValidation.TryGetValue(record.Id, out var textAfter) &&
                 !ReferenceEquals(textBefore, textAfter) &&
@@ -2971,7 +2968,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             return moved && target.IsKeyboardFocused &&
                 target.Template?.FindName("FocusRing", target) is Border ring &&
                 ring.BorderThickness == new Thickness(2) &&
-                UsesResourceBrush(ring.BorderBrush, resourceKey);
+                UsesResourceBrush(target, ring.BorderBrush, resourceKey);
         }
     }
 
@@ -3005,9 +3002,9 @@ internal sealed partial class MainWindowValidationScenariosRunner
     private static bool IsTransparent(Brush? brush) =>
         brush is SolidColorBrush solid && solid.Color.A == 0;
 
-    private static bool UsesResourceBrush(Brush? brush, string resourceKey) =>
+    private static bool UsesResourceBrush(FrameworkElement scope, Brush? brush, string resourceKey) =>
         brush is SolidColorBrush actual &&
-        Application.Current.FindResource(resourceKey) is SolidColorBrush expected &&
+        scope.FindResource(resourceKey) is SolidColorBrush expected &&
         actual.Color == expected.Color;
 
     private static bool SetsBackgroundTo(Trigger trigger, string targetName, string resourceKey) =>
@@ -3184,7 +3181,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             WindowValidationInput.Pump(window.Dispatcher);
             window.UpdateLayout();
             var expiredRows = window.CountdownRows.Children.OfType<Border>().ToArray();
-            var expiredBrush = window.FindResource("ExpiredBrush");
+            var expiredBrush = window.FindResource("MainCoastExpiredBrush");
             var numberBrush = window.FindResource("PrimaryCountdownNumberBrush");
             var bodyBrush = window.FindResource("BodyBrush");
             var expiredPairs = expiredRows
@@ -3288,9 +3285,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
 
     private MainCountdownBlocksProbeResult CountdownBlocksFollowWarmPaperContract()
     {
-        var primaryBlockBrush = window.FindResource("PinkBlockBrush");
-        var secondaryBlockBrush = window.FindResource("SecondaryBlockBrush");
-        var numberBrush = window.FindResource("PrimaryCountdownNumberBrush");
+        var numberBrush = window.FindResource("EnamelRoseBrush");
         var inkBrush = window.FindResource("InkBrush");
         var mutedBrush = window.FindResource("MutedBrush");
         var cards = window.CountdownRows.Children.OfType<Border>().ToArray();
@@ -3333,17 +3328,16 @@ internal sealed partial class MainWindowValidationScenariosRunner
                         continue;
                     }
 
-                    var isPrimary = ReferenceEquals(block.Background, primaryBlockBrush);
-                    if (!isPrimary && !ReferenceEquals(block.Background, secondaryBlockBrush))
+                    var isPrimary = ReferenceEquals(card.Background, window.FindResource("MainPrimaryCountdownGradientBrush"));
+                    if (block.Background is not SolidColorBrush { Color.A: 0 })
                     {
                         result.PairCountValid = false;
                         continue;
                     }
 
-                    // 竖长 2:3：块高固定为基准块宽的 1.5 倍（主项 38x57、次项 34x51），
-                    // 长数值只允许加宽色块，不允许压扁比例或缩单位字。
+                    // 主项 38×57、次项 34×36 的透明数字槽。长数值可加宽，不压单位字。
                     var expectedBaseWidth = isPrimary ? 38 : 34;
-                    var expectedHeight = isPrimary ? 57 : 51;
+                    var expectedHeight = isPrimary ? 57 : 36;
                     var expectedRadius = expectedBaseWidth / 4.0;
                     if (Math.Abs(block.Height - expectedHeight) > 0.01 ||
                         block.MinWidth < expectedBaseWidth - 0.01 ||
@@ -3372,7 +3366,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                         result.UnitOutsideAndColored = false;
                     }
 
-                    var expectedValueBrush = isPrimary ? numberBrush : inkBrush;
+                    var expectedValueBrush = isPrimary && unit.Text == "秒" ? numberBrush : inkBrush;
                     if (!ReferenceEquals(value.Foreground, expectedValueBrush) ||
                         Typography.GetNumeralAlignment(value) != FontNumeralAlignment.Tabular ||
                         !value.FontFamily.Source.Contains("Bahnschrift", StringComparison.Ordinal))

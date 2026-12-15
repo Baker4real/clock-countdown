@@ -25,6 +25,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         {
             VerifyHierarchyHeaderRadiiGhostActionsAndCapacity(theme, failures);
             VerifyOutsetScrollRailRightAxisLockMotionContextHintAndHighContrast(theme, failures);
+            ReminderCenterCoastAndLongTitleScenario.Run(theme, failures);
         }
         catch (Exception exception)
         {
@@ -94,28 +95,28 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             Settle(center);
 
             var surface = (Border)center.Content;
-            var pageBrush = RequiredSolidBrush("ReminderPageBrush");
-            var cardBrush = RequiredSolidBrush("ReminderCardBrush");
-            var whisperBrush = RequiredSolidBrush("WhisperBorderBrush");
-            var cardAltBrush = RequiredSolidBrush("CardAltBrush");
-            var capsuleBorderBrush = RequiredSolidBrush("SecondaryCapsuleBorderBrush");
-            var pinkSoftBrush = RequiredSolidBrush("PinkTintSoftBrush");
-            var peachLineBrush = RequiredSolidBrush("PeachLineBrush");
-            var inkBrush = RequiredSolidBrush("InkBrush");
-            var bodyBrush = RequiredSolidBrush("BodyBrush");
-            var mutedBrush = RequiredSolidBrush("MutedBrush");
-            var dangerBrush = RequiredSolidBrush("DangerBrush");
-            var inlineEditBrush = RequiredSolidBrush("InlineActionEditBrush");
-            var overlayHoverBrush = RequiredSolidBrush("OverlayHoverBrush");
-            var capsuleHoverBrush = RequiredSolidBrush("SecondaryCapsuleHoverBrush");
-            var capsuleHoverBorderBrush = RequiredSolidBrush("SecondaryCapsuleHoverBorderBrush");
-            var activeBrush = RequiredSolidBrush("ActiveBrush");
+            var pageBrush = RequiredSolidBrush(center, "ReminderPageBrush");
+            var cardBrush = RequiredSolidBrush(center, "ReminderCardBrush");
+            var whisperBrush = RequiredSolidBrush(center, "WhisperBorderBrush");
+            var cardAltBrush = RequiredSolidBrush(center, "CardAltBrush");
+            var capsuleBrush = RequiredSolidBrush(center, "SecondaryCapsuleBrush");
+            var capsuleBorderBrush = RequiredSolidBrush(center, "SecondaryCapsuleBorderBrush");
+            var peachLineBrush = RequiredSolidBrush(center, "PeachLineBrush");
+            var inkBrush = RequiredSolidBrush(center, "InkBrush");
+            var bodyBrush = RequiredSolidBrush(center, "BodyBrush");
+            var mutedBrush = RequiredSolidBrush(center, "MutedBrush");
+            var dangerBrush = RequiredSolidBrush(center, "DangerBrush");
+            var inlineEditBrush = RequiredSolidBrush(center, "InlineActionEditBrush");
+            var overlayHoverBrush = RequiredSolidBrush(center, "OverlayHoverBrush");
+            var capsuleHoverBrush = RequiredSolidBrush(center, "SecondaryCapsuleHoverBrush");
+            var capsuleHoverBorderBrush = RequiredSolidBrush(center, "SecondaryCapsuleHoverBorderBrush");
+            var activeBrush = RequiredSolidBrush(center, "ActiveBrush");
 
             Check(
-                pageBrush.Color == Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) &&
-                cardBrush.Color == Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) &&
+                pageBrush.Color == Color.FromArgb(0xFF, 0xEE, 0xEA, 0xF9) &&
+                cardBrush.Color == Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD) &&
                 ReferenceEquals(surface.Background, pageBrush),
-                $"暖奶油窗底或清透暖瓷卡片色值不符：page={pageBrush.Color}，card={cardBrush.Color}",
+                $"暮雾紫窗底或珠光白卡片色值不符：page={pageBrush.Color}，card={cardBrush.Color}",
                 failures);
 
             // 对比度门槛 >= 4.5:1
@@ -128,11 +129,11 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                     failures);
             }
             Check(
-                ApplicationTheme.MeetsContrast(pinkSoftBrush, inkBrush, 4.5) &&
-                ApplicationTheme.MeetsContrast(capsuleHoverBrush, bodyBrush, 4.5) &&
+                ApplicationTheme.MeetsContrast(capsuleBrush, inkBrush, 4.5) &&
+                ApplicationTheme.MeetsContrast(capsuleHoverBrush, inkBrush, 4.5) &&
                 ApplicationTheme.MeetsContrast(overlayHoverBrush, inlineEditBrush, 4.5) &&
                 ApplicationTheme.MeetsContrast(cardAltBrush, inkBrush, 4.5),
-                "计数胶囊、幽灵收起悬停、第二行幽灵动作悬停或稍后提醒浅暖瓷底对比度未达 4.5:1",
+                "计数胶囊、收起悬停、第二行幽灵动作悬停或稍后提醒轻瓷底对比度未达 4.5:1",
                 failures);
 
             // 首屏双卡容量（460 x 520 DIP 下装入 3 条标准单行便签提醒）
@@ -154,7 +155,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 $"相对时间四档进位展示异常：{AutomationProperties.GetName(firstBadge)} / {AutomationProperties.GetName(secondBadge)} / {AutomationProperties.GetName(thirdBadge)}",
                 failures);
 
-            // 顶栏计数胶囊、34 DIP 全部知道了与 34 DIP 幽灵收起
+            // 顶栏计数胶囊、34 DIP 全部知道了与 34 DIP 珍珠白收起胶囊
             var countBadge = FindByAutomationId<Border>(center, "ReminderCenterCountBadge");
             var countLabel = (TextBlock)countBadge.Child;
             var ackAll = FindByAutomationId<Button>(center, "ReminderCenterAcknowledgeAll");
@@ -162,7 +163,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             minimize.ApplyTemplate();
             var minimizeSurface = minimize.Template?.FindName("Surface", minimize) as Border;
             Check(
-                ReferenceEquals(countBadge.Background, pinkSoftBrush) &&
+                ReferenceEquals(countBadge.Background, capsuleBrush) &&
                 ReferenceEquals(countBadge.BorderBrush, peachLineBrush) &&
                 countBadge.BorderThickness == new Thickness(1) &&
                 countBadge.CornerRadius == new CornerRadius(9) &&
@@ -175,11 +176,13 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 minimize.ReadLocalValue(FrameworkElement.FocusVisualStyleProperty) == DependencyProperty.UnsetValue &&
                 minimize.Cursor == Cursors.Hand &&
                 minimize.FocusVisualStyle is null &&
-                minimize.Background is SolidColorBrush { Color.A: 0 } &&
-                minimize.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-                minimizeSurface is { Background: SolidColorBrush { Color.A: 0 }, BorderBrush: SolidColorBrush { Color.A: 0 } } &&
-                ReferenceEquals(minimize.Foreground, bodyBrush),
-                "顶栏计数胶囊或幽灵收起按钮常态样式不符（含本地 Cursor/FocusVisualStyle 冗余检查）",
+                ReferenceEquals(minimize.Background, capsuleBrush) &&
+                ReferenceEquals(minimize.BorderBrush, capsuleBorderBrush) &&
+                minimizeSurface is not null &&
+                ReferenceEquals(minimizeSurface.Background, capsuleBrush) &&
+                ReferenceEquals(minimizeSurface.BorderBrush, capsuleBorderBrush) &&
+                ReferenceEquals(minimize.Foreground, inkBrush),
+                "顶栏计数胶囊或收起胶囊按钮常态样式不符（含本地 Cursor/FocusVisualStyle 冗余检查）",
                 failures);
 
             // 同心圆角（12 DIP 卡片 > 8 DIP 40x40 来源图标）、去重计划时间与两行按钮（34 DIP 主次 + 30 DIP 幽灵）
@@ -376,8 +379,8 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             var verticalThumbSurface = (Border)verticalThumb.Template!.FindName("ThumbSurface", verticalThumb);
             var firstVisibleCard = VisualDescendants<Border>(scroller).First(b => b.Tag is ActiveReminderOccurrenceKey);
             var cardRightEdge = BoundsIn(firstVisibleCard, surface).Right;
-            var expectedRestingBrush = RequiredSolidBrush("SecondaryCapsuleHoverBorderBrush");
-            var expectedActiveBrush = RequiredSolidBrush("ActiveBrush");
+            var expectedRestingBrush = RequiredSolidBrush(center, "SecondaryCapsuleHoverBorderBrush");
+            var expectedActiveBrush = RequiredSolidBrush(center, "ActiveBrush");
 
             using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
             {
@@ -718,12 +721,12 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 Settle(center);
                 Check(
                     surface.Background is SolidColorBrush { Color: var dayPage } &&
-                    dayPage == Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) &&
+                    dayPage == Color.FromArgb(0xFF, 0xEE, 0xEA, 0xF9) &&
                     firstVisibleCard.Background is SolidColorBrush { Color: var dayCard } &&
-                    dayCard == Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) &&
+                    dayCard == Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD) &&
                     verticalThumbSurface.Background is SolidColorBrush { Color: var dayThumb } &&
                     dayThumb == expectedRestingBrush.Color,
-                    "关闭系统对比度后未完整恢复暖奶油窗底、暖瓷卡片与浅陶土滚动滑块",
+                    "关闭系统对比度后未完整恢复暮雾紫窗底、珠光白卡片与滚动滑块",
                     failures);
             }
 
@@ -884,7 +887,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var scroller = VisualDescendants<ScrollViewer>(window)
             .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
         var itemsHost = (StackPanel)scroller.Content;
-        var expectedRestingBrush = RequiredSolidBrush("SecondaryCapsuleHoverBorderBrush");
+        var expectedRestingBrush = RequiredSolidBrush(window, "SecondaryCapsuleHoverBorderBrush");
 
         var originalWidth = window.Width;
         var originalOffset = scroller.VerticalOffset;
@@ -1038,9 +1041,9 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
     private static Rect BoundsIn(FrameworkElement element, UIElement ancestor) =>
         new(element.TranslatePoint(new Point(0, 0), ancestor), new Size(element.ActualWidth, element.ActualHeight));
 
-    private static SolidColorBrush RequiredSolidBrush(string key) =>
-        Application.Current.FindResource(key) as SolidColorBrush
-        ?? throw new InvalidOperationException($"缺少 SolidColorBrush 资源：{key}");
+    private static SolidColorBrush RequiredSolidBrush(FrameworkElement owner, string key) =>
+        owner.FindResource(key) as SolidColorBrush
+        ?? throw new InvalidOperationException($"缺少窗口 SolidColorBrush 资源：{key}");
 
     private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject =>
         VisualDescendants<T>(root).Single(candidate =>

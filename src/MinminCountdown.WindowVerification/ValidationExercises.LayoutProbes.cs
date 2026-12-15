@@ -756,7 +756,7 @@ internal static partial class ValidationExercises
             return BrushEqualsResource(primary.Foreground, expected) &&
                    tick is not null &&
                    BrushEqualsResource(tick.Stroke, expected) &&
-                   CalendarSelectedForegroundUsesToken(main, expected);
+                   CalendarSelectedForegroundUsesToken(main, main.FindResource("MainActionTextBrush"));
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -88,9 +89,16 @@ internal static partial class FloatingDuskScenario
         natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var slot = Bounds(value, group);
         var column = Bounds((Border)value.Parent, group);
-        Require(natural.DesiredSize.Width <= Math.Min(column.Width, slot.Width) + .5 && slot.Left >= column.Left - .5 &&
-            slot.Right <= column.Right + .5 && slot.Left >= -.5 && slot.Right <= group.ActualWidth + .5,
-            $"数字列过窄或越界 {value.Text} 自然宽 {natural.DesiredSize.Width}，实际 {slot}，读数宽 {group.ActualWidth}");
+        var formatted = new FormattedText(
+            value.Text, CultureInfo.CurrentCulture, value.FlowDirection,
+            new Typeface(value.FontFamily, value.FontStyle, value.FontWeight, value.FontStretch),
+            value.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(value).PixelsPerDip);
+        var glyphRequired = formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
+        Require(natural.DesiredSize.Width <= Math.Min(column.Width, slot.Width) + .5 &&
+            glyphRequired + 2 <= Math.Min(column.Width, slot.Width) &&
+            slot.Left >= column.Left - .5 && slot.Right <= column.Right + .5 &&
+            slot.Left >= -.5 && slot.Right <= group.ActualWidth + .5,
+            $"数字列过窄或越界 {value.Text} 自然宽 {natural.DesiredSize.Width:0.##} 字形需 {glyphRequired:0.##}+2，实际 {slot}，读数宽 {group.ActualWidth}");
     }
 
     private static void VerifyPersonalClipping(FloatingWindow window, string folder, Grid group)

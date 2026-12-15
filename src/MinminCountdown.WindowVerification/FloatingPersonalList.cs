@@ -25,20 +25,23 @@ internal static partial class FloatingDuskScenario
         VerifyPersonalOrder(window, names);
         var rows = PersonalRows(window).Select(r => r.Root).ToArray();
         var initial = Bounds(rows[0], root);
+        var initialStatus = Bounds(window.FloatingStatusLine, root);
         var position = new Point(window.Left, window.Top);
         var dpi = VisualTreeHelper.GetDpi(root);
-        Capture(root, folder, "08-initial");
         Require(Math.Abs(root.ActualWidth - 520) * dpi.DpiScaleX <= .501 &&
-            Math.Abs(root.ActualHeight - 390) * dpi.DpiScaleY <= .501 && window.DuskBay.IsVisible && !window.DuskTram.IsVisible &&
+            Math.Abs(root.ActualHeight - 390) * dpi.DpiScaleY <= .501 &&
+            window.DuskBay.IsVisible && window.DuskCloud.IsVisible && !window.DuskTram.IsVisible &&
             window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
+            window.FloatingIncome.IsVisible && initialStatus.Top >= 335 && initialStatus.Bottom <= 366 &&
             body.ScrollableHeight > 0 && body.ComputedVerticalScrollBarVisibility == Visibility.Visible,
             $"十二条目标未切换到可滚动的紧凑布局 {root.RenderSize} {dpi.PixelsPerInchX} DPI，滚动范围 {body.ScrollableHeight}，" +
-            $"轨道 {body.ComputedVerticalScrollBarVisibility}，海湾、列车 {window.DuskBay.IsVisible}/{window.DuskTram.IsVisible}");
+            $"轨道 {body.ComputedVerticalScrollBarVisibility}，底栏 {initialStatus}，海湾、列车 {window.DuskBay.IsVisible}/{window.DuskTram.IsVisible}");
         window.Activate();
         Keyboard.Focus(body);
         void CheckFocus() => Require(Keyboard.FocusedElement == body, "滚动或秒更新丢失实际键盘焦点");
         CheckFocus();
         var middle = body.ScrollableHeight / 2;
+        var reached = new HashSet<int>();
         foreach (var (frame, target, expectedRow) in new[] { ("top", 0d, 1), ("middle", middle, 6), ("bottom", body.ScrollableHeight, 11) })
         {
             window.ScrollBodyForValidation(target);
@@ -47,11 +50,12 @@ internal static partial class FloatingDuskScenario
             var rail = state.ScrollBarBounds.Right - state.RailWidth;
             var visible = new List<TextBlock>();
             var indices = new List<int>();
+            var status = Bounds(window.FloatingStatusLine, root);
             Capture(root, folder, $"08-personal-{frame}");
             Require(Math.Abs(state.Offset - target) <= .5 && state.RailWidth >= 10 && !state.ScrollBarBounds.IsEmpty &&
-                initial == Bounds(rows[0], root) && new Point(window.Left, window.Top) == position,
-                $"{frame} 滚动未到位、主项或窗口位移 {state.Offset}/{target}");
-            var status = Bounds(window.FloatingStatusLine, root);
+                initial == Bounds(rows[0], root) && status == initialStatus && window.FloatingIncome.IsVisible &&
+                new Point(window.Left, window.Top) == position,
+                $"{frame} 滚动未到位、主项/底栏或窗口位移 {state.Offset}/{target} status={status}/{initialStatus}");
             var list = Rect.Intersect(viewport, new Rect(0, initial.Bottom, root.ActualWidth, status.Top - initial.Bottom));
             for (var i = 1; i < rows.Length; i++)
             {
@@ -69,6 +73,7 @@ internal static partial class FloatingDuskScenario
                 Require(bounds.All(b => !b.IsEmpty && list.Contains(b) && b.Right <= rail - 8),
                     $"{frame} 第 {i + 1} 项有残字或遮挡 {string.Join(" / ", bounds)}，视口 {viewport}，轨道 {rail}");
                 indices.Add(i);
+                reached.Add(i);
                 visible.AddRange(texts.Where(t => t.Text != LongTarget));
             }
             Require(indices.Count >= 3 && indices.Contains(expectedRow) && indices[^1] - indices[0] + 1 == indices.Count,
@@ -79,7 +84,7 @@ internal static partial class FloatingDuskScenario
                 Require(indices.Contains(10) && Text(10) == "999 天 01 时 28 分 35 秒" && Text(11) == "1999999 天 23 时 59 分 59 秒",
                     "末屏长天数次项未完整更新");
             }
-            ValidationReport.MeasureClockContrast(root, visible);
+            ValidationReport.MeasureClockContrast(root, visible.Append(window.FloatingIncome));
             var shown = string.Join(",", indices.Select(i => names[i]));
             File.AppendAllText(Path.Combine(folder, "personal-scroll.txt"),
                 $"{frame} offset={state.Offset}/{state.Scrollable} visible={shown} viewport={viewport} rail={rail}{Environment.NewLine}");
@@ -103,6 +108,24 @@ internal static partial class FloatingDuskScenario
                 VerifyPersonalReading(window, "7 月 27 日 19:28", "0 天 01 小时 28 分钟 35 秒", "01 时 28 分 35 秒");
             }
         }
+        for (var step = 1; step < 6; step++)
+        {
+            window.ScrollBodyForValidation(body.ScrollableHeight * step / 6);
+            var status = Bounds(window.FloatingStatusLine, root);
+            var viewport = window.ScrollContextStateForValidation().PresenterBounds;
+            var list = Rect.Intersect(viewport, new Rect(0, initial.Bottom, root.ActualWidth, status.Top - initial.Bottom));
+            Require(initial == Bounds(rows[0], root) && status == initialStatus && new Point(window.Left, window.Top) == position,
+                $"步进滚动 {step}/6 引起主项、底栏或窗口位移");
+            for (var i = 1; i < rows.Length; i++)
+            {
+                var card = (Border)rows[i].Parent;
+                if (VisualTreeHelper.GetClip(card)?.Bounds.IsEmpty == true) continue;
+                if (list.Contains(Bounds(card, root))) reached.Add(i);
+            }
+        }
+        Require(reached.Count == rows.Length - 1,
+            $"十二条个人紧凑页未能滚达全部次项，仅到达 {string.Join(",", reached.OrderBy(i => i))}");
+        window.ScrollBodyForValidation(body.ScrollableHeight);
         try
         {
             Keyboard.Focus(window.FloatingNotesButton);

@@ -251,13 +251,14 @@ internal static class WindowScenarioAccess
         static bool IsTransparent(Brush brush) =>
             brush is SolidColorBrush solid && solid.Color.A == 0;
 
+        var recovery = window.SettingsRecoveryCompletedStatus.IsVisible;
         return
             window.FloatingDayRasterScene.Visibility == Visibility.Visible &&
             IsTransparent(window.TaskCard.Background) &&
             IsTransparent(window.TaskCard.BorderBrush) &&
             IsTransparent(window.FloatingHeaderSurface.Background) &&
             IsTransparent(window.FloatingHeaderSurface.BorderBrush) &&
-            (window.ExpectsCoast() && !window.ExpectsPanorama()
+            (window.ExpectsCoast() && recovery
                 ? ReferenceEquals(window.FloatingThemeBackdrop.Background, window.FindResource("FloatingDuskSurfaceBrush"))
                 : IsTransparent(window.FloatingThemeBackdrop.Background)) &&
             IsTransparent(window.FloatingThemeBackdrop.BorderBrush) &&
@@ -273,9 +274,10 @@ internal static class WindowScenarioAccess
             return window.DayMascotsImage.IsVisible && window.DayMascotsImage.Source is not null &&
                 layers.All(layer => !layer.IsVisible);
         var full = window.ExpectsPanorama();
+        var recovery = window.SettingsRecoveryCompletedStatus.IsVisible;
         return !window.DayMascotsImage.IsVisible && !window.DayHeaderImage.IsVisible && !window.DayOuterShellImage.IsVisible &&
-            layers.All(layer => layer.IsVisible == (full || layer == window.DuskCloud) && layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible &&
-                !layer.Focusable && layer.Opacity == 1);
+            layers.All(layer => layer.IsVisible == (layer == window.DuskCloud || (!recovery && (full || layer != window.DuskTram))) &&
+                layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible && !layer.Focusable && layer.Opacity == 1);
     }
 
     internal static bool HeaderControlHasAccessibleContrast(this FloatingWindow window, Control control)

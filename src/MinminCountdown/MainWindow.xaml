@@ -374,10 +374,6 @@
                         </MultiTrigger.Conditions>
                         <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource MainActionFocusBrush}" />
                       </MultiTrigger>
-                      <Trigger Property="IsEnabled" Value="False">
-                        <Setter TargetName="EnamelFace" Property="Margin" Value="0" />
-                        <Setter TargetName="SurfaceContentHost" Property="Margin" Value="0" />
-                      </Trigger>
                       <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
                         <Setter TargetName="InnerHighlight" Property="Visibility" Value="Collapsed" />
                         <Setter TargetName="EnamelSupport" Property="Visibility" Value="Collapsed" />

@@ -87,9 +87,9 @@ internal static class FloatingQuickAddErrorLayoutScenario
                 "展开快速新增后表单与“添加”按钮必须可见可用。");
             Require(noteEntry.BorderThickness == new Thickness(1) && noteEntry.CornerRadius == new CornerRadius(6) &&
                     Math.Abs(noteEntry.ActualWidth - 319) <= 0.5 &&
-                    BrushMatches(noteEntry.Background, floating.FindResource("PanelBrush") as Brush) &&
+                    BrushMatches(noteEntry.Background, floating.TryFindResource("PearlBrush") as Brush) &&
                     noteEntry.Effect is DropShadowEffect { BlurRadius: 12 },
-                "快速新增必须是 319 DIP 纯暖白、完整四边 1 DIP、6 DIP 圆角与 12 DIP 柔和阴影的固定外壳。");
+                "快速新增必须是 319 DIP 珠光白、完整四边 1 DIP、6 DIP 圆角与 12 DIP 柔和阴影的固定外壳。");
             Require(IsSameOrDescendant(commandScroller, noteEntry) && IsSameOrDescendant(addButton, noteEntry) &&
                     !IsSameOrDescendant(topShell, commandScroller) && !IsSameOrDescendant(addButton, commandScroller),
                 "固定外壳必须同时承载滚动字段、固定顶壳和固定底栏，顶壳与底栏不得位于字段 ScrollViewer 内。");
@@ -303,6 +303,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
 
             Click(addToggle, floating);
             VerifyHeightRevealMotion(floating, theme, noteEntry, addToggle);
+            FloatingQuickAddJourneyScenario.Run(theme);
             return (true, meaning);
         }
         finally

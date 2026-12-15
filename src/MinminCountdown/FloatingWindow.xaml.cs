@@ -38,6 +38,7 @@ public sealed partial class FloatingWindow : Window
     private bool _syncingSearch;
     private int _searchFocusRequestVersion;
     private bool _quickAddExpanded;
+    private bool _submittingQuickAdd;
     private bool _earningsHidden;
     private bool _bottomIncomeHovered;
     private IReadOnlyList<ReminderRule> _floatingReminderRules = Array.Empty<ReminderRule>();
@@ -326,8 +327,16 @@ public sealed partial class FloatingWindow : Window
     internal void SetQuickAddExpanded(bool expanded, bool immediate = true)
     {
         var opening = expanded && !_quickAddExpanded;
+        var closing = !expanded && _quickAddExpanded;
         var wasVisible = FloatingNoteEntry.IsVisible;
+        var hadEntryFocus = !expanded && FloatingNoteEntry.IsKeyboardFocusWithin;
         _quickAddExpanded = expanded;
+        if (!expanded)
+        {
+            FloatingTags.IsPopupOpen = false;
+            FloatingNoteDate.IsDropDownOpen = false;
+        }
+
         // #366：只动画固定外壳；顶标、滚动字段和固定底栏不再分别显隐造成断口。
         HeightRevealMotion.SetExpanded(FloatingNoteEntry, expanded, immediate);
         // 收起动画期间仍与表单共用底栏，外壳真正折叠后再恢复居中命令。
@@ -337,24 +346,48 @@ public sealed partial class FloatingWindow : Window
         }
         if (!expanded)
         {
+            if (closing)
+            {
+                ResetQuickAddForm();
+            }
+
+            if (hadEntryFocus && FloatingAddNoteToggle.IsVisible && FloatingAddNoteToggle.IsEnabled)
+            {
+                Keyboard.Focus(FloatingAddNoteToggle);
+            }
+
             return;
         }
 
         if (opening)
         {
             FloatingNotesCommandScroller.ScrollToHome();
+            var snapshot = _desktopWorkspace.Snapshot;
+            FloatingTags.SetTags(snapshot.Settings.Tags);
+            FloatingTags.SetSelection(snapshot.Filter.SelectedTagIds);
+            if (!_dateDirty)
+            {
+                _settingDefaultDate = true;
+                FloatingNoteDate.SelectedDate = snapshot.BeijingNow.Date;
+                _settingDefaultDate = false;
+            }
         }
 
         UpdateQuickAddScrollContextHint();
+    }
 
-        var snapshot = _desktopWorkspace.Snapshot;
-        FloatingTags.SetSelection(snapshot.Filter.SelectedTagIds);
-        if (!_dateDirty)
-        {
-            _settingDefaultDate = true;
-            FloatingNoteDate.SelectedDate = snapshot.BeijingNow.Date;
-            _settingDefaultDate = false;
-        }
+    private void ResetQuickAddForm()
+    {
+        FloatingNoteText.Clear();
+        _dateDirty = false;
+        _settingDefaultDate = true;
+        FloatingNoteDate.SelectedDate = _desktopWorkspace.Snapshot.BeijingNow.Date;
+        _settingDefaultDate = false;
+        _floatingReminderRules = Array.Empty<ReminderRule>();
+        UpdateFloatingReminderRulesSummary();
+        ClearNoteFieldErrors();
+        SetNoteMessage(string.Empty);
+        FloatingNotesCommandScroller.ScrollToHome();
     }
 
     /// <summary>
@@ -559,12 +592,12 @@ public sealed partial class FloatingWindow : Window
         _activeTheme ?? throw new InvalidOperationException("悬浮窗主题尚未初始化。");
 
     private Brush ThemeBrush(string resourceKey) =>
-        FindResource(resourceKey) as Brush ??
+        TryFindResource(resourceKey) as Brush ??
         throw new InvalidOperationException($"找不到悬浮窗主题资源：{resourceKey}");
 
     // 本窗局部字典遮蔽同名应用资源；复制来源必须取应用资源，才能拿到配色替换后的新画刷。
     private static Brush ApplicationThemeBrush(string resourceKey) =>
-        Application.Current.FindResource(resourceKey) as Brush ??
+        Application.Current.TryFindResource(resourceKey) as Brush ??
         throw new InvalidOperationException($"找不到悬浮窗主题资源：{resourceKey}");
 
     private void ApplyQuickAddThemeResources(FloatingThemePalette theme)
@@ -624,6 +657,15 @@ public sealed partial class FloatingWindow : Window
         }
 
         ApplyQuickAddThemeResources(calendar.Resources, theme);
+        if (_notes && !ApplicationTheme.HighContrastEnabled)
+        {
+            ApplyNotesDuskScopeBrushes(calendar.Resources);
+            calendar.Resources["MainActionBrush"] = ThemeBrush("EnamelBaseBrush");
+        }
+        else
+        {
+            calendar.Resources.Remove("MainActionBrush");
+        }
     }
 
     private IEnumerable<ResourceDictionary> QuickAddThemeResourceScopes()
@@ -780,11 +822,31 @@ public sealed partial class FloatingWindow : Window
             }
 
             ClearNoteFieldError(FloatingNoteDateError);
+            ClearGenericQuickAddSaveFailureMessage();
         };
         FloatingNoteDate.CalendarOpened += (_, _) =>
             ApplyQuickAddThemeToDatePickerPopup(FloatingNoteDate);
-        FloatingNoteText.TextChanged += (_, _) => ClearNoteFieldError(FloatingNoteTextError);
+        FloatingNoteText.TextChanged += (_, _) =>
+        {
+            ClearNoteFieldError(FloatingNoteTextError);
+            ClearGenericQuickAddSaveFailureMessage();
+        };
+        FloatingTags.SelectionChanged += (_, _) => ClearGenericQuickAddSaveFailureMessage();
+        FloatingManageReminderRules.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
+            {
+                args.Handled = true;
+            }
+        };
         FloatingManageReminderRules.Click += (_, _) => OpenFloatingReminderRulesEditor();
+        FloatingAddNote.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
+            {
+                args.Handled = true;
+            }
+        };
         FloatingAddNote.Click += (_, _) => AddNote();
         FloatingNoteEntry.IsVisibleChanged += (_, args) =>
         {
@@ -797,6 +859,12 @@ public sealed partial class FloatingWindow : Window
         {
             if (args.Key is not (Key.Space or Key.Enter) || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)
             {
+                return;
+            }
+
+            if (args.IsRepeat)
+            {
+                args.Handled = true;
                 return;
             }
 
@@ -1301,16 +1369,26 @@ public sealed partial class FloatingWindow : Window
         }
         else
         {
+            var tagsById = new Dictionary<string, TagRecord>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tag in snapshot.Settings.Tags)
+            {
+                tagsById[tag.Id] = tag;
+            }
+
             foreach (var note in snapshot.VisibleActiveNotes)
             {
                 var reminderSummary = NoteReminderSummary(snapshot.Settings, note, nowUtc);
+                var tagSignature = string.Join(",", note.TagIds.Select(id =>
+                    tagsById.TryGetValue(id, out var tag)
+                        ? $"{id}\u001d{tag.Name}\u001d{tag.Color ?? string.Empty}"
+                        : id));
                 entries.Add(string.Join("\u001e", new[]
                 {
                     note.Id,
                     note.Text,
                     note.Date ?? string.Empty,
                     note.IsCompleted.ToString(),
-                    string.Join(",", note.TagIds),
+                    tagSignature,
                     reminderSummary,
                     _noteCardErrors.TryGetValue(note.Id, out var error) ? error : string.Empty
                 }));
@@ -1650,11 +1728,15 @@ public sealed partial class FloatingWindow : Window
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
     {
         var modifiers = MainShortcutInput.ResolveModifiers(args);
-        if (IsEnabled && !FloatingTags.IsPopupOpen && !FloatingNoteDate.IsDropDownOpen && !IsNoteOverflowMenuOpen &&
+        if (IsEnabled && _quickAddExpanded && !FloatingTags.IsPopupOpen && !FloatingNoteDate.IsDropDownOpen && !IsNoteOverflowMenuOpen &&
             modifiers == ModifierKeys.Control && args.Key == Key.Enter && FloatingNoteText.IsKeyboardFocusWithin)
         {
-            AddNote();
             args.Handled = true;
+            if (!args.IsRepeat)
+            {
+                AddNote();
+            }
+
             return;
         }
         if (modifiers == ModifierKeys.Control &&
@@ -1696,10 +1778,21 @@ public sealed partial class FloatingWindow : Window
 
         if (args.Key != Key.Escape ||
             modifiers != ModifierKeys.None ||
-            !_searchExpanded && string.IsNullOrWhiteSpace(_desktopWorkspace.Snapshot.Filter.NoteSearch) ||
             FloatingTags.IsPopupOpen ||
             FloatingNoteDate.IsDropDownOpen ||
             IsNoteOverflowMenuOpen)
+        {
+            return;
+        }
+
+        if (_quickAddExpanded && !FloatingNoteSearchSlot.IsKeyboardFocusWithin)
+        {
+            SetQuickAddExpanded(false, immediate: true);
+            args.Handled = true;
+            return;
+        }
+
+        if (!_searchExpanded && string.IsNullOrWhiteSpace(_desktopWorkspace.Snapshot.Filter.NoteSearch))
         {
             return;
         }
@@ -1979,61 +2072,122 @@ public sealed partial class FloatingWindow : Window
 
     private void AddNote()
     {
-        ClearNoteFieldErrors();
-        var validations = new List<(TextBlock Error, string Message, Control Source)>();
-        if (string.IsNullOrWhiteSpace(FloatingNoteText.Text))
+        if (_submittingQuickAdd || !_quickAddExpanded)
         {
-            validations.Add((FloatingNoteTextError, "请先写下便签内容。", FloatingNoteText));
-        }
-
-        if (FloatingNoteDate.SelectedDate is null)
-        {
-            validations.Add((FloatingNoteDateError, "请选择便签日期。", FloatingNoteDate));
-        }
-
-        if (validations.Count > 0)
-        {
-            foreach (var (error, message, source) in validations)
-            {
-                ShowNoteValidationError(error, message, source);
-            }
-
-            SetNoteMessage(validations[0].Message);
-            FloatingNotesCommandScroller.UpdateLayout();
-            validations[0].Source.Focus();
-            BringQuickAddFieldAndErrorIntoView(validations[0].Source, validations[0].Error);
             return;
         }
 
-        var result = _desktopWorkspace.Apply(new SaveNoteChange(
-            null,
-            FloatingNoteText.Text,
-            FloatingNoteDate.SelectedDate,
-            false,
-            FloatingTags.SelectedTagIds.ToArray(),
-            _floatingReminderRules));
-        if (!result.Succeeded)
+        _submittingQuickAdd = true;
+        try
         {
-            SetNoteMessage($"保存失败：{result.Error}");
-            if (result.ReminderRuleErrorTarget != ReminderRuleEditingErrorTarget.None)
+            ClearNoteFieldErrors();
+            var validations = new List<(TextBlock Error, string Message, Control Source)>();
+            if (string.IsNullOrWhiteSpace(FloatingNoteText.Text))
             {
-                OpenFloatingReminderRulesEditor(
-                    result.ReminderRuleErrorTarget,
-                    result.Error);
+                validations.Add((FloatingNoteTextError, "请先写下便签内容。", FloatingNoteText));
             }
+
+            if (FloatingNoteDate.SelectedDate is null)
+            {
+                validations.Add((FloatingNoteDateError, "请选择便签日期。", FloatingNoteDate));
+            }
+
+            if (validations.Count > 0)
+            {
+                foreach (var (error, message, source) in validations)
+                {
+                    ShowNoteValidationError(error, message, source);
+                }
+
+                SetNoteMessage(validations[0].Message);
+                FloatingNotesCommandScroller.UpdateLayout();
+                validations[0].Source.Focus();
+                BringQuickAddFieldAndErrorIntoView(validations[0].Source, validations[0].Error);
+                return;
+            }
+
+            var result = _desktopWorkspace.Apply(new SaveNoteChange(
+                null,
+                FloatingNoteText.Text,
+                FloatingNoteDate.SelectedDate,
+                false,
+                FloatingTags.SelectedTagIds.ToArray(),
+                _floatingReminderRules));
+            if (!result.Succeeded)
+            {
+                SetNoteMessage($"保存失败：{result.Error}");
+                if (result.ReminderRuleErrorTarget != ReminderRuleEditingErrorTarget.None)
+                {
+                    ShowNoteValidationError(FloatingReminderMessage, result.Error, FloatingManageReminderRules);
+                    FloatingNotesCommandScroller.UpdateLayout();
+                    FloatingManageReminderRules.Focus();
+                    BringQuickAddFieldAndErrorIntoView(FloatingManageReminderRules, FloatingReminderMessage);
+                    OpenFloatingReminderRulesEditor(
+                        result.ReminderRuleErrorTarget,
+                        result.Error);
+                }
+                else
+                {
+                    FloatingNotesCommandScroller.UpdateLayout();
+                    FocusQuickAddWithoutAutoScroll(FloatingNoteText);
+                    BringQuickAddElementIntoView(FloatingNoteMessage);
+                }
+                return;
+            }
+
+            SetQuickAddExpanded(false, immediate: true);
+        }
+        finally
+        {
+            _submittingQuickAdd = false;
+        }
+    }
+
+    private void ClearGenericQuickAddSaveFailureMessage()
+    {
+        if (FloatingNoteMessage.Text.StartsWith("保存失败：", StringComparison.Ordinal))
+        {
+            SetNoteMessage(string.Empty);
+        }
+    }
+
+    private void FocusQuickAddWithoutAutoScroll(FrameworkElement target)
+    {
+        RequestBringIntoViewEventHandler suppressScroll = (_, args) => args.Handled = true;
+        target.AddHandler(FrameworkElement.RequestBringIntoViewEvent, suppressScroll);
+        try
+        {
+            target.Focus();
+            Keyboard.Focus(target);
+        }
+        finally
+        {
+            target.RemoveHandler(FrameworkElement.RequestBringIntoViewEvent, suppressScroll);
+        }
+    }
+
+    private void BringQuickAddElementIntoView(FrameworkElement element)
+    {
+        if (!FloatingNoteEntry.IsVisible || !element.IsVisible)
+        {
             return;
         }
 
-        FloatingNoteText.Clear();
-        _dateDirty = false;
-        _settingDefaultDate = true;
-        FloatingNoteDate.SelectedDate = _desktopWorkspace.Snapshot.BeijingNow.Date;
-        _settingDefaultDate = false;
-        _floatingReminderRules = Array.Empty<ReminderRule>();
-        UpdateFloatingReminderRulesSummary();
-        ClearNoteFieldErrors();
-        SetNoteMessage(string.Empty);
-        SetQuickAddExpanded(false);
+        FloatingNotesCommandScroller.UpdateLayout();
+        var rect = element
+            .TransformToAncestor(FloatingNoteFields)
+            .TransformBounds(new Rect(new Point(0, 0), element.RenderSize));
+        var offset = FloatingNotesCommandScroller.VerticalOffset;
+        if (rect.Top < offset)
+        {
+            offset = rect.Top;
+        }
+        if (rect.Bottom > offset + FloatingNotesCommandScroller.ViewportHeight)
+        {
+            offset = rect.Bottom - FloatingNotesCommandScroller.ViewportHeight;
+        }
+
+        FloatingNotesCommandScroller.ScrollToVerticalOffset(offset);
     }
 
     private void OpenFloatingReminderRulesEditor(
@@ -2044,18 +2198,28 @@ public sealed partial class FloatingWindow : Window
             _floatingReminderRules,
             _desktopWorkspace.Clock,
             initialErrorTarget: initialErrorTarget,
-            initialError: initialError)
+            initialError: initialError,
+            assetRoot: _assetRoot)
         {
             Owner = this
         };
-        if (editor.ShowDialog() != true)
+        if (editor.ShowDialog() == true)
         {
-            return;
+            _floatingReminderRules = Array.AsReadOnly(editor.ResultRules.ToArray());
+            UpdateFloatingReminderRulesSummary();
+            ClearNoteFieldError(FloatingReminderMessage);
+            ClearGenericQuickAddSaveFailureMessage();
         }
 
-        _floatingReminderRules = Array.AsReadOnly(editor.ResultRules.ToArray());
-        UpdateFloatingReminderRulesSummary();
-        ClearNoteFieldError(FloatingReminderMessage);
+        if (_quickAddExpanded && FloatingManageReminderRules.IsVisible && FloatingManageReminderRules.IsEnabled)
+        {
+            FloatingManageReminderRules.Focus();
+            Keyboard.Focus(FloatingManageReminderRules);
+            if (FloatingReminderMessage.IsVisible)
+            {
+                BringQuickAddFieldAndErrorIntoView(FloatingManageReminderRules, FloatingReminderMessage);
+            }
+        }
     }
 
     private void UpdateFloatingReminderRulesSummary()

@@ -266,6 +266,8 @@ public sealed partial class FloatingWindow
             commands["SecondaryCapsuleBrush"] = ThemeBrush("LavenderMistBrush");
             commands["SecondaryCapsuleBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
             commands["SecondaryCapsuleHoverBrush"] = ThemeBrush("FloatingDuskSurfaceBrush");
+            commands["SecondaryCapsuleHoverBorderBrush"] = ThemeBrush("PlatformIndigoBrush");
+            commands["SecondaryCapsulePressedBrush"] = ThemeBrush("MainCoastTintBrush");
             commands["InkBrush"] = ThemeBrush("DuskInkBrush");
             commands["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
             commands["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
@@ -353,22 +355,68 @@ public sealed partial class FloatingWindow
         FloatingNotesStatusHost.Visibility = fixedAtBottom ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ApplyNotesDuskScopeBrushes(ResourceDictionary scope)
+    {
+        // #388/#399：便签页搜索与快速新增作用域统一接入暮蓝/珠光语义；
+        // 显式保留 CanvasBrush、ControlBorderBrush、OverlaySurfaceBrush、OverlayBorderBrush、
+        // MainActionFocusBrush 与 DangerBrush 以维持跨窗共享浮层/色块/焦点/错误边界契约，
+        // 高对比与切回倒计时页时恢复应用原色。
+        scope["InputSlotBrush"] = ThemeBrush("PearlBrush");
+        scope["InputSlotBorderBrush"] = ThemeBrush("MainCoastFieldBrush");
+        scope["InputSlotHoverBorderBrush"] = ThemeBrush("EnamelTopBrush");
+        scope["InkBrush"] = ThemeBrush("DuskInkBrush");
+        scope["BodyBrush"] = ThemeBrush("DuskInkBrush");
+        scope["MutedBrush"] = ThemeBrush("MainCoastMutedBrush");
+        scope["PeachLineBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+        scope["SecondaryCapsuleBrush"] = ThemeBrush("LavenderMistBrush");
+        scope["SecondaryCapsuleBorderBrush"] = ThemeBrush("FloatingCoastRuleBrush");
+        scope["SecondaryCapsuleHoverBrush"] = ThemeBrush("FloatingDuskSurfaceBrush");
+        scope["SecondaryCapsuleHoverBorderBrush"] = ThemeBrush("PlatformIndigoBrush");
+        scope["SecondaryCapsulePressedBrush"] = ThemeBrush("MainCoastTintBrush");
+        scope["OverlayHoverBrush"] = ThemeBrush("LavenderMistBrush");
+        scope["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+        scope["ActiveHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
+        scope["SegmentSelectedBrush"] = ThemeBrush("LavenderMistBrush");
+        scope["SegmentSelectedForegroundBrush"] = ThemeBrush("DuskInkBrush");
+    }
+
     private void ApplyNotesSearchAndRowsPalette(bool duskNotes, bool contrast)
     {
-        // #388：便签搜索槽与无结果空态按钮统一接入暮蓝/珠光语义；
-        // 输入槽三枚画刷同步写入各快速新增作用域，保持资源引用一致性并在高对比下退回系统色。
-        var inputBg = duskNotes ? ThemeBrush("PearlBrush") : ApplicationThemeBrush("InputSlotBrush");
-        var inputBorder = duskNotes ? ThemeBrush("MainCoastFieldBrush") : ApplicationThemeBrush("InputSlotBorderBrush");
-        var inputHoverBorder = duskNotes ? ThemeBrush("EnamelTopBrush") : ApplicationThemeBrush("InputSlotHoverBorderBrush");
-        foreach (var scope in QuickAddThemeResourceScopes())
-        {
-            scope["InputSlotBrush"] = inputBg;
-            scope["InputSlotBorderBrush"] = inputBorder;
-            scope["InputSlotHoverBorderBrush"] = inputHoverBorder;
-        }
-
         if (duskNotes)
         {
+            foreach (var scope in QuickAddThemeResourceScopes())
+            {
+                ApplyNotesDuskScopeBrushes(scope);
+            }
+
+            if (PickerTemplateParts.GetCalendar(FloatingNoteDate) is { } calendar)
+            {
+                calendar.Resources["MainActionBrush"] = ThemeBrush("EnamelBaseBrush");
+            }
+
+            FloatingNoteEntry.Background = ThemeBrush("PearlBrush");
+            FloatingNoteEntry.BorderBrush = ThemeBrush("FloatingCoastRuleBrush");
+            FloatingQuickAddTopShell.Background = ThemeBrush("PearlBrush");
+            FloatingQuickAddShortMarker.Background = ThemeBrush("EnamelBaseBrush");
+            FloatingNoteActionRow.Background = ThemeBrush("PearlBrush");
+            FloatingNoteActionRow.BorderBrush = ThemeBrush("FloatingCoastRuleBrush");
+
+            var noteFields = FloatingNoteFields.Resources;
+            noteFields["FloatingNoteInputTextBrush"] = ThemeBrush("DuskInkBrush");
+            noteFields["FloatingMutedBrush"] = ThemeBrush("MainCoastMutedBrush");
+            noteFields["FloatingErrorBrush"] = ThemeBrush("DangerBrush");
+
+            var addPrimary = FloatingAddNote.Resources;
+            addPrimary["MainActionGradientBrush"] = ThemeBrush("FloatingEnamelBrush");
+            addPrimary["MainActionBrush"] = ThemeBrush("EnamelBaseBrush");
+            addPrimary["MainActionHoverGradientBrush"] = ThemeBrush("EnamelTopBrush");
+            addPrimary["MainActionHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
+            addPrimary["MainActionPressedBrush"] = ThemeBrush("MainEnamelFootBrush");
+            addPrimary["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
+            addPrimary["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+
+            FloatingNotesCommandScroller.Resources["FloatingMutedBrush"] = ThemeBrush("MainCoastMutedBrush");
+
             var inputRow = FloatingNoteSearchInputRow.Resources;
             inputRow["FloatingNoteInputTextBrush"] = ThemeBrush("DuskInkBrush");
             inputRow["FloatingMutedBrush"] = ThemeBrush("MainCoastMutedBrush");
@@ -405,6 +453,28 @@ public sealed partial class FloatingWindow
         }
         else
         {
+            if (_activeTheme is { } theme)
+            {
+                ApplyQuickAddThemeResources(theme);
+            }
+
+            if (PickerTemplateParts.GetCalendar(FloatingNoteDate) is { } calendar)
+            {
+                calendar.Resources.Remove("MainActionBrush");
+            }
+
+            var borderKey = _activeTheme?.BorderBrushKey ?? "FloatingDayBorderBrush";
+            FloatingNoteEntry.Background = ThemeBrush("PanelBrush");
+            FloatingNoteEntry.BorderBrush = ThemeBrush(borderKey);
+            FloatingQuickAddTopShell.Background = ThemeBrush("PanelBrush");
+            FloatingQuickAddShortMarker.Background = ThemeBrush("FloatingHeaderDangerBrush");
+            FloatingNoteActionRow.Background = ThemeBrush("PanelBrush");
+            FloatingNoteActionRow.BorderBrush = ThemeBrush(borderKey);
+
+            FloatingNoteFields.Resources.Clear();
+            FloatingAddNote.Resources.Clear();
+            FloatingNotesCommandScroller.Resources.Remove("FloatingMutedBrush");
+
             FloatingNoteSearchInputRow.Resources.Clear();
             FloatingNoteSearchClear.Resources.Clear();
             FloatingNoteSearchHint.Resources.Clear();

@@ -2291,7 +2291,7 @@ $dayRasterComponentFiles = @(
     'component-day-card-blank.png',
     'component-day-mascots.png'
 )
-$coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png')
+$coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png', 'dusk-spring.png', 'dusk-autumn.png', 'dusk-winter.png')
 foreach ($file in $coastLayers) {
     $source = Join-Path $PSScriptRoot "assets\floating-plush\$file"
     $copy = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"

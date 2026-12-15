@@ -147,6 +147,8 @@ internal static partial class FloatingDuskScenario
         Check(() => VerifyCalendarFooter(folder));
         Check(() => VerifyArrival(folder, theme));
         Check(() => VerifyPrivacyAcrossPresentations(folder));
+        Check(() => VerifySeasons(folder, theme, w => w.ArrivalClock is null &&
+            !w.ArrivalLights.HasAnimatedProperties && w.ArrivalLights.Opacity == 0));
         if (failures.Count != 0) throw new AggregateException(failures);
         VerifyList(fixture, folder);
         return (true, "工作日暮色");

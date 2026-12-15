@@ -17,6 +17,9 @@ $expectedBuildAssets = @(
     'assets\floating-plush\dusk-mymelody.png=>app\assets\floating-plush\dusk-mymelody.png',
     'assets\floating-plush\dusk-kuromi.png=>app\assets\floating-plush\dusk-kuromi.png',
     'assets\floating-plush\dusk-petals.png=>app\assets\floating-plush\dusk-petals.png',
+    'assets\floating-plush\dusk-spring.png=>app\assets\floating-plush\dusk-spring.png',
+    'assets\floating-plush\dusk-autumn.png=>app\assets\floating-plush\dusk-autumn.png',
+    'assets\floating-plush\dusk-winter.png=>app\assets\floating-plush\dusk-winter.png',
     'assets\main-decorations\main-countdown-scene-day.png=>app\assets\main-decorations\main-countdown-scene-day.png',
     'assets\main-decorations\main-notes-scene-day.png=>app\assets\main-decorations\main-notes-scene-day.png',
     'holiday-data\2026.json=>app\holiday-data\2026.json',
@@ -39,7 +42,10 @@ $expectedFloatingPlushAssets = @(
     'assets\floating-plush\dusk-cinnamoroll.png',
     'assets\floating-plush\dusk-mymelody.png',
     'assets\floating-plush\dusk-kuromi.png',
-    'assets\floating-plush\dusk-petals.png'
+    'assets\floating-plush\dusk-petals.png',
+    'assets\floating-plush\dusk-spring.png',
+    'assets\floating-plush\dusk-autumn.png',
+    'assets\floating-plush\dusk-winter.png'
 )
 
 Assert-Equal 1 $releaseContract.ContractVersion 'Release contract exposes version one'
@@ -53,7 +59,7 @@ Assert-Equal $false ('assets\floating-plush\SOURCES.md' -in @($releaseContract.I
 Assert-Equal $false ('tools\Countdown.BuildPreflight.psm1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight helper stays out of the office package'
 Assert-Equal $false ('tools\Test-CountdownBuildPreflight.ps1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight entry point stays out of the office package'
 Assert-Equal $false ('DESIGN.md' -in @($releaseContract.PackageFiles)) 'Design contract stays in the repository, outside the office package'
-Assert-Equal 20 @($releaseContract.BuildAssets).Count 'Release contract declares twenty explicit application asset mappings'
+Assert-Equal 23 @($releaseContract.BuildAssets).Count 'Release contract declares twenty-three explicit application asset mappings'
 Assert-Equal 0 @($releaseContract.BuildAssets | Where-Object { $_.PSObject.Properties.Name -contains 'SHA256' }).Count 'Build asset mappings carry no static SHA-256 pins'
 foreach ($removedProperty in @('IntegrityHashes', 'PackageTrustRoots', 'BuildInputFiles', 'SourceBuildFiles')) {
     Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains $removedProperty) "Release contract exposes no retired manual list: $removedProperty"

@@ -52,7 +52,8 @@ internal static class MainCoastScenario
     {
         var coast = RunCoast(theme, assetRoot);
         var addEdit = MainCountdownAddEditErrorScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed)
+        var notesBrowse = MainNotesCoastBrowseScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed && notesBrowse.Passed)
         {
             return (true, string.Empty);
         }
@@ -60,6 +61,7 @@ internal static class MainCoastScenario
         var parts = new List<string>();
         if (!coast.Passed) parts.Add(coast.Explanation);
         if (!addEdit.Passed) parts.Add($"add-edit-error: {addEdit.Explanation}");
+        if (!notesBrowse.Passed) parts.Add($"notes-coast-browse: {notesBrowse.Explanation}");
         return (false, string.Join(" | ", parts));
     }
 

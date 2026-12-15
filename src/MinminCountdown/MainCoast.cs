@@ -104,6 +104,34 @@ internal sealed class MainCoast(string root, DiagnosticLogger logger)
 
 public sealed partial class MainWindow
 {
+    private static readonly SolidColorBrush DuskNoteSelectionFillBrush = FreezeBrush(0xFF, 0xE5, 0xDF, 0xFD);
+    private static readonly SolidColorBrush DuskNoteSelectionRailBrush = FreezeBrush(0xFF, 0x63, 0x54, 0x95);
+    private static readonly SolidColorBrush DuskSegmentBadgeActiveBrush = FreezeBrush(0xFF, 0xD5, 0xCC, 0xF3);
+    private static readonly TextDecorationCollection DuskCompletedNoteStrikeDecoration = CreateDuskStrikeDecoration();
+
+    private static SolidColorBrush FreezeBrush(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static TextDecorationCollection CreateDuskStrikeDecoration()
+    {
+        var pen = new Pen(FreezeBrush(0x80, 0x59, 0x56, 0x75), 1);
+        pen.Freeze();
+        var decoration = new TextDecoration(
+            TextDecorationLocation.Strikethrough,
+            pen,
+            0,
+            TextDecorationUnit.FontRecommended,
+            TextDecorationUnit.Pixel);
+        decoration.Freeze();
+        var collection = new TextDecorationCollection { decoration };
+        collection.Freeze();
+        return collection;
+    }
+
     // Keep the management palette local. Do not recolor floating or secondary windows.
     private void ApplyCoastPalette()
     {
@@ -114,6 +142,17 @@ public sealed partial class MainWindow
             if (contrast) Resources.Remove(role);
             else Resources[role] = app.TryFindResource(source)
                 ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
+        }
+        void Set(string role, object value)
+        {
+            if (contrast) Resources.Remove(role);
+            else Resources[role] = value;
+        }
+        void KeepApp(FrameworkElement target, string key)
+        {
+            if (contrast) target.Resources.Remove(key);
+            else target.Resources[key] = app.TryFindResource(key)
+                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{key}”资源。", key);
         }
         Map("InkBrush", "DuskInkBrush");
         Map("BodyBrush", "PlatformIndigoBrush");
@@ -140,11 +179,29 @@ public sealed partial class MainWindow
         Map("InlineActionDangerBrush", "DuskDangerBrush");
         Map("InlineActionDangerColor", "DuskDangerColor");
         Map("CardBrush", "PearlBrush");
+        Map("CardAltBrush", "MainCoastCeramicBrush");
+        Map("CanvasBrush", "PearlBrush");
+        Map("SuccessBrush", "PlatformIndigoBrush");
         Map("StatusBarBrush", "LavenderMistBrush");
         Map("BackgroundBrush", "LavenderMistBrush");
         Map("PeachLineBrush", "MainCoastEdgeBrush");
         Map("PinkTintSoftBrush", "MainCoastCeramicBrush");
         Map("PinkTintBrush", "MainCoastTintBrush");
         Map("EmptyStateHaloBrush", "PearlBrush");
+        // Notes workspace dusk-coast local roles (keep global warm tokens untouched).
+        Map("NoteBrush", "PearlBrush");
+        Map("NoteWhiteBrush", "PearlBrush");
+        Map("NoteLineBrush", "MainCoastEdgeBrush");
+        Map("NoteTimelineBrush", "MainCoastEdgeBrush");
+        Set("NoteActiveRailBrush", DuskNoteSelectionRailBrush);
+        Map("NoteCompletedRailBrush", "MainCoastMutedBrush");
+        Set("PeachTintBrush", DuskNoteSelectionFillBrush);
+        Set("PeachRailBrush", DuskNoteSelectionRailBrush);
+        Set("PeachBadgeBrush", DuskSegmentBadgeActiveBrush);
+        Map("PeachBadgeMutedBrush", "LavenderMistBrush");
+        Set("CompletedNoteStrikeDecoration", DuskCompletedNoteStrikeDecoration);
+        // Preserve the saved 4-color tag creation swatches inside TagManagerPopup.
+        KeepApp(NewTagColorPeach, "PeachBadgeBrush");
+        KeepApp(NewTagColorNoteYellow, "NoteBrush");
     }
 }

@@ -1143,9 +1143,9 @@ internal static partial class ValidationExercises
                         "#227：主便签行只保留编辑和删除，不再重复显示更多菜单。");
                     var summaries = VisualDescendants<TextBlock>(card).Where(text => AutomationProperties.GetAutomationId(text) ==
                         MainWindow.NoteCardReminderSummaryAutomationId).ToArray();
-                    Must(Math.Abs(body.FontSize - (double)main.FindResource("TypeCaptionFontSize")) <= 0.01 &&
-                         summaries.Length == 1 && summaries.All(text => text.IsVisible && text.FontSize <= body.FontSize),
-                        "#227/#237：便签正文使用管理窗降一档后的 caption 阶梯，提醒摘要不得大于正文。");
+                    Must(body.FontSize >= (double)main.FindResource("TypeBodyFontSize") - 0.01 &&
+                         summaries.Length == 1 && summaries.All(text => text.IsVisible && text.FontSize < body.FontSize),
+                        "#227/#237/#391：便签正文优先使用主阅读字号，提醒摘要清晰小于正文。");
                     var delete = buttons.Single(button => Equals(button.Content, "删除"));
                     Must(delete.Foreground is SolidColorBrush foreground && foreground.Color == (Color)main.FindResource("InlineActionDangerColor") &&
                          delete.BorderBrush is SolidColorBrush borderBrush && borderBrush.Color.A == 0 &&

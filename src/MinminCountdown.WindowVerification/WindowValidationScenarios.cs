@@ -19,7 +19,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
   // Expected layout values come from DESIGN.md, not from product-private constants.
   private const double CountdownRemainingColumnWidth = 228;
   private const double CountdownRemainingUnitFontSize = 13;
-  private const double NoteCardBodyLineHeight = 18;
+  private const double NoteCardBodyLineHeight = 23;
   private const double CalendarIndexNoteCardWidth = 319;
   private readonly MainWindow window;
   private readonly DesktopWorkspace? desktopWorkspace;

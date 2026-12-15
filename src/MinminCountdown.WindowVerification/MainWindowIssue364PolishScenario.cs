@@ -542,8 +542,8 @@ internal static class MainWindowIssue364PolishScenario
               sharedDecoration[0].Pen is { } pen && pen.IsFrozen && Math.Abs(pen.Thickness - 1) <= 0.01 &&
               sharedDecoration[0].PenThicknessUnit.ToString() == "Pixel" &&
               pen.Brush is SolidColorBrush brush && brush.IsFrozen && brush.Color.A == 128 &&
-              brush.Color.R == 0x7A && brush.Color.G == 0x4B && brush.Color.B == 0x3A,
-            "已完成正文应共享冻结的 1 DIP 半透明暖灰棕像素对齐删除线", failures);
+              brush.Color.R == 0x59 && brush.Color.G == 0x56 && brush.Color.B == 0x75,
+            "已完成正文应共享冻结的 1 DIP 半透明暮色细像素对齐删除线", failures);
 
         foreach (var countdown in workspace.Snapshot.Settings.Countdowns.ToArray())
         {

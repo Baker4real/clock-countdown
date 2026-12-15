@@ -231,11 +231,54 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _statusPointerInside;
     private bool _statusSuccessHoldFinished;
 
+    private static readonly (string BrushKey, string Name)[] DefaultTagColorPalette =
+    [
+        ("TagBrush", "暖白色"),
+        ("PeachBadgeBrush", "蜜桃色"),
+        ("NoteBrush", "便签黄色"),
+        ("ExpiredBrush", "珊瑚色")
+    ];
+
     private static readonly string[] DefaultTagColorBrushKeys =
-        ["TagBrush", "PeachBadgeBrush", "NoteBrush", "ExpiredBrush"];
+        DefaultTagColorPalette.Select(static item => item.BrushKey).ToArray();
 
     internal static IReadOnlyList<string> DefaultTagColors =>
         DefaultTagColorBrushKeys.Select(ApplicationTheme.DayHexFor).ToArray();
+
+    private static string DescribeTagColorName(string? hex)
+    {
+        var effective = string.IsNullOrWhiteSpace(hex)
+            ? ApplicationTheme.DayHexFor("TagBrush")
+            : hex.Trim();
+        foreach (var (brushKey, name) in DefaultTagColorPalette)
+        {
+            if (TagColorsEqual(effective, ApplicationTheme.DayHexFor(brushKey)))
+            {
+                return name;
+            }
+        }
+
+        return effective;
+    }
+
+    private static bool TagColorsEqual(string? leftHex, string? rightHex)
+    {
+        if (string.IsNullOrWhiteSpace(leftHex) || string.IsNullOrWhiteSpace(rightHex))
+        {
+            return false;
+        }
+
+        try
+        {
+            var left = (Color)ColorConverter.ConvertFromString(leftHex.Trim());
+            var right = (Color)ColorConverter.ConvertFromString(rightHex.Trim());
+            return left == right;
+        }
+        catch (FormatException)
+        {
+            return string.Equals(leftHex.Trim(), rightHex.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     private readonly DesktopWorkspace _desktopWorkspace;
     private readonly HolidayCalendar _calendar;
@@ -309,6 +352,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string? _filterTagsRenderSignature;
     private string? _tagManagerRenderSignature;
     private readonly List<TagManagerRowState> _tagManagerRowStates = [];
+    private readonly List<Action> _tagSelectorSummaryDetachers = [];
+    private bool _syncingMainTagSelectorSummary;
     private bool _committingTagRename;
     private bool _restoringTagRenameFocus;
     private bool _suppressTagRenameOnClose;
@@ -1603,6 +1648,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             _desktopWorkspace.UndoChanged -= OnMainUndoChanged;
             _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
             _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
+            foreach (var detach in _tagSelectorSummaryDetachers)
+            {
+                detach();
+            }
+            _tagSelectorSummaryDetachers.Clear();
         };
         NoteSearch.TextChanged += (_, _) => OnNoteSearchTextChanged();
         ClearNoteSearchButton.Click += (_, _) => ClearNoteSearchFromToolbar();
@@ -1643,6 +1693,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         BindNotesSegment(CompletedNotesSegment, showCompleted: true);
         CountdownTags.CreateRequested += CreateTagFromSelector;
         NoteTags.CreateRequested += CreateTagFromSelector;
+        AttachMainTagSelectorSummaryFormatting(CountdownTags);
+        AttachMainTagSelectorSummaryFormatting(NoteTags);
         NewTagInput.TextChanged += (_, _) => ClearNewTagError();
         foreach (var radio in NewTagColorRadios())
         {
@@ -4665,15 +4717,66 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             UiAccessibility.MarkLive(rowError);
 
             var swatch = TagColorSwatch.Create(this, tag, "TagManagerColorSwatch");
-            swatch.Margin = new Thickness(0, 0, 8, 0);
+            var currentColorName = DescribeTagColorName(tag.Color);
+            var colorButtonStyle = MainContentProjection.TryFindResource("MainTagRowSwatchButton") as Style
+                ?? throw new ResourceReferenceKeyNotFoundException("未找到“MainTagRowSwatchButton”资源。", "MainTagRowSwatchButton");
+            var colorButton = UiAccessibility.Name(
+                new Button
+                {
+                    Content = swatch,
+                    Style = colorButtonStyle,
+                    Margin = new Thickness(0, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                },
+                $"更改标签 {tag.Name} 颜色");
+            AutomationProperties.SetHelpText(colorButton, $"当前颜色：{currentColorName}，按回车或点击展开色板");
+
+            var colorChoiceStyle = MainContentProjection.TryFindResource("MainTagColorChoiceToggle") as Style
+                ?? throw new ResourceReferenceKeyNotFoundException("未找到“MainTagColorChoiceToggle”资源。", "MainTagColorChoiceToggle");
+            var colorPalettePanel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Margin = new Thickness(30, 6, 0, 2),
+                Visibility = Visibility.Collapsed
+            };
+            var paletteCaption = new TextBlock
+            {
+                Text = $"颜色 · {currentColorName}",
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            paletteCaption.SetResourceReference(TextBlock.FontSizeProperty, "TypeCaptionFontSize");
+            paletteCaption.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            colorPalettePanel.Children.Add(paletteCaption);
+
+            var colorChoices = new List<ToggleButton>(DefaultTagColorPalette.Length);
+            var colorHexes = new List<string>(DefaultTagColorPalette.Length);
+            foreach (var (brushKey, colorName) in DefaultTagColorPalette)
+            {
+                var hex = ApplicationTheme.DayHexFor(brushKey);
+                var choice = UiAccessibility.Name(
+                    new ToggleButton
+                    {
+                        Style = colorChoiceStyle,
+                        Background = TagColorSwatch.TryParseBrush(hex),
+                        IsChecked = !string.IsNullOrWhiteSpace(tag.Color) && TagColorsEqual(tag.Color, hex),
+                        Tag = hex
+                    },
+                    $"将标签 {tag.Name} 设为{colorName}");
+                colorChoices.Add(choice);
+                colorHexes.Add(hex);
+                colorPalettePanel.Children.Add(choice);
+            }
+
             var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetRow(swatch, 0);
-            Grid.SetColumn(swatch, 0);
+            Grid.SetRow(colorButton, 0);
+            Grid.SetColumn(colorButton, 0);
             Grid.SetRow(name, 0);
             Grid.SetColumn(name, 1);
             Grid.SetRow(delete, 0);
@@ -4681,14 +4784,90 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             Grid.SetRow(rowError, 1);
             Grid.SetColumn(rowError, 0);
             Grid.SetColumnSpan(rowError, 3);
-            row.Children.Add(swatch);
+            Grid.SetRow(colorPalettePanel, 2);
+            Grid.SetColumn(colorPalettePanel, 0);
+            Grid.SetColumnSpan(colorPalettePanel, 3);
+            row.Children.Add(colorButton);
             row.Children.Add(name);
             row.Children.Add(delete);
             row.Children.Add(rowError);
+            row.Children.Add(colorPalettePanel);
 
-            var entry = new TagManagerRowState(tagId, row, name, delete, rowError);
+            var entry = new TagManagerRowState(
+                tagId,
+                row,
+                colorButton,
+                name,
+                delete,
+                rowError,
+                colorPalettePanel,
+                colorChoices.ToArray());
             _tagManagerRowStates.Add(entry);
             TagManagerRows.Children.Add(row);
+
+            colorButton.Click += (_, _) =>
+            {
+                if (entry.Detached)
+                {
+                    return;
+                }
+
+                var willOpen = entry.ColorPalettePanel.Visibility != Visibility.Visible;
+                foreach (var other in _tagManagerRowStates)
+                {
+                    if (!other.Detached)
+                    {
+                        other.ColorPalettePanel.Visibility = Visibility.Collapsed;
+                    }
+                }
+
+                entry.ColorPalettePanel.Visibility = willOpen ? Visibility.Visible : Visibility.Collapsed;
+                if (willOpen)
+                {
+                    var targetChoice = entry.ColorChoices.FirstOrDefault(item => item.IsChecked == true)
+                        ?? entry.ColorChoices[0];
+                    targetChoice.Focus();
+                    Keyboard.Focus(targetChoice);
+                }
+                else
+                {
+                    entry.ColorButton.Focus();
+                    Keyboard.Focus(entry.ColorButton);
+                }
+            };
+
+            for (var choiceIndex = 0; choiceIndex < colorChoices.Count; choiceIndex++)
+            {
+                var choice = colorChoices[choiceIndex];
+                var chosenHex = colorHexes[choiceIndex];
+                var capturedIndex = choiceIndex;
+                choice.KeyDown += (_, args) =>
+                {
+                    if (entry.Detached)
+                    {
+                        return;
+                    }
+
+                    if (args.Key is Key.Left or Key.Up or Key.Right or Key.Down)
+                    {
+                        var delta = args.Key is Key.Left or Key.Up ? -1 : 1;
+                        var next = entry.ColorChoices[(capturedIndex + delta + entry.ColorChoices.Length) % entry.ColorChoices.Length];
+                        next.Focus();
+                        Keyboard.Focus(next);
+                        args.Handled = true;
+                    }
+                };
+                choice.Click += (_, _) =>
+                {
+                    if (entry.Detached)
+                    {
+                        return;
+                    }
+
+                    var pointerInitiated = choice.IsMouseOver;
+                    CommitTagColorChange(entry, chosenHex, pointerInitiated);
+                };
+            }
 
             name.TextChanged += (_, _) =>
             {
@@ -4847,6 +5026,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                                Mouse.LeftButton == MouseButtonState.Pressed;
         foreach (var candidate in _tagManagerRowStates)
         {
+            if (ReferenceEquals(target, candidate.ColorButton))
+            {
+                return new TagManagerFocusTarget(candidate.TagId, TagManagerRowControlKind.ColorButton, pointerInitiated);
+            }
+
             if (ReferenceEquals(target, candidate.Input))
             {
                 return new TagManagerFocusTarget(candidate.TagId, TagManagerRowControlKind.Input, pointerInitiated);
@@ -4861,6 +5045,80 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         return null;
     }
 
+    private void CommitTagColorChange(TagManagerRowState entry, string chosenHex, bool pointerInitiated)
+    {
+        if (entry.Detached ||
+            _committingTagRename ||
+            _restoringTagRenameFocus ||
+            _suppressTagRenameOnClose ||
+            _deletingTagInProgress)
+        {
+            return;
+        }
+
+        var currentTag = _desktopWorkspace.Snapshot.Settings.Tags.FirstOrDefault(
+            item => string.Equals(item.Id, entry.TagId, StringComparison.OrdinalIgnoreCase));
+        if (currentTag is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(currentTag.Color) && TagColorsEqual(currentTag.Color, chosenHex))
+        {
+            SyncRowColorChoiceChecks(entry, currentTag.Color);
+            entry.ColorPalettePanel.Visibility = Visibility.Collapsed;
+            ClearTagRowError(entry);
+            if (pointerInitiated)
+            {
+                KeyboardFocusPolicy.FocusFromPointer(entry.ColorButton);
+            }
+            else
+            {
+                entry.ColorButton.Focus();
+                Keyboard.Focus(entry.ColorButton);
+            }
+
+            return;
+        }
+
+        var focusTarget = new TagManagerFocusTarget(entry.TagId, TagManagerRowControlKind.ColorButton, pointerInitiated);
+        DesktopWorkspaceChangeResult result;
+        _committingTagRename = true;
+        try
+        {
+            result = _desktopWorkspace.Apply(new RenameTagChange(currentTag.Id, currentTag.Name, chosenHex));
+        }
+        finally
+        {
+            _committingTagRename = false;
+        }
+
+        if (result.Succeeded)
+        {
+            UiAccessibility.Announce(TagManagerMessage, string.Empty);
+            if (TagManagerPopup.IsOpen &&
+                !PopupMotionBehavior.IsClosing(TagManagerPopup) &&
+                !_suppressTagRenameOnClose)
+            {
+                RestoreTagManagerFocusAfterRebuild(focusTarget);
+            }
+
+            return;
+        }
+
+        SyncRowColorChoiceChecks(entry, currentTag.Color);
+        ShowTagRowError(entry, result.Error);
+    }
+
+    private static void SyncRowColorChoiceChecks(TagManagerRowState entry, string? persistedColor)
+    {
+        foreach (var choice in entry.ColorChoices)
+        {
+            var hex = choice.Tag as string;
+            choice.IsChecked = !string.IsNullOrWhiteSpace(persistedColor) && TagColorsEqual(persistedColor, hex);
+        }
+    }
+
     private void RestoreTagManagerFocusAfterRebuild(TagManagerFocusTarget focusTarget)
     {
         var rebuilt = _tagManagerRowStates.FirstOrDefault(
@@ -4870,9 +5128,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
-        Control targetControl = focusTarget.Kind == TagManagerRowControlKind.Input
-            ? rebuilt.Input
-            : rebuilt.DeleteButton;
+        Control targetControl = focusTarget.Kind switch
+        {
+            TagManagerRowControlKind.ColorButton => rebuilt.ColorButton,
+            TagManagerRowControlKind.Input => rebuilt.Input,
+            _ => rebuilt.DeleteButton
+        };
         _restoringTagRenameFocus = true;
         try
         {
@@ -4963,18 +5224,24 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 continue;
             }
 
-            if (tagsById.TryGetValue(entry.TagId, out var persisted) &&
-                !string.Equals(entry.Input.Text, persisted.Name, StringComparison.Ordinal))
+            if (tagsById.TryGetValue(entry.TagId, out var persisted))
             {
-                entry.Input.Text = persisted.Name;
+                if (!string.Equals(entry.Input.Text, persisted.Name, StringComparison.Ordinal))
+                {
+                    entry.Input.Text = persisted.Name;
+                }
+
+                SyncRowColorChoiceChecks(entry, persisted.Color);
             }
 
+            entry.ColorPalettePanel.Visibility = Visibility.Collapsed;
             ClearTagRowError(entry);
         }
     }
 
     private enum TagManagerRowControlKind
     {
+        ColorButton,
         Input,
         DeleteButton
     }
@@ -4989,23 +5256,299 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         internal TagManagerRowState(
             string tagId,
             Grid row,
+            Button colorButton,
             TextBox input,
             Button deleteButton,
-            TextBlock errorText)
+            TextBlock errorText,
+            StackPanel colorPalettePanel,
+            ToggleButton[] colorChoices)
         {
             TagId = tagId;
             Row = row;
+            ColorButton = colorButton;
             Input = input;
             DeleteButton = deleteButton;
             ErrorText = errorText;
+            ColorPalettePanel = colorPalettePanel;
+            ColorChoices = colorChoices;
         }
 
         internal string TagId { get; }
         internal Grid Row { get; }
+        internal Button ColorButton { get; }
         internal TextBox Input { get; }
         internal Button DeleteButton { get; }
         internal TextBlock ErrorText { get; }
+        internal StackPanel ColorPalettePanel { get; }
+        internal ToggleButton[] ColorChoices { get; }
         internal bool Detached { get; set; }
+    }
+
+    internal static string FormatTagSelectorSummary(
+        IReadOnlyList<string> selectedNames,
+        double availableTextWidthDip,
+        Func<string, double>? measureWidth = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectedNames);
+        if (selectedNames.Count == 0)
+        {
+            return "选择标签";
+        }
+
+        const int maxChars = 18;
+        bool Fits(string candidate) =>
+            candidate.Length <= maxChars &&
+            (measureWidth is null || availableTextWidthDip <= 0 || measureWidth(candidate) <= availableTextWidthDip);
+
+        static string TrimTo(string value, int limit)
+        {
+            if (limit <= 1)
+            {
+                return "…";
+            }
+
+            return value.Length <= limit ? value : value[..(limit - 1)] + "…";
+        }
+
+        string FitSingle(string value)
+        {
+            if (Fits(value))
+            {
+                return value;
+            }
+
+            var upper = Math.Min(value.Length, maxChars);
+            for (var length = upper; length >= 2; length--)
+            {
+                var candidate = value[..(length - 1)] + "…";
+                if (Fits(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return value.Length > 0 ? value[..1] + "…" : "…";
+        }
+
+        if (selectedNames.Count == 1)
+        {
+            return FitSingle(selectedNames[0]);
+        }
+
+        if (selectedNames.Count == 2)
+        {
+            var first = selectedNames[0];
+            var second = selectedNames[1];
+            var direct = $"{first}、{second}";
+            if (Fits(direct))
+            {
+                return direct;
+            }
+
+            var maxTotalChars = maxChars - 1;
+            for (var total = maxTotalChars; total >= 4; total--)
+            {
+                var firstBudget = Math.Min(first.Length, Math.Max(2, (total + 1) / 2));
+                var secondBudget = Math.Min(second.Length, Math.Max(2, total - firstBudget));
+                var leftover = total - firstBudget - secondBudget;
+                if (leftover > 0)
+                {
+                    if (first.Length > firstBudget)
+                    {
+                        var give = Math.Min(leftover, first.Length - firstBudget);
+                        firstBudget += give;
+                        leftover -= give;
+                    }
+
+                    if (leftover > 0 && second.Length > secondBudget)
+                    {
+                        secondBudget += Math.Min(leftover, second.Length - secondBudget);
+                    }
+                }
+
+                var candidate = $"{TrimTo(first, firstBudget)}、{TrimTo(second, secondBudget)}";
+                if (Fits(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return FitSingle(direct);
+        }
+
+        var suffix = string.Create(CultureInfo.InvariantCulture, $" +{selectedNames.Count - 1}");
+        var firstName = selectedNames[0];
+        var combined = firstName + suffix;
+        if (Fits(combined))
+        {
+            return combined;
+        }
+
+        var maxHeadChars = Math.Max(2, maxChars - suffix.Length);
+        var headUpper = Math.Min(firstName.Length, maxHeadChars);
+        for (var length = headUpper; length >= 2; length--)
+        {
+            var head = length < firstName.Length ? firstName[..(length - 1)] + "…" : firstName;
+            var candidate = head + suffix;
+            if (Fits(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return (firstName.Length > 0 ? firstName[..1] + "…" : "…") + suffix;
+    }
+
+    private void AttachMainTagSelectorSummaryFormatting(TagSelector selector)
+    {
+        if (selector.PopupTrigger.Content is not StackPanel content ||
+            content.Children.OfType<TextBlock>().FirstOrDefault() is not { } triggerText)
+        {
+            return;
+        }
+
+        var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
+            TextBlock.TextProperty,
+            typeof(TextBlock));
+        void OnSummarySourceChanged(object? _, EventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
+        void OnSizeChanged(object _, SizeChangedEventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
+        void OnTriggerPreparePlacement(object _, RoutedEventArgs __) => UpdateMainTagSelectorPopupPlacement(selector);
+        void OnTriggerKeyPreparePlacement(object _, KeyEventArgs args)
+        {
+            if (args.Key is Key.Enter or Key.Space)
+            {
+                UpdateMainTagSelectorPopupPlacement(selector);
+            }
+        }
+        void OnPopupOpenedPlacement(object? _, EventArgs __) => UpdateMainTagSelectorPopupPlacement(selector);
+
+        descriptor?.AddValueChanged(triggerText, OnSummarySourceChanged);
+        selector.SizeChanged += OnSizeChanged;
+        selector.PopupTrigger.PreviewMouseLeftButtonDown += OnTriggerPreparePlacement;
+        selector.PopupTrigger.PreviewKeyDown += OnTriggerKeyPreparePlacement;
+        selector.Popup.Opened += OnPopupOpenedPlacement;
+        _tagSelectorSummaryDetachers.Add(() =>
+        {
+            descriptor?.RemoveValueChanged(triggerText, OnSummarySourceChanged);
+            selector.SizeChanged -= OnSizeChanged;
+            selector.PopupTrigger.PreviewMouseLeftButtonDown -= OnTriggerPreparePlacement;
+            selector.PopupTrigger.PreviewKeyDown -= OnTriggerKeyPreparePlacement;
+            selector.Popup.Opened -= OnPopupOpenedPlacement;
+        });
+        SyncMainTagSelectorSummary(selector, triggerText);
+    }
+
+    private void UpdateMainTagSelectorPopupPlacement(TagSelector selector)
+    {
+        var popup = selector.Popup;
+        var trigger = selector.PopupTrigger;
+        if (!trigger.IsVisible || MainLayoutSurface.ActualHeight <= 0 || trigger.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        Point triggerTopLeft;
+        Point triggerBottomLeft;
+        try
+        {
+            triggerTopLeft = trigger.TranslatePoint(new Point(0, 0), MainLayoutSurface);
+            triggerBottomLeft = trigger.TranslatePoint(new Point(0, trigger.ActualHeight), MainLayoutSurface);
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+
+        var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
+        var estimatedHeight = surface.ActualHeight;
+        if (estimatedHeight <= 0)
+        {
+            surface.Measure(new Size(460, 420));
+            estimatedHeight = surface.DesiredSize.Height;
+        }
+
+        if (estimatedHeight <= 0)
+        {
+            estimatedHeight = 260;
+        }
+
+        var spaceBelow = MainLayoutSurface.ActualHeight - triggerBottomLeft.Y;
+        var spaceAbove = triggerTopLeft.Y;
+        if (spaceBelow < estimatedHeight + 16 && spaceAbove > spaceBelow)
+        {
+            popup.Placement = PlacementMode.Top;
+            popup.VerticalOffset = surface.Margin.Bottom - 6;
+        }
+        else
+        {
+            popup.Placement = PlacementMode.Bottom;
+            popup.VerticalOffset = 2;
+        }
+    }
+
+    private void SyncMainTagSelectorSummary(TagSelector selector, TextBlock triggerText)
+    {
+        if (_syncingMainTagSelectorSummary)
+        {
+            return;
+        }
+
+        var trigger = selector.PopupTrigger;
+        var buttonWidth = trigger.ActualWidth > 0
+            ? trigger.ActualWidth
+            : !double.IsNaN(selector.Width) && selector.Width > 0
+                ? selector.Width
+                : trigger.MinWidth;
+        var availableWidth = Math.Max(
+            48,
+            buttonWidth - trigger.Padding.Left - trigger.Padding.Right - 2 - 20 - triggerText.Margin.Left - 2);
+        triggerText.MaxWidth = availableWidth;
+
+        var selectedNames = _desktopWorkspace.Snapshot.Settings.Tags
+            .Where(tag => selector.SelectedTagIds.Contains(tag.Id))
+            .Select(tag => tag.Name)
+            .ToArray();
+        if (selector.SelectedTagIds.Count > 0 && selectedNames.Length == 0)
+        {
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(triggerText).PixelsPerDip;
+        if (dpi <= 0)
+        {
+            dpi = 1.0;
+        }
+
+        var typeface = new Typeface(
+            triggerText.FontFamily,
+            triggerText.FontStyle,
+            triggerText.FontWeight,
+            triggerText.FontStretch);
+        var fontSize = triggerText.FontSize > 0 ? triggerText.FontSize : 13.0;
+        double Measure(string text) => new FormattedText(
+            text,
+            CultureInfo.CurrentUICulture,
+            triggerText.FlowDirection,
+            typeface,
+            fontSize,
+            Brushes.Black,
+            dpi).WidthIncludingTrailingWhitespace;
+
+        var formatted = FormatTagSelectorSummary(selectedNames, availableWidth, Measure);
+        if (string.Equals(triggerText.Text, formatted, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _syncingMainTagSelectorSummary = true;
+        try
+        {
+            triggerText.Text = formatted;
+        }
+        finally
+        {
+            _syncingMainTagSelectorSummary = false;
+        }
     }
 
     private void CreateTagFromSelector(object? sender, string name)
@@ -5022,8 +5565,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnNewTagColorKeyDown(object? sender, KeyEventArgs args)
     {
-        if (sender is not RadioButton { IsEnabled: true } source ||
-            args.Key is not (Key.Left or Key.Up or Key.Right or Key.Down))
+        if (sender is not RadioButton { IsEnabled: true } source)
+        {
+            return;
+        }
+
+        if (args.Key is Key.Enter or Key.Space)
+        {
+            source.IsChecked = true;
+            args.Handled = true;
+            return;
+        }
+
+        if (args.Key is not (Key.Left or Key.Up or Key.Right or Key.Down))
         {
             return;
         }

@@ -845,22 +845,267 @@
                     <Grid Background="Transparent" focus:DisabledStateBehavior.IsEnabled="True">
                       <Border x:Name="FocusRing" Margin="-3" BorderBrush="Transparent"
                               BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusPill}" />
+                      <Border x:Name="HoverRing" Margin="1" BorderBrush="Transparent" BorderThickness="1"
+                              CornerRadius="{DynamicResource RadiusPill}" IsHitTestVisible="False" />
                       <Border x:Name="SelectionRing" Margin="2" BorderBrush="Transparent" BorderThickness="2"
                               CornerRadius="{DynamicResource RadiusPill}">
                         <Border x:Name="ColorDot" Width="18" Height="18" CornerRadius="9"
                                 Background="{TemplateBinding Background}"
-                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" />
+                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
+                          <Path x:Name="SelectedMark" Width="9" Height="7"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Stroke="{DynamicResource InkBrush}" StrokeThickness="1.8"
+                                StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                Data="{StaticResource IconCheckmarkGeometry}"
+                                IsHitTestVisible="False" Visibility="Collapsed" />
+                        </Border>
                       </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
                       <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
                         <Setter TargetName="ColorDot" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
                       </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="HoverRing" Property="BorderBrush" Value="{DynamicResource BodyBrush}" />
+                        <Setter TargetName="ColorDot" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsMouseOver" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="HoverRing" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                        <Setter TargetName="ColorDot" Property="BorderThickness" Value="2" />
+                      </MultiTrigger>
                       <Trigger Property="IsChecked" Value="True">
                         <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
+                        <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True" />
+                          <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            <Style x:Key="MainTagColorChoiceToggle" TargetType="{x:Type ToggleButton}">
+              <Setter Property="Width" Value="28" />
+              <Setter Property="Height" Value="28" />
+              <Setter Property="Cursor" Value="Hand" />
+              <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Grid Background="Transparent" focus:DisabledStateBehavior.IsEnabled="True">
+                      <Border x:Name="FocusRing" Margin="-3" BorderBrush="Transparent"
+                              BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusPill}" />
+                      <Border x:Name="HoverRing" Margin="1" BorderBrush="Transparent" BorderThickness="1"
+                              CornerRadius="{DynamicResource RadiusPill}" IsHitTestVisible="False" />
+                      <Border x:Name="SelectionRing" Margin="2" BorderBrush="Transparent" BorderThickness="2"
+                              CornerRadius="{DynamicResource RadiusPill}">
+                        <Border x:Name="ColorDot" Width="18" Height="18" CornerRadius="9"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1">
+                          <Path x:Name="SelectedMark" Width="9" Height="7"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Stretch="Uniform"
+                                Stroke="{DynamicResource InkBrush}" StrokeThickness="1.8"
+                                StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                Data="{StaticResource IconCheckmarkGeometry}"
+                                IsHitTestVisible="False" Visibility="Collapsed" />
+                        </Border>
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                        <Setter TargetName="ColorDot" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
                       </Trigger>
                       <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                        <Setter TargetName="HoverRing" Property="BorderBrush" Value="{DynamicResource BodyBrush}" />
+                        <Setter TargetName="ColorDot" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsMouseOver" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="HoverRing" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                        <Setter TargetName="ColorDot" Property="BorderThickness" Value="2" />
+                      </MultiTrigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="SelectionRing" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
+                        <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True" />
+                          <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            <Style x:Key="MainTagRowSwatchButton" TargetType="{x:Type Button}">
+              <Setter Property="Width" Value="24" />
+              <Setter Property="Height" Value="24" />
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Background" Value="Transparent" />
+              <Setter Property="BorderBrush" Value="Transparent" />
+              <Setter Property="BorderThickness" Value="1" />
+              <Setter Property="Cursor" Value="Hand" />
+              <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type Button}">
+                    <Grid Background="Transparent" focus:DisabledStateBehavior.IsEnabled="True">
+                      <Border x:Name="FocusRing" Margin="-2" Background="Transparent" BorderBrush="Transparent"
+                              BorderThickness="{DynamicResource FocusBorderThickness}" CornerRadius="{DynamicResource RadiusChip}" />
+                      <Border x:Name="Surface" Margin="0"
+                              Background="{TemplateBinding Background}"
+                              BorderBrush="{TemplateBinding BorderBrush}"
+                              BorderThickness="{TemplateBinding BorderThickness}"
+                              CornerRadius="{DynamicResource RadiusChip}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource CardAltBrush}" />
+                        <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource PeachLineBrush}" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsMouseOver" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
+                        <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                      </MultiTrigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsKeyboardFocused" Value="True" />
+                          <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            <Style x:Key="MainTagSelectorItemCheckBox" TargetType="{x:Type CheckBox}">
+              <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+              <Setter Property="Background" Value="{DynamicResource ActiveBrush}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+              <Setter Property="HorizontalContentAlignment" Value="Left" />
+              <Setter Property="Cursor" Value="Hand" />
+              <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Grid x:Name="Surface"
+                          Background="Transparent"
+                          RenderTransformOrigin="0.5,0.5"
+                          focus:DisabledStateBehavior.IsEnabled="True">
+                      <Border x:Name="FocusRing"
+                              Background="Transparent"
+                              BorderBrush="Transparent"
+                              BorderThickness="{DynamicResource FocusBorderThickness}"
+                              CornerRadius="{DynamicResource RadiusChip}" />
+                      <Border x:Name="ItemSurface"
+                              Margin="2"
+                              Padding="6,4"
+                              Background="Transparent"
+                              BorderBrush="Transparent"
+                              BorderThickness="1"
+                              CornerRadius="{DynamicResource RadiusChip}">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <Border x:Name="Box"
+                                  Width="18"
+                                  Height="18"
+                                  Background="{DynamicResource CanvasBrush}"
+                                  BorderBrush="{DynamicResource ControlBorderBrush}"
+                                  BorderThickness="{DynamicResource FocusBorderThickness}"
+                                  CornerRadius="{DynamicResource RadiusChip}"
+                                  VerticalAlignment="Center">
+                            <Path x:Name="Tick"
+                                  Width="10"
+                                  Height="7.5"
+                                  RenderTransformOrigin="0.5,0.5"
+                                  focus:CheckBoxTickMotion.IsEnabled="True"
+                                  Stretch="Uniform"
+                                  Stroke="{DynamicResource MainActionTextBrush}"
+                                  StrokeThickness="2"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Data="{StaticResource IconCheckmarkGeometry}"
+                                  Visibility="Collapsed" />
+                          </Border>
+                          <ContentPresenter Grid.Column="1"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource CardAltBrush}" />
+                        <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource PeachLineBrush}" />
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ActiveHoverBrush}" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsMouseOver" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
+                        <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+                      </MultiTrigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource PeachTintBrush}" />
+                        <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource PeachRailBrush}" />
+                        <Setter TargetName="Box" Property="Background" Value="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
+                        <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                      </Trigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsChecked" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource CanvasBrush}" />
+                        <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                      <MultiTrigger>
+                        <MultiTrigger.Conditions>
+                          <Condition Property="IsChecked" Value="True" />
+                          <Condition Property="IsMouseOver" Value="True" />
+                          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                        </MultiTrigger.Conditions>
+                        <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource SystemContrastControlBrush}" />
+                        <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                      </MultiTrigger>
+                      <Trigger Property="IsPressed" Value="True">
+                        <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                        <Setter TargetName="Surface" Property="RenderTransform">
+                          <Setter.Value>
+                            <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                          </Setter.Value>
+                        </Setter>
                       </Trigger>
                       <MultiTrigger>
                         <MultiTrigger.Conditions>
@@ -1497,7 +1742,11 @@
                             <local:TagSelector x:Name="CountdownTags"
                                                Width="286"
                                                Height="41"
-                                               Margin="0,3,0,0" />
+                                               Margin="0,3,0,0">
+                              <local:TagSelector.Resources>
+                                <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource MainTagSelectorItemCheckBox}" />
+                              </local:TagSelector.Resources>
+                            </local:TagSelector>
                           </StackPanel>
                         </Grid>
                         <!-- #151：唯一错误行不再固定高度裁切或省略，长错误完整换行可见。
@@ -1855,7 +2104,7 @@
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="150" />
                               <ColumnDefinition Width="11" />
-                              <ColumnDefinition Width="128" />
+                              <ColumnDefinition Width="220" />
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="NoteReminderModeLabel"
@@ -1870,7 +2119,7 @@
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="150" />
                               <ColumnDefinition Width="11" />
-                              <ColumnDefinition Width="128" />
+                              <ColumnDefinition Width="220" />
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Button x:Name="ManageNoteReminderRulesButton"
@@ -1901,8 +2150,12 @@
                             </Button>
                             <local:TagSelector x:Name="NoteTags"
                                                Grid.Column="2"
-                                               Width="128"
-                                               Height="41" />
+                                               Width="220"
+                                               Height="41">
+                              <local:TagSelector.Resources>
+                                <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource MainTagSelectorItemCheckBox}" />
+                              </local:TagSelector.Resources>
+                            </local:TagSelector>
                             <TextBlock x:Name="NoteReminderRulesSummary"
                                        Grid.Column="3"
                                        HorizontalAlignment="Left"

@@ -55,7 +55,8 @@ internal static class MainCoastScenario
         var notesBrowse = MainNotesCoastBrowseScenario.Run(theme, assetRoot);
         var notesInlineEdit = MainNotesInlineEditAndDraftScenario.Run(theme, assetRoot);
         var calendarTimeInput = MainCalendarAndTimeInputScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed)
+        var tagLifecycle = MainTagLifecycleAndPickerScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed)
         {
             return (true, string.Empty);
         }
@@ -66,6 +67,7 @@ internal static class MainCoastScenario
         if (!notesBrowse.Passed) parts.Add($"notes-coast-browse: {notesBrowse.Explanation}");
         if (!notesInlineEdit.Passed) parts.Add($"notes-inline-edit-draft: {notesInlineEdit.Explanation}");
         if (!calendarTimeInput.Passed) parts.Add($"calendar-time-input: {calendarTimeInput.Explanation}");
+        if (!tagLifecycle.Passed) parts.Add($"tag-lifecycle-picker: {tagLifecycle.Explanation}");
         return (false, string.Join(" | ", parts));
     }
 

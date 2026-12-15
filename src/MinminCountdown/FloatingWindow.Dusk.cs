@@ -113,8 +113,8 @@ public sealed partial class FloatingWindow
 
     private void SetClockLayout(FloatingCountdownView? view)
     {
-        _workday = view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
-        _personal = view?.Rows.FirstOrDefault() is { IsPrimary: true, Kind: FloatingCountdownRowKind.Countdown };
+        _workday = view?.ShowsWorkdayCompletion == true || view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
+        _personal = !_workday && view?.Rows.FirstOrDefault() is { IsPrimary: true, Kind: FloatingCountdownRowKind.Countdown };
         _panorama = view is not null &&
             view.Rows.Count + (view.ShowsWorkdayCompletion ? 1 : 0) <= 2 &&
             SettingsRecoveryCompletedStatus.Visibility != Visibility.Visible;
@@ -146,7 +146,6 @@ public sealed partial class FloatingWindow
     {
         var contrast = ApplicationTheme.HighContrastEnabled;
         ApplyCoastScene(contrast, VisualTreeHelper.GetDpi(this).DpiScaleX);
-        CoastSignature.Visibility = _workday && !contrast ? Visibility.Visible : Visibility.Collapsed;
         FloatingTitle.Margin = _coast ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
         FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
         FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingDuskSurfaceBrush" : "CardAltBrush");
@@ -171,15 +170,11 @@ public sealed partial class FloatingWindow
         FloatingHeaderSurface.Height = _coast ? 42 : 62;
         FloatingHeaderSurface.Padding = _coast ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
         FloatingRows.Margin = _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
-        FloatingRows.MinHeight = _panorama && !contrast ? 193 : 0;
-        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29) :
-            contrast ? new Thickness(11, 13, 11, 2) : new Thickness(11, 0, 11, 2);
         FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : 24;
         FloatingIncomeFocusRing.HorizontalAlignment = _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         FloatingIncomeFocusRing.Width = _coast ? 166 : double.NaN;
         FloatingIncome.Margin = _coast && contrast ? new Thickness(10, 0, 0, 0) : new Thickness();
         FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
-        Resources["CoastPrimaryHeight"] = _panorama && !contrast ? 193d : 0d;
         if (_workday || _personal)
         {
             Resources["CoastValueSize"] = contrast ? 40d : FindResource("FloatingClockFontSize");
@@ -196,11 +191,32 @@ public sealed partial class FloatingWindow
         FloatingStatusLine.VerticalAlignment = VerticalAlignment.Center;
         FloatingIncome.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         FloatingIncome.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
+        FloatingEncouragement.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
+        FloatingEncouragement.HorizontalAlignment = _coast ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        FloatingEncouragement.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        ArrangeCoastFooter();
         if (_clock is not null) _clock.Height = ClockHeight;
         UpdateFloatingBodyScrollBarPlacement();
     }
 
     private double ClockHeight => ApplicationTheme.HighContrastEnabled ? 145 : _panorama ? 193 : 105;
+
+    private void ArrangeCoastFooter()
+    {
+        var contrast = ApplicationTheme.HighContrastEnabled;
+        var unavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
+        var arrival = _workdayCompletionIncome is not null;
+        FloatingRows.MinHeight = _panorama && !contrast ? unavailable ? 230 : 193 : 0;
+        CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable ? Visibility.Visible : Visibility.Collapsed;
+        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29) : contrast ? new Thickness(11, 13, 11, 2) :
+            new Thickness(11, 0, 11, unavailable ? 0 : 2);
+        FloatingEncouragement.FontWeight = _coast && !arrival ? FontWeights.SemiBold : FontWeights.Normal;
+        FloatingEncouragement.FontSize = (double)FindResource(_coast && !arrival ? "WorkdayCompletionBadgeFontSize" : "TypeCaptionFontSize");
+        FloatingIncome.HorizontalAlignment = unavailable ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        // 两条个人目标时从读数与次项之间回收 2 DIP，不压低状态字号或挤占前景。
+        var primaryHeight = _panorama && !contrast ? unavailable ? 191d : 193d : 0d;
+        if (!Equals(Resources["CoastPrimaryHeight"], primaryHeight)) Resources["CoastPrimaryHeight"] = primaryHeight;
+    }
 
     private Border BuildCoastTarget(FloatingCountdownRow row)
     {
@@ -211,7 +227,7 @@ public sealed partial class FloatingWindow
         var map = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse("M1,4 L7,1 13,4 19,1 19,15 13,18 7,15 1,18 Z M7,1 V15 M13,4 V18"),
-            Width = 20, Height = 19, StrokeThickness = 1.4, IsHitTestVisible = false,
+            Width = 20, Height = 19, StrokeThickness = 1.4, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center
         };
         map.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PlatformIndigoBrush");

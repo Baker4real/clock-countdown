@@ -44,15 +44,13 @@ internal static class MainCountdownBlockRenderer
             return;
         }
 
-        // #148：主窗口分格与悬浮窗同一套竖长口径（约 2:3、单位在块外、间距约块宽三分之一），
-        // 主窗真实 DIP：主项 38x57、次项 34x51，圆角约短边 1/4；数值优先压内边距与间距，
-        // 最后才在辅助下限档之上收缩数值字号；单位字固定在下限档、不得缩小硬塞。
-        const double valueFontPrimary = 20;
-        const double valueFontSecondary = 16;
+        // Stable numeral boxes with clear backgrounds. Only the nearest goal accents seconds.
+        const double valueFontPrimary = 30;
+        const double valueFontSecondary = 20;
         const double blockWidthPrimary = 38;
         const double blockWidthSecondary = 34;
         const double blockHeightPrimary = 57;
-        const double blockHeightSecondary = 51;
+        const double blockHeightSecondary = 36;
         const double minimumValueFontSize = 13;
         const double blockWidthReserve = 2;
         const double unitGap = 2;
@@ -156,7 +154,7 @@ internal static class MainCountdownBlockRenderer
             value.Padding = new Thickness(blockPadding, 0, blockPadding, 0);
             value.SetResourceReference(
                 TextBlock.ForegroundProperty,
-                host.IsPrimary ? "PrimaryCountdownNumberBrush" : "InkBrush");
+                host.IsPrimary && pairs[index].Unit == "秒" ? "EnamelRoseBrush" : "InkBrush");
             value.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var block = new Border
             {
@@ -166,9 +164,7 @@ internal static class MainCountdownBlockRenderer
                 Height = blockHeight,
                 CornerRadius = new CornerRadius(blockRadius)
             };
-            block.SetResourceReference(
-                Border.BackgroundProperty,
-                host.IsPrimary ? "PinkBlockBrush" : "SecondaryBlockBrush");
+            block.Background = Brushes.Transparent;
             block.Child = value;
             var unit = new TextBlock
             {

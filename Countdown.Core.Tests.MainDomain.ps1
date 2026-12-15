@@ -13,6 +13,7 @@ $floatingBottomStatusPeerStub = @"
 internal sealed class InteractiveStatusTextBlock : System.Windows.Controls.TextBlock
 {
     internal bool IsInvokable { get; set; }
+    internal void UpdatePrivacyHint() { }
 }
 
 internal sealed class SilentTextBlock : System.Windows.Controls.TextBlock
@@ -62,6 +63,15 @@ Assert-Equal '今日已赚 ¥128.50' ([string] $bottomEarningsExample.Text) 'Bot
 $bottomEarningsHidden = $floatingBottomStatusType::Resolve([decimal]41.13, [decimal]6200, 'Ready', 'STATUS-SENTINEL', $encouragementSentinel, $true)
 Assert-Equal 'Earnings' ([string] $bottomEarningsHidden.Kind) 'Hidden earnings retain their earnings presentation kind'
 Assert-Equal '今日已赚 ¥••••' ([string] $bottomEarningsHidden.Text) 'Hidden earnings presentation contains no amount'
+Assert-Equal '今日已赚 ¥41.13' ([string] $bottomEarningsHidden.StableWidthText) 'Hidden earnings retain plain text for stable width measurement'
+$bottomEarningsGroupedHidden = $floatingBottomStatusType::Resolve([decimal]12345.68, [decimal]283950.64, 'Ready', 'STATUS-SENTINEL', $encouragementSentinel, $true)
+Assert-Equal 'Earnings' ([string] $bottomEarningsGroupedHidden.Kind) 'Hidden comma-grouped earnings retain their earnings presentation kind'
+Assert-Equal '今日已赚 ¥••••' ([string] $bottomEarningsGroupedHidden.Text) 'Hidden comma-grouped earnings presentation contains no amount'
+Assert-Equal '今日已赚 ¥12,345.68' ([string] $bottomEarningsGroupedHidden.StableWidthText) 'Hidden comma-grouped earnings retain grouped plain text for stable width measurement'
+$bottomEarningsSuppressed = $floatingBottomStatusType::Resolve([decimal]213.48, [decimal]4910.04, 'Ready', 'STATUS-SENTINEL', $encouragementSentinel, $true, $true)
+Assert-Equal 'Encouragement' ([string] $bottomEarningsSuppressed.Kind) 'Suppressed earnings switch to encouragement presentation'
+Assert-Equal $encouragementSentinel ([string] $bottomEarningsSuppressed.Text) 'Suppressed earnings use encouragement text'
+Assert-Equal $true ($null -eq $bottomEarningsSuppressed.StableWidthText) 'Suppressed earnings do not retain plain amount width text'
 $bottomLoadingPositiveSalary = $floatingBottomStatusType::Resolve($null, [decimal]6200, 'Pending', '节假日日历正在加载', $encouragementSentinel)
 Assert-Equal 'Status' ([string] $bottomLoadingPositiveSalary.Kind) 'Bottom status keeps calendar status while loading with positive salary'
 Assert-Equal '节假日日历正在加载' ([string] $bottomLoadingPositiveSalary.Text) 'Bottom status passes through the loading text with positive salary'

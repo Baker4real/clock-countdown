@@ -459,21 +459,23 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 - 内容区块之间使用 `12px` 纵向节奏，区块内字段行之间使用 `10px`。
 - 排序、筛选、持久化和刷新恢复保持原契约；倒计时新增默认折叠，见 #221。
 
-### 主窗口工作台骨架（#135）
+### 主窗口海岸工作台（#135、#389）
 
 主窗口业务内容由四段自上而下的工作台结构承载，视觉优先级固定为：当前任务/剩余时间 → 主要动作 → 次要管理 → 装饰：
 
 | 区段 | 载体 | 内容 |
 | --- | --- | --- |
-| 顶部身份区 | `MainIdentityZone`（Grid） | 标题、副标题、窗口置顶、最小化/关闭 |
-| 命令栏 | `MainCommandBarZone`（Grid） | 倒计时/便签页签、设置齿轮、筛选、标签、数量 |
-| 当前工作区主卡 + 列表/管理区 | `MainWorkspaceZone` 内 `CountdownWorkspace` / `NotesWorkspace` | 倒计时折叠新增区与填满剩余高度的列表；便签编辑卡和列表。偏好在设置 Popup 中 |
+| 顶部身份区 | `MainIdentityZone`（Grid） | 标题、北京日期、两页页签、窗口置顶、最小化和关闭 |
+| 命令栏 | `MainCommandBarZone`（Grid） | 当前页名和数量、筛选、标签、设置齿轮 |
+| 当前工作区 | `MainWorkspaceZone` 内 `CountdownWorkspace` / `NotesWorkspace` | 列表占满剩余高度，快速录入固定在列表下方。偏好在设置 Popup 中 |
 | 底部动作区 | `MainStatusBarZone`（Grid） | 北京时间与状态行 |
 
 - 业务内容一律由 Grid、StackPanel、UniformGrid 和 ScrollViewer 承载并按行/列排布；字段行使用「标签 + 输入」的堆叠结构，文本容器不设固定高度，窗口放大、DPI 变化和文字放大时随行高增长，不得裁切主要标题、输入和动作。
 - Canvas 只保留两类：装饰层（`MainReferenceDecorationLayer`、`CharacterBackgroundLayer`、`CharacterPanelLayer` 及全部手写体装饰落点）和不参与业务布局测量的锚点帧（`MainLayoutSurface` 设计坐标锚点、`MainContentSurface` 投影锚点、`CountdownWorkspace` / `NotesWorkspace` 工作区锚点）。锚点 Canvas 不再用 `Canvas.Left`/`Canvas.Top` 摆放任何业务控件，其内部一律是单一铺满的 Grid 骨架；两个工作区锚点的 Canvas 类型被 `MinminCountdown.WindowVerification` 工作区切换与空态对比合同引用，不得改型。
 - 层次固定（#154 重申）：装饰 raster 层（`MainReferenceDecorationLayer`，ZIndex 1）在最下，业务内容投影层（`MainContentProjection`，ZIndex 2）在其上——命令栏页签、区块与列表都在装饰带之上；倒计时方向稿「装饰带在页签上」的相反次序不作为实现目标。
-- 每个页面保留各自的装饰带与手写体文案落点；装饰层必须 `IsHitTestVisible=False`、不参与命中（§4、§13.5）。#136 便签页试点在该骨架上完成最终视觉，不重排区段顺序。
+- 两页共享同一幅静态海岸，标题、日期、页签和列表共用 x=30。页头高 174 DIP，宽度不足 864 或高度不足 740 时改用 96 DIP 紧凑构图。末 24 DIP 渐隐，另留 8 DIP，再进入 44 DIP 命令区。海岸不接受命中、焦点或自动化导航。系统高对比收为 72 DIP 身份区，隐藏装饰。分层加载失败时记录诊断并保留同色不透明底和全部命令。
+- 倒计时按未到期在前、截止先后排序。仅第一条未到期个人目标用横向三色釉和「最近期待」。普通项月日独立，名称保留全文并按需换行。余量右列宽 228 DIP，单位保持 13 DIP，普通主项数字 30 DIP，长数字按实际宽度适配。两行命令各占 64×34 DIP，间隙 8 DIP。首选窗口折叠录入时列表至少 525 DIP。滚动列表时工具和录入区都保持原位。
+- 管理窗口局部使用暮蓝字、淡紫底、珍珠白卡片与靛色主行动。添加倒计时、添加便签和保存按钮分别宽 152、126 和 116 DIP，均高 40 DIP。键盘焦点环外扩 4 DIP，线宽及净距各 2 DIP。按压时底托从 2 降到 1 DIP，图文缩至 0.97。禁用时收起高光和承托。常态和悬停的浅字对整面最亮处均须达到 5.1∶1。以下暖粉历史尺寸和颜色如与本段冲突，管理窗口按本段执行。
 
 暖粉日间的结构基因：
 

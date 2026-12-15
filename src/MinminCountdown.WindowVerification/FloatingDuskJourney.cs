@@ -28,11 +28,45 @@ internal static partial class FloatingDuskScenario
                 window.UpdateTime(time);
                 VerifyTram(window, folder, name, x);
                 if (name == "last-second") Require(Bounds(window.DuskTram, window.TaskWrap).Left < 222, "截止前一秒已提前停靠");
+                if (name == "arrival")
+                {
+                    var labels = VisualDescendants<TextBlock>(window.FloatingRows.Children[0]).Where(t => t.IsVisible).ToArray();
+                    Require(labels.Select(t => t.Text).SequenceEqual(new[] { "18:00 · 小屋站到了", "下班啦", "今日已赚 ¥••••" }) &&
+                        window.IncomeText == "辛苦啦，今晚好好休息。" && !window.CoastSignature.IsVisible,
+                        "收尾内容与底栏未交接：" + string.Join("/", labels.Select(t => t.Text)) + " / " + window.IncomeText);
+                    foreach (var label in labels)
+                    {
+                        var box = Bounds(label, window.TaskWrap);
+                        Require(Math.Abs(box.Left + box.Width / 2 - 260) < 1 && box.Top >= 104 && box.Bottom <= 200,
+                            $"到站信息应在站房上方居中：{label.Text} {box}");
+                    }
+                    var samples = ValidationReport.MeasureClockContrast(window.TaskWrap, labels.Append(window.FloatingEncouragement));
+                    File.WriteAllLines(Path.Combine(folder, "arrival-contrast.txt"), samples.Select(s => $"{s.Text} {s.Ink} {s.Background} {s.Ratio:F4} {s.Count}"));
+                }
             }
 
             Apply(fixture.Workspace, new SavePreferencesChange("Second", 0, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), window.Dispatcher);
             window.UpdateTime(Start.AddMinutes(270));
             VerifyTram(window, folder, "zero-pay", 174);
+            window.UpdateTime(Now);
+            window.UpdateLayout();
+            Capture(window.TaskWrap, folder, "38-day");
+            var message = window.FloatingEncouragement;
+            var box38 = Bounds(message, window.TaskWrap);
+            Require(message.IsVisible && message.Text == "加油！美好的事情正在靠近 ~" &&
+                message.FontWeight == FontWeights.SemiBold && message.FontSize >= 14 && !window.CoastSignature.IsVisible &&
+                !window.FloatingIncome.IsInvokable && !window.FloatingIncome.IsVisible &&
+                Math.Abs(box38.Left + box38.Width / 2 - 260) <= 1 && box38.Top >= 335 && box38.Bottom <= 365,
+                $"零薪底栏未按稿 38 单独居中加粗：{box38} {message.FontSize} {message.Foreground}");
+            ValidationReport.MeasureClockContrast(window.TaskWrap, [message]);
+            window.UpdateTime(Start.AddHours(9));
+            window.UpdateLayout();
+            Capture(window.TaskWrap, folder, "38-arrival");
+            Require(message.Text == "辛苦啦，今晚好好休息。" && !window.FloatingIncome.IsVisible &&
+                !VisualDescendants<InteractiveStatusTextBlock>(window).Any(t => t.IsInvokable || t.IsVisible || t.Text.Length > 0) &&
+                VisualDescendants<TextBlock>(window).Count(t => t.IsVisible && t.Text == message.Text) == 1,
+                "零薪到站不应显示金额或重复鼓励");
+            ValidationReport.MeasureClockContrast(window.TaskWrap, [message]);
         }
         finally
         {

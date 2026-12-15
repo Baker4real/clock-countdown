@@ -369,8 +369,8 @@ internal static partial class ValidationReport
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 2);
             var incomeTextProbe = Required<TextBlock>(referenceWindow, "FloatingIncome");
             var encouragementProbe = ((Grid)incomeTextProbe.Parent).Children.OfType<SilentTextBlock>().Single(t => t.Name == "FloatingEncouragement");
-            var expectedDecoBrush = referenceWindow.TryFindResource("DecoTextSoftBrush") as Brush;
-            var expectedDecoFont = referenceWindow.TryFindResource("HandwrittenDecoFontFamily") as FontFamily;
+            var expectedDecoBrush = referenceWindow.TryFindResource("PlatformIndigoBrush") as Brush;
+            var expectedDecoFont = referenceWindow.TryFindResource("UiFontFamily") as FontFamily;
             var floatingIncomeEncouragementWithoutSalary =
                 zeroSalaryApplied &&
                 string.Equals(
@@ -380,6 +380,8 @@ internal static partial class ValidationReport
                 encouragementProbe.Visibility == Visibility.Visible &&
                 !encouragementProbe.IsHitTestVisible &&
                 incomeTextProbe.Visibility == Visibility.Collapsed &&
+                encouragementProbe.FontWeight == FontWeights.SemiBold && encouragementProbe.FontSize == 15 &&
+                encouragementProbe.HorizontalAlignment == HorizontalAlignment.Center &&
                 expectedDecoFont is not null &&
                 ReferenceEquals(encouragementProbe.FontFamily, expectedDecoFont) &&
                 expectedDecoBrush is not null &&

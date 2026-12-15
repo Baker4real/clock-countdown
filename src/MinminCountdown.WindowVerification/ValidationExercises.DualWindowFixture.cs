@@ -87,27 +87,39 @@ internal static partial class ValidationExercises
         catch (InvalidOperationException exception) when (ReferenceEquals(exception, behaviorFailure)) { }
         AssertReleased("行为失败");
 
-        // 用真实解码失败打断构造：分别覆盖MainWindow未返回，以及Main已创建而Floating未返回。
-        foreach (var asset in new[] { "main-decorations", "floating-plush" })
+        // #389 损坏的主窗插画应降级。以缺少必要色板资源触发真实主窗构造异常，
+        // 第二次仍覆盖主窗已完整创建、浮窗构造中断。
+        const string key = "MainCoastFieldBrush";
+        var saved = Application.Current.FindResource(key);
+        foreach (var asset in new[] { "main-palette", "floating-plush" })
         {
             try
             {
                 DualWindowValidationFixture.Run("lifecycle-construction-" + asset, fixture =>
                 {
                     root = fixture.RootPath;
-                    var relativePath = asset == "floating-plush"
-                        ? Path.Combine("assets", asset, "component-day-outer-shell.png")
-                        : Path.Combine("assets", "sanrio-official-mymelody.png");
-                    fixture.WriteTemporaryFile(relativePath, "not a PNG");
-                    fixture.ShowWindows(assetRoot: root);
+                    if (asset == "main-palette")
+                    {
+                        Application.Current.Resources.Remove(key);
+                        try { fixture.ShowWindows(assetRoot: AppContext.BaseDirectory); }
+                        finally { Application.Current.Resources[key] = saved; }
+                    }
+                    else
+                    {
+                        fixture.WriteTemporaryFile(Path.Combine("assets", asset, "component-day-outer-shell.png"), "not a PNG");
+                        fixture.ShowWindows(assetRoot: root);
+                    }
                     return true;
                 });
-                throw new InvalidOperationException("#256：损坏图片必须在真实窗口构造时失败。");
+                throw new InvalidOperationException($"#256：{asset} 必须在真实窗口构造时失败。");
             }
             catch (DualWindowFixtureException exception) when (exception.Phase == "setup")
             {
                 Must(exception.InnerException is not null && exception.RootPath == root,
                     "#256：部分构造失败必须归因setup并保留原始异常与临时根。");
+                if (asset == "main-palette")
+                    Must(exception.GetBaseException() is ResourceReferenceKeyNotFoundException { Key: key } &&
+                         ReferenceEquals(saved, Application.Current.FindResource(key)), $"#256：主窗失败归因或恢复不符：{exception}");
             }
             AssertReleased(asset + "部分构造失败");
         }

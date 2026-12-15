@@ -176,10 +176,22 @@ internal static class SharedScrollBarScenario
                 probe.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
                 var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                ForceMainOverflow(main, host, failures);
                 var surfaceColors = new[] { RequiredBrushColor("BackgroundBrush"), RequiredBrushColor("CanvasBrush") };
                 VerifySharedScrollBar("MainWindow.MainWindowScrollHost(V)", host, Orientation.Vertical, surfaceColors, failures);
                 VerifySharedScrollBar("MainWindow.MainWindowScrollHost(H)", host, Orientation.Horizontal, surfaceColors, failures);
             });
+    }
+
+    private static void ForceMainOverflow(MainWindow main, ScrollViewer host, ICollection<string> failures)
+    {
+        // #389: the compact workbench fits by default. Exercise the fallback on this
+        // same window by constraining the outer scroll viewport after checking fit.
+        if (host.ScrollableWidth > .5 || host.ScrollableHeight > .5)
+            failures.Add($"紧凑工作台溢出 {host.ScrollableWidth} x {host.ScrollableHeight}");
+        host.Width = 560;
+        host.Height = 400;
+        SettleLayout(main);
     }
 
     private static void VerifyReminderCenterSurface(ApplicationTheme theme, ICollection<string> failures)
@@ -865,6 +877,7 @@ internal static class SharedScrollBarScenario
                     probe.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                     var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                    ForceMainOverflow(main, host, failures);
                     VerifyHorizontalTrackClickInteraction(main, "MainWindow.MainWindowScrollHost(H)", host, failures);
                 });
 

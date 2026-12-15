@@ -102,9 +102,9 @@ internal static class MainWindowIssue363PolishScenario
         var primaryControls = new Control[] { text, date, save, cancel };
         Check(primaryControls.All(control => control.IsVisible),
             "编辑态正文、日期、保存与取消必须全部可见", failures);
-        Check(Math.Abs(date.ActualHeight - 41) <= Tolerance &&
-              Math.Abs(save.ActualHeight - 41) <= Tolerance && Math.Abs(cancel.ActualHeight - 41) <= Tolerance,
-            $"日期/保存/取消必须为 41 DIP，actual={date.ActualHeight:0.##}/{save.ActualHeight:0.##}/{cancel.ActualHeight:0.##}", failures);
+        Check(Math.Abs(date.ActualHeight - 40) <= Tolerance &&
+              Math.Abs(save.ActualHeight - 40) <= Tolerance && Math.Abs(cancel.ActualHeight - 40) <= Tolerance,
+            $"日期/保存/取消必须为 40 DIP，actual={date.ActualHeight:0.##}/{save.ActualHeight:0.##}/{cancel.ActualHeight:0.##}", failures);
         var primaryBounds = primaryControls.Select(control => Bounds(control, primaryInputs)).ToArray();
         Check(primaryBounds.All(bounds => Math.Abs(bounds.Top - primaryBounds[0].Top) <= Tolerance),
             $"日期/保存/取消必须与正文顶对齐，actual={string.Join(',', primaryBounds.Select(bounds => bounds.Top.ToString("0.##")))}", failures);

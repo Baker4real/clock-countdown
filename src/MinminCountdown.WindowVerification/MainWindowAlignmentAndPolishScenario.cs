@@ -204,15 +204,16 @@ internal static class MainWindowAlignmentAndPolishScenario
             var commandBounds = Bounds(commandBar, layout);
             var containerBounds = Bounds(container, layout);
 
-            if (Math.Abs(commandBounds.Height - 51) > GeometryTolerance ||
+            if (Math.Abs(commandBounds.Height - 44) > GeometryTolerance ||
                 Math.Abs(containerBounds.Width - 216) > GeometryTolerance ||
                 Math.Abs(containerBounds.Height - 50) > GeometryTolerance ||
-                Math.Abs(CenterY(containerBounds) - CenterY(commandBounds)) > GeometryTolerance ||
+                Math.Abs(containerBounds.Left - commandBounds.Left) > GeometryTolerance ||
+                Math.Abs(containerBounds.Top - 105) > GeometryTolerance ||
                 container.Padding != new Thickness(3, 2, 2, 2) ||
                 container.BorderThickness != new Thickness(1) ||
                 container.CornerRadius != (CornerRadius)main.FindResource("RadiusControl") ||
-                !BrushMatches(container.Background, RequiredBrush(container, "CardAltBrush")) ||
-                !BrushMatches(container.BorderBrush, RequiredBrush(container, "PeachLineBrush")))
+                !BrushMatches(container.Background, RequiredBrush(container, "PearlBrush")) ||
+                !BrushMatches(container.BorderBrush, RequiredBrush(container, "PearlBrush")))
             {
                 failures.Add($"{kind}：工作区槽几何/画刷不符（bar={FormatRect(commandBounds)}, container={FormatRect(containerBounds)}, padding={container.Padding}, border={container.BorderThickness}, radius={container.CornerRadius}）。");
             }
@@ -1093,7 +1094,8 @@ internal static class MainWindowAlignmentAndPolishScenario
             }
 
             if (Math.Abs(commandBounds.Right - contentBounds.Right) > GeometryTolerance ||
-                Math.Abs(countBounds.Right - contentBounds.Right) > GeometryTolerance)
+                Math.Abs(gearBounds.Right - contentBounds.Right) > GeometryTolerance ||
+                countBounds.Right > filterBounds.Left || Math.Abs(gearBounds.Height - 36) > GeometryTolerance)
             {
                 failures.Add(string.Create(
                     CultureInfo.InvariantCulture,
@@ -1120,9 +1122,9 @@ internal static class MainWindowAlignmentAndPolishScenario
         var titleZone = Required<StackPanel>(main, "MainTitleZone");
         var titleText = VisualDescendants<TextBlock>(titleZone)
             .Single(text => string.Equals(text.Text, "敏敏子的时光小屋", StringComparison.Ordinal));
-        var subtitleText = VisualDescendants<TextBlock>(titleZone)
-            .Single(text => string.Equals(text.Text, "重要时刻和今日努力，都在这里慢慢长大", StringComparison.Ordinal));
-        var motifs = VisualDescendants<WpfPath>(titleZone).ToArray();
+        var subtitleText = Required<TextBlock>(main, "MainCalendarDay");
+        var heading = Required<TextBlock>(main, "MainPageHeading");
+        var motifs = VisualDescendants<WpfPath>(heading.Parent).ToArray();
         if (motifs.Length != 2)
         {
             failures.Add($"主标题区应保留两枚页级装饰图形（心形与小屋），实际 {motifs.Length} 枚。");
@@ -1143,7 +1145,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         if (countdownMotif is not null)
         {
             var motifBounds = Bounds(countdownMotif, surface);
-            if (countdownMotif.IsHitTestVisible || motifBounds.Left < countdownTitle.Right - GeometryTolerance)
+            if (countdownMotif.IsHitTestVisible || motifBounds.Left < Bounds(heading, surface).Right - GeometryTolerance)
             {
                 failures.Add($"倒计时页标题装饰应位于标题之后且不可命中（motif={FormatRect(motifBounds)}, title={FormatRect(countdownTitle)}）。");
             }
@@ -1163,7 +1165,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         if (notesMotif is not null)
         {
             var motifBounds = Bounds(notesMotif, surface);
-            if (notesMotif.IsHitTestVisible || motifBounds.Left < notesTitle.Right - GeometryTolerance)
+            if (notesMotif.IsHitTestVisible || motifBounds.Left < Bounds(heading, surface).Right - GeometryTolerance)
             {
                 failures.Add($"便签页标题装饰应位于标题之后且不可命中（motif={FormatRect(motifBounds)}, title={FormatRect(notesTitle)}）。");
             }
@@ -1276,9 +1278,11 @@ internal static class MainWindowAlignmentAndPolishScenario
                 $"便签编辑态日期标签未与日期框左对齐（label={dateLabelEdit.Left:0.##}, date={dateEdit.Left:0.##}）"));
         }
 
-        var expectedShrink = cancelEdit.Width + cancelButton.Margin.Left;
+        var expectedShrink = cancelEdit.Width + cancelButton.Margin.Left + saveEdit.Width - saveAdd.Width;
         var actualShrink = textAdd.Width - textEdit.Width;
-        if (actualShrink <= 20 || Math.Abs(actualShrink - expectedShrink) > 1.0)
+        bool CorrectShrink(double value) => value > 20 && Math.Abs(value - expectedShrink) <= GeometryTolerance;
+        if (Math.Abs(saveEdit.Width - 116) > GeometryTolerance || Math.Abs(saveAdd.Width - 126) > GeometryTolerance ||
+            !CorrectShrink(actualShrink) || CorrectShrink(expectedShrink + 1) || CorrectShrink(expectedShrink - 1))
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
@@ -1458,15 +1462,16 @@ internal static class MainWindowAlignmentAndPolishScenario
         var dayCommandBottom = Bounds(commandBar, surface).Bottom;
         var dayCountdownEditorTop = Bounds(countdownEditor, surface).Top;
         var dayCountdownListHeight = countdownList.ActualHeight;
-        var dayCountdownGap = dayCountdownEditorTop - dayCommandBottom;
+        var dayCountdownGap = Bounds(countdownList, surface).Top - dayCommandBottom;
 
         probe.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
         var dayNotesEditorTop = Bounds(noteEditor, surface).Top;
         var dayNotesListHeight = notesList.ActualHeight;
-        var dayNotesGap = dayNotesEditorTop - dayCommandBottom;
+        var dayNotesGap = Bounds(notesListSurface, surface).Top - dayCommandBottom;
 
-        if (dayCountdownGap < 100 || dayNotesGap < 110)
+        if (Math.Abs(dayCommandBottom - 226) > GeometryTolerance ||
+            Math.Abs(dayCountdownGap - 2) > GeometryTolerance || Math.Abs(dayNotesGap - 2) > GeometryTolerance)
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
@@ -1502,10 +1507,12 @@ internal static class MainWindowAlignmentAndPolishScenario
             SettleLayout(main);
             var hcCommandBottom = Bounds(commandBar, surface).Bottom;
             var hcCountdownEditorTop = Bounds(countdownEditor, surface).Top;
-            var hcCountdownGap = hcCountdownEditorTop - hcCommandBottom;
+            var hcCountdownGap = hcCountdownEditorTop - Bounds(countdownList, surface).Bottom;
             if (hcCountdownGap < ExpectedBlockGap - GeometryTolerance ||
                 hcCountdownGap > ExpectedBlockGap + GeometryTolerance ||
-                countdownList.ActualHeight <= dayCountdownListHeight + 90)
+                Math.Abs(hcCommandBottom - 116) > GeometryTolerance ||
+                Math.Abs(Bounds(countdownList, surface).Top - hcCommandBottom) > GeometryTolerance ||
+                countdownList.ActualHeight < dayCountdownListHeight + 110 - GeometryTolerance)
             {
                 failures.Add(string.Create(
                     CultureInfo.InvariantCulture,
@@ -1517,12 +1524,13 @@ internal static class MainWindowAlignmentAndPolishScenario
             probe.ShowWorkspace(WorkspaceKind.Notes);
             SettleLayout(main);
             var hcNotesEditorTop = Bounds(noteEditor, surface).Top;
-            var hcNotesGap = hcNotesEditorTop - hcCommandBottom;
-            var hcNotesToStatus = Bounds(statusBar, surface).Top - Bounds(notesListSurface, surface).Bottom;
+            var hcNotesGap = hcNotesEditorTop - Bounds(notesListSurface, surface).Bottom;
+            var hcNotesToStatus = Bounds(statusBar, surface).Top - Bounds(noteEditor, surface).Bottom;
             if (hcNotesGap < ExpectedBlockGap - GeometryTolerance ||
                 hcNotesGap > ExpectedBlockGap + GeometryTolerance ||
                 Math.Abs(hcNotesToStatus - ExpectedBlockGap) > 1.0 ||
-                notesList.ActualHeight <= dayNotesListHeight + 90)
+                Math.Abs(Bounds(notesListSurface, surface).Top - hcCommandBottom) > GeometryTolerance ||
+                notesList.ActualHeight < dayNotesListHeight + 110 - GeometryTolerance)
             {
                 failures.Add(string.Create(
                     CultureInfo.InvariantCulture,
@@ -1539,12 +1547,12 @@ internal static class MainWindowAlignmentAndPolishScenario
                 var freshBarBottom = Bounds(Required<Grid>(freshMain, "MainCommandBarZone"), freshSurface).Bottom;
                 freshProbe.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(freshMain);
-                var freshCountdownGap = Bounds(Required<Border>(freshMain, "CountdownEditorSurface"), freshSurface).Top - freshBarBottom;
+                var freshCountdownGap = Bounds(Required<ScrollViewer>(freshMain, "CountdownListRegion"), freshSurface).Top - freshBarBottom;
                 freshProbe.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(freshMain);
-                var freshNotesGap = Bounds(Required<Border>(freshMain, "NoteEditorSurface"), freshSurface).Top - freshBarBottom;
-                if (Math.Abs(freshCountdownGap - ExpectedBlockGap) > GeometryTolerance ||
-                    Math.Abs(freshNotesGap - ExpectedBlockGap) > GeometryTolerance)
+                var freshNotesGap = Bounds(Required<Border>(freshMain, "NotesListSurface"), freshSurface).Top - freshBarBottom;
+                if (Math.Abs(freshBarBottom - 116) > GeometryTolerance || Math.Abs(freshCountdownGap) > GeometryTolerance ||
+                    Math.Abs(freshNotesGap) > GeometryTolerance)
                 {
                     failures.Add(string.Create(
                         CultureInfo.InvariantCulture,
@@ -1681,7 +1689,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         }
     }
 
-    private static void WithPointerHover(MainWindow main, Control target, Action verify)
+    internal static void WithPointerHover(MainWindow main, Control target, Action verify)
     {
         target.BringIntoView();
         SettleLayout(main);

@@ -982,9 +982,8 @@ public sealed partial class FloatingWindow : Window
             return;
         }
         FocusManager.SetFocusedElement(this, target);
-        if (!focusKeyboard) return;
+        if (!focusKeyboard || !target.IsVisible) return;
         _focusBeforeHide = null;
-        if (!target.IsVisible) return;
         var current = Keyboard.FocusedElement as DependencyObject;
         if (onlyWhenUnfocused)
         {

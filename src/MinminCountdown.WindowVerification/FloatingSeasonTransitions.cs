@@ -34,7 +34,7 @@ internal static partial class FloatingDuskScenario
             VerifyTram(window, folder, name, x);
             VerifySeasonArtwork(window, season);
             Require(new Point(window.Left, window.Top) == position && Keyboard.FocusedElement == tab && arrivalIdle(window),
-                $"{name} 换季丢失焦点、改变位置或重播到站 pos={window.Left},{window.Top}/{position} focus={Keyboard.FocusedElement} idle={arrivalIdle(window)}");
+                $"{name} 换季丢失焦点、改变位置或重播到站");
             File.AppendAllText(Path.Combine(folder, "transitions.txt"),
                 $"{name} {clock.UtcNow:O} {season} idle=true focus={tab.Name} offset={body.VerticalOffset} position={position}{Environment.NewLine}");
         }

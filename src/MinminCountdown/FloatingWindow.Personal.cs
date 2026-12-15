@@ -61,7 +61,8 @@ internal sealed record PersonalClockLayout(double[] Widths, double Inset, double
             for (var index = 0; index < parts.Count; index++)
             {
                 var count = Math.Max(2, parts[index].Value.Text.Length);
-                widths[index] = Math.Ceiling(widest * count) + 4;
+                // 长列额外留下末笔外伸与像素取整余量，仍先从组间距借宽。
+                widths[index] = Math.Ceiling(widest * count) + (count > 2 ? 8 : 4);
             }
             // 常规三单位沿用工作日的 76 DIP 列，四单位用 60 DIP。长天数先借用短列留白。
             var preferred = parts.Count == 4 ? 60 : 76;

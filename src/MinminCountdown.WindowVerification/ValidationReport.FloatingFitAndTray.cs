@@ -539,7 +539,9 @@ internal static partial class ValidationReport
                     (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - width) > 0.01 ||
                          !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < (isPrimary ? 13 : 12)) ||
                          pairs.Any(pair => BoundsIn(pair.Block, cluster).Left < -.5 || BoundsIn(pair.Unit, cluster).Right > width + .5))))
-                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}");
+                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}, " +
+                        string.Join(" / ", pairs.Select(p => $"{p.Value.Text}{p.Unit.Text} {p.Value.FontSize} DIP, {BoundsIn(p.Block, element)}, " +
+                            $"unit={BoundsIn(p.Unit, element)}, single={TextBlockLinesFit(p.Value)}")));
             }
         }
     }

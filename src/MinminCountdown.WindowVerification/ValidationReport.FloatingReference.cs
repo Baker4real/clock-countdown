@@ -444,6 +444,20 @@ internal static partial class ValidationReport
                     nonWorkdayUtc);
             primaryCountdownContrastMeasurements.Add(CaptureFloatingPrimaryCountdownContrast(
                 referenceWindow, rows, panel, "Ordinary"));
+            // 只污染天数格。秒位、其他前景和最差底色均不能代替对全部格底的检查。
+            var dayBox = RemainingBlockPairs(FloatingRemainingCluster(rows)).Single(pair => pair.Unit.Text == "天").Block;
+            var originalBackground = dayBox.Background;
+            try
+            {
+                dayBox.SetCurrentValue(Border.BackgroundProperty, referenceWindow.FindResource("PinkBlockBrush"));
+                if (CaptureFloatingPrimaryCountdownContrast(referenceWindow, rows, panel, "Ordinary").UsesExpectedSemanticAccent)
+                    throw new InvalidOperationException("#386 普通主项未识别仅天数格恢复旧粉块的反例。");
+            }
+            finally
+            {
+                dayBox.SetCurrentValue(Border.BackgroundProperty, originalBackground);
+                referenceWindow.UpdateLayout();
+            }
             // 徽章排他性：主项由普通倒计时承担时不得出现「超期待！」徽章。
             var ordinaryPrimaryBadgeAbsent = !Descendants<TextBlock>(rows)
                 .Any(text => string.Equals(text.Text, "超期待！", StringComparison.Ordinal));
@@ -1331,14 +1345,20 @@ internal static partial class ValidationReport
             "Day", "FloatingClockSecondsBrush", glowKey, second.Foreground.ToString(), weakest.Background.ToString(), 1,
             taskCard.Background.ToString(), weakest.Background.ToString(), weakest.Background.ToString(),
             Math.Round(weakest.Ratio, 3), second.FontSize,
-            parts.All(pair => pair.Unit.Foreground == blue && pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : blue)),
+            blue.ToString() == "#FF313456" && rose.ToString() == "#FFAD304B" &&
+            parts.All(pair => pair.Unit.Foreground == blue && pair.Value.Foreground == (pair.Unit.Text == "秒" ? rose : blue) &&
+                pair.Value.FontSize == (scenario == "Workday" ? 62 : 46) &&
+                pair.Block.Background is null or SolidColorBrush { Color.A: 0 } &&
+                pair.Value.Background is null or SolidColorBrush { Color.A: 0 }),
             second.Foreground == rose && second.Foreground != blue,
             second.Foreground.ToString() != window.FindResource(glowKey).ToString(), scenario,
             string.Join(" ", parts.SelectMany(pair => new[] { pair.Value.Text, pair.Unit.Text })),
             labels.Single(t => t.Text == title).FontSize,
-            parts.Length == (scenario == "Workday" ? 3 : 4) && reading is not null && RemainingClusterIsSingleLine(reading) &&
+            parts.Length == (scenario == "Workday" ? 3 : 4) && reading is { ActualWidth: 380 } && RemainingClusterIsSingleLine(reading) &&
             FitsInsideFloatingViewport(reading, window) && parts.All(pair => pair.Unit.IsVisible && pair.Value.IsVisible &&
-                BoundsIn(pair.Block, reading).Left >= -0.5 && BoundsIn(pair.Unit, reading).Right <= reading.ActualWidth + 0.5));
+                BoundsIn(pair.Block, reading).Left >= -0.5 && BoundsIn(pair.Unit, reading).Right <= reading.ActualWidth + 0.5 &&
+                BoundsIn(pair.Block, reading).Right <= BoundsIn(pair.Unit, reading).Left + .5) &&
+            parts.Zip(parts.Skip(1)).All(p => BoundsIn(p.First.Unit, reading).Right <= BoundsIn(p.Second.Block, reading).Left + .5));
     }
 
     private static IReadOnlyList<FloatingNoteCardBinding> CaptureFloatingNoteCardBindings(

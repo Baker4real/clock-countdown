@@ -4571,12 +4571,16 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal '#FFAD304B' ([string] $dayPrimaryContrast.Foreground) '工作日秒位使用玫红 token'
     Assert-Equal 62 $dayPrimaryContrast.FontSize '工作日秒位真实字号 62 DIP'
     Assert-Equal $true ($dayPrimaryContrast.ContrastRatio -ge 4.5) '工作日全部字形下方最差底色对比度'
-    foreach ($ordinary in @($primaryContrastMeasurements | Where-Object Scenario -ne 'Workday')) {
-        Assert-Equal '#FFC0102F' ([string] $ordinary.Foreground) '普通主倒计时数字使用高饱和红粉主项数值 token'
-        Assert-Equal '#FFFEE0E4' ([string] $ordinary.PrimarySurfaceBackground) '普通主倒计时数字落在粉色色块上'
+    foreach ($scenario in @('Ordinary', '999Days')) {
+        $samples = @($primaryContrastMeasurements | Where-Object Scenario -eq $scenario)
+        Assert-Equal 1 $samples.Count "$scenario 应有且仅有一次普通主项实测"
+        $ordinary = $samples[0]
+        Assert-Equal '#FFAD304B' ([string] $ordinary.Foreground) "$scenario 秒位为真实玫红"
+        Assert-Equal 46 $ordinary.FontSize "$scenario 四组数值均为 46 DIP"
+        Assert-Equal $true ($ordinary.ContrastRatio -ge 4.5) "$scenario 所有字形下最差底色对比度达到 4.5"
+        Assert-Equal $true $ordinary.UsesExpectedSemanticAccent "$scenario 数字格无底色，暮蓝数字及单位、玫红秒位正确"
     }
-    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.UsesExpectedSemanticAccent -or -not $_.AccentTrackUsesAccentToken -or -not $_.AccentDiffersFromPlushGlow }).Count '日间主项轨和数字使用各自独立语义 token'
-    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { $_.Scenario -eq 'Ordinary' -and ($_.FontSize -lt 26 -or $_.FontSize -gt 28) }).Count '悬浮窗普通主项真实数字字号保持 26–28 DIP'
+    Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.UsesExpectedSemanticAccent -or -not $_.AccentTrackUsesAccentToken -or -not $_.AccentDiffersFromPlushGlow }).Count '三组主读数的玫红秒位与暮蓝正文和玩偶阴影独立'
     Assert-Equal 0 @($primaryContrastMeasurements | Where-Object { -not $_.IsSingleLineAndFullyVisible -or $_.FontSize -le $_.TitleFontSize }).Count '悬浮窗主项数字完整单行且明确大于标题'
     Assert-Equal '999 天 13 时 18 分 59 秒' (@($primaryContrastMeasurements | Where-Object Scenario -eq '999Days')[0].RemainingText) '悬浮窗显式覆盖 999 天完整主项'
     $quickAddPaletteBindings = @($applicationValidation.FloatingQuickAddPaletteBindings)

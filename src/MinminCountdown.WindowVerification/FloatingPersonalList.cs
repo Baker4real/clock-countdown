@@ -27,8 +27,10 @@ internal static partial class FloatingDuskScenario
         var initial = Bounds(rows[0], root);
         var position = new Point(window.Left, window.Top);
         var dpi = VisualTreeHelper.GetDpi(root);
+        Capture(root, folder, "08-initial");
         Require(Math.Abs(root.ActualWidth - 520) * dpi.DpiScaleX <= .501 &&
-            Math.Abs(root.ActualHeight - 390) * dpi.DpiScaleY <= .501 && !window.DuskBay.IsVisible && !window.DuskTram.IsVisible &&
+            Math.Abs(root.ActualHeight - 390) * dpi.DpiScaleY <= .501 && window.DuskBay.IsVisible && !window.DuskTram.IsVisible &&
+            window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
             body.ScrollableHeight > 0 && body.ComputedVerticalScrollBarVisibility == Visibility.Visible,
             $"十二条目标未切换到可滚动的紧凑布局 {root.RenderSize} {dpi.PixelsPerInchX} DPI，滚动范围 {body.ScrollableHeight}，" +
             $"轨道 {body.ComputedVerticalScrollBarVisibility}，海湾、列车 {window.DuskBay.IsVisible}/{window.DuskTram.IsVisible}");

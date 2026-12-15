@@ -27,8 +27,13 @@ internal sealed class CoastLayer : Image
 public sealed partial class FloatingWindow
 {
     private readonly SegmentIndicator _coastIndicator;
+    private readonly CoastLayer _seasonLayer = CreateSeasonLayer();
+    private readonly Dictionary<string, BitmapImage?> _seasonCache = new(StringComparer.Ordinal);
     private double _coastScale;
     private bool _coastLoaded;
+    private string? _coastSeason;
+    private bool _seasonLoaded = true;
+    private bool _coastReady => _coastLoaded && _seasonLoaded;
     private bool _workday;
     private bool _personal;
     private bool _coast => _workday || _personal || _panorama;
@@ -65,39 +70,86 @@ public sealed partial class FloatingWindow
         }
     }
 
+    private static CoastLayer CreateSeasonLayer()
+    {
+        var layer = new CoastLayer { Width = 480, Height = 112, Visibility = Visibility.Collapsed };
+        Canvas.SetLeft(layer, 20);
+        Canvas.SetTop(layer, 188);
+        return layer;
+    }
+
     private void LoadCoast(double scale)
     {
-        if (!_assetsLoaded || !_coast || _coastScale == scale) return;
-        _coastScale = scale;
-        _coastLoaded = true;
-        foreach (var (layer, part) in new[] { (DuskBay, "bay"), (DuskTram, "tram"), (DuskCloud, "cinnamoroll"),
-                     (DuskFlowers, "mymelody"), (DuskStation, "kuromi"), (DuskPetals, "petals") })
+        if (!_assetsLoaded || !_coast) return;
+        if (_coastScale != scale)
         {
-            var path = Path.Combine(_assetRoot, "assets", "floating-plush", $"dusk-{part}.png");
-            try
+            _coastScale = scale;
+            _coastLoaded = true;
+            _seasonCache.Clear();
+            foreach (var (layer, part) in new[] { (DuskBay, "bay"), (DuskTram, "tram"), (DuskCloud, "cinnamoroll"),
+                         (DuskFlowers, "mymelody"), (DuskStation, "kuromi"), (DuskPetals, "petals") })
             {
-                layer.Source = MainWindow.LoadImage(path, (int)Math.Ceiling(layer.Width * scale));
+                layer.Source = LoadCoastImage(part, layer.Width, scale);
+                if (layer.Source is null) _coastLoaded = false;
             }
-            catch (Exception ex) when (ex is IOException or FileFormatException or NotSupportedException or UnauthorizedAccessException)
-            {
-                layer.Source = null;
-            }
-            if (layer.Source is null)
-            {
-                _coastLoaded = false;
-                _diagnostics?.Warning($"FloatingCoastAssetMissing-{part}");
-            }
+            if (_coastLoaded && DuskBay.Source is BitmapSource bay)
+                (DawnLight.Fill, PinkLight.Fill) = FloatingCoastLight.FromBay(bay);
+            else
+                DawnLight.Fill = PinkLight.Fill = null;
         }
-        if (_coastLoaded && DuskBay.Source is BitmapSource bay)
-            (DawnLight.Fill, PinkLight.Fill) = FloatingCoastLight.FromBay(bay);
-        else
-            DawnLight.Fill = PinkLight.Fill = null;
+        LoadSeasonOverlay(scale);
+    }
+
+    private BitmapImage? LoadCoastImage(string part, double widthDip, double scale)
+    {
+        var path = Path.Combine(_assetRoot, "assets", "floating-plush", $"dusk-{part}.png");
+        BitmapImage? source = null;
+        try
+        {
+            source = MainWindow.LoadImage(path, (int)Math.Ceiling(widthDip * scale));
+        }
+        catch (Exception ex) when (ex is IOException or FileFormatException or NotSupportedException or UnauthorizedAccessException)
+        {
+            source = null;
+        }
+        if (source is null) _diagnostics?.Warning($"FloatingCoastAssetMissing-{part}");
+        return source;
+    }
+
+    private void LoadSeasonOverlay(double scale)
+    {
+        if (_coastSeason is not { } season)
+        {
+            _seasonLayer.Source = null;
+            _seasonLoaded = true;
+            return;
+        }
+        if (!_seasonCache.TryGetValue(season, out var image))
+        {
+            image = LoadCoastImage(season, _seasonLayer.Width, scale);
+            _seasonCache[season] = image;
+        }
+        _seasonLayer.Source = image;
+        _seasonLoaded = image is not null;
+    }
+
+    private void SyncSeasonLayer(bool scenery)
+    {
+        if (scenery && _seasonLayer.Source is not null)
+        {
+            _seasonLayer.Visibility = Visibility.Visible;
+            if (!FloatingDayRasterScene.Children.Contains(_seasonLayer))
+                FloatingDayRasterScene.Children.Insert(FloatingDayRasterScene.Children.IndexOf(DuskTram), _seasonLayer);
+            return;
+        }
+        _seasonLayer.Visibility = Visibility.Collapsed;
+        FloatingDayRasterScene.Children.Remove(_seasonLayer);
     }
 
     private void ApplyCoastScene(bool contrast, double scale)
     {
         if (!contrast) LoadCoast(scale);
-        var show = _coast && _coastLoaded && !contrast;
+        var show = _coast && _coastReady && !contrast;
         var scenery = show && !_recovery;
         var compactScenery = scenery && !_panorama;
         var legacy = !_coast && !contrast ? Visibility.Visible : Visibility.Collapsed;
@@ -106,6 +158,7 @@ public sealed partial class FloatingWindow
         DawnLight.Visibility = PinkLight.Visibility = DuskBay.Visibility =
             DuskFlowers.Visibility = DuskStation.Visibility = DuskPetals.Visibility =
             scenery ? Visibility.Visible : Visibility.Collapsed;
+        SyncSeasonLayer(scenery);
         DuskTram.Visibility = scenery && _panorama ? Visibility.Visible : Visibility.Collapsed;
         Panel.SetZIndex(FloatingPlushScene, compactScenery ? 1 : 3);
         Panel.SetZIndex(TaskCard, compactScenery ? 2 : 1);
@@ -118,8 +171,9 @@ public sealed partial class FloatingWindow
         TaskCard.BorderBrush = contrast && !_coast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
     }
 
-    private void SetClockLayout(FloatingCountdownView? view)
+    private void SetClockLayout(FloatingCountdownView? view, DateTimeOffset nowUtc)
     {
+        _coastSeason = view is null ? null : FloatingCoastSeason.OverlayAt(nowUtc);
         _workday = view?.ShowsWorkdayCompletion == true || view?.Rows.FirstOrDefault()?.Kind == FloatingCountdownRowKind.WorkdayEnd;
         _personal = !_workday && view?.Rows.FirstOrDefault() is { IsPrimary: true, Kind: FloatingCountdownRowKind.Countdown };
         _panorama = view is not null &&
@@ -132,6 +186,12 @@ public sealed partial class FloatingWindow
     private void UpdateCoastTime(DateTimeOffset nowUtc, CountdownPreferences preferences, FloatingCountdownView view)
     {
         if (!_coast || _recovery) return;
+        var season = FloatingCoastSeason.OverlayAt(nowUtc);
+        if (!string.Equals(_coastSeason, season, StringComparison.Ordinal))
+        {
+            _coastSeason = season;
+            ApplyCoastScene(ApplicationTheme.HighContrastEnabled, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        }
         var elapsed = ChinaStandardTime.ToBeijingTime(nowUtc).TimeOfDay - preferences.WorkStart;
         var duration = preferences.WorkEnd - preferences.WorkStart;
         // 光照只看设定工时，以整分钟混合。80% 以后直接露出原始暮色。

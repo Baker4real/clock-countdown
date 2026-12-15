@@ -52,6 +52,8 @@ public sealed partial class FloatingWindow : Window
     private bool _assetsLoaded;
     private string _floatingTagCreateError = string.Empty;
     private NoteCompletionExit? _noteCompletionExit;
+    private WeakReference<FrameworkElement>? _lastFocusedControl;
+    private WeakReference<FrameworkElement>? _focusBeforeHide;
 
     internal FloatingWindow(
         DesktopWorkspace desktopWorkspace,
@@ -128,7 +130,7 @@ public sealed partial class FloatingWindow : Window
         IsTransparent(TaskCard.BorderBrush) &&
         IsTransparent(FloatingHeaderSurface.Background) &&
         IsTransparent(FloatingHeaderSurface.BorderBrush) &&
-        (_coast && (!_coastLoaded || _recovery) ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
+        (_coast && (!_coastReady || _recovery) ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
             IsTransparent(FloatingThemeBackdrop.Background)) &&
         IsTransparent(FloatingThemeBackdrop.BorderBrush) &&
         FloatingRows.Margin.Equals(_coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
@@ -177,7 +179,10 @@ public sealed partial class FloatingWindow : Window
             }
 
             if (!_coast) return DayMascotsImage.Visibility == Visibility.Visible && DayMascotsImage.Source is not null;
-            return DayMascotsImage.Visibility == Visibility.Collapsed && _coastLoaded &&
+            var seasonOk = _coastSeason is null
+                ? _seasonLayer.Visibility == Visibility.Collapsed
+                : _seasonLayer.Source is not null && _seasonLayer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed);
+            return DayMascotsImage.Visibility == Visibility.Collapsed && _coastReady && seasonOk &&
                 DuskCloud.Visibility == Visibility.Visible && DuskCloud.Source is not null &&
                 DuskTram.Source is not null && DuskTram.Visibility == (_panorama && !_recovery ? Visibility.Visible : Visibility.Collapsed) &&
                 new[] { DuskBay, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
@@ -836,7 +841,18 @@ public sealed partial class FloatingWindow : Window
             _desktopWorkspace.UndoChanged -= OnFloatingUndoChanged;
             _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, false);
             _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Floating, false);
+            _lastFocusedControl = null;
+            _focusBeforeHide = null;
         };
+        GotKeyboardFocus += (_, args) =>
+        {
+            if (args.NewFocus is FrameworkElement focused && !ReferenceEquals(focused, this))
+            {
+                _lastFocusedControl = new WeakReference<FrameworkElement>(focused);
+                _focusBeforeHide = null;
+            }
+        };
+        Activated += (_, _) => RestoreHiddenFocus(onlyWhenUnfocused: false);
         // #149：滚动时把被裁切长卡的日期印记粘在卡片可见区域内（三行始终可见）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateNoteDateStampStickyOffsets();
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateCompactViewport();
@@ -887,13 +903,26 @@ public sealed partial class FloatingWindow : Window
         SizeChanged += (_, _) => Reanchor();
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible) InterruptArrival();
-            if (IsVisible)
+            if (!IsVisible)
             {
-                // #212：恢复可见时立即渲染一次（隐藏/托盘期间 tick 跳过渲染）。
-                _hasBeenVisible = true;
-                Reanchor();
-                Refresh();
+                InterruptArrival();
+                _focusBeforeHide = FocusManager.GetFocusedElement(this) is FrameworkElement logical &&
+                    !ReferenceEquals(logical, this)
+                    ? new WeakReference<FrameworkElement>(logical)
+                    : _lastFocusedControl;
+                return;
+            }
+            // #212：恢复可见时立即渲染一次（隐藏/托盘期间 tick 跳过渲染）。
+            _hasBeenVisible = true;
+            Reanchor();
+            Refresh();
+            if (_focusBeforeHide is not null)
+            {
+                RestoreHiddenFocus(onlyWhenUnfocused: true, focusKeyboard: IsActive);
+                if (_focusBeforeHide is not null)
+                    Dispatcher.BeginInvoke(
+                        new Action(() => RestoreHiddenFocus(onlyWhenUnfocused: true, focusKeyboard: true)),
+                        DispatcherPriority.Input);
             }
         };
         StateChanged += (_, _) =>
@@ -942,6 +971,29 @@ public sealed partial class FloatingWindow : Window
                 _hasManualWindowPlacement = true;
             }
         };
+    }
+
+    private void RestoreHiddenFocus(bool onlyWhenUnfocused, bool focusKeyboard = true)
+    {
+        if (!IsVisible || _focusBeforeHide is null || !_focusBeforeHide.TryGetTarget(out var target)) return;
+        if (!target.IsEnabled || !target.Focusable || !IsVisualDescendantOf(target, this))
+        {
+            _focusBeforeHide = null;
+            return;
+        }
+        FocusManager.SetFocusedElement(this, target);
+        if (!focusKeyboard) return;
+        _focusBeforeHide = null;
+        if (!target.IsVisible) return;
+        var current = Keyboard.FocusedElement as DependencyObject;
+        if (onlyWhenUnfocused)
+        {
+            if (current is null || ReferenceEquals(current, this))
+                Keyboard.Focus(target);
+            return;
+        }
+        if (current is null || ReferenceEquals(current, this) || !IsVisualDescendantOf(current, this))
+            Keyboard.Focus(target);
     }
 
     private void UpdateFloatingBodyScrollBarPlacement()
@@ -1070,7 +1122,7 @@ public sealed partial class FloatingWindow : Window
         }
         _workdayIncomeHovered = false;
         ClearNoteDateStampStickyEntries();
-        SetClockLayout(countdownView);
+        SetClockLayout(countdownView, nowUtc);
         if (countdownView is not null)
         {
             UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);

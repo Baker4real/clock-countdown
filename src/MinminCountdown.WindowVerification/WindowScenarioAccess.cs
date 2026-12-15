@@ -270,13 +270,17 @@ internal static class WindowScenarioAccess
         if (!window.FloatingPlushScene.IsVisible) return false;
         var layers = new[] { window.DuskCloud, window.DuskFlowers, window.DuskStation, window.DuskPetals,
             window.DuskTram, window.DuskBay };
+        var seasonLayers = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
+            .Where(layer => layer != window.DuskBay && layer != window.DuskTram).ToArray();
         if (!window.ExpectsCoast())
             return window.DayMascotsImage.IsVisible && window.DayMascotsImage.Source is not null &&
-                layers.All(layer => !layer.IsVisible);
+                layers.All(layer => !layer.IsVisible) && seasonLayers.All(layer => !layer.IsVisible);
         var full = window.ExpectsPanorama();
         var recovery = window.SettingsRecoveryCompletedStatus.IsVisible;
         return !window.DayMascotsImage.IsVisible && !window.DayHeaderImage.IsVisible && !window.DayOuterShellImage.IsVisible &&
             layers.All(layer => layer.IsVisible == (layer == window.DuskCloud || (!recovery && (full || layer != window.DuskTram))) &&
+                layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible && !layer.Focusable && layer.Opacity == 1) &&
+            seasonLayers.All(layer => layer.IsVisible == !recovery &&
                 layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible && !layer.Focusable && layer.Opacity == 1);
     }
 

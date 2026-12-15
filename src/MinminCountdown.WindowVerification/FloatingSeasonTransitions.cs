@@ -34,7 +34,7 @@ internal static partial class FloatingDuskScenario
             VerifyTram(window, folder, name, x);
             VerifySeasonArtwork(window, season);
             Require(new Point(window.Left, window.Top) == position && Keyboard.FocusedElement == tab && arrivalIdle(window),
-                $"{name} 换季丢失焦点、改变位置或重播到站");
+                $"{name} 换季丢失焦点、改变位置或重播到站 pos={window.Left},{window.Top}/{position} focus={Keyboard.FocusedElement} idle={arrivalIdle(window)}");
             File.AppendAllText(Path.Combine(folder, "transitions.txt"),
                 $"{name} {clock.UtcNow:O} {season} idle=true focus={tab.Name} offset={body.VerticalOffset} position={position}{Environment.NewLine}");
         }
@@ -80,7 +80,7 @@ internal static partial class FloatingDuskScenario
         Require(window.FloatingRows.Children[0] == row, "相同记录在换季时被重建");
         Check("september-midnight", "autumn", 206);
 
-        // 有滚动的工作区会撤下海湾。实际滚动后再跨季，防止用零偏移掩盖回顶。
+        // 紧凑列表保留缩减海岸与当季点缀但不显示列车。实际滚动后再跨季，防止用零偏移掩盖回顶。
         for (var i = 0; i < 9; i++) SaveCountdown(fixture.Workspace, $"海岸路线 {i}", 130 + i, dispatcher);
         var december = new DateTimeOffset(2030, 11, 30, 16, 0, 0, TimeSpan.Zero);
         Tick(december.AddMilliseconds(-250));
@@ -92,13 +92,16 @@ internal static partial class FloatingDuskScenario
             WindowValidationInput.Pump(dispatcher);
             var offset = body.VerticalOffset;
             Require(offset > 0 && offset < body.ScrollableHeight && Keyboard.FocusedElement == tab, "未建立有焦点的中段滚动样例");
+            VerifySeasonOverlay(window, "autumn", expectTram: false);
             Capture(window.TaskWrap, folder, "scroll-before");
             Tick(december);
             Tick(december.AddMilliseconds(250));
             WindowValidationInput.Pump(dispatcher);
             Require(body.VerticalOffset == offset && Keyboard.FocusedElement == tab && arrivalIdle(window) &&
-                !VisualDescendants<CoastLayer>(window.FloatingDayRasterScene).Any(i => i.IsVisible),
-                $"紧凑列表换季重播、丢焦点或回顶 {offset} -> {body.VerticalOffset}");
+                !window.DuskTram.IsVisible && window.DuskBay.IsVisible && window.DuskCloud.IsVisible &&
+                window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible,
+                $"紧凑列表换季重播、丢焦点、回顶或海岸层级错误 {offset} -> {body.VerticalOffset}");
+            VerifySeasonOverlay(window, "winter", expectTram: false);
             Capture(window.TaskWrap, folder, "scroll-after");
             File.AppendAllText(Path.Combine(folder, "transitions.txt"), $"scroll {offset} -> {body.VerticalOffset}{Environment.NewLine}");
         }
@@ -136,7 +139,26 @@ internal static partial class FloatingDuskScenario
         VerifyFallbackCommands(fixture);
         window.UpdateTime(clock.UtcNow = Now.AddMonths(-3));
         window.UpdateLayout();
-        VerifySeasonArtwork(window, "spring");
+        var cachedSpring = VerifySeasonArtwork(window, "spring");
         Capture(root, folder, "after-missing");
+
+        // 同 DPI 切夏再回春须命中缓存，DPI 变化须按新缩放重解码并恢复。
+        window.UpdateTime(clock.UtcNow = Now);
+        window.UpdateLayout();
+        VerifySeasonArtwork(window, "summer");
+        window.UpdateTime(clock.UtcNow = Now.AddMonths(-3));
+        window.UpdateLayout();
+        Require(ReferenceEquals(cachedSpring, VerifySeasonArtwork(window, "spring")), "同 DPI 回切春季未复用缓存");
+        var raised = MonitorGeometryValidation.InjectDpiChangeForValidation(window, 1.5);
+        Require(raised is { Reached: true } && raised.BeforePixelsPerInch != raised.AfterPixelsPerInch, $"春季 DPI 注入失败 {raised}");
+        var scaledLayer = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
+            .Single(layer => layer != window.DuskBay && layer != window.DuskTram && layer.IsVisible);
+        var scaledSpring = scaledLayer.Source as System.Windows.Media.Imaging.BitmapImage;
+        Require(scaledSpring is { IsFrozen: true } && !ReferenceEquals(cachedSpring, scaledSpring) &&
+            Path.GetFileName(scaledSpring.UriSource.LocalPath) == "dusk-spring.png" &&
+            scaledSpring.PixelWidth == Math.Ceiling(480 * raised!.Target / 96d), "DPI 变化未重解码春季图层");
+        var restored = MonitorGeometryValidation.InjectDpiChangeForValidation(window, 1 / 1.5);
+        Require(restored is { Reached: true } && restored.BeforePixelsPerInch != restored.AfterPixelsPerInch, $"春季 DPI 还原失败 {restored}");
+        VerifySeasonArtwork(window, "spring");
     }
 }

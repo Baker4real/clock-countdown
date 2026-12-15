@@ -23,7 +23,13 @@ internal static partial class FloatingDuskScenario
             {
                 theme.Apply();
                 WithSeasonWindow(Now, (fixture, clock) => VerifySeasonFrames(fixture, clock, folder));
-                WithSeasonWindow(Now, (fixture, clock) => VerifyMissingSeason(fixture, clock, folder), privateAssets: true);
+                var dpiContext = MonitorGeometryValidation.EnterPerMonitorV2ThreadDpiContextForValidation();
+                Require(dpiContext != IntPtr.Zero, "四季 DPI 验证未进入 PerMonitorV2");
+                try
+                {
+                    WithSeasonWindow(Now, (fixture, clock) => VerifyMissingSeason(fixture, clock, folder), privateAssets: true);
+                }
+                finally { MonitorGeometryValidation.RestoreThreadDpiContextForValidation(dpiContext); }
             }
             using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
             {
@@ -80,7 +86,7 @@ internal static partial class FloatingDuskScenario
             window.UpdateTime(now);
             var frame = VerifyTram(window, folder, name, 206.25);
             VerifySelection(window, frame, false);
-            VerifySeasonArtwork(window, season);
+            var seasonSource = VerifySeasonArtwork(window, season);
             Require(Pixel(frame, 333, 209) is { R: > 248, G: > 243, B: > 180 } &&
                 Pixel(frame, 155, 245) is { R: < 130, B: > 140 } && Pixel(frame, 1, 1).A == 0,
                 $"{name} 暮色落日、海面或透明外缘丢失");
@@ -113,9 +119,10 @@ internal static partial class FloatingDuskScenario
                     Keyboard.FocusedElement == window.FloatingIncome, $"{name} 系统对比度仍有装饰或焦点丢失");
             }
             window.UpdateLayout();
-            VerifySeasonArtwork(window, season);
-            Require(Keyboard.FocusedElement == window.FloatingIncome && new Point(window.Left, window.Top) == position &&
-                layout.SequenceEqual(MeasureSeasonLayout(window).Concat(numbers.Select(t => Bounds(t, root)))), $"{name} 关闭对比度未还原");
+            var restoredSource = VerifySeasonArtwork(window, season);
+            Require(ReferenceEquals(seasonSource, restoredSource) && Keyboard.FocusedElement == window.FloatingIncome &&
+                new Point(window.Left, window.Top) == position &&
+                layout.SequenceEqual(MeasureSeasonLayout(window).Concat(numbers.Select(t => Bounds(t, root)))), $"{name} 关闭对比度未还原或重复解码季节图");
         }
     }
 
@@ -154,22 +161,31 @@ internal static partial class FloatingDuskScenario
             yield return Bounds(element, root);
     }
 
-    private static void VerifySeasonArtwork(FloatingWindow window, string season)
+    private static BitmapImage? VerifySeasonArtwork(FloatingWindow window, string season)
+    {
+        var source = VerifySeasonOverlay(window, season, expectTram: true);
+        ValidationReport.VerifyCoastComposition(window);
+        return source;
+    }
+
+    private static BitmapImage? VerifySeasonOverlay(FloatingWindow window, string season, bool expectTram)
     {
         var root = window.TaskWrap;
         var extras = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
             .Where(layer => layer != window.DuskBay && layer != window.DuskTram && layer.IsVisible).ToArray();
-        Require(root.RenderSize == new Size(520, 390) && window.DuskBay.IsVisible && window.DuskTram.IsVisible &&
+        Require(root.RenderSize == new Size(520, 390) && window.DuskBay.IsVisible && window.DuskTram.IsVisible == expectTram &&
             extras.Length == (season == "summer" ? 0 : 1), $"{season} 美术验收失败，海湾、列车或季节图层不全");
-        if (extras.Length == 1)
-        {
-            var image = extras[0];
-            var scale = VisualTreeHelper.GetDpi(root).DpiScaleX;
-            Require(image.Source is BitmapImage { IsFrozen: true } source && source.PixelWidth == Math.Ceiling(480 * scale) &&
-                Path.GetFileName(source.UriSource.LocalPath) == $"dusk-{season}.png" && Bounds(image, root) == new Rect(20, 188, 480, 112) &&
-                !image.IsHitTestVisible && !image.Focusable && UIElementAutomationPeer.CreatePeerForElement(image) == null,
-                $"{season} 美术验收失败，季节图错位、错季或遮挡");
-        }
-        ValidationReport.VerifyCoastComposition(window);
+        if (extras.Length == 0) return null;
+        var image = extras[0];
+        var scale = VisualTreeHelper.GetDpi(root).DpiScaleX;
+        var children = window.FloatingDayRasterScene.Children;
+        var source = image.Source as BitmapImage;
+        Require(children.IndexOf(image) > children.IndexOf(window.PinkLight) &&
+            children.IndexOf(image) < children.IndexOf(window.DuskTram) &&
+            source is { IsFrozen: true } && source.PixelWidth == Math.Ceiling(480 * scale) &&
+            Path.GetFileName(source.UriSource.LocalPath) == $"dusk-{season}.png" && Bounds(image, root) == new Rect(20, 188, 480, 112) &&
+            !image.IsHitTestVisible && !image.Focusable && UIElementAutomationPeer.CreatePeerForElement(image) == null,
+            $"{season} 美术验收失败，季节图错位、层级错误、错季或遮挡");
+        return source!;
     }
 }

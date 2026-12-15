@@ -1218,9 +1218,14 @@
                 </Button>
                 <Button x:Name="PART_HeaderButton"
                         Grid.Column="1"
+                        Width="Auto"
                         MinWidth="112"
+                        HorizontalAlignment="Stretch"
+                        Padding="8,0"
+                        FontWeight="SemiBold"
                         Style="{StaticResource CalendarNavigationButton}"
-                        ToolTip="切换月份或年份" />
+                        ToolTip="切换月份或年份"
+                        AutomationProperties.Name="切换月份或年份视图" />
                 <Button x:Name="PART_NextButton"
                         Grid.Column="2"
                         Style="{StaticResource CalendarNavigationButton}"
@@ -1243,7 +1248,7 @@
                 </Button>
               </Grid>
               <!-- CalendarItem 只给格子写 Grid.Row/Column，行列定义由模板提供：月视图 1 行星期标题
-                   + 6 行日期 × 7 列，年/十年视图 3 × 4。缺定义时全部格子叠进同一格。 -->
+                   + 6 行日期 × 7 列，年/十年视图由 CalendarYearViewGrid 统一按 3 列 × 4 行排布。 -->
               <Grid x:Name="PART_MonthView" Grid.Row="1" Margin="2" HorizontalAlignment="Center">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -1264,8 +1269,9 @@
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
               </Grid>
-              <Grid x:Name="PART_YearView" Grid.Row="1" Margin="2" HorizontalAlignment="Center" Visibility="Collapsed">
+              <focus:CalendarYearViewGrid x:Name="PART_YearView" Grid.Row="1" Margin="2" HorizontalAlignment="Center" Visibility="Collapsed">
                 <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
@@ -1274,9 +1280,8 @@
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-              </Grid>
+              </focus:CalendarYearViewGrid>
             </Grid>
             <ControlTemplate.Triggers>
               <DataTrigger Binding="{Binding DisplayMode, RelativeSource={RelativeSource AncestorType={x:Type Calendar}}}"
@@ -1333,6 +1338,9 @@
         </Setter.Value>
       </Setter>
       <Style.Triggers>
+        <Trigger Property="IsToday" Value="True">
+          <Setter Property="FontWeight" Value="SemiBold" />
+        </Trigger>
         <Trigger Property="IsInactive" Value="True">
           <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         </Trigger>
@@ -1350,6 +1358,7 @@
         <Trigger Property="IsSelected" Value="True">
           <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
           <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+          <Setter Property="FontWeight" Value="SemiBold" />
         </Trigger>
       </Style.Triggers>
     </Style>
@@ -1358,7 +1367,7 @@
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Padding" Value="5" />
-      <Setter Property="MinWidth" Value="54" />
+      <Setter Property="MinWidth" Value="72" />
       <Setter Property="MinHeight" Value="44" />
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
@@ -1401,6 +1410,7 @@
         <Trigger Property="HasSelectedDays" Value="True">
           <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
           <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+          <Setter Property="FontWeight" Value="SemiBold" />
         </Trigger>
       </Style.Triggers>
     </Style>

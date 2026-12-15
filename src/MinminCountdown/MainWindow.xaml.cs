@@ -3224,6 +3224,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         UpdateLayout();
         control.BringIntoView();
+        if (control is WpfUiDatePicker datePicker)
+        {
+            datePicker.FocusCalendarTrigger();
+            return;
+        }
+
         control.Focus();
         Keyboard.Focus(control);
     }
@@ -3350,6 +3356,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         UpdateLayout();
         control.BringIntoView();
+        if (control is WpfUiDatePicker datePicker)
+        {
+            datePicker.FocusCalendarTrigger();
+            return;
+        }
+
         control.Focus();
         Keyboard.Focus(control);
     }
@@ -4348,12 +4360,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             const string message = "请先选择完整的倒计时截止时间。";
             ShowCountdownValidationError(CountdownDateError, message, CountdownDate);
             SetMessage(CountdownMessage, message, true);
-            // DatePickerTextBoxStyle deliberately disables the inner PART_TextBox;
-            // focus the DatePicker owner so keyboard focus remains reachable.
-            var target = (Control)CountdownDate;
             Dispatcher.BeginInvoke(
                 DispatcherPriority.Input,
-                new Action(() => Keyboard.Focus(target)));
+                new Action(() => CountdownDate.FocusCalendarTrigger()));
             return;
         }
 

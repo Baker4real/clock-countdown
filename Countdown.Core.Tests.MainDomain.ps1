@@ -102,3 +102,55 @@ Assert-Equal $true ([string] $holidayGuardDecemberMissing.Message.Contains('holi
 $holidayGuardLateDecember = Test-CountdownHolidayYearCoverage -BeijingNow ([DateTimeOffset]'2026-12-31T23:00:00+08:00') -PackagedYears @(2026)
 Assert-Equal $false ([bool] $holidayGuardLateDecember.Covered) 'Holiday year guard still fails at the end of December without the next year'
 Assert-Equal 2027 ([int] $holidayGuardLateDecember.MissingYear) 'Holiday year guard names the missing year at the end of December'
+
+# #397 TimeInputBehavior 纯逻辑单测：编译现役 src\MinminCountdown\TimeInputBehavior.cs，
+# 覆盖 HH:mm:ss / HH:mm 严格解析、非法值拒绝、光标分段判定、逐段上下步进回绕与选区范围。
+$timeInputSource = [System.IO.File]::ReadAllText(
+    (Join-Path $PSScriptRoot 'src\MinminCountdown\TimeInputBehavior.cs'),
+    [System.Text.Encoding]::UTF8)
+$compiledTimeInputTypes = Add-Type -TypeDefinition ("using System;`n" + $timeInputSource) `
+    -ReferencedAssemblies $floatingBottomStatusRefs -IgnoreWarnings -PassThru
+$timeInputType = @($compiledTimeInputTypes |
+    Where-Object { $_.FullName -eq 'MinminCountdown.TimeInputBehavior' })[0]
+$timeFormatType = @($compiledTimeInputTypes |
+    Where-Object { $_.FullName -eq 'MinminCountdown.TimeInputFormat' })[0]
+$timeSegmentType = @($compiledTimeInputTypes |
+    Where-Object { $_.FullName -eq 'MinminCountdown.TimeInputSegment' })[0]
+Assert-Equal $true ($null -ne $timeInputType) 'TimeInputBehavior compiles cleanly from current source'
+$nonPublicStatic = [System.Reflection.BindingFlags]'NonPublic, Static'
+$tryParseMethod = $timeInputType.GetMethod('TryParseStrict', $nonPublicStatic)
+$resolveSegMethod = $timeInputType.GetMethod('ResolveSegment', $nonPublicStatic)
+$stepMethod = $timeInputType.GetMethod('ComputeStepped', $nonPublicStatic)
+$formatMethod = $timeInputType.GetMethod('FormatTime', $nonPublicStatic)
+$fmtHms = [Enum]::Parse($timeFormatType, 'HourMinuteSecond')
+$fmtHm = [Enum]::Parse($timeFormatType, 'HourMinute')
+$segHour = [Enum]::Parse($timeSegmentType, 'Hour')
+$segMinute = [Enum]::Parse($timeSegmentType, 'Minute')
+$segSecond = [Enum]::Parse($timeSegmentType, 'Second')
+
+$parseArgsValid = [object[]]@('23:59:59', $fmtHms, [TimeSpan]::Zero)
+Assert-Equal $true ([bool] $tryParseMethod.Invoke($null, $parseArgsValid)) 'TryParseStrict accepts 23:59:59 in HH:mm:ss'
+Assert-Equal ([TimeSpan]::new(23, 59, 59)) ([TimeSpan] $parseArgsValid[2]) 'TryParseStrict parses exact HH:mm:ss TimeSpan'
+foreach ($badTime in @('', '24:00:00', '12:60:00', '12:34:60', '12:34', '9:05:01', 'ab:cd:ef')) {
+    $badArgs = [object[]]@($badTime, $fmtHms, [TimeSpan]::Zero)
+    Assert-Equal $false ([bool] $tryParseMethod.Invoke($null, $badArgs)) "TryParseStrict rejects invalid HH:mm:ss '$badTime'"
+}
+$parseArgsHm = [object[]]@('09:30', $fmtHm, [TimeSpan]::Zero)
+Assert-Equal $true ([bool] $tryParseMethod.Invoke($null, $parseArgsHm)) 'TryParseStrict accepts 09:30 in HH:mm'
+Assert-Equal ([TimeSpan]::new(9, 30, 0)) ([TimeSpan] $parseArgsHm[2]) 'TryParseStrict parses exact HH:mm TimeSpan'
+
+Assert-Equal 'Hour' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 0, $fmtHms))) 'Caret 0 resolves to Hour'
+Assert-Equal 'Hour' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 2, $fmtHms))) 'Caret 2 resolves to Hour'
+Assert-Equal 'Minute' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 3, $fmtHms))) 'Caret 3 resolves to Minute'
+Assert-Equal 'Minute' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 5, $fmtHms))) 'Caret 5 resolves to Minute'
+Assert-Equal 'Second' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 6, $fmtHms))) 'Caret 6 resolves to Second'
+Assert-Equal 'Second' ([string] $resolveSegMethod.Invoke($null, [object[]]@('16:31:24', 8, $fmtHms))) 'Caret 8 resolves to Second'
+
+$baseSpan = [TimeSpan]::new(23, 59, 59)
+Assert-Equal '00:59:59' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($baseSpan, $segHour, 1, $fmtHms)), $fmtHms))) 'Hour +1 wraps 23->00'
+Assert-Equal '23:00:59' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($baseSpan, $segMinute, 1, $fmtHms)), $fmtHms))) 'Minute +1 wraps 59->00'
+Assert-Equal '23:59:00' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($baseSpan, $segSecond, 1, $fmtHms)), $fmtHms))) 'Second +1 wraps 59->00'
+$zeroSpan = [TimeSpan]::Zero
+Assert-Equal '23:00:00' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segHour, -1, $fmtHms)), $fmtHms))) 'Hour -1 wraps 00->23'
+Assert-Equal '00:59:00' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segMinute, -1, $fmtHms)), $fmtHms))) 'Minute -1 wraps 00->59'
+Assert-Equal '00:00:59' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segSecond, -1, $fmtHms)), $fmtHms))) 'Second -1 wraps 00->59'

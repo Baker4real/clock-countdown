@@ -1278,15 +1278,18 @@ internal static class MainWindowAlignmentAndPolishScenario
                 $"便签编辑态日期标签未与日期框左对齐（label={dateLabelEdit.Left:0.##}, date={dateEdit.Left:0.##}）"));
         }
 
-        var expectedShrink = cancelEdit.Width + cancelButton.Margin.Left + saveEdit.Width - saveAdd.Width;
+        var cardWidthDelta = cardAdd.Width - cardEdit.Width;
+        var buttonShrink = cancelEdit.Width + cancelButton.Margin.Left + saveEdit.Width - saveAdd.Width;
+        var expectedShrink = cardWidthDelta + buttonShrink;
         var actualShrink = textAdd.Width - textEdit.Width;
         bool CorrectShrink(double value) => value > 20 && Math.Abs(value - expectedShrink) <= GeometryTolerance;
         if (Math.Abs(saveEdit.Width - 116) > GeometryTolerance || Math.Abs(saveAdd.Width - 126) > GeometryTolerance ||
+            cardWidthDelta < -GeometryTolerance || buttonShrink <= 20 ||
             !CorrectShrink(actualShrink) || CorrectShrink(expectedShrink + 1) || CorrectShrink(expectedShrink - 1))
         {
             failures.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"便签编辑态正文列未吸收剩余宽度（addBody={textAdd.Width:0.##}, editBody={textEdit.Width:0.##}, expectedShrink={expectedShrink:0.##}）"));
+                $"便签编辑态正文列未吸收剩余宽度（addBody={textAdd.Width:0.##}, editBody={textEdit.Width:0.##}, cardDelta={cardWidthDelta:0.##}, expectedShrink={expectedShrink:0.##}）"));
         }
 
         if (cancelButton.Padding != secondaryReference.Padding)

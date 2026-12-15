@@ -104,6 +104,8 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
 
     private readonly bool _canComplete;
     private bool _customTimeTouched;
+    private bool _snoozeSubmissionInFlight;
+    private bool _isRemoved;
 
     public ReminderCenterEntryViewModel(ReminderCenterItem item)
     {
@@ -146,6 +148,7 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SelectSnoozePresetCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenCustomSnoozeCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConfirmCustomSnoozeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCustomSnoozeCommand))]
     public partial bool IsSnoozeEnabled { get; private set; }
 
     [ObservableProperty]
@@ -224,6 +227,8 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
 
     internal event EventHandler? CustomSnoozeValidationErrorFocusRequested;
 
+    internal event EventHandler? CustomSnoozeCancelled;
+
     internal void SetDeliveryReady()
     {
         ClearFailure();
@@ -262,9 +267,19 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
 
     internal void SetTitleOverflowing(bool overflowing) => IsTitleOverflowing = overflowing;
 
+    internal void MarkRemoved()
+    {
+        _isRemoved = true;
+        IsAcknowledgeEnabled = false;
+        IsSnoozeEnabled = false;
+        IsCompleteEnabled = false;
+        IsCustomSnoozeVisible = false;
+        NotifySnoozeCommandsCanExecuteChanged();
+    }
+
     internal void BeginCustomSnooze()
     {
-        if (!IsSnoozeEnabled)
+        if (!CanOpenCustomSnooze())
         {
             return;
         }
@@ -273,29 +288,65 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
     }
 
     private bool CanSelectSnoozePreset(ReminderSnoozeOption option) =>
-        IsSnoozeEnabled && option != ReminderSnoozeOption.Custom;
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight && option != ReminderSnoozeOption.Custom;
+
+    private bool CanOpenCustomSnooze() =>
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
+
+    private bool CanConfirmCustomSnooze() =>
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
+
+    private bool CanCancelCustomSnooze() =>
+        IsSnoozeEnabled && !_isRemoved && !_snoozeSubmissionInFlight;
 
     [RelayCommand(CanExecute = nameof(CanSelectSnoozePreset))]
     internal void SelectSnoozePreset(ReminderSnoozeOption option)
     {
-        if (!IsSnoozeEnabled || option == ReminderSnoozeOption.Custom)
+        if (!CanSelectSnoozePreset(option))
         {
             return;
         }
 
-        IsCustomSnoozeVisible = false;
-        ClearCustomError();
-        SnoozeRequested?.Invoke(
-            this,
-            new ReminderCenterSnoozeEventArgs(Item.Key, option, null));
+        _snoozeSubmissionInFlight = true;
+        NotifySnoozeCommandsCanExecuteChanged();
+        try
+        {
+            IsCustomSnoozeVisible = false;
+            ClearCustomError();
+            SnoozeRequested?.Invoke(
+                this,
+                new ReminderCenterSnoozeEventArgs(Item.Key, option, null));
+        }
+        finally
+        {
+            _snoozeSubmissionInFlight = false;
+            NotifySnoozeCommandsCanExecuteChanged();
+        }
     }
 
     [RelayCommand(CanExecute = nameof(IsAcknowledgeEnabled))]
     private void Acknowledge() =>
         AcknowledgeRequested?.Invoke(this, new ReminderCenterEntryEventArgs(Item.Key));
 
-    [RelayCommand(CanExecute = nameof(IsSnoozeEnabled))]
+    [RelayCommand(CanExecute = nameof(CanOpenCustomSnooze))]
     private void OpenCustomSnooze() => BeginCustomSnooze();
+
+    [RelayCommand(CanExecute = nameof(CanCancelCustomSnooze))]
+    internal void CancelCustomSnooze()
+    {
+        if (!CanCancelCustomSnooze())
+        {
+            return;
+        }
+
+        IsCustomSnoozeVisible = false;
+        ClearCustomError();
+        CustomDate = null;
+        CustomTime = null;
+        HasInvalidCustomTimeInput = false;
+        _customTimeTouched = false;
+        CustomSnoozeCancelled?.Invoke(this, EventArgs.Empty);
+    }
 
     [RelayCommand(CanExecute = nameof(IsCompleteEnabled))]
     private void Complete() =>
@@ -334,10 +385,10 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsSnoozeEnabled))]
+    [RelayCommand(CanExecute = nameof(CanConfirmCustomSnooze))]
     private void ConfirmCustomSnooze()
     {
-        if (!IsSnoozeEnabled)
+        if (!CanConfirmCustomSnooze())
         {
             return;
         }
@@ -351,10 +402,28 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
 
         var customBeijing = ChinaStandardTime.ToBeijingTime(
             CountdownFormatting.ToUtc(date, time.Hours, time.Minutes, 0));
-        ClearCustomError();
-        SnoozeRequested?.Invoke(
-            this,
-            new ReminderCenterSnoozeEventArgs(Item.Key, ReminderSnoozeOption.Custom, customBeijing));
+        _snoozeSubmissionInFlight = true;
+        NotifySnoozeCommandsCanExecuteChanged();
+        try
+        {
+            ClearCustomError();
+            SnoozeRequested?.Invoke(
+                this,
+                new ReminderCenterSnoozeEventArgs(Item.Key, ReminderSnoozeOption.Custom, customBeijing));
+        }
+        finally
+        {
+            _snoozeSubmissionInFlight = false;
+            NotifySnoozeCommandsCanExecuteChanged();
+        }
+    }
+
+    private void NotifySnoozeCommandsCanExecuteChanged()
+    {
+        SelectSnoozePresetCommand.NotifyCanExecuteChanged();
+        OpenCustomSnoozeCommand.NotifyCanExecuteChanged();
+        ConfirmCustomSnoozeCommand.NotifyCanExecuteChanged();
+        CancelCustomSnoozeCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnIsTitleOverflowingChanged(bool value)

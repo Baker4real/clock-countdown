@@ -53,10 +53,16 @@ internal static partial class FloatingDuskScenario
         window.UpdateLayout();
         WindowValidationInput.RaiseKey(window.FloatingIncome, System.Windows.Input.Key.Space);
         window.UpdateLayout();
-        Require(window.IncomeText == "今日已赚 ¥••••", "原生收入隐私操作未生效");
+        var dpi = VisualTreeHelper.GetDpi(root);
+        var firstFrame = $"窗口 {window.RenderSize}，内容 {root.RenderSize}，DPI {dpi.PixelsPerInchX}×{dpi.PixelsPerInchY}，" +
+            $"行数 {rows.Children.Count}，倒计时选中={window.FloatingCountdownsButton.IsChecked}，便签选中={window.FloatingNotesButton.IsChecked}，" +
+            $"收入可见={window.FloatingIncome.IsVisible}，已遮罩={window.IncomeText == FloatingBottomStatus.HiddenEarningsText}";
+        Require(window.IncomeText == "今日已赚 ¥••••", "原生收入隐私操作未生效。" + firstFrame);
         VerifySelection(window, Capture(root, folder, "01-workday"), false);
-        Require(root.RenderSize == new Size(520, 390) && rows.Children.Count == 2 &&
-            window.FloatingCountdownsButton.IsChecked == true && window.FloatingNotesButton.IsChecked == false, "工作日首帧、选中或尺寸错误");
+        Require(root.RenderSize == new Size(520, 390), "工作日首帧尺寸错误。" + firstFrame);
+        Require(rows.Children.Count == 2, "工作日首帧条目错误。" + firstFrame);
+        Require(window.FloatingCountdownsButton.IsChecked == true && window.FloatingNotesButton.IsChecked == false,
+            "工作日首帧选中状态错误。" + firstFrame);
         var first = rows.Children[0];
         var texts = VisualDescendants<TextBlock>(first).Where(t => t.IsVisible).ToArray();
         var numbers = texts.Where(t => t.FontSize == 62).ToArray();
@@ -138,6 +144,9 @@ internal static partial class FloatingDuskScenario
         Check(() => VerifyTramJourney(fixture, folder));
         Check(() => VerifyCoastLight(fixture, folder));
         Check(() => VerifyCalendarJourney(folder));
+        Check(() => VerifyCalendarFooter(folder));
+        Check(() => VerifyArrival(folder, theme));
+        Check(() => VerifyPrivacyAcrossPresentations(folder));
         if (failures.Count != 0) throw new AggregateException(failures);
         VerifyList(fixture, folder);
         return (true, "工作日暮色");

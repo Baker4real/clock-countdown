@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MinminCountdown"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Title="敏敏子悬浮窗"
         Width="520"
         Height="390"
@@ -15,6 +16,7 @@
         Topmost="True"
         WindowStartupLocation="Manual">
   <Window.Resources>
+    <sys:Double x:Key="FloatingArrivalTitleFontSize">41</sys:Double>
     <Style x:Key="DuskHeaderSegmentButton" TargetType="ToggleButton" BasedOn="{StaticResource FloatingHeaderSegmentButton}">
       <Setter Property="FontSize" Value="{DynamicResource TypeBodyFontSize}" />
       <Style.Triggers>
@@ -39,6 +41,23 @@
           <TranslateTransform x:Name="TramOffset" />
         </Image.RenderTransform>
       </local:CoastLayer>
+      <!-- 抵达时才显现。与停车后的车灯、站房五扇窗共用一个透明度时钟。 -->
+      <Canvas x:Name="ArrivalLights" Opacity="0" IsHitTestVisible="False" Focusable="False"
+              Canvas.Left="328" Canvas.Top="241" Width="88" Height="19">
+        <Canvas.Resources>
+          <RadialGradientBrush x:Key="LampGlow">
+            <GradientStop Offset="0" Color="{DynamicResource PearlColor}" />
+            <GradientStop Offset="0.52" Color="{DynamicResource SunsetGoldColor}" />
+            <GradientStop Offset="1" Color="Transparent" />
+          </RadialGradientBrush>
+        </Canvas.Resources>
+        <Ellipse Width="16" Height="16" Canvas.Top="2" Fill="{StaticResource LampGlow}" />
+        <Ellipse Width="11" Height="15" Canvas.Top="1" Canvas.Left="25" Fill="{StaticResource LampGlow}" />
+        <Ellipse Width="11" Height="15" Canvas.Top="1" Canvas.Left="45" Fill="{StaticResource LampGlow}" />
+        <Ellipse Width="11" Height="15" Canvas.Top="1" Canvas.Left="56" Fill="{StaticResource LampGlow}" />
+        <Ellipse Width="11" Height="15" Canvas.Top="1" Canvas.Left="66" Fill="{StaticResource LampGlow}" />
+        <Ellipse Width="11" Height="15" Canvas.Top="1" Canvas.Left="77" Fill="{StaticResource LampGlow}" />
+      </Canvas>
       <Image x:Name="DayOuterShellImage"
              Width="520"
              Height="390"

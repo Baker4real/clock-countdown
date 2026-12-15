@@ -229,10 +229,10 @@ internal static class FloatingWorkdayCompletionScenario
                     previous.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) &&
                     completionAmount.IsKeyboardFocused;
                 Settle(floating);
-                var activeBrush = floating.FindResource("ActiveBrush") as Brush;
+                var activeBrush = floating.FindResource("EnamelBaseBrush") as Brush;
                 Check(
                     failures,
-                    "键盘 Tab 可进入收尾卡金额并点亮 2 DIP ActiveBrush 焦点环（单层绘制）",
+                    "键盘 Tab 可进入收尾卡金额并点亮 2 DIP 深靛焦点环（单层绘制）",
                     tabReached &&
                     completionAmount.IsKeyboardFocused &&
                     FocusVisualState.GetIsKeyboardFocusVisible(completionAmount) &&
@@ -351,7 +351,7 @@ internal static class FloatingWorkdayCompletionScenario
                         freshBottomEncouragement.Visibility == Visibility.Visible &&
                         string.Equals(
                             freshBottomEncouragement.Text,
-                            FloatingBottomStatus.CountdownEncouragementText,
+                            "辛苦啦，今晚好好休息。",
                             StringComparison.Ordinal));
                 }
                 finally
@@ -412,6 +412,7 @@ internal static class FloatingWorkdayCompletionScenario
                 string.IsNullOrEmpty(zeroSalarySubtext.Text) &&
                 !VisualDescendants<TextBlock>(rows).Any(block =>
                     string.Equals(block.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal) ||
+                    string.Equals(block.Text, FloatingBottomStatus.ArrivalEncouragementText, StringComparison.Ordinal) ||
                     block.Text.Contains("今日已赚", StringComparison.Ordinal) ||
                     block.Text.Contains("¥", StringComparison.Ordinal) ||
                     block.Text.Contains("¥••••", StringComparison.Ordinal)) &&
@@ -587,8 +588,8 @@ internal static class FloatingWorkdayCompletionScenario
             $"{context}显示鼓励语、不含金额文字且焦点环透明",
             bottomEncouragement.Visibility == Visibility.Visible &&
             !bottomEncouragement.IsHitTestVisible &&
-            string.Equals(bottomEncouragement.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal) &&
-            string.Equals(floating.IncomeText, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal) &&
+            string.Equals(bottomEncouragement.Text, "辛苦啦，今晚好好休息。", StringComparison.Ordinal) &&
+            string.Equals(floating.IncomeText, "辛苦啦，今晚好好休息。", StringComparison.Ordinal) &&
             bottomIncome.Visibility == Visibility.Collapsed &&
             string.IsNullOrEmpty(bottomIncome.Text) &&
             string.IsNullOrEmpty(AutomationProperties.GetName(bottomIncome)) &&

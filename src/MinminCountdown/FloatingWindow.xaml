@@ -332,6 +332,7 @@
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
           <ScrollViewer.Resources>
+            <HorizontalAlignment x:Key="CoastScrollThumbAlignment">Right</HorizontalAlignment>
             <Style TargetType="{x:Type ScrollBar}">
               <Setter Property="Width" Value="10" />
               <Setter Property="Height" Value="Auto" />
@@ -344,6 +345,9 @@
                           Width="10"
                           HorizontalAlignment="Right"
                           Background="Transparent">
+                      <Border CornerRadius="5"
+                              Background="{DynamicResource CoastScrollTrackBrush}"
+                              IsHitTestVisible="False" />
                       <Track x:Name="PART_Track"
                              Orientation="{TemplateBinding Orientation}"
                              IsDirectionReversed="True">
@@ -369,7 +373,7 @@
                                 <Grid Background="Transparent">
                                   <Border x:Name="FloatingScrollBarThumbVisual"
                                           Width="{TemplateBinding VisualWidth}"
-                                          HorizontalAlignment="Right"
+                                          HorizontalAlignment="{DynamicResource CoastScrollThumbAlignment}"
                                           Background="Transparent"
                                           BorderBrush="{DynamicResource ControlBorderBrush}"
                                           BorderThickness="1"

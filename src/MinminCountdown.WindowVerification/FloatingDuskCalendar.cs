@@ -70,6 +70,7 @@ internal static partial class FloatingDuskScenario
             fixture.WriteTemporaryFile("holiday-cache/2030.json", calendar);
             Refresh("Ready");
             Check("loaded", 126, "距离下班");
+            VerifyPersonalCountdowns(fixture, clock, folder);
             At(Start.AddDays(1));
             Check("weekday-off", 206);
             At(Start.AddDays(1).AddHours(10));

@@ -128,7 +128,7 @@ public sealed partial class FloatingWindow : Window
         IsTransparent(TaskCard.BorderBrush) &&
         IsTransparent(FloatingHeaderSurface.Background) &&
         IsTransparent(FloatingHeaderSurface.BorderBrush) &&
-        (_workday && !_panorama ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
+        (_coast && (!_coastLoaded || _recovery) ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
             IsTransparent(FloatingThemeBackdrop.Background)) &&
         IsTransparent(FloatingThemeBackdrop.BorderBrush) &&
         FloatingRows.Margin.Equals(_coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
@@ -179,8 +179,9 @@ public sealed partial class FloatingWindow : Window
             if (!_coast) return DayMascotsImage.Visibility == Visibility.Visible && DayMascotsImage.Source is not null;
             return DayMascotsImage.Visibility == Visibility.Collapsed && _coastLoaded &&
                 DuskCloud.Visibility == Visibility.Visible && DuskCloud.Source is not null &&
-                new[] { DuskBay, DuskTram, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
-                    layer.Source is not null && layer.Visibility == (_panorama ? Visibility.Visible : Visibility.Collapsed));
+                DuskTram.Source is not null && DuskTram.Visibility == (_panorama && !_recovery ? Visibility.Visible : Visibility.Collapsed) &&
+                new[] { DuskBay, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
+                    layer.Source is not null && layer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed));
         }
     }
 
@@ -838,6 +839,7 @@ public sealed partial class FloatingWindow : Window
         };
         // #149：滚动时把被裁切长卡的日期印记粘在卡片可见区域内（三行始终可见）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateNoteDateStampStickyOffsets();
+        FloatingBodyScroller.ScrollChanged += (_, _) => UpdateCompactViewport();
         // #251：偏移、视口或内容高度变化后同步边缘渐隐提示（FloatingWindow.ScrollContext）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateScrollContextHint();
         FloatingNotesCommandScroller.ScrollChanged += (_, _) => UpdateQuickAddScrollContextHint();
@@ -952,7 +954,7 @@ public sealed partial class FloatingWindow : Window
             return;
         }
 
-        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday
+        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday && !_personal
             ? new TranslateTransform(-CountdownScrollBarSafeOffset, 0)
             : Transform.Identity;
     }
@@ -1078,8 +1080,7 @@ public sealed partial class FloatingWindow : Window
                 FloatingRows.Children.Add(BuildWorkdayCompletionRow(snapshot.Settings.Preferences.WorkEnd));
             foreach (var row in countdownView.Rows)
             {
-                FloatingRows.Children.Add(row.Kind == FloatingCountdownRowKind.WorkdayEnd
-                    ? BuildWorkdayClock(row) : BuildWarmPaperCountdownRow(row));
+                FloatingRows.Children.Add(row.IsPrimary ? BuildClock(row) : BuildWarmPaperCountdownRow(row));
             }
 
             if (countdownView.EmptyStateText is { } emptyStateText)
@@ -1197,12 +1198,12 @@ public sealed partial class FloatingWindow : Window
                 }
             }
 
-            var fresh = row.Kind == FloatingCountdownRowKind.WorkdayEnd
-                ? BuildClockReading(row.Remaining)
-                : BuildRemainingBlocks(row.Remaining, isPrimary: row.IsPrimary, coast: _workday);
+            var fresh = row.IsPrimary
+                ? BuildClockReading(row.Remaining, _personal)
+                : BuildRemainingBlocks(row.Remaining, isPrimary: false, coast: _workday || _personal);
             var childIndex = host.Children.IndexOf(blocks.Element);
             host.Children.RemoveAt(childIndex);
-            Grid.SetColumn(fresh.Element, 1);
+            Grid.SetColumn(fresh.Element, Grid.GetColumn(blocks.Element));
             host.Children.Insert(childIndex, fresh.Element);
             _countdownRemainingBlocks[row.Key] = fresh;
             UiAccessibility.Name(rowRoot, CountdownRowAccessibleName(row));
@@ -2103,6 +2104,7 @@ public sealed partial class FloatingWindow : Window
             UpdateNoteDateStampStickyOffsets();
             // #251：同理，重建后内容高度不变时没有 ScrollChanged，滚动提示在这里按新内容重算。
             UpdateScrollContextHint();
+            UpdateCompactViewport();
             _workspaceScrollOffsets[workspace] = FloatingBodyScroller.VerticalOffset;
         }), DispatcherPriority.Loaded);
     }

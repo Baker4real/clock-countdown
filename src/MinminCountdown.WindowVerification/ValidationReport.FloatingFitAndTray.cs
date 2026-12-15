@@ -530,15 +530,19 @@ internal static partial class ValidationReport
             foreach (var isPrimary in new[] { true, false })
             {
                 var element = window.BuildRemainingBlocksForValidation(sample.Item1, isPrimary);
-                element.Measure(new Size(194, 60));
-                element.Arrange(new Rect(0, 0, 194, element.DesiredSize.Height));
+                var width = isPrimary ? 380 : 194;
+                element.Measure(new Size(width, isPrimary ? 74 : 60));
+                element.Arrange(new Rect(0, 0, width, element.DesiredSize.Height));
                 var cluster = element as Grid;
                 var pairs = RemainingBlockPairs(cluster).ToArray();
                 if (string.Join(",", pairs.Select(pair => pair.Unit.Text)) != sample.Item2 ||
                     (sample.Item2.Length == 0 && element is not TextBlock { Text: "少于 1 天" }) ||
-                    (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - 194) > 0.01 ||
-                        !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < 12))))
-                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}");
+                    (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - width) > 0.01 ||
+                         !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < (isPrimary ? 13 : 12)) ||
+                         pairs.Any(pair => BoundsIn(pair.Block, cluster).Left < -.5 || BoundsIn(pair.Unit, cluster).Right > width + .5))))
+                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}, " +
+                        string.Join(" / ", pairs.Select(p => $"{p.Value.Text}{p.Unit.Text} {p.Value.FontSize} DIP, {BoundsIn(p.Block, element)}, " +
+                            $"unit={BoundsIn(p.Unit, element)}, single={TextBlockLinesFit(p.Value)}")));
             }
         }
     }
@@ -722,12 +726,11 @@ internal static partial class ValidationReport
                 FloatingWindow.RemainingBlocksTag,
                 StringComparison.Ordinal));
         var valueBlocks = RemainingBlockPairs(cluster).Select(pair => pair.Value).ToArray();
-        var workday = Descendants<TextBlock>(rows).Any(t => t.Text == "距离下班");
         return cluster is not null &&
-               Math.Abs(cluster.Width - (workday ? 380 : 194)) <= 0.01 &&
+               Math.Abs(cluster.Width - 380) <= 0.01 &&
                valueBlocks.Length == (targetUtc - nowUtc < TimeSpan.FromDays(1) ? 3 : 4) &&
                valueBlocks.All(value =>
-                    Math.Abs(value.FontSize - (workday ? 62 : 26)) <= 0.01 &&
+                    Math.Abs(value.FontSize - (valueBlocks.Length == 4 ? 46 : 62)) <= 0.01 &&
                    value.FontWeight == FontWeights.SemiBold &&
                    value.TextWrapping == TextWrapping.NoWrap &&
                    value.TextTrimming == TextTrimming.None &&

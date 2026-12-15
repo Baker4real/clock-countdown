@@ -118,30 +118,26 @@ internal static class FloatingIssue366CountdownScenario
                     workspace.ApplyFilter(workspace.Snapshot.Filter with { UntaggedOnly = true });
                     Apply(workspace, new SaveCountdownChange(null, "导轨对照", FutureTargetUtc.AddDays(1), []));
                     Settle(floating);
-                    Check(failures, "普通主项与普通次项保留各自导轨语义", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
-                    VerifySecondaryRail((Border)rows.Children[1], floating, failures);
-                    // 筛选会重建行，配色切换则应就地更新当前可见的导轨。
-                    var dayRail = Named<System.Windows.Shapes.Rectangle>(floating, "FloatingSecondaryCountdownRail");
-                    var dayColor = ApplicationTheme.DayColorFor("MutedBrush");
-                    void CheckRail(string stage, Color color, double opacity)
-                    {
-                        var rail = Named<System.Windows.Shapes.Rectangle>(floating, "FloatingSecondaryCountdownRail");
-                        Check(failures, $"{stage}次级导轨保持原节点且可见",
-                            ReferenceEquals(rail, dayRail) && rail.IsVisible);
-                        Check(failures, $"{stage}次级导轨颜色应为 {color}，实为 {rail.Fill}",
-                            rail.Fill is SolidColorBrush fill && fill.Color == color);
-                        Check(failures, $"{stage}次级导轨不透明度应为 {opacity}，实为 {rail.Opacity}",
-                            rail.Opacity == opacity);
-                    }
-
-                    CheckRail("日间", dayColor, 0.55);
+                    Check(failures, "普通主项突出玫红秒位，次项右对齐且装饰不命中", PrimaryAndSecondaryRailsAreDistinct(rows, floating));
+                    var personalPrimary = (Border)rows.Children[0];
+                    var personalSecondary = (Border)rows.Children[1];
+                    var personalMap = VisualDescendants<WpfPath>(personalSecondary).Single();
+                    var personalDuration = VisualDescendants<Grid>(personalSecondary).Single(g => Equals(g.Tag, FloatingWindow.RemainingBlocksTag));
+                    Check(failures, "普通次项保留固定 194 DIP 余量列",
+                        personalDuration.Width == 194 && Math.Abs(personalDuration.ActualWidth - 194) <= .5);
                     using (ApplicationTheme.OverrideHighContrastForValidation(true))
                     {
                         Settle(floating);
-                        CheckRail("系统对比度下", SystemColors.WindowTextColor, 1);
+                        Check(failures, "系统对比度下普通主次保持原行并映射系统文字色、隐藏次项地图",
+                            ReferenceEquals(rows.Children[0], personalPrimary) && ReferenceEquals(rows.Children[1], personalSecondary) &&
+                            !floating.DuskBay.IsVisible && !personalMap.IsVisible && personalPrimary.IsVisible && personalSecondary.IsVisible &&
+                            VisualDescendants<TextBlock>(personalPrimary).All(t => t.IsVisible && t.Foreground is SolidColorBrush ink && ink.Color == SystemColors.WindowTextColor) &&
+                            VisualDescendants<TextBlock>(personalSecondary).All(t => t.IsVisible && t.Foreground is SolidColorBrush ink && ink.Color == SystemColors.WindowTextColor));
                     }
                     Settle(floating);
-                    CheckRail("关闭系统对比度后", dayColor, 0.55);
+                    Check(failures, "关闭系统对比度后原位恢复普通主次装饰与语义",
+                        ReferenceEquals(rows.Children[0], personalPrimary) && ReferenceEquals(rows.Children[1], personalSecondary) &&
+                        floating.DuskBay.IsVisible && personalMap.IsVisible && PrimaryAndSecondaryRailsAreDistinct(rows, floating));
                     return true;
                 },
                 store: new SettingsStore(clock: new FixedClock(WorkEndUtc)));
@@ -178,21 +174,6 @@ internal static class FloatingIssue366CountdownScenario
             floating.FloatingEncouragement is { IsVisible: true, IsHitTestVisible: false, Text: "辛苦啦，今晚好好休息。" } &&
             !floating.CoastSignature.IsVisible && !floating.FloatingIncome.IsVisible &&
             ValidationReport.MeasureClockContrast(floating.TaskWrap, labels.Append(floating.FloatingEncouragement)).Count == 4);
-    }
-
-    private static void VerifySecondaryRail(Border secondary, FloatingWindow floating, ICollection<string> failures)
-    {
-        var rail = VisualDescendants<System.Windows.Shapes.Rectangle>(secondary)
-            .FirstOrDefault(item => item.Name == "FloatingSecondaryCountdownRail");
-        var remaining = VisualDescendants<Grid>(secondary)
-            .FirstOrDefault(item => Equals(item.Tag, FloatingWindow.RemainingBlocksTag));
-        Check(failures, "次倒计时左轨为 2.5x20 DIP 圆角暖棕、55% 且卡内顶底 8 DIP",
-            rail is not null && rail.Width == 2.5 && rail.Height == 20 &&
-            rail.RadiusX == 1.25 && rail.RadiusY == 1.25 && rail.Opacity == 0.55 &&
-            rail.Margin.Top == 8 && rail.Margin.Bottom == 8 && !rail.IsHitTestVisible &&
-            BrushMatches(rail.Fill, floating.FindResource("FloatingDayMutedBrush") as Brush));
-        Check(failures, "次项固定 194 DIP 剩余时间列不变",
-            remaining is not null && remaining.Width == 194 && Math.Abs(remaining.ActualWidth - 194) <= 0.5);
     }
 
     private static void VerifyIncomeStableWidthHoverAndPrivacy(
@@ -257,14 +238,17 @@ internal static class FloatingIssue366CountdownScenario
         {
             return false;
         }
-        var primaryRail = VisualDescendants<Border>(primary).FirstOrDefault(item =>
-            item.Width == 3 && item.Height == 42 && !item.IsHitTestVisible);
-        var secondaryRail = VisualDescendants<System.Windows.Shapes.Rectangle>(secondary)
-            .FirstOrDefault(item => item.Name == "FloatingSecondaryCountdownRail");
-        return primaryRail is not null && secondaryRail is not null &&
-            BrushMatches(primaryRail.Background, floating.FindResource("FloatingDayPrimaryCountdownAccentBrush") as Brush) &&
-            BrushMatches(secondaryRail.Fill, floating.FindResource("FloatingDayMutedBrush") as Brush) &&
-            !BrushMatches(primaryRail.Background, secondaryRail.Fill);
+        var rose = (Brush)floating.FindResource("FloatingClockSecondsBrush");
+        var ink = (Brush)floating.FindResource("FloatingClockInkBrush");
+        var values = VisualDescendants<TextBlock>(primary).Where(text => text.Parent is Border).ToArray();
+        var reading = VisualDescendants<Grid>(secondary).Single(grid => Equals(grid.Tag, FloatingWindow.RemainingBlocksTag));
+        var decoration = VisualDescendants<System.Windows.Shapes.Path>(secondary).Single();
+        return values.Length == 4 && values.All(text => text.FontSize == 46 && text.IsVisible) &&
+            values.Take(3).All(t => BrushMatches(t.Foreground, ink)) && BrushMatches(values[^1].Foreground, rose) &&
+            !BrushMatches(rose, ink) && !decoration.IsHitTestVisible && !decoration.Focusable &&
+            BrushMatches(decoration.Stroke, floating.FindResource("PlatformIndigoBrush") as Brush) &&
+            Math.Abs(Bounds(reading, secondary).Right - secondary.ActualWidth) < .5 &&
+            VisualDescendants<TextBlock>(reading).All(t => t.IsVisible && t.FontSize < values[^1].FontSize && BrushMatches(t.Foreground, ink));
     }
 
     private static double Measure(TextBlock text, string value)

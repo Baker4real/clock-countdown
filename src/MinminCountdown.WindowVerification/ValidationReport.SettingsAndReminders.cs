@@ -1050,7 +1050,7 @@ internal static partial class ValidationReport
                 var surface = ((Border)layoutWindow.Content).Background;
                 var followsDayTheme =
                     surface is SolidColorBrush brush &&
-                    brush.Color == ((SolidColorBrush)Application.Current.FindResource("ReminderPageBrush")).Color;
+                    brush.Color == ((SolidColorBrush)layoutWindow.FindResource("ReminderPageBrush")).Color;
 
                 return new ReminderCenterExerciseResult(
                     singleWindowBeforeRender,
@@ -1224,11 +1224,11 @@ internal static partial class ValidationReport
             var blue = pixels[index];
             var green = pixels[index + 1];
             var red = pixels[index + 2];
-            if (Matches(red, green, blue, 0xFD, 0xF6, 0xEF, 2))
+            if (Matches(red, green, blue, 0xEE, 0xEA, 0xF9, 2))
             {
                 pageCream++;
             }
-            else if (Matches(red, green, blue, 0xFF, 0xFD, 0xFA, 2))
+            else if (Matches(red, green, blue, 0xFF, 0xFE, 0xFD, 2))
             {
                 cardPorcelain++;
             }
@@ -1240,7 +1240,7 @@ internal static partial class ValidationReport
             {
                 mainAction++;
             }
-            else if (Matches(red, green, blue, 0xFE, 0xD6, 0x7F))
+            else if (Matches(red, green, blue, 0xE0, 0xDA, 0xF1))
             {
                 sourceIcon++;
             }
@@ -1248,21 +1248,21 @@ internal static partial class ValidationReport
 
         return (pageCream, cardPorcelain, pendingBadge, mainAction, sourceIcon);
 
-        // #357 用户改定：提醒中心 PrimaryButton 已是 #BD405C → #C33957 纵向渐变，像素探针识别整条渐变线段而非旧纯色。
+        // #400：提醒中心 PrimaryButton 采用暮色靛蓝珐琅 #585383 → #403969 纵向渐变，像素探针识别整条渐变线段。
         static bool MatchesMainActionGradient(int red, int green, int blue)
         {
-            const int redDelta = 0xC3 - 0xBD;
-            const int greenDelta = 0x39 - 0x40;
-            const int blueDelta = 0x57 - 0x5C;
+            const int redDelta = 0x40 - 0x58;
+            const int greenDelta = 0x39 - 0x53;
+            const int blueDelta = 0x69 - 0x83;
             const double denominator = (redDelta * redDelta) + (greenDelta * greenDelta) + (blueDelta * blueDelta);
             var progress = Math.Clamp(
-                (((red - 0xBD) * redDelta) + ((green - 0x40) * greenDelta) + ((blue - 0x5C) * blueDelta)) /
+                (((red - 0x58) * redDelta) + ((green - 0x53) * greenDelta) + ((blue - 0x83) * blueDelta)) /
                 denominator,
                 0,
                 1);
-            return Math.Abs(red - (0xBD + (progress * redDelta))) <= 4 &&
-                Math.Abs(green - (0x40 + (progress * greenDelta))) <= 4 &&
-                Math.Abs(blue - (0x5C + (progress * blueDelta))) <= 4;
+            return Math.Abs(red - (0x58 + (progress * redDelta))) <= 4 &&
+                Math.Abs(green - (0x53 + (progress * greenDelta))) <= 4 &&
+                Math.Abs(blue - (0x83 + (progress * blueDelta))) <= 4;
         }
 
         static bool Matches(

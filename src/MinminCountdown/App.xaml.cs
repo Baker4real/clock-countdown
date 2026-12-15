@@ -169,7 +169,7 @@ public sealed partial class App : Application
                 desktopWorkspace,
                 _logger,
                 (sourceKind, sourceId) => managerLifecycle.OpenReminderSource(sourceKind, sourceId),
-                () => new ReminderCenterWindow(_floatingWindow, _logger));
+                () => new ReminderCenterWindow(_floatingWindow, _logger, assetRoot: AppContext.BaseDirectory));
             _floatingWindow = new FloatingWindow(
                 desktopWorkspace,
                 _calendar,

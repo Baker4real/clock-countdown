@@ -37,8 +37,9 @@ internal sealed class ReminderCenterWindow : Window
     private readonly Button _minimizeToTaskbar;
     private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterEntry> _entries = new();
     private readonly ReminderCenterViewModel _viewModel;
+    private readonly ReminderCoast _coast;
+    private readonly ReminderCoastImage _coastHeaderImage;
     private readonly Border _dragHeader;
-    private readonly Style _headerMinimizeButtonStyle;
     private readonly Style _secondaryActionButtonStyle;
     private readonly Style _snoozeButtonStyle;
     private readonly Style _scrollBarStyle;
@@ -56,12 +57,19 @@ internal sealed class ReminderCenterWindow : Window
     public ReminderCenterWindow(
         Window? placementSource = null,
         DiagnosticLogger? logger = null,
-        IDwmWindowChromeHost? dwmChromeHost = null)
+        IDwmWindowChromeHost? dwmChromeHost = null,
+        string? assetRoot = null)
     {
         _placementSource = placementSource;
         _viewModel = new ReminderCenterViewModel();
         _viewModel.AcknowledgeAllRequested += (_, args) =>
             AcknowledgeAllRequested?.Invoke(this, args);
+        var resolvedAssetRoot = string.IsNullOrWhiteSpace(assetRoot)
+            ? AppContext.BaseDirectory
+            : assetRoot;
+        _coast = new ReminderCoast(
+            resolvedAssetRoot,
+            logger ?? (Application.Current as App)?.DiagnosticLogger);
         Title = "提醒中心";
         Width = 460;
         Height = 520;
@@ -72,15 +80,13 @@ internal sealed class ReminderCenterWindow : Window
         ShowInTaskbar = true;
         ShowActivated = false;
         Topmost = false;
-        // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 暖边。
+        // #400：先写入暮色海岸局部色板并早于 DWM 边框监听订阅 PaletteChanged，确保高对比切换时先清/恢复局部键再同步原生边。
+        ReminderCoast.ApplyPalette(this);
+        ApplicationTheme.PaletteChanged += OnPaletteChanged;
+        // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 边框。
         SetResourceReference(BackgroundProperty, "ReminderPageBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
         SetResourceReference(ApplicationTheme.IsSystemContrastProperty, "SystemContrastEnabled");
-        _headerMinimizeButtonStyle = CreateGhostButtonStyle(
-            "BodyBrush",
-            "SecondaryCapsuleHoverBrush",
-            "SecondaryCapsuleHoverBorderBrush",
-            "SecondaryCapsulePressedBrush");
         _secondaryActionButtonStyle = CreateGhostButtonStyle(
             "InlineActionEditBrush",
             "OverlayHoverBrush",
@@ -92,6 +98,19 @@ internal sealed class ReminderCenterWindow : Window
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒中心");
+
+        _coastHeaderImage = new ReminderCoastImage
+        {
+            Width = ReminderCoast.SceneWidth,
+            Height = ReminderCoast.SceneHeight,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false,
+            Focusable = false
+        };
+        AutomationProperties.SetAutomationId(_coastHeaderImage, "ReminderCenterCoastHeader");
+        RefreshCoastHeader();
 
         var heading = new TextBlock
         {
@@ -124,7 +143,7 @@ internal sealed class ReminderCenterWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Child = _countText
         };
-        countBadge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+        countBadge.SetResourceReference(Border.BackgroundProperty, "SecondaryCapsuleBrush");
         countBadge.SetResourceReference(Border.BorderBrushProperty, "PeachLineBrush");
         AutomationProperties.SetAutomationId(countBadge, "ReminderCenterCountBadge");
         var titleRow = new StackPanel
@@ -152,18 +171,18 @@ internal sealed class ReminderCenterWindow : Window
         _acknowledgeAll.SetBinding(
             Button.CommandProperty,
             new Binding(nameof(ReminderCenterViewModel.AcknowledgeAllCommand)));
-        // #215/#373：头部右端「收起」降权为 34 DIP 轻量幽灵图标文字按钮，点击将窗口最小化到任务栏；关闭守卫不变。
+        // #215/#400：头部右端「收起」在暮色海岸页头上使用不透明珍珠白次级胶囊以保证清晰对比度，点击将窗口最小化到任务栏；关闭守卫不变。
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         _minimizeToTaskbar = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateMinimizeIcon("BodyBrush"), "收起"),
+                Content = CreateIconTextContent(CreateMinimizeIcon("InkBrush"), "收起"),
                 MinWidth = 0,
                 MinHeight = 34,
                 Padding = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(unitSpacing, 0, 0, 0),
-                Style = _headerMinimizeButtonStyle
+                Style = (Style)FindResource("SecondaryButton")
             },
             "收起提醒中心到任务栏");
         AutomationProperties.SetAutomationId(_minimizeToTaskbar, "ReminderCenterMinimizeToTaskbar");
@@ -222,12 +241,16 @@ internal sealed class ReminderCenterWindow : Window
         layout.Children.Add(_dragHeader);
         layout.Children.Add(_scroller);
 
+        var shellHost = new Grid();
+        shellHost.Children.Add(_coastHeaderImage);
+        shellHost.Children.Add(layout);
+
         var surface = new Border
         {
-            Child = layout
+            Child = shellHost
         };
         surface.SetResourceReference(Border.BackgroundProperty, "ReminderPageBrush");
-        // #324：由 DWM 承担系统圆角/投影与 1 DIP 暖色边框；不支持时自动回退为直角并由内容边界承担 1 DIP 暖边。
+        // #324：由 DWM 承担系统圆角/投影与 1 DIP 边框；不支持时自动回退为直角并由内容边界承担 1 DIP 边框。
         DwmWindowChrome.AttachSecondaryWindow(
             this,
             surface,
@@ -265,13 +288,18 @@ internal sealed class ReminderCenterWindow : Window
             args.Handled = true;
             FocusEscapeTarget();
         };
-        Loaded += (_, _) => ApplyAutomaticPlacementIfNeeded();
+        Loaded += (_, _) =>
+        {
+            RefreshCoastHeader();
+            ApplyAutomaticPlacementIfNeeded();
+        };
         WindowWorkAreaGeometry.TrackChanges(this, ApplyAutomaticPlacementIfNeeded,
             () => _hasManualWindowPlacement = true);
         // #215：初始焦点只在用户真正激活窗口后落下，出现时不得抢焦点。
         Activated += (_, _) => EnsureInitialFocus();
         DpiChanged += (_, _) =>
         {
+            RefreshCoastHeader();
             foreach (var entry in _entries.Values)
             {
                 entry.RefreshTitleOverflow();
@@ -279,6 +307,7 @@ internal sealed class ReminderCenterWindow : Window
         };
         Closed += (_, _) =>
         {
+            ApplicationTheme.PaletteChanged -= OnPaletteChanged;
             _scroller.LayoutUpdated -= OnScrollerLayoutUpdated;
             _scroller.ScrollChanged -= OnScrollerViewportOrVisibilityChanged;
             _scroller.SizeChanged -= OnScrollerViewportOrVisibilityChanged;
@@ -291,6 +320,27 @@ internal sealed class ReminderCenterWindow : Window
                 }
             }
         };
+    }
+
+    private void OnPaletteChanged(object? sender, EventArgs args)
+    {
+        ReminderCoast.ApplyPalette(this);
+        RefreshCoastHeader();
+    }
+
+    private void RefreshCoastHeader()
+    {
+        if (ApplicationTheme.HighContrastEnabled)
+        {
+            _coastHeaderImage.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scale = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scene = _coast.ForDpi(scale);
+        _coastHeaderImage.Source = scene;
+        _coastHeaderImage.Visibility = scene is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnScrollerViewportOrVisibilityChanged(object sender, RoutedEventArgs args) =>
@@ -321,6 +371,8 @@ internal sealed class ReminderCenterWindow : Window
     internal int NativeWindowDragCompletionCount => _nativeWindowDragCompletionCount;
 
     internal Border DragHeader => _dragHeader;
+
+    internal ReminderCoastImage CoastHeaderImage => _coastHeaderImage;
 
     internal void ReapplyPlacement() => ApplyAutomaticPlacementIfNeeded();
 
@@ -425,7 +477,7 @@ internal sealed class ReminderCenterWindow : Window
             VerticalAlignment = VerticalAlignment.Top,
             Child = isCountdown
                 ? CreateClockIcon("PinkAccentStrongBrush", 17)
-                : CreateNoteIcon("WarningAccentBrush")
+                : CreateNoteIcon("InkBrush")
         };
         sourceIcon.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
         if (isCountdown)

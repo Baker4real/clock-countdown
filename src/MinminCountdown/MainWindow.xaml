@@ -1306,6 +1306,7 @@
                           <RowDefinition Height="Auto" />
                           <RowDefinition Height="Auto" />
                           <RowDefinition Height="Auto" />
+                          <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <!-- #251：标题与字段行之间的 SpacingFieldRow（10）挂在标题下沿，随标题一起收起：
                              折叠新增态字段行贴着卡片内边距，不再多出 10 DIP 空白。 -->
@@ -1407,7 +1408,7 @@
                                        TextWrapping="Wrap"
                                        Visibility="Collapsed" />
                           </StackPanel>
-                          <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19.5,0,0">
+                          <StackPanel x:Name="MainCountdownAddActionsHost" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,19.5,0,0">
                             <Button x:Name="SaveCountdownButton" Width="152" Height="40" MinHeight="40"
                                     Content="添加倒计时" Style="{StaticResource MainPrimaryButton}" />
                             <!-- 展开入口为矢量 V 形（与便签日期分组箭头同一画法，2px 圆头描边绑定按钮前景）：
@@ -1431,6 +1432,7 @@
                               </Path>
                             </Button>
                           </StackPanel>
+                          <Grid x:Name="MainCountdownEditTimeHost" Grid.Column="4" Visibility="Collapsed" />
                         </Grid>
                         <Grid x:Name="MainCountdownTimeTagRow" Grid.Row="2" Margin="{local:SpacingThickness Top=SpacingFieldRow}" Visibility="Collapsed">
                           <Grid.ColumnDefinitions>
@@ -1482,13 +1484,15 @@
                               </TextBlock>
                             </Grid>
                             <TextBlock x:Name="CountdownTimeError"
+                                       MaxWidth="200"
+                                       HorizontalAlignment="Left"
                                        Margin="{local:SpacingThickness Top=SpacingUnit}"
                                        FontSize="{StaticResource TypeCaptionFontSize}"
                                        Foreground="{DynamicResource DangerBrush}"
                                        TextWrapping="Wrap"
                                        Visibility="Collapsed" />
                           </StackPanel>
-                          <StackPanel Grid.Column="2">
+                          <StackPanel x:Name="MainCountdownTagsFields" Grid.Column="2">
                             <TextBlock x:Name="CountdownTagsLabel" Text="设置标签" Style="{StaticResource MainCompactFieldLabel}" />
                             <local:TagSelector x:Name="CountdownTags"
                                                Width="286"
@@ -1565,7 +1569,35 @@
                                   Visibility="Collapsed"
                                   Style="{StaticResource MainSecondaryButton}" />
                         </Grid>
+                        <Grid Grid.Row="5"
+                              x:Name="MainCountdownEditFooterRow"
+                              Margin="{local:SpacingThickness Top=SpacingFieldRow}"
+                              Visibility="Collapsed">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <Grid x:Name="MainCountdownEditTagsHost" Grid.Column="0" />
+                          <StackPanel x:Name="MainCountdownEditActionsHost"
+                                      Grid.Column="2"
+                                      Orientation="Horizontal"
+                                      VerticalAlignment="Bottom" />
+                        </Grid>
                       </Grid>
+                    </Border>
+                    <Border x:Name="CountdownInlineEditingBanner"
+                            Grid.Row="3"
+                            Visibility="Collapsed"
+                            Margin="0,2,0,2"
+                            Padding="2,4"
+                            Background="Transparent"
+                            BorderThickness="0">
+                      <TextBlock x:Name="CountdownInlineEditingBannerText"
+                                 FontSize="{DynamicResource TypeBodyFontSize}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource InkBrush}"
+                                 TextTrimming="CharacterEllipsis" />
                     </Border>
                     <ScrollViewer x:Name="CountdownListRegion"
                                   Grid.Row="1"

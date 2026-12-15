@@ -52,30 +52,30 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             window.Show();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
-            var warningTint = Application.Current.FindResource("WarningTintBrush");
-            var warningAccent = Application.Current.FindResource("WarningAccentBrush");
-            var reminderCard = Application.Current.FindResource("ReminderCardBrush");
-            var reminderPage = Application.Current.FindResource("ReminderPageBrush");
-            var whisperBorder = Application.Current.FindResource("WhisperBorderBrush");
-            var cardAltBrush = Application.Current.FindResource("CardAltBrush");
-            var secondaryCapsuleBorder = Application.Current.FindResource("SecondaryCapsuleBorderBrush");
-            var sourceNoteIcon = Application.Current.FindResource("SourceNoteIconBrush");
-            var noteLineBrush = Application.Current.FindResource("NoteLineBrush");
-            var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
-            var pinkAccentStrong = Application.Current.FindResource("PinkAccentStrongBrush");
-            var inkBrush = Application.Current.FindResource("InkBrush");
-            var mutedBrush = Application.Current.FindResource("MutedBrush");
+            var warningTint = window.FindResource("WarningTintBrush");
+            var warningAccent = window.FindResource("WarningAccentBrush");
+            var reminderCard = window.FindResource("ReminderCardBrush");
+            var reminderPage = window.FindResource("ReminderPageBrush");
+            var whisperBorder = window.FindResource("WhisperBorderBrush");
+            var cardAltBrush = window.FindResource("CardAltBrush");
+            var secondaryCapsuleBorder = window.FindResource("SecondaryCapsuleBorderBrush");
+            var sourceNoteIcon = window.FindResource("SourceNoteIconBrush");
+            var noteLineBrush = window.FindResource("NoteLineBrush");
+            var pinkTintSoft = window.FindResource("PinkTintSoftBrush");
+            var pinkAccentStrong = window.FindResource("PinkAccentStrongBrush");
+            var inkBrush = window.FindResource("InkBrush");
+            var mutedBrush = window.FindResource("MutedBrush");
             var expectedMinorFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
             if (reminderPage is not SolidColorBrush { IsFrozen: true } pageSolid ||
-                pageSolid.Color != Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF) ||
+                pageSolid.Color != Color.FromArgb(0xFF, 0xEE, 0xEA, 0xF9) ||
                 reminderCard is not SolidColorBrush { IsFrozen: true } cardSolid ||
-                cardSolid.Color != Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA) ||
+                cardSolid.Color != Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD) ||
                 whisperBorder is not SolidColorBrush { IsFrozen: true } whisperSolid ||
-                whisperSolid.Color != Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0) ||
+                whisperSolid.Color != Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2) ||
                 cardAltBrush is not SolidColorBrush { IsFrozen: true } cardAltSolid ||
-                cardAltSolid.Color != Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5) ||
+                cardAltSolid.Color != Color.FromArgb(0xFF, 0xF9, 0xF8, 0xFE) ||
                 secondaryCapsuleBorder is not SolidColorBrush { IsFrozen: true } snoozeBorderSolid ||
-                snoozeBorderSolid.Color != Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0) ||
+                snoozeBorderSolid.Color != Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2) ||
                 window.Content is not Border surface ||
                 !ReferenceEquals(surface.Background, reminderPage))
             {
@@ -347,11 +347,11 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         noteSnooze.ApplyTemplate();
         var noteSnoozeSurface = (Border)noteSnooze.Template.FindName("Surface", noteSnooze);
         var noteSnoozeInteraction = (FrameworkElement)noteSnooze.Template.FindName("InteractionSurface", noteSnooze);
-        var cardAlt = (SolidColorBrush)Application.Current.FindResource("CardAltBrush");
-        var capsuleBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleBorderBrush");
-        var hoverFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBrush");
-        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
-        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
+        var cardAlt = (SolidColorBrush)window.FindResource("CardAltBrush");
+        var capsuleBorder = (SolidColorBrush)window.FindResource("SecondaryCapsuleBorderBrush");
+        var hoverFill = (SolidColorBrush)window.FindResource("SecondaryCapsuleHoverBrush");
+        var hoverBorder = (SolidColorBrush)window.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)window.FindResource("SecondaryCapsulePressedBrush");
         if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
         {
             using var motionTheme = new ApplicationTheme(Application.Current.Resources);
@@ -630,46 +630,46 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             window.UpdateLayout();
 
-            return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
-                   HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xFD, 0xF6, 0xEF)) &&
-                   HasSolidColor(countBadge.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
-                   HasSolidColor(countBadge.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xDF, 0xD3)) &&
-                   HasSolidColor(countText.Foreground, Color.FromArgb(0xFF, 0x3B, 0x19, 0x0D)) &&
-                   minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
-                   minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-                   HasSolidColor(minimize.Foreground, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
-                   HasSolidColor(minimizeIcon.Stroke, Color.FromArgb(0xFF, 0x6B, 0x4A, 0x3C)) &&
+            return HasSolidColor(window.Background, Color.FromArgb(0xFF, 0xEE, 0xEA, 0xF9)) &&
+                   HasSolidColor(surface.Background, Color.FromArgb(0xFF, 0xEE, 0xEA, 0xF9)) &&
+                   HasSolidColor(countBadge.Background, Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD)) &&
+                   HasSolidColor(countBadge.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(countText.Foreground, Color.FromArgb(0xFF, 0x31, 0x34, 0x56)) &&
+                   HasSolidColor(minimizeSurface.Background, Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD)) &&
+                   HasSolidColor(minimizeSurface.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(minimize.Foreground, Color.FromArgb(0xFF, 0x31, 0x34, 0x56)) &&
+                   HasSolidColor(minimizeIcon.Stroke, Color.FromArgb(0xFF, 0x31, 0x34, 0x56)) &&
                    noteCompleteSurface.Background is SolidColorBrush { Color.A: 0 } &&
                    noteCompleteSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-                   HasSolidColor(noteComplete.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
-                   noteCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A))) &&
+                   HasSolidColor(noteComplete.Foreground, Color.FromArgb(0xFF, 0x48, 0x43, 0x71)) &&
+                   noteCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x48, 0x43, 0x71))) &&
                    noteOpenSourceSurface.Background is SolidColorBrush { Color.A: 0 } &&
                    noteOpenSourceSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-                   HasSolidColor(noteOpenSource.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
-                   HasSolidColor(noteOpenSourceIcon.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
+                   HasSolidColor(noteOpenSource.Foreground, Color.FromArgb(0xFF, 0x48, 0x43, 0x71)) &&
+                   HasSolidColor(noteOpenSourceIcon.Stroke, Color.FromArgb(0xFF, 0x48, 0x43, 0x71)) &&
                    disabledCompleteSurface.Background is SolidColorBrush { Color.A: 0 } &&
                    disabledCompleteSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-                   HasSolidColor(disabledComplete.Foreground, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A)) &&
-                   disabledCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x7A, 0x4B, 0x3A))) &&
-                   HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
-                   HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-                   HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFD, 0xFA)) &&
-                   HasSolidColor(countdownRow.BorderBrush, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-                   HasSolidColor(noteDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-                   HasSolidColor(countdownDivider.Background, Color.FromArgb(0xFF, 0xF2, 0xDC, 0xD0)) &&
-                   HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xD6, 0x7F)) &&
-                   HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xF6, 0xD9, 0xB2)) &&
-                   HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x4A, 0x10)) &&
+                   HasSolidColor(disabledComplete.Foreground, Color.FromArgb(0xFF, 0x48, 0x43, 0x71)) &&
+                   disabledCompleteIconShapes.All(shape => HasSolidColor(shape.Stroke, Color.FromArgb(0xFF, 0x48, 0x43, 0x71))) &&
+                   HasSolidColor(noteRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD)) &&
+                   HasSolidColor(noteRow.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(countdownRow.Background, Color.FromArgb(0xFF, 0xFF, 0xFE, 0xFD)) &&
+                   HasSolidColor(countdownRow.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(noteDivider.Background, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(countdownDivider.Background, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xE0, 0xDA, 0xF1)) &&
+                   HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0x31, 0x34, 0x56)) &&
                    HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
-                   HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
-                   HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xC3, 0x39, 0x57)) &&
+                   HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xAD, 0x30, 0x4B)) &&
+                   HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x30, 0x4B)) &&
                    noteAcknowledgeSurface.Background is LinearGradientBrush { IsFrozen: true, GradientStops.Count: 2 } restoredGradient &&
-                   restoredGradient.GradientStops[0].Color == Color.FromArgb(0xFF, 0xBD, 0x40, 0x5C) &&
-                   restoredGradient.GradientStops[1].Color == Color.FromArgb(0xFF, 0xC3, 0x39, 0x57) &&
-                   HasSolidColor(noteSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
-                   HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0)) &&
-                   HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xFE, 0xF9, 0xF5)) &&
-                   HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xEB, 0xCA, 0xC0));
+                   restoredGradient.GradientStops[0].Color == Color.FromArgb(0xFF, 0x58, 0x53, 0x83) &&
+                   restoredGradient.GradientStops[1].Color == Color.FromArgb(0xFF, 0x40, 0x39, 0x69) &&
+                   HasSolidColor(noteSnoozeSurface.Background, Color.FromArgb(0xFF, 0xF9, 0xF8, 0xFE)) &&
+                   HasSolidColor(noteSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
+                   HasSolidColor(countdownSnoozeSurface.Background, Color.FromArgb(0xFF, 0xF9, 0xF8, 0xFE)) &&
+                   HasSolidColor(countdownSnoozeSurface.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2));
         }
         finally
         {
@@ -682,16 +682,14 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         ReminderCenterWindow window,
         Border surface)
     {
-        var pinkTintSoft = Application.Current.FindResource("PinkTintSoftBrush");
-        var peachLine = Application.Current.FindResource("PeachLineBrush");
-        var inkBrush = Application.Current.FindResource("InkBrush");
-        var bodyBrush = Application.Current.FindResource("BodyBrush");
-        var secondaryCapsule = Application.Current.FindResource("SecondaryCapsuleBrush");
-        var secondaryCapsuleBorder = Application.Current.FindResource("SecondaryCapsuleBorderBrush");
-        var hoverFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBrush");
-        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
-        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
-        var activeBrush = Application.Current.FindResource("ActiveBrush");
+        var peachLine = window.FindResource("PeachLineBrush");
+        var inkBrush = window.FindResource("InkBrush");
+        var secondaryCapsule = (SolidColorBrush)window.FindResource("SecondaryCapsuleBrush");
+        var secondaryCapsuleBorder = window.FindResource("SecondaryCapsuleBorderBrush");
+        var hoverFill = (SolidColorBrush)window.FindResource("SecondaryCapsuleHoverBrush");
+        var hoverBorder = (SolidColorBrush)window.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)window.FindResource("SecondaryCapsulePressedBrush");
+        var activeBrush = window.FindResource("ActiveBrush");
 
         var heading = VisualDescendants<TextBlock>(window.DragHeader)
             .Single(text => string.Equals(text.Text, "提醒中心", StringComparison.Ordinal));
@@ -704,9 +702,9 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             countBadge.Padding == new Thickness(9, 2, 9, 2) &&
             countBadge.CornerRadius == new CornerRadius(9) &&
             countBadge.BorderThickness == new Thickness(1) &&
-            ReferenceEquals(countBadge.Background, pinkTintSoft) &&
+            ReferenceEquals(countBadge.Background, secondaryCapsule) &&
             ReferenceEquals(countBadge.BorderBrush, peachLine),
-            "#373：顶栏待处理数量未封装入 ReminderCenterCountBadge 圆角计数胶囊（左外边距 10、内边距 9x2、圆角 9、柔粉底配 1 DIP 暖边）。");
+            "#373/#400：顶栏待处理数量未封装入 ReminderCenterCountBadge 圆角计数胶囊（左外边距 10、内边距 9x2、圆角 9、珠光白底配 1 DIP 冷紫边）。");
         var countText = countBadge!.Child as TextBlock;
         Must(
             countText is not null &&
@@ -718,7 +716,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             string.Equals(countText.Text, "2 条", StringComparison.Ordinal) &&
             string.Equals(AutomationProperties.GetName(countText), "共 2 条提醒", StringComparison.Ordinal) &&
             ApplicationTheme.MeetsContrast(countBadge.Background, countText.Foreground, 4.5),
-            "#373：计数胶囊内部文字未采用 13 DIP 半粗体、深暖墨前景、表格数字对齐与单行不换行，或计数与无障碍名称绑定缺失。");
+            "#373：计数胶囊内部文字未采用 13 DIP 半粗体、暮蓝前景、表格数字对齐与单行不换行，或计数与无障碍名称绑定缺失。");
 
         var acknowledgeAll = VisualDescendants<Button>(window.DragHeader).SingleOrDefault(button =>
             string.Equals(AutomationProperties.GetAutomationId(button), "ReminderCenterAcknowledgeAll", StringComparison.Ordinal));
@@ -740,20 +738,19 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             Math.Abs(minimize.MinHeight - 34) <= 0.01 &&
             minimize.ActualHeight >= 33.9 &&
             ButtonHasIconAndText(minimize, "收起") &&
-            ReferenceEquals(minimize.Foreground, bodyBrush) &&
-            ApplicationTheme.MeetsContrast(surface.Background, minimize.Foreground, 4.5) &&
+            ReferenceEquals(minimize.Foreground, inkBrush) &&
+            ApplicationTheme.MeetsContrast(secondaryCapsule, minimize.Foreground, 4.5) &&
             ApplicationTheme.MeetsContrast(hoverFill, minimize.Foreground, 4.5),
-            "#373：顶栏「收起」未重构为最小高度 34 DIP、BodyBrush 图文且对比度 >= 4.5:1 的轻量图标文字按钮。");
+            "#373/#400：顶栏「收起」未采用最小高度 34 DIP、InkBrush 图文与不透明珠光白胶囊底（对比度 >= 4.5:1）。");
         var minimizeIcon = VisualDescendants<System.Windows.Shapes.Path>(minimize!).SingleOrDefault();
         Must(
             minimizeIcon is not null &&
             ReferenceEquals(minimizeIcon.Data, IconGeometries.Resolve(IconGeometries.Minimize)) &&
-            ReferenceEquals(minimizeIcon.Stroke, bodyBrush),
-            "#373：顶栏「收起」缺少横线矢量图标或图标未使用 BodyBrush 前景。");
+            ReferenceEquals(minimizeIcon.Stroke, inkBrush),
+            "#373/#400：顶栏「收起」缺少横线矢量图标或图标未使用 InkBrush 前景。");
 
         minimize!.ApplyTemplate();
         var minimizeSurface = minimize.Template?.FindName("Surface", minimize) as Border;
-        var minimizeFocusCapsule = minimize.Template?.FindName("FocusCapsule", minimize) as Border;
         var minimizeFocusRing = minimize.Template?.FindName("FocusRing", minimize) as Border;
         var minimizeInteraction = minimize.Template?.FindName("InteractionSurface", minimize) as FrameworkElement;
         Must(
@@ -761,16 +758,14 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             minimize.ReadLocalValue(FrameworkElement.FocusVisualStyleProperty) == DependencyProperty.UnsetValue &&
             minimize.Cursor == Cursors.Hand &&
             minimize.FocusVisualStyle is null &&
-            minimize.Background is SolidColorBrush { Color.A: 0 } &&
-            minimize.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-            minimize.BorderThickness == new Thickness(0) &&
+            ReferenceEquals(minimize.Background, secondaryCapsule) &&
+            ReferenceEquals(minimize.BorderBrush, secondaryCapsuleBorder) &&
             minimizeSurface is not null &&
-            minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
-            minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 } &&
-            minimizeFocusCapsule is not null &&
+            ReferenceEquals(minimizeSurface.Background, secondaryCapsule) &&
+            ReferenceEquals(minimizeSurface.BorderBrush, secondaryCapsuleBorder) &&
             minimizeFocusRing is not null &&
             minimizeInteraction is not null,
-            "#373：顶栏「收起」常态背景与边框必须全透明，且不得写入冗余本地 Cursor/FocusVisualStyle。");
+            "#373/#400：顶栏「收起」常态应为珠光白次级胶囊，且不得写入冗余本地 Cursor/FocusVisualStyle。");
 
         if (!ApplicationTheme.HasAnimationPreferenceOverrideForValidation)
         {
@@ -787,7 +782,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                         DependencyPropertyHelper.GetValueSource(minimizeSurface, Border.BorderBrushProperty).IsAnimated;
                     MotionBehavior.ClearInputForValidation(minimizeInteraction!);
                     WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
-                    Must(hoverAnimated, "#373：顶栏「收起」指针悬停未平滑过渡暖胶囊底与细暖边。");
+                    Must(hoverAnimated, "#373/#400：顶栏「收起」指针悬停未平滑过渡轻瓷底与细边。");
                 }
 
                 using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
@@ -814,10 +809,10 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                     WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
                     window.UpdateLayout();
                     var restoredMatches =
-                        minimizeSurface.Background is SolidColorBrush { Color.A: 0 } &&
-                        minimizeSurface.BorderBrush is SolidColorBrush { Color.A: 0 };
+                        ReferenceEquals(minimizeSurface.Background, secondaryCapsule) &&
+                        ReferenceEquals(minimizeSurface.BorderBrush, secondaryCapsuleBorder);
                     Must(hoverMatches && pressMatches && restoredMatches,
-                        "#373：顶栏「收起」悬停/按压终态或移开恢复全透明状态不符。");
+                        "#373/#400：顶栏「收起」悬停/按压终态或移开恢复常态珠光白胶囊状态不符。");
                 }
             }
             finally
@@ -837,10 +832,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             keyboardFocusMatches =
                 KeyboardFocusPolicy.KeyboardFocusDrawnOnce(minimize) &&
                 ReferenceEquals(minimizeFocusRing!.BorderBrush, activeBrush) &&
-                minimizeFocusRing.BorderThickness == new Thickness(2) &&
-                ReferenceEquals(minimizeFocusCapsule!.Background, hoverFill) &&
-                ReferenceEquals(minimizeFocusCapsule.BorderBrush, hoverBorder) &&
-                minimizeFocusCapsule.BorderThickness == new Thickness(1);
+                minimizeFocusRing.BorderThickness == new Thickness(2);
         }
         finally
         {
@@ -850,7 +842,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             window.UpdateLayout();
         }
         Must(keyboardFocusMatches,
-            "#373：顶栏「收起」键盘聚焦未同时浮现暖胶囊底与细暖边并点亮单层 2 DIP ActiveBrush 焦点环。");
+            "#373/#400：顶栏「收起」键盘聚焦未点亮单层 2 DIP ActiveBrush 焦点环。");
 
         var originalHeaderWidth = window.Width;
         try
@@ -1065,11 +1057,11 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == noteKey);
         var countdownRow = VisualDescendants<Border>(window).Single(border =>
             border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == countdownKey);
-        var inlineEditBrush = (SolidColorBrush)Application.Current.FindResource("InlineActionEditBrush");
-        var overlayHover = (SolidColorBrush)Application.Current.FindResource("OverlayHoverBrush");
-        var hoverBorder = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsuleHoverBorderBrush");
-        var pressedFill = (SolidColorBrush)Application.Current.FindResource("SecondaryCapsulePressedBrush");
-        var activeBrush = Application.Current.FindResource("ActiveBrush");
+        var inlineEditBrush = (SolidColorBrush)window.FindResource("InlineActionEditBrush");
+        var overlayHover = (SolidColorBrush)window.FindResource("OverlayHoverBrush");
+        var hoverBorder = (SolidColorBrush)window.FindResource("SecondaryCapsuleHoverBorderBrush");
+        var pressedFill = (SolidColorBrush)window.FindResource("SecondaryCapsulePressedBrush");
+        var activeBrush = window.FindResource("ActiveBrush");
 
         // 1. 送达确认前：知道了、稍后提醒、完成便签处于禁用且完成便签降透；打开来源可用且可聚焦，Esc 落到打开来源。
         var noteAck = FindEntryButton(noteRow, "知道了：")!;

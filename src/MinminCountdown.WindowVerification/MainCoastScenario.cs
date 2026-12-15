@@ -50,6 +50,21 @@ internal static class MainCoastScenario
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string? assetRoot = null)
     {
+        var coast = RunCoast(theme, assetRoot);
+        var addEdit = MainCountdownAddEditErrorScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed)
+        {
+            return (true, string.Empty);
+        }
+
+        var parts = new List<string>();
+        if (!coast.Passed) parts.Add(coast.Explanation);
+        if (!addEdit.Passed) parts.Add($"add-edit-error: {addEdit.Explanation}");
+        return (false, string.Join(" | ", parts));
+    }
+
+    private static (bool Passed, string Explanation) RunCoast(ApplicationTheme theme, string? assetRoot = null)
+    {
         var path = Path.Combine(Path.GetTempPath(), $"coast-{Guid.NewGuid():N}.settings.json");
         var output = Directory.CreateDirectory(Path.Combine("logs", "ui-captures", $"{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-main-coast"));
         MainWindow? main = null;
@@ -323,7 +338,9 @@ internal static class MainCoastScenario
                 finally { fallback.Close(); }
             }
             report.WriteLine(string.Join(Environment.NewLine, failures));
-            return (failures.Count == 0, string.Join(" | ", failures));
+            var coastPassed = failures.Count == 0;
+            var coastMessage = string.Join(" | ", failures);
+            return (coastPassed, coastMessage);
         }
         finally
         {

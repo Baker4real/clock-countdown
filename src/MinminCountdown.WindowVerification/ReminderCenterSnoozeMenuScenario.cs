@@ -227,7 +227,7 @@ internal static class ReminderCenterSnoozeMenuScenario
             string.Equals(AutomationProperties.GetAutomationId(border), "ReminderEntrySourceIcon", StringComparison.Ordinal));
         var document = VisualDescendants<System.Windows.Shapes.Path>(sourceIcon).Single();
         Require(sourceIcon.BorderThickness == new Thickness(1) &&
-            ReferenceEquals(sourceIcon.BorderBrush, Application.Current.FindResource("NoteLineBrush")) &&
+            ReferenceEquals(sourceIcon.BorderBrush, center.FindResource("NoteLineBrush")) &&
             document.Width == 18 && document.Height == 18 && document.Stretch == Stretch.Uniform &&
             document.HorizontalAlignment == HorizontalAlignment.Center && document.VerticalAlignment == VerticalAlignment.Center,
             "便签来源 40 x 40 容器缺少 1 DIP 暖边，或文档不是居中 18 x 18 等比图标。");
@@ -249,7 +249,7 @@ internal static class ReminderCenterSnoozeMenuScenario
             string.Equals(AutomationProperties.GetAutomationId(panel), "ReminderEntryScheduleFlow", StringComparison.Ordinal));
         var parts = flow.Children.OfType<TextBlock>().ToArray();
         var minorFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
-        var mutedBrush = Application.Current.FindResource("MutedBrush");
+        var mutedBrush = center.FindResource("MutedBrush");
         Require(parts.Length == 2 &&
                 parts.All(part =>
                     part.TextWrapping == TextWrapping.NoWrap &&
@@ -1042,7 +1042,7 @@ internal static class ReminderCenterSnoozeMenuScenario
             var expectedSecondaryCount = isNote ? 2 : 1;
             Require(secondaryRow.Children.Count == expectedSecondaryCount && secondaryButtons.Length == expectedSecondaryCount,
                 $"宽度 {expectedWidth} 下第二行动作数量不符：expected={expectedSecondaryCount}，actual={secondaryRow.Children.Count}。");
-            var inlineEditBrush = Application.Current.FindResource("InlineActionEditBrush");
+            var inlineEditBrush = center.FindResource("InlineActionEditBrush");
             foreach (var ghost in secondaryButtons)
             {
                 ghost.ApplyTemplate();

@@ -409,7 +409,8 @@ internal static class SecondaryWindowDwmChromeScenario
         var logger = new DiagnosticLogger(logPath);
         var centerHost = new RecordingDwmHost(isSupportedOperatingSystem: true);
         var editorHost = new RecordingDwmHost(isSupportedOperatingSystem: true);
-        var expectedDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+        var expectedReminderDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("MainCoastEdgeBrush"));
+        var expectedEditorDayColorRef = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
         var customContrastWindowText = Color.FromRgb(0x00, 0xFF, 0x80);
         var expectedContrastColorRef = DwmWindowChrome.ToColorRef(customContrastWindowText);
         ReminderCenterWindow? center = null;
@@ -445,8 +446,8 @@ internal static class SecondaryWindowDwmChromeScenario
             Settle(center);
             Settle(editor);
 
-            AssertInitialSupportedDwmCalls(centerHost, "提醒中心", expectedDayColorRef, failures);
-            AssertInitialSupportedDwmCalls(editorHost, "规则编辑器", expectedDayColorRef, failures);
+            AssertInitialSupportedDwmCalls(centerHost, "提醒中心", expectedReminderDayColorRef, failures);
+            AssertInitialSupportedDwmCalls(editorHost, "规则编辑器", expectedEditorDayColorRef, failures);
 
             using (var contrastScope = ApplicationTheme.OverrideHighContrastForValidation(true))
             {
@@ -469,8 +470,8 @@ internal static class SecondaryWindowDwmChromeScenario
 
             Settle(center);
             Settle(editor);
-            AssertLastBorderColor(centerHost, "提醒中心（恢复暖粉日间）", expectedDayColorRef, failures);
-            AssertLastBorderColor(editorHost, "规则编辑器（恢复暖粉日间）", expectedDayColorRef, failures);
+            AssertLastBorderColor(centerHost, "提醒中心（恢复暮色海岸日间）", expectedReminderDayColorRef, failures);
+            AssertLastBorderColor(editorHost, "规则编辑器（恢复暖粉日间）", expectedEditorDayColorRef, failures);
 
             var centerCallsBeforeClose = centerHost.Calls.Count;
             var editorCallsBeforeClose = editorHost.Calls.Count;

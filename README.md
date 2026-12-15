@@ -102,7 +102,14 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -St
 
 启动器的单实例锁按登录会话共享，别的 worktree 里的启动器也算在内。默认被占即拒绝，并列出疑似持有者 PID；加 `-WaitForLockSeconds <秒>` 则最多排队这么久。排队结束后，含 `CSharp` 的运行会在负载采样和构建前核对系统 DPI。现役基线要求 144 DPI（150%），不符时直接退出，不改系统设置。其他缩放下可单独运行 `GeometryPreflight` 或 `ExternalClose`，正式生成基线仍需 144 DPI。
 
-阶段失败时，`Tooling` 优先列出失败检查，`ValidationHarness` 优先列出最终失败的动效场景、启用状态、可用的采样阶段、帧数、耗时、卡顿间隔、重试次数和首条错误。重试后恢复的场景及注入负例不单列。其他顶层错误和原始 stderr 仍可查。结构化报告不完整时回退到最后一个 PowerShell 错误块或日志末尾，UTF-8 与 936 逐行解码。完整日志在 `logs\suite-runs\`。
+**只读排查**。将下列路径替换为启动器打印的本轮记录或已定位的实拍目录。查询输出 JSON，退出码 0 只表示查询成功。套件结果看 `Status`、`ExitCode`、`Stages` 和 `Source`。运行中也会写摘要，进程身份失效时查询显示 `Interrupted`，不改写回执。原启动器仍会在下次运行时恢复中断记录。
+
+```powershell
+pwsh -NoProfile -File ./tools/Get-CountdownSuiteEvidence.ps1 -RunPath 'logs/suite-runs/<运行号>-run.json'
+pwsh -NoProfile -File ./tools/Get-CountdownSuiteEvidence.ps1 -CaptureDirectory 'logs/ui-captures/<场景目录>' -Limit 20
+```
+
+归档回读只查记录旁同一运行号的阶段日志。`Tooling` 优先列出失败检查，`ValidationHarness` 优先列出最终失败的动效场景、采样、重试和首条错误。结构化报告不完整时回退到最后一个 PowerShell 错误块或日志末尾，UTF-8 与 936 逐行解码。完整日志在 `logs\suite-runs\`。
 
 Build 的受管清理遇到删除门锁被别的会话占用（`deployment-mutex-acquire-timeout`，门每次等 2 分钟）时最多尝试 5 次；其余清理失败立即报错。含 Build、Tooling 以外阶段的运行，开跑前先采样三次后台负载：CPU 总占用不低于 80%，或 GPU 最忙的引擎类型不低于 50% 时，列出最忙的进程并拒绝开跑，因为挖矿或游戏吃满资源时参考帧 300ms 超时会被误报成回归。启动器只报告、不结束任何进程，CI 不做这项检查；确认要照跑时加 `-SkipLoadPreflight`。进程起落时（例如上一轮启动器的子进程刚退出），个别实例读不到只丢那几条；缺了 CPU 总量、GPU 引擎或进程整类计数器就隔一秒重取，同一次采样连取五次仍缺才跳过预检，并打印 `Get-Counter` 的错误原文。采样在 `tools/Countdown.SuiteBackgroundLoad.psm1`，启动器只决定哪些阶段要预检、阈值、跳过与报告；采样行为由 Tooling 跑的 `tools/Test-SuiteLoadPreflight.ps1` 守住：它正常导入这个 module，注入假计数器与假等待，不读真实计数器。
 
@@ -118,7 +125,7 @@ Build 的受管清理遇到删除门锁被别的会话占用（`deployment-mutex
 
 工作台密度与悬浮窗滚动提示（#251）也这样实拍，不进门禁：密度探针 `MainWorkbenchDensityReclaimed` 在首选 864×1000、最小 720×560 与真实 WM_DPICHANGED 三个窗口里，各拍倒计时首屏、便签顶部、便签滚到底、搜索与多选五张 `<窗口档>-<工作区>[-<状态>].png`（前两档 96 DPI，DPI 档按注入后的窗口 DPI 光栅化），写进 `logs\ui-captures\<时间戳>-density\`；滚动提示探针 `FloatingScrollContextHintFollowsOverflow` 每个状态一张 520×390 的 `<状态>.png`，菜单态另拍弹层 `<状态>-popup.png`，写进 `logs\ui-captures\<时间戳>-scroll-hint\`。几何与提示方向以两项事实为准，截图供人工核对。
 
-候选构建完成后可先运行窗口短验证。`GeometryPreflight` 单独使用同一隔离启动器，复用主窗口工作区、倒计时行与便签卡几何、共享表面圆角（#250）、工作台密度与悬浮窗滚动提示（#251）、展开箭头真实中间帧与键盘/减弱动画即时等价、分段指示条快速切换终态、提醒中心完整时区标记换行（#253）和确认框的正式断言，并报告候选 DLL 哈希、会话、桌面与原生工作区。失败后先修复候选或环境，再启动完整回归；它不替代完整套件。
+候选构建完成后可先运行窗口短验证。`GeometryPreflight` 单独使用同一隔离启动器，复用管理窗口海岸页头、最近目标接棒与快速录入（#389）、工作区、倒计时行与便签卡几何、共享表面圆角（#250）、工作台密度与悬浮窗滚动提示（#251）、展开箭头真实中间帧与键盘/减弱动画即时等价、分段指示条快速切换终态、提醒中心完整时区标记换行（#253）和确认框的正式断言，并报告候选 DLL 哈希、会话、桌面与原生工作区。失败后先修复候选或环境，再启动完整回归；它不替代完整套件。
 
 ```powershell
 $appPath = Join-Path $PWD 'app'

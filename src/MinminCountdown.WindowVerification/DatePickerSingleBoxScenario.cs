@@ -1020,7 +1020,7 @@ internal static class DatePickerSingleBoxScenario
                     main,
                     countdownDate,
                     ReferenceCombo: null,
-                    ExpectedHeight: 41.0,
+                    ExpectedHeight: 40.0,
                     LayoutShiftSibling: saveCountdown,
                     PreviousTabElement: countdownName,
                     PrepareVisible: () =>
@@ -1040,7 +1040,7 @@ internal static class DatePickerSingleBoxScenario
                     main,
                     noteDate,
                     ReferenceCombo: null,
-                    ExpectedHeight: 41.0,
+                    ExpectedHeight: 40.0,
                     LayoutShiftSibling: saveNote,
                     PreviousTabElement: noteText,
                     PrepareVisible: () =>

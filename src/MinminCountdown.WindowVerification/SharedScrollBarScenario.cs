@@ -176,10 +176,22 @@ internal static class SharedScrollBarScenario
                 probe.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
                 var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                ForceMainOverflow(main, host, failures);
                 var surfaceColors = new[] { RequiredBrushColor("BackgroundBrush"), RequiredBrushColor("CanvasBrush") };
                 VerifySharedScrollBar("MainWindow.MainWindowScrollHost(V)", host, Orientation.Vertical, surfaceColors, failures);
                 VerifySharedScrollBar("MainWindow.MainWindowScrollHost(H)", host, Orientation.Horizontal, surfaceColors, failures);
             });
+    }
+
+    private static void ForceMainOverflow(MainWindow main, ScrollViewer host, ICollection<string> failures)
+    {
+        // #389: the compact workbench fits by default. Exercise the fallback on this
+        // same window by constraining the outer scroll viewport after checking fit.
+        if (host.ScrollableWidth > .5 || host.ScrollableHeight > .5)
+            failures.Add($"紧凑工作台溢出 {host.ScrollableWidth} x {host.ScrollableHeight}");
+        host.Width = 560;
+        host.Height = 400;
+        SettleLayout(main);
     }
 
     private static void VerifyReminderCenterSurface(ApplicationTheme theme, ICollection<string> failures)
@@ -193,10 +205,14 @@ internal static class SharedScrollBarScenario
             SettleWindow(center);
             var scroller = VisualDescendants<ScrollViewer>(center)
                 .Single(candidate => AutomationProperties.GetName(candidate) == "提醒条目列表");
+            static Color WindowBrushColor(Window owner, string key) =>
+                owner.FindResource(key) is SolidColorBrush brush
+                    ? brush.Color
+                    : throw new InvalidOperationException($"缺少窗口画刷资源：{key}");
             var adjacentSurfaces = new[]
             {
-                RequiredBrushColor("ReminderPageBrush"),
-                RequiredBrushColor("ReminderCardBrush")
+                WindowBrushColor(center, "ReminderPageBrush"),
+                WindowBrushColor(center, "ReminderCardBrush")
             };
             var bar = RequireScrollBar(scroller, Orientation.Vertical, "ReminderCenterWindow", failures);
             if (bar is null)
@@ -242,9 +258,9 @@ internal static class SharedScrollBarScenario
                     $"ReminderCenterWindow：溢出态卡片右外缘与收起按钮右外缘偏差超过 0.5 DIP（card={cardRight:0.##}，minimize={minimizeRight:0.##}）"));
             }
 
-            // #375：日间静止态采用温润浅陶土 SecondaryCapsuleHoverBorderBrush (#FFCFA090)，4 DIP 静止条距卡片右外缘约 8 DIP。
-            var expectedRestingColor = RequiredBrushColor("SecondaryCapsuleHoverBorderBrush");
-            var expectedActiveColor = RequiredBrushColor("ActiveBrush");
+            // #375/#400：日间静止态采用窗口局部 SecondaryCapsuleHoverBorderBrush，4 DIP 静止条距卡片右外缘约 8 DIP。
+            var expectedRestingColor = WindowBrushColor(center, "SecondaryCapsuleHoverBorderBrush");
+            var expectedActiveColor = WindowBrushColor(center, "ActiveBrush");
             var restingVisible = VisibleThickness(bar, thumbSurface);
             var restingThumbBounds = thumbSurface.TransformToAncestor(center)
                 .TransformBounds(new Rect(new Point(0, 0), thumbSurface.RenderSize));
@@ -865,6 +881,7 @@ internal static class SharedScrollBarScenario
                     probe.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                     var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                    ForceMainOverflow(main, host, failures);
                     VerifyHorizontalTrackClickInteraction(main, "MainWindow.MainWindowScrollHost(H)", host, failures);
                 });
 

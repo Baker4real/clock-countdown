@@ -225,9 +225,9 @@ internal static partial class ValidationReport
             box?.CornerRadius.TopLeft ?? 0,
             dedicatedStyle is not null && ReferenceEquals(checkBox.Style, dedicatedStyle),
             box is not null && tick is not null &&
-            ReferenceEquals(box.Background, Application.Current.FindResource("CanvasBrush")) &&
-            ReferenceEquals(box.BorderBrush, Application.Current.FindResource("ControlBorderBrush")) &&
-            ReferenceEquals(tick.Stroke, Application.Current.FindResource("MainActionTextBrush")),
+            ReferenceEquals(box.Background, checkBox.FindResource("CanvasBrush")) &&
+            ReferenceEquals(box.BorderBrush, checkBox.FindResource("ControlBorderBrush")) &&
+            ReferenceEquals(tick.Stroke, checkBox.FindResource("MainActionTextBrush")),
             ReferenceEquals(checkBox.Style, Application.Current.TryFindResource("CompletionCheckBox")));
     }
 
@@ -262,9 +262,9 @@ internal static partial class ValidationReport
             var foreground = emptyMessage.Foreground as SolidColorBrush;
             var background = backdrop.Background as SolidColorBrush;
             var foregroundUsesMutedBrush =
-                ReferenceEquals(emptyMessage.Foreground, Application.Current.FindResource("MutedBrush"));
+                ReferenceEquals(emptyMessage.Foreground, emptyMessage.FindResource("MutedBrush"));
             var actualBackgroundMatchesBackdrop =
-                ReferenceEquals(backdrop.Background, Application.Current.FindResource("BackgroundBrush"));
+                ReferenceEquals(backdrop.Background, backdrop.FindResource("BackgroundBrush"));
             var transparentAncestors = EmptyStateAncestorsAreTransparent(emptyMessage, workspace) &&
                 EmptyStateAncestorsAreTransparent(heading, workspace);
             var textBounds = BoundsIn(emptyMessage, main);
@@ -289,7 +289,7 @@ internal static partial class ValidationReport
                 headingForeground is not null && background is not null
                     ? Math.Round(ContrastRatio(headingForeground.Color, background.Color), 3)
                     : 0,
-                ReferenceEquals(heading.Foreground, Application.Current.FindResource("InkBrush")),
+                ReferenceEquals(heading.Foreground, heading.FindResource("InkBrush")),
                 heading.IsVisible && headingBounds.Width > 0 && headingBounds.Height > 0 &&
                     backdropBounds.Contains(headingBounds)));
 
@@ -352,9 +352,9 @@ internal static partial class ValidationReport
             var foreground = emptyMessage.Foreground as SolidColorBrush;
             var background = main.Background as SolidColorBrush;
             var foregroundUsesMutedBrush =
-                ReferenceEquals(emptyMessage.Foreground, Application.Current.FindResource("MutedBrush"));
+                ReferenceEquals(emptyMessage.Foreground, emptyMessage.FindResource("MutedBrush"));
             var actualBackgroundMatchesBackdrop =
-                ReferenceEquals(main.Background, Application.Current.FindResource("BackgroundBrush"));
+                ReferenceEquals(main.Background, main.FindResource("BackgroundBrush"));
             var transparentAncestors = EmptyStateAncestorsAreTransparent(emptyMessage, workspace) &&
                 EmptyStateAncestorsAreTransparent(heading, workspace);
             var textBounds = BoundsIn(emptyMessage, main);
@@ -379,7 +379,7 @@ internal static partial class ValidationReport
                 headingForeground is not null && background is not null
                     ? Math.Round(ContrastRatio(headingForeground.Color, background.Color), 3)
                     : 0,
-                ReferenceEquals(heading.Foreground, Application.Current.FindResource("InkBrush")),
+                ReferenceEquals(heading.Foreground, heading.FindResource("InkBrush")),
                 heading.IsVisible && headingBounds.Width > 0 && headingBounds.Height > 0 &&
                     backdropBounds.Contains(headingBounds)));
 
@@ -1043,8 +1043,8 @@ internal static partial class ValidationReport
                 return false;
             }
 
-            return ReferenceEquals(surface.Background, Application.Current.FindResource("InputSlotBrush")) &&
-                ReferenceEquals(surface.BorderBrush, Application.Current.FindResource("InputSlotBorderBrush")) &&
+            return ReferenceEquals(surface.Background, input.FindResource("InputSlotBrush")) &&
+                ReferenceEquals(surface.BorderBrush, input.FindResource("InputSlotBorderBrush")) &&
                 Math.Abs(surface.BorderThickness.Left - 1) < 0.01 &&
                 Math.Abs(surface.BorderThickness.Top - 1) < 0.01 &&
                 ApplicationTheme.MeetsContrast(surface.Background, input.Foreground, 4.5);
@@ -1164,8 +1164,8 @@ internal static partial class ValidationReport
                 theme.Apply();
                 PumpDispatcher();
                 var expectedFontSize = (double)Application.Current.FindResource("SecondaryWindowMinorFontSize");
-                var ink = Application.Current.FindResource("InkBrush");
-                var reminderCard = Application.Current.FindResource("ReminderCardBrush");
+                var ink = window.FindResource("InkBrush");
+                var reminderCard = window.FindResource("ReminderCardBrush");
                 foreach (var kind in new[] { "便签", "倒计时" })
                 {
                     var label = Descendants<TextBlock>(window)
@@ -1434,7 +1434,7 @@ internal static partial class ValidationReport
                 var tabSurface = countdownTab.Template?.FindName("Surface", countdownTab) as Border;
                 var usesExpected =
                     probeUsesExpected &&
-                    BrushMatchesExpected(tabRing?.BorderBrush, expected);
+                    BrushMatchesExpected(tabRing?.BorderBrush, countdownTab.FindResource("ActiveBrush"));
                 ringMeasurements.Add(new KeyboardFocusRingMeasurement(
                     "Day",
                     BrushColor(tabRing?.BorderBrush),
@@ -1488,7 +1488,7 @@ internal static partial class ValidationReport
             var pinBox = pin.Template?.FindName("Box", pin) as Border;
             var pinKeepsWarmGold =
                 pinBox?.BorderBrush is SolidColorBrush pinBrush &&
-                Application.Current.FindResource("MainActionFocusBrush") is SolidColorBrush pinExpected &&
+                pin.FindResource("MainActionFocusBrush") is SolidColorBrush pinExpected &&
                 pinBrush.Color == pinExpected.Color;
 
             var hoverUnchanged =

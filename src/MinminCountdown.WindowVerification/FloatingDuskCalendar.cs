@@ -70,6 +70,7 @@ internal static partial class FloatingDuskScenario
             fixture.WriteTemporaryFile("holiday-cache/2030.json", calendar);
             Refresh("Ready");
             Check("loaded", 126, "距离下班");
+            VerifyPersonalCountdowns(fixture, clock, folder);
             At(Start.AddDays(1));
             Check("weekday-off", 206);
             At(Start.AddDays(1).AddHours(10));
@@ -107,5 +108,35 @@ internal static partial class FloatingDuskScenario
             VerifyCompactHeader(window, folder, false);
             return true;
         }, store: new SettingsStore(clock: clock));
+    }
+
+    private static void VerifyCalendarFooter(string folder)
+    {
+        DualWindowValidationFixture.Run("arrival-calendar", fixture =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            var workspace = fixture.Workspace;
+            Apply(workspace, new SavePreferencesChange("Second", 4910.04m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)), dispatcher);
+            Apply(workspace, new SaveCountdownChange(null, "周末去看海", Now.AddDays(1).AddHours(16).AddMinutes(28).AddSeconds(36), []), dispatcher);
+            Apply(workspace, new SaveCountdownChange(null, "插画展闭幕", Now.AddDays(9).AddHours(1).AddMinutes(28).AddSeconds(36), []), dispatcher);
+            var load = fixture.Calendar.RefreshAsync(Now, CancellationToken.None);
+            Require(WindowValidationInput.WaitUntil(dispatcher, () => load.IsCompletedSuccessfully, 5000), "未能核实离线状态");
+            fixture.ShowWindows();
+            var window = fixture.Floating;
+            window.UpdateTime(Now);
+            window.UpdateLayout();
+            Capture(window.TaskWrap, folder, "37-missing");
+            var income = window.FloatingIncome;
+            var box = Bounds(income, window.TaskWrap);
+            var bottom = Bounds((Border)window.FloatingRows.Children[1], window.TaskWrap).Bottom;
+            Require(income.IsVisible && income.Text == FloatingBottomStatus.CalendarUnavailableText &&
+                AutomationProperties.GetName(income) == income.Text && !income.IsInvokable && !income.Focusable &&
+                !window.FloatingEncouragement.IsVisible && !window.CoastSignature.IsVisible &&
+                box.Height >= 30 && box.Top >= bottom - .5 && box.Bottom <= 366 &&
+                Math.Abs(box.Left + box.Width / 2 - 260) <= 1 && window.FloatingBodyScroller.ScrollableHeight == 0,
+                $"稿 37 底栏应两行展示影响与恢复方式，实际 {box} 次项底边 {bottom} scroll={window.FloatingBodyScroller.ScrollableHeight}");
+            ValidationReport.MeasureClockContrast(window.TaskWrap, [income]);
+            return true;
+        }, store: new SettingsStore(clock: new FixedClock(Now)));
     }
 }

@@ -87,8 +87,9 @@ public sealed partial class FloatingWindow : Window
         };
         PreviewKeyDown += OnPreviewKeyDown;
         ApplyTheme();
-        _desktopWorkspace.StateChanged += (_, _) => Dispatcher.Invoke(RefreshAfterStateChange);
-        _calendar.StateChanged += (_, _) => Dispatcher.Invoke(RefreshAfterStateChange);
+        _desktopWorkspace.StateChanged += OnDisplayStateChanged;
+        _calendar.StateChanged += OnDisplayStateChanged;
+        SourceInitialized += TrackArrivalInterruptions;
         ShowWorkspace(WorkspaceKind.Countdowns);
     }
 
@@ -127,7 +128,7 @@ public sealed partial class FloatingWindow : Window
         IsTransparent(TaskCard.BorderBrush) &&
         IsTransparent(FloatingHeaderSurface.Background) &&
         IsTransparent(FloatingHeaderSurface.BorderBrush) &&
-        (_workday && !_panorama ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
+        (_coast && (!_coastLoaded || _recovery) ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
             IsTransparent(FloatingThemeBackdrop.Background)) &&
         IsTransparent(FloatingThemeBackdrop.BorderBrush) &&
         FloatingRows.Margin.Equals(_coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
@@ -178,8 +179,9 @@ public sealed partial class FloatingWindow : Window
             if (!_coast) return DayMascotsImage.Visibility == Visibility.Visible && DayMascotsImage.Source is not null;
             return DayMascotsImage.Visibility == Visibility.Collapsed && _coastLoaded &&
                 DuskCloud.Visibility == Visibility.Visible && DuskCloud.Source is not null &&
-                new[] { DuskBay, DuskTram, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
-                    layer.Source is not null && layer.Visibility == (_panorama ? Visibility.Visible : Visibility.Collapsed));
+                DuskTram.Source is not null && DuskTram.Visibility == (_panorama && !_recovery ? Visibility.Visible : Visibility.Collapsed) &&
+                new[] { DuskBay, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
+                    layer.Source is not null && layer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed));
         }
     }
 
@@ -278,6 +280,7 @@ public sealed partial class FloatingWindow : Window
     private void ShowWorkspaceCore(WorkspaceKind workspace, bool pointerInitiated)
     {
         var workspaceChanged = _workspace != workspace;
+        if (workspaceChanged) FloatingIncome.CancelInteraction();
         _workspace = workspace;
         FloatingCountdownsButton.IsChecked = workspace == WorkspaceKind.Countdowns;
         FloatingNotesButton.IsChecked = workspace == WorkspaceKind.Notes;
@@ -433,7 +436,7 @@ public sealed partial class FloatingWindow : Window
             _settingDefaultDate = false;
         }
 
-        RenderRows(nowUtc);
+        RenderRows(nowUtc, clockTick: true);
     }
 
     internal void Reanchor()
@@ -546,15 +549,6 @@ public sealed partial class FloatingWindow : Window
                 Color = ((SolidColorBrush)ApplicationThemeBrush("OverlayShadowBrush")).Color,
                 RenderingBias = RenderingBias.Performance
             };
-        if (_workdayCompletionGlow is { } glow)
-        {
-            glow.Visibility = decorationVisibility;
-            glow.Background = CreateWorkdayCompletionGlow();
-        }
-        if (_workdayCompletionBadge is { } completionBadge)
-        {
-            completionBadge.Visibility = decorationVisibility;
-        }
         SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("DuskInkBrush");
         RefreshCalendarIndexRuleBrushes();
         ApplyPlushSceneTheme(nextTheme);
@@ -563,6 +557,7 @@ public sealed partial class FloatingWindow : Window
 
     private void OnPaletteChanged(object? sender, EventArgs args)
     {
+        if (!ApplicationTheme.ClientAreaAnimationEnabled || ApplicationTheme.HighContrastEnabled) InterruptArrival();
         ApplyTheme();
         _coastIndicator.MoveTo(_workspace == WorkspaceKind.Countdowns ? FloatingCountdownsButton : FloatingNotesButton, immediate: true);
     }
@@ -828,6 +823,9 @@ public sealed partial class FloatingWindow : Window
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) =>
         {
+            InterruptArrival();
+            _desktopWorkspace.StateChanged -= OnDisplayStateChanged;
+            _calendar.StateChanged -= OnDisplayStateChanged;
             _scrollContextHintController?.Dispose();
             _scrollContextHintController = null;
             _quickAddScrollContextHintController?.Dispose();
@@ -841,6 +839,7 @@ public sealed partial class FloatingWindow : Window
         };
         // #149：滚动时把被裁切长卡的日期印记粘在卡片可见区域内（三行始终可见）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateNoteDateStampStickyOffsets();
+        FloatingBodyScroller.ScrollChanged += (_, _) => UpdateCompactViewport();
         // #251：偏移、视口或内容高度变化后同步边缘渐隐提示（FloatingWindow.ScrollContext）。
         FloatingBodyScroller.ScrollChanged += (_, _) => UpdateScrollContextHint();
         FloatingNotesCommandScroller.ScrollChanged += (_, _) => UpdateQuickAddScrollContextHint();
@@ -888,6 +887,7 @@ public sealed partial class FloatingWindow : Window
         SizeChanged += (_, _) => Reanchor();
         IsVisibleChanged += (_, _) =>
         {
+            if (!IsVisible) InterruptArrival();
             if (IsVisible)
             {
                 // #212：恢复可见时立即渲染一次（隐藏/托盘期间 tick 跳过渲染）。
@@ -898,6 +898,12 @@ public sealed partial class FloatingWindow : Window
         };
         StateChanged += (_, _) =>
         {
+            if (WindowState == WindowState.Minimized)
+            {
+                InterruptArrival();
+                FloatingIncome.CancelInteraction();
+                _workdayCompletionIncome?.CancelInteraction();
+            }
             // #212：从最小化还原到正常态且窗口可见时立即渲染一次。
             if (WindowState == WindowState.Normal && IsVisible)
             {
@@ -948,7 +954,7 @@ public sealed partial class FloatingWindow : Window
             return;
         }
 
-        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday
+        verticalScrollBar.RenderTransform = _workspace == WorkspaceKind.Countdowns && !_workday && !_personal
             ? new TranslateTransform(-CountdownScrollBarSafeOffset, 0)
             : Transform.Identity;
     }
@@ -989,6 +995,8 @@ public sealed partial class FloatingWindow : Window
         }
     }
 
+    private void OnDisplayStateChanged(object? sender, EventArgs args) => Dispatcher.Invoke(RefreshAfterStateChange);
+
     private void Refresh()
     {
         var snapshot = _desktopWorkspace.Snapshot;
@@ -998,7 +1006,7 @@ public sealed partial class FloatingWindow : Window
         UpdateSearchPresentation();
     }
 
-    private void RenderRows(DateTimeOffset nowUtc)
+    private void RenderRows(DateTimeOffset nowUtc, bool clockTick = false)
     {
         // #212：隐藏（托盘）或最小化时 tick 跳过渲染；恢复可见/正常态时立即渲染一次。
         // 首次显示前允许渲染，保证构造期初始内容与未 Show 的验证路径不变。
@@ -1033,6 +1041,7 @@ public sealed partial class FloatingWindow : Window
             }
 
             ApplyFloatingBottomStatus(snapshot, workspace, nowUtc);
+            UpdateArrival(nowUtc, snapshot.Settings.Preferences, countdownView, clockTick);
             return;
         }
 
@@ -1053,13 +1062,12 @@ public sealed partial class FloatingWindow : Window
         _countdownRowRoots.Clear();
         if (_workdayCompletionIncome is not null)
         {
+            ApplyWorkdayCompletionIncome(_workdayCompletionIncome, new(FloatingBottomStatusKind.Status, string.Empty));
             _workdayCompletionIncome.Invoked -= OnEarningsToggleInvoked;
             _workdayCompletionIncome.MouseEnter -= OnWorkdayIncomeMouseEnter;
             _workdayCompletionIncome.MouseLeave -= OnWorkdayIncomeMouseLeave;
             _workdayCompletionIncome = null;
         }
-        _workdayCompletionGlow = null;
-        _workdayCompletionBadge = null;
         _workdayIncomeHovered = false;
         ClearNoteDateStampStickyEntries();
         SetClockLayout(countdownView);
@@ -1068,11 +1076,11 @@ public sealed partial class FloatingWindow : Window
             UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
             FloatingCountdownTexts = countdownView.UserRemainingTexts;
             FloatingCountdownCount = FloatingCountdownTexts.Count;
-            if (countdownView.ShowsWorkdayCompletion) FloatingRows.Children.Add(BuildWorkdayCompletionRow());
+            if (countdownView.ShowsWorkdayCompletion)
+                FloatingRows.Children.Add(BuildWorkdayCompletionRow(snapshot.Settings.Preferences.WorkEnd));
             foreach (var row in countdownView.Rows)
             {
-                FloatingRows.Children.Add(row.Kind == FloatingCountdownRowKind.WorkdayEnd
-                    ? BuildWorkdayClock(row) : BuildWarmPaperCountdownRow(row));
+                FloatingRows.Children.Add(row.IsPrimary ? BuildClock(row) : BuildWarmPaperCountdownRow(row));
             }
 
             if (countdownView.EmptyStateText is { } emptyStateText)
@@ -1133,6 +1141,7 @@ public sealed partial class FloatingWindow : Window
             renderVersion);
         _floatingRenderSignature = signature;
         FloatingRowsRebuildGenerationForValidation++;
+        UpdateArrival(nowUtc, snapshot.Settings.Preferences, countdownView, clockTick);
     }
 
     // #148/#212/#236：倒计时页的行、唯一主项、用户计数、空态与签名条目都由 Core 投影一次算出；
@@ -1189,12 +1198,12 @@ public sealed partial class FloatingWindow : Window
                 }
             }
 
-            var fresh = row.Kind == FloatingCountdownRowKind.WorkdayEnd
-                ? BuildClockReading(row.Remaining)
-                : BuildRemainingBlocks(row.Remaining, isPrimary: row.IsPrimary, coast: _workday);
+            var fresh = row.IsPrimary
+                ? BuildClockReading(row.Remaining, _personal)
+                : BuildRemainingBlocks(row.Remaining, isPrimary: false, coast: _workday || _personal);
             var childIndex = host.Children.IndexOf(blocks.Element);
             host.Children.RemoveAt(childIndex);
-            Grid.SetColumn(fresh.Element, 1);
+            Grid.SetColumn(fresh.Element, Grid.GetColumn(blocks.Element));
             host.Children.Insert(childIndex, fresh.Element);
             _countdownRemainingBlocks[row.Key] = fresh;
             UiAccessibility.Name(rowRoot, CountdownRowAccessibleName(row));
@@ -1225,6 +1234,8 @@ public sealed partial class FloatingWindow : Window
         if (countdownView is not null)
         {
             entries.AddRange(countdownView.SignatureEntries);
+            if (countdownView.ShowsWorkdayCompletion)
+                entries.Add(CountdownFormatting.FormatWorkTime(snapshot.Settings.Preferences.WorkEnd));
         }
         else
         {
@@ -1279,6 +1290,7 @@ public sealed partial class FloatingWindow : Window
         var preferences = snapshot.Settings.Preferences;
         var encouragementText = workspace == WorkspaceKind.Notes
             ? FloatingBottomStatus.NotesEncouragementText
+            : _workdayCompletionIncome is not null ? FloatingBottomStatus.ArrivalEncouragementText
             : FloatingBottomStatus.CountdownEncouragementText;
         var earnings = _calendar.GetEarnings(nowUtc, preferences);
         var state = _calendar.StateFor(nowUtc);
@@ -1289,14 +1301,13 @@ public sealed partial class FloatingWindow : Window
             _calendar.StatusText,
             encouragementText,
             _earningsHidden);
-        var showingWorkdayCompletion = _workdayCompletionIncome is not null;
         if (_workdayCompletionIncome is { } completionIncome)
         {
             ApplyWorkdayCompletionIncome(completionIncome, presentation);
             ApplyEarningsHover(completionIncome);
         }
 
-        var bottomPresentation = showingWorkdayCompletion
+        var bottomPresentation = _workdayCompletionIncome is not null
             ? FloatingBottomStatus.Resolve(
                 earnings,
                 preferences.MonthlySalary,
@@ -1306,13 +1317,18 @@ public sealed partial class FloatingWindow : Window
                 _earningsHidden,
                 suppressEarnings: true)
             : presentation;
+        var wasIncome = FloatingIncome.IsInvokable;
+        var wasUnavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
         FloatingBottomStatus.Apply(
             FloatingIncome,
             FloatingEncouragement,
             bottomPresentation,
             ActiveTheme.MutedBrushKey,
-            "DecoTextSoftBrush",
-            (FontFamily)FindResource("HandwrittenDecoFontFamily"));
+            _coast ? "PlatformIndigoBrush" : "DecoTextSoftBrush",
+            (FontFamily)FindResource(_coast ? "UiFontFamily" : "HandwrittenDecoFontFamily"));
+        if (FloatingIncome.IsInvokable != wasIncome || wasUnavailable != (bottomPresentation.Text == FloatingBottomStatus.CalendarUnavailableText) ||
+            _workdayCompletionIncome is not null && FloatingEncouragement.FontWeight != FontWeights.Normal)
+            ArrangeCoastFooter();
         ApplyEarningsHover(FloatingIncome);
     }
 
@@ -1333,7 +1349,8 @@ public sealed partial class FloatingWindow : Window
         var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
         target.SetResourceReference(
             TextBlock.ForegroundProperty,
-            _coast && target == FloatingIncome ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
+            target.Text == FloatingBottomStatus.CalendarUnavailableText ? "DuskDangerBrush"
+                     : _coast ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
                      : hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
     }
 
@@ -1360,7 +1377,8 @@ public sealed partial class FloatingWindow : Window
         target.Text = nextText;
         if (showsEarnings)
         {
-            FloatingBottomStatus.ApplyStableEarningsWidth(target, nextText);
+            target.UpdatePrivacyHint();
+            FloatingBottomStatus.ApplyStableEarningsWidth(target, presentation.StableWidthText ?? nextText);
         }
         else
         {
@@ -2086,6 +2104,7 @@ public sealed partial class FloatingWindow : Window
             UpdateNoteDateStampStickyOffsets();
             // #251：同理，重建后内容高度不变时没有 ScrollChanged，滚动提示在这里按新内容重算。
             UpdateScrollContextHint();
+            UpdateCompactViewport();
             _workspaceScrollOffsets[workspace] = FloatingBodyScroller.VerticalOffset;
         }), DispatcherPriority.Loaded);
     }

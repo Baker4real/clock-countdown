@@ -280,7 +280,7 @@ internal static partial class ValidationReport
             Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
-            encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
+            encouragement.Text == "辛苦啦，今晚好好休息。",
             "精确下班时刻必须替换为带当日封顶金额的收尾卡，且底栏改为鼓励语不重复金额。");
         var card = (Border)rows.Children[0];
         Require(window.FloatingRowsRebuildGenerationForValidation > beforeGeneration &&
@@ -299,7 +299,7 @@ internal static partial class ValidationReport
             .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
             .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
             .ToArray();
-        var titleRight = BoundsIn(completionTexts.First(), root).Right;
+        var titleRight = completionTexts.Max(text => BoundsIn(text, root).Right);
         Require(textFailures.Length == 0 && titleRight <= 396,
             $"收尾标题与金额必须使用可读字号并保留正文安全区。titleRight={titleRight:0.###}；{string.Join(" | ", textFailures)}");
         var generation = window.FloatingRowsRebuildGenerationForValidation;
@@ -317,7 +317,7 @@ internal static partial class ValidationReport
         Require(Descendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
-            encouragement.Text == FloatingBottomStatus.CountdownEncouragementText,
+            encouragement.Text == "辛苦啦，今晚好好休息。",
             "收尾卡遮罩后必须保留运行期遮罩且底栏不重复金额。");
         var pending = new Queue<AutomationPeer>();
         var seen = new HashSet<AutomationPeer>();
@@ -356,6 +356,7 @@ internal static partial class ValidationReport
         Require(HasCompletion() &&
             !Descendants<TextBlock>(rows).Any(text =>
                 text.Text.Contains("今日已赚", StringComparison.Ordinal) ||
+                string.Equals(text.Text, FloatingBottomStatus.ArrivalEncouragementText, StringComparison.Ordinal) ||
                 string.Equals(text.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal)) &&
             Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single() is { IsInvokable: false, IsVisible: false },
             "零薪资收尾不能伪造金额、重复鼓励文案或暴露遮罩按钮。");
@@ -529,15 +530,19 @@ internal static partial class ValidationReport
             foreach (var isPrimary in new[] { true, false })
             {
                 var element = window.BuildRemainingBlocksForValidation(sample.Item1, isPrimary);
-                element.Measure(new Size(194, 60));
-                element.Arrange(new Rect(0, 0, 194, element.DesiredSize.Height));
+                var width = isPrimary ? 380 : 194;
+                element.Measure(new Size(width, isPrimary ? 74 : 60));
+                element.Arrange(new Rect(0, 0, width, element.DesiredSize.Height));
                 var cluster = element as Grid;
                 var pairs = RemainingBlockPairs(cluster).ToArray();
                 if (string.Join(",", pairs.Select(pair => pair.Unit.Text)) != sample.Item2 ||
                     (sample.Item2.Length == 0 && element is not TextBlock { Text: "少于 1 天" }) ||
-                    (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - 194) > 0.01 ||
-                        !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < 12))))
-                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}");
+                    (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - width) > 0.01 ||
+                         !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < (isPrimary ? 13 : 12)) ||
+                         pairs.Any(pair => BoundsIn(pair.Block, cluster).Left < -.5 || BoundsIn(pair.Unit, cluster).Right > width + .5))))
+                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}, " +
+                        string.Join(" / ", pairs.Select(p => $"{p.Value.Text}{p.Unit.Text} {p.Value.FontSize} DIP, {BoundsIn(p.Block, element)}, " +
+                            $"unit={BoundsIn(p.Unit, element)}, single={TextBlockLinesFit(p.Value)}")));
             }
         }
     }
@@ -721,12 +726,11 @@ internal static partial class ValidationReport
                 FloatingWindow.RemainingBlocksTag,
                 StringComparison.Ordinal));
         var valueBlocks = RemainingBlockPairs(cluster).Select(pair => pair.Value).ToArray();
-        var workday = Descendants<TextBlock>(rows).Any(t => t.Text == "距离下班");
         return cluster is not null &&
-               Math.Abs(cluster.Width - (workday ? 380 : 194)) <= 0.01 &&
+               Math.Abs(cluster.Width - 380) <= 0.01 &&
                valueBlocks.Length == (targetUtc - nowUtc < TimeSpan.FromDays(1) ? 3 : 4) &&
                valueBlocks.All(value =>
-                    Math.Abs(value.FontSize - (workday ? 62 : 26)) <= 0.01 &&
+                    Math.Abs(value.FontSize - (valueBlocks.Length == 4 ? 46 : 62)) <= 0.01 &&
                    value.FontWeight == FontWeights.SemiBold &&
                    value.TextWrapping == TextWrapping.NoWrap &&
                    value.TextTrimming == TextTrimming.None &&

@@ -98,8 +98,20 @@ internal sealed class ApplicationTheme : IDisposable
         Token("PinkBadgeColor", "PinkBadgeBrush", "#FFFD97A1", SystemColorRole.Window),
         Token("PinkBlockColor", "PinkBlockBrush", "#FEE0E4", SystemColorRole.Window),
         Token("PinkTintSoftColor", "PinkTintSoftBrush", "#FEF0F1", SystemColorRole.Window),
-        Token("MainPrimaryCountdownTopColor", "MainPrimaryCountdownTopBrush", "#FFFFF9FA", SystemColorRole.Window),
-        Token("MainPrimaryCountdownBottomColor", "MainPrimaryCountdownBottomBrush", "#FFFDF1F4", SystemColorRole.Window),
+        Token("MainPrimaryCountdownTopColor", "MainPrimaryCountdownTopBrush", "#E4DEFB", SystemColorRole.Window),
+        Token("MainPrimaryCountdownMiddleColor", "MainPrimaryCountdownMiddleBrush", "#F6E6ED", SystemColorRole.Window),
+        Token("MainPrimaryCountdownBottomColor", "MainPrimaryCountdownBottomBrush", "#FFE4D4", SystemColorRole.Window),
+        Token("MainCoastEdgeColor", "MainCoastEdgeBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("MainCoastMutedColor", "MainCoastMutedBrush", "#595675", SystemColorRole.WindowText),
+        Token("MainCoastExpiredColor", "MainCoastExpiredBrush", "#F6F4FA", SystemColorRole.Window),
+        Token("MainCoastFieldColor", "MainCoastFieldBrush", "#807B96", SystemColorRole.WindowText),
+        Token("MainCoastCeramicColor", "MainCoastCeramicBrush", "#F9F8FE", SystemColorRole.Window),
+        Token("MainCoastTintColor", "MainCoastTintBrush", "#E0DAF1", SystemColorRole.Window),
+        Token("MainCoastWarmEdgeColor", "MainCoastWarmEdgeBrush", "#FFF3E7", SystemColorRole.Window),
+        Token("MainEnamelFootColor", "MainEnamelFootBrush", "#2C254E", SystemColorRole.Highlight),
+        Token("MainEnamelGlintColor", "MainEnamelGlintBrush", "#14FFFFFF", SystemColorRole.HighlightText),
+        Token("MainEnamelHoverGlintColor", "MainEnamelHoverGlintBrush", "#1EFFFFFF", SystemColorRole.HighlightText),
+        Token("MainEnamelDisabledColor", "MainEnamelDisabledBrush", "#696686", SystemColorRole.Control),
         Token("MainPrimaryCountdownAccentColor", "MainPrimaryCountdownAccentBrush", "#FFD65F74", SystemColorRole.Highlight),
         Token("EmptyStateHaloColor", "EmptyStateHaloBrush", "#FFFDF8F0", SystemColorRole.Window),
         Token("CompletedNoteStrikeColor", "CompletedNoteStrikeBrush", "#807A4B3A", SystemColorRole.WindowText),
@@ -347,11 +359,18 @@ internal sealed class ApplicationTheme : IDisposable
         }
         else
         {
-            SetVerticalGradient(
-                resources,
-                "MainPrimaryCountdownGradientBrush",
-                "MainPrimaryCountdownTopColor",
-                "MainPrimaryCountdownBottomColor");
+            var glaze = new LinearGradientBrush
+            {
+                EndPoint = new Point(1, 0),
+                GradientStops =
+                {
+                    new((Color)resources["MainPrimaryCountdownTopColor"], 0),
+                    new((Color)resources["MainPrimaryCountdownMiddleColor"], .55),
+                    new((Color)resources["MainPrimaryCountdownBottomColor"], 1)
+                }
+            };
+            glaze.Freeze();
+            resources["MainPrimaryCountdownGradientBrush"] = glaze;
         }
 
         // #364：所有已完成便签共享同一枚冻结 1 DIP 删除线；主题切换整枚替换，不在渲染线程改色。

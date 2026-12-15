@@ -345,8 +345,8 @@ internal static class IconGeometryAndVectorIconsScenario
             "添加倒计时",
             "保存倒计时",
             "保存倒计时（Ctrl+S；名称框 Enter）",
-            133,
-            41,
+            152,
+            40,
             "Main.SaveCountdownButton",
             failures);
 
@@ -394,8 +394,8 @@ internal static class IconGeometryAndVectorIconsScenario
             "添加",
             "保存便签",
             "添加或保存便签（Ctrl+S；正文 Ctrl+Enter）",
-            98,
-            41,
+            126,
+            40,
             "Main.SaveNoteButton",
             failures);
 

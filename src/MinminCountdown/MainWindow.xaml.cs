@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private readonly SegmentIndicator _notesSegmentIndicator;
     private readonly DispatcherTimer _noteSearchDebounceTimer;
     private WorkspaceKind _workspace = WorkspaceKind.Countdowns;
-    private string? _assetRoot;
+    private MainCoast? _coast;
     private string? _editingCountdownId;
     private string? _editingNoteId;
     private bool _completedSegmentSelected;
@@ -243,6 +243,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _needsRefresh;
     private bool _loadingCountdownEditor;
     private bool _countdownEditorExpanded;
+    private bool _savingCountdown;
+    private long _lastCountdownCommitTick;
+    private string? _editingCountdownOriginalName;
+    private bool IsCountdownEditorInline => ReferenceEquals(CountdownEditorSurface.Parent, CountdownRows);
     // #211：用户经真实拖动/缩放（WM_EXITSIZEMOVE）调整过的几何在本次运行内保留，不持久化。
     private bool _hasUserWindowPlacement;
     private DwmWindowChromeResult _dwmWindowChromeResult = DwmWindowChromeResult.NotAttempted;
@@ -351,6 +355,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _logger = logger;
         _dwmChromeHost = dwmChromeHost;
         InitializeComponent();
+        ApplyCoastPalette();
         OverlaySurfaceMaterial.Apply(FilterPopup);
         OverlaySurfaceMaterial.Apply(TagManagerPopup);
         OverlaySurfaceMaterial.Apply(PreferencesPopup);
@@ -389,7 +394,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _ = new ScrollContextHint(NotesListRegion, NoteListContentSpan);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
+        DpiChanged += (_, _) => UpdateCountdownListHeight();
+        MainWindowScrollHost.SizeChanged += (_, _) => UpdateScrollAxes();
         CountdownEditorSurface.SizeChanged += (_, _) => UpdateCountdownListHeight();
+        NoteEditorCard.SizeChanged += (_, _) => UpdateCountdownListHeight();
         PreviewKeyDown += OnPreviewKeyDown;
         _desktopWorkspace.StateChanged += OnWorkspaceStateChanged;
         ResetCountdownEditor();
@@ -540,6 +548,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
     {
         var modifiers = MainShortcutInput.ResolveModifiers(args);
+        if (args.IsRepeat)
+        {
+            if (IsCommitShortcut(modifiers, args.Key))
+            {
+                args.Handled = true;
+            }
+
+            return;
+        }
+
         if (TryUndoDeleteFromShortcut(modifiers, args.Key))
         {
             args.Handled = true;
@@ -551,6 +569,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             args.Handled = true;
         }
     }
+
+    private bool IsCommitShortcut(ModifierKeys modifiers, Key key) =>
+        MainShortcutScopeIsSafe && (
+            (modifiers == ModifierKeys.Control && key is Key.S or Key.Z) ||
+            (modifiers == ModifierKeys.Control && key == Key.Enter && _workspace == WorkspaceKind.Notes && NoteText.IsKeyboardFocusWithin) ||
+            (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S));
 
     private bool TryUndoDeleteFromShortcut(ModifierKeys modifiers, Key key)
     {
@@ -658,6 +682,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var workspaceChanged = _workspace != workspace;
         _workspace = workspace;
         var showCountdowns = workspace == WorkspaceKind.Countdowns;
+        MainPageHeading.Text = showCountdowns ? "我的倒计时" : "我的便签";
         CountdownWorkspace.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
         NotesWorkspace.Visibility = showCountdowns ? Visibility.Collapsed : Visibility.Visible;
         UpdateCountdownListHeight();
@@ -668,7 +693,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownFilterOptions.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
         NoteFilterOptions.Visibility = showCountdowns ? Visibility.Collapsed : Visibility.Visible;
         SaveCountdownButton.IsEnabled = showCountdowns;
-        EnsureReferenceDecoration(workspace);
         UpdateReferenceDecorationVisibility();
         if (_needsRefresh)
         {
@@ -702,52 +726,80 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void UpdateCountdownListHeight()
     {
-        var decorationBandHeight = MainDecorationBandSpacer.Visibility == Visibility.Visible
-            ? MainDecorationBandSpacer.Height
-            : 0;
+        var width = Math.Max(MinWidth, ActualWidth > 0 ? ActualWidth : Width);
+        var available = ActualHeight > 0 ? ActualHeight : Height;
+        var compact = available < 740 || width < PreferredWidth;
+        var contrast = ApplicationTheme.HighContrastEnabled;
+        var header = contrast ? 72 : compact ? 104 : 182;
+        MainWorkbenchLayout.RowDefinitions[0].Height = new GridLength(header);
+        MainTitleZone.Margin = new Thickness(0, contrast ? 7 : compact ? 0 : 25, 0, 0);
+        MainTabStrip.Margin = new Thickness(contrast ? 269 : 30, contrast ? 10 : compact ? 54 : 105, 0, 0);
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
+        chrome.CaptionHeight = header - chrome.ResizeBorderThickness.Top;
+        MainScaleViewport.Width = MainLayoutSurface.Width = MainContentProjection.Width = width;
+        MainContentSurface.Width = MainWorkbenchLayout.Width = MainReferenceDecorationLayer.Width = width;
+        CountdownWorkspace.Width = NotesWorkspace.Width = width;
+        CountdownWorkspaceBody.Width = NotesWorkspaceBody.Width = width - 60;
+        MainReferenceDecorationLayer.Height = header;
+        foreach (var image in new[] { CountdownReferenceDecoration, NotesReferenceDecoration })
+        {
+            image.Width = compact ? 720 : 864;
+            image.Height = header;
+            Canvas.SetLeft(image, width - image.Width);
+        }
+        if (!contrast && _coast is not null)
+        {
+            var active = _workspace == WorkspaceKind.Notes ? NotesReferenceDecoration : CountdownReferenceDecoration;
+            active.Source = _coast.ForSize(compact, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        }
+        var decorationBandHeight = contrast ? 0 : MainDecorationBandSpacer.Height;
         var fixedHeight = MainWorkbenchLayout.RowDefinitions[0].Height.Value +
             MainWorkbenchLayout.RowDefinitions[1].Height.Value +
             decorationBandHeight +
             MainWorkbenchLayout.RowDefinitions[4].Height.Value;
-        var bodyTop = CountdownWorkspaceBody.Margin.Top;
-        var countdownDecoTop = CountdownDecorationSpacer.Visibility == Visibility.Visible
-            ? CountdownDecorationSpacer.Height
-            : 0;
-        var countdownBottomHeight = 5 + (CountdownDecorationBottomSpacer.Visibility == Visibility.Visible
-            ? CountdownDecorationBottomSpacer.Height
-            : 0);
-        var minimumCountdownHeight = fixedHeight + bodyTop + countdownDecoTop +
-            CountdownEditorSurface.ActualHeight +
-            CountdownWorkspaceBody.RowDefinitions[2].Height.Value +
-            CountdownListContent.MinHeight +
-            countdownBottomHeight;
-        var height = _workspace == WorkspaceKind.Countdowns
-            ? Math.Max(minimumCountdownHeight, ActualHeight > 0 ? ActualHeight : Height)
-            : PreferredHeight;
+        var editor = _workspace == WorkspaceKind.Countdowns
+            ? (IsCountdownEditorInline ? CountdownInlineEditingBanner.ActualHeight : CountdownEditorSurface.ActualHeight)
+            : NoteEditorCard.ActualHeight;
+        var minimumList = _workspace == WorkspaceKind.Countdowns ? CountdownListContent.MinHeight : 170;
+        if (NotesEmptyMascot.Parent is Grid mascotHost)
+            mascotHost.Visibility = available < 690 || contrast || _desktopWorkspace.Snapshot.Settings.Notes.Count != 0
+                ? Visibility.Collapsed : Visibility.Visible;
+        var height = Math.Max(available, fixedHeight + editor + CountdownWorkspaceBody.RowDefinitions[2].Height.Value + minimumList + 5);
         MainScaleViewport.Height = height;
+        UpdateScrollAxes();
         MainLayoutSurface.Height = height;
         MainContentProjection.Height = height;
-        MainWorkbenchLayout.Height = height;
+        MainContentSurface.Height = MainWorkbenchLayout.Height = height;
         var workspaceHeight = height - fixedHeight;
         MainWorkbenchLayout.RowDefinitions[3].Height = new GridLength(workspaceHeight);
         CountdownWorkspace.Height = workspaceHeight;
-        CountdownWorkspaceBody.Height = workspaceHeight - bodyTop;
+        CountdownWorkspaceBody.Height = workspaceHeight;
         NotesWorkspace.Height = workspaceHeight;
         NotesWorkspaceBody.Height = workspaceHeight - NotesWorkspaceBody.Margin.Top - 5;
-        Canvas.SetTop(CountdownDecoTextBottom, CountdownWorkspace.Height - 20);
+    }
+
+    private void UpdateScrollAxes()
+    {
+        // Don't let Auto scrollbars reserve one another's space after a resize.
+        // A real overflow (expanded form, error or constrained host) still scrolls.
+        var needsScroll = MainScaleViewport.Width > MainWindowScrollHost.ActualWidth + .5 ||
+            MainScaleViewport.Height > MainWindowScrollHost.ActualHeight + .5;
+        MainWindowScrollHost.HorizontalScrollBarVisibility = MainWindowScrollHost.VerticalScrollBarVisibility =
+            needsScroll ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
     }
 
     private void SetCountdownEditorExpanded(bool expanded, bool animateChevron = false)
     {
         _countdownEditorExpanded = expanded;
+        var editing = _editingCountdownId is not null;
         CountdownEditorHeading.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         // #362：只消费 #361 的高度揭示原语；键盘/程序路径仍即时，收起途中 Visibility 不能充当目标状态。
-        HeightRevealMotion.SetExpanded(MainCountdownTimeTagRow, expanded, immediate: !animateChevron);
-        HeightRevealMotion.SetExpanded(MainCountdownActionRow, expanded, immediate: !animateChevron);
+        HeightRevealMotion.SetExpanded(MainCountdownTimeTagRow, expanded && !editing, immediate: !animateChevron || editing);
+        HeightRevealMotion.SetExpanded(MainCountdownActionRow, expanded, immediate: !animateChevron || editing);
         DisclosureMotion.MoveTo(CountdownEditorExpandButton, CountdownEditorExpandChevronRotation,
             expanded ? 180 : 0, animateChevron);
         var action = expanded ? "收起" : "展开";
-        var mode = _editingCountdownId is null ? "新增" : "编辑";
+        var mode = editing ? "编辑" : "新增";
         AutomationProperties.SetName(CountdownEditorExpandButton,
             $"{action}{mode}倒计时选项");
         CountdownEditorExpandButton.ToolTip = $"{action}时间、标签和提醒";
@@ -905,6 +957,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         NowText.Text = $"当前北京时间：{DateDisplay.FullMoment(beijingNow, includeSeconds: true)}";
+        MainCalendarDay.Text = $"{beijingNow:M 月 d 日}  ·  周{"日一二三四五六"[(int)beijingNow.DayOfWeek]}";
         RefreshDefaultNoteDate(beijingNow);
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
@@ -933,6 +986,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnPaletteChanged(object? sender, EventArgs args)
     {
+        ApplyCoastPalette();
         ApplyTheme();
         if (!ApplicationTheme.ClientAreaAnimationEnabled && _statusSuccessFadeClock is not null)
         {
@@ -1178,6 +1232,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (args.Handled || args.Key != Key.Enter ||
                 MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None || !scopeIsSafe()) return;
             args.Handled = true;
+            if (args.IsRepeat) return;
             submit();
         };
     }
@@ -1272,6 +1327,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownTime.TextChanged += (_, _) => OnCountdownTimeTextChanged();
         CountdownTime.LostKeyboardFocus += (_, _) => ValidateCountdownTimeOnBlur();
         SaveCountdownButton.Click += (_, _) => SaveCountdown();
+        SaveCountdownButton.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+            {
+                args.Handled = true;
+            }
+        };
         AttachSingleLineSubmit(CountdownName, SaveCountdown, () => MainShortcutScopeIsSafe);
         AttachSingleLineSubmit(CountdownTime, SaveCountdown, () => MainShortcutScopeIsSafe);
         PreferencesButton.Click += (_, _) => PreferencesPopup.IsOpen = !PreferencesPopup.IsOpen;
@@ -1285,15 +1347,36 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         };
         DisclosureMotion.Bind(CountdownEditorExpandButton, animate =>
             SetCountdownEditorExpanded(!_countdownEditorExpanded, animate));
-        CancelCountdownEdit.Click += (_, _) => ResetCountdownEditor();
+        CancelCountdownEdit.Click += (_, _) => CancelCountdownEditAndRestoreFocus();
         AddEmptyCountdownButton.Click += (_, _) => FocusCountdownNameFromEmptyState();
         SavePreferencesButton.Click += (_, _) => SavePreferences();
         CancelPreferencesButton.Click += (_, _) => CancelPreferences();
         foreach (var field in new[] { MonthlySalary, WorkStart, WorkEnd })
             AttachSingleLineSubmit(field, SavePreferences, () => IsEnabled && PreferencesPopup.IsOpen);
         // #151：字段值修正后立即清除对应字段错误（镜像悬浮窗快速新增）。
-        CountdownName.TextChanged += (_, _) => ClearCountdownFieldError(CountdownNameError);
-        CountdownDate.SelectedDateChanged += (_, _) => ClearCountdownFieldError(CountdownDateError);
+        CountdownName.TextChanged += (_, _) =>
+        {
+            if (!_loadingCountdownEditor)
+            {
+                _lastCountdownCommitTick = 0;
+            }
+
+            ClearCountdownFieldError(CountdownNameError);
+        };
+        CountdownDate.SelectedDateChanged += (_, _) =>
+        {
+            if (!_loadingCountdownEditor)
+            {
+                _lastCountdownCommitTick = 0;
+            }
+
+            ClearCountdownFieldError(CountdownDateError);
+            if (string.Equals(CountdownTimeError.Text, CountdownPastTimeErrorMessage, StringComparison.Ordinal) ||
+                CountdownTimeError.Text.Contains("相对提醒", StringComparison.Ordinal))
+            {
+                ClearCountdownFieldError(CountdownTimeError);
+            }
+        };
         DisplayPrecision.SelectionChanged += (_, _) => MarkSettingsDraftDirty();
         ConfigureMonthlySalaryNumericInput();
         MonthlySalary.TextChanged += (_, _) =>
@@ -1445,8 +1528,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             UpdateFilter(filter => filter with { NoteDate = null, UndatedNotesOnly = false });
         };
         ClearFilterButton.Click += (_, _) => ClearFilters();
-        ResetEmptyNotesFiltersButton.Click += (_, _) => ClearFilters();
-        ResetEmptyCountdownFiltersButton.Click += (_, _) => ClearFilters();
+        ResetEmptyNotesFiltersButton.Click += (_, _) =>
+        {
+            _noteSearchDebounceTimer.Stop();
+            UpdateFilter(current => DesktopWorkspaceFilter.Empty with { CountdownStatus = current.CountdownStatus });
+        };
+        ResetEmptyCountdownFiltersButton.Click += (_, _) => UpdateFilter(current => current with
+        {
+            SelectedTagIds = Array.Empty<string>(), MatchMode = TagMatchMode.Any,
+            UntaggedOnly = false, CountdownStatus = CountdownStatusFilter.All
+        });
     }
 
     private void OnNoteSearchTextChanged()
@@ -1639,6 +1730,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             if (shouldRebuild)
             {
+                var (hadFocusInEditor, previousFocused) = DetachInlineCountdownEditorBeforeClear();
                 CountdownRowsWereRebuiltForValidation = true;
                 CountdownRowRebuildGenerationForValidation++;
                 _countdownRenderSignature = signature;
@@ -1648,6 +1740,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 _countdownRemainingTexts.Clear();
                 _countdownTagChips.Clear();
                 _countdownActiveStates.Clear();
+                ReattachInlineCountdownEditorAfterRebuild(hadFocusInEditor, previousFocused);
             }
 
             _countdownTagRenderSignature = tagSignature;
@@ -1713,6 +1806,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
+        var (hadInlineFocus, previousInlineFocused) = DetachInlineCountdownEditorBeforeClear();
         CountdownRowsWereRebuiltForValidation = true;
         CountdownRowRebuildGenerationForValidation++;
         _countdownRenderSignature = signature;
@@ -1743,6 +1837,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var delete = InlineActionButton.Create(
                 this, InlineActionSurface.MainRow, InlineActionIntent.Delete, record.Id, $"删除倒计时 {record.Name}", "倒计时");
             delete.Click += OnDeleteCountdown;
+            AlignRowCommands(edit, delete);
             // #247：主阅读轴与辅助带之间按 8px 基准间距分开；辅助带与动作取同一上边距，两者中线保持一致。
             var bandGap = (double)FindResource("SpacingUnit");
             var actions = new StackPanel
@@ -1755,9 +1850,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             actions.Children.Add(edit);
             actions.Children.Add(delete);
 
-            // #247：两行两列。首行是主阅读轴：名称（左列）与剩余分格（右侧 228 列）同一中线；
-            // 次行是辅助带：截止与标签（左列）和编辑、删除（右列右对齐）同一中线。
-            // 动作不再与名称抢同一行，30 字名称在出现滚动条时仍单行完整显示。
+            // 月日占左边的固定槽，标题与标签各自在余量和命令之前换行。
             var layout = new Grid();
             layout.ColumnDefinitions.Add(new ColumnDefinition());
             layout.ColumnDefinitions.Add(new ColumnDefinition
@@ -1766,28 +1859,46 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 MinWidth = CountdownRemainingColumnWidth,
                 MaxWidth = CountdownRemainingColumnWidth
             });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto, MinHeight = isHero ? 57 : 36 });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var inset = isHero ? 0 : 88;
+            if (!isHero)
+            {
+                var date = ChinaStandardTime.ToBeijingTime(record.TargetUtc);
+                var month = new TextBlock { Text = $"{date.Month} 月", FontSize = 13, TextAlignment = TextAlignment.Center };
+                var day = new TextBlock { Text = $"{date.Day:00}", FontSize = 26, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center };
+                month.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                day.SetResourceReference(TextBlock.ForegroundProperty, active ? "BodyBrush" : "MutedBrush");
+                day.SetResourceReference(TextBlock.FontFamilyProperty, "NumeralFontFamily");
+                var stamp = new Border
+                {
+                    HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                    Width = 66, Padding = new Thickness(0, 0, 14, 0), BorderThickness = new Thickness(0, 0, 1, 0),
+                    Child = new StackPanel { Children = { month, day } }, IsHitTestVisible = false
+                };
+                stamp.SetResourceReference(Border.BorderBrushProperty, "MainCoastEdgeBrush");
+                Grid.SetRowSpan(stamp, 2);
+                layout.Children.Add(stamp);
+            }
             var name = new TextBlock
             {
                 Uid = "CountdownRowTitleText",
                 Text = record.Name,
-                TextWrapping = TextWrapping.NoWrap,
+                TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.None,
                 VerticalAlignment = VerticalAlignment.Center,
-                // #153/#197：列表条目标题比区块标题低一档（管理窗整体降档后为 Body），去掉混用的旧字号台阶。
-                FontSize = (double)FindResource("TypeBodyFontSize"),
-                FontWeight = FontWeights.SemiBold
+                FontSize = isHero ? 24 : 18,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal
             };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            name.SetResourceReference(TextBlock.ForegroundProperty, active ? "InkBrush" : "MutedBrush");
             // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目。
             // #364：「最近期待」直接跟在标题文本后；横向标题宿主不挤压固定剩余时间列。
-            var title = new StackPanel
+            var title = new DockPanel
             {
-                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(inset, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            title.Children.Add(name);
             var remaining = new TextBlock
             {
                 Margin = new Thickness(CountdownRemainingLeftMargin, 0, 0, 0),
@@ -1843,7 +1954,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 Uid = "CountdownRowAuxiliaryBand",
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, bandGap, 0, 0)
+                Margin = new Thickness(inset, bandGap, 0, 0)
             };
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             band.ColumnDefinitions.Add(new ColumnDefinition());
@@ -1866,10 +1977,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     Focusable = false,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                badge.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
+                badge.SetResourceReference(Border.BackgroundProperty, "MainCoastTintBrush");
                 badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+                DockPanel.SetDock(badge, Dock.Right);
                 title.Children.Add(badge);
             }
+            title.Children.Add(name);
             band.Children.Add(deadline);
             band.Children.Add(tagChips);
             Grid.SetColumn(remaining, 1);
@@ -1882,31 +1995,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             layout.Children.Add(blocksHost.Surface);
             layout.Children.Add(band);
             layout.Children.Add(actions);
-            var card = Card(layout, active ? "CardBrush" : "ExpiredBrush");
-            if (isHero)
-            {
-                card.SetResourceReference(Border.BackgroundProperty, "MainPrimaryCountdownGradientBrush");
-                card.Padding = new Thickness(0);
-                var heroLayout = new Grid();
-                var track = new System.Windows.Shapes.Rectangle
-                {
-                    Width = 3.5,
-                    RadiusX = 1.75,
-                    RadiusY = 1.75,
-                    Margin = new Thickness(0),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Stretch,
-                    IsHitTestVisible = false,
-                    Focusable = false
-                };
-                AutomationProperties.SetAutomationId(track, "MainPrimaryCountdownAccentTrack");
-                track.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "MainPrimaryCountdownAccentBrush");
-                card.Child = null;
-                layout.Margin = new Thickness(16);
-                heroLayout.Children.Add(track);
-                heroLayout.Children.Add(layout);
-                card.Child = heroLayout;
-            }
+            var card = Card(layout, isHero ? "MainPrimaryCountdownGradientBrush" : active ? "CardBrush" : "MainCoastExpiredBrush");
+            card.MinHeight = isHero ? 158 : 100;
+            card.Margin = new Thickness(0, 0, 0, isHero ? 16 : 8);
+            card.Padding = new Thickness(23, 6, 11, 6);
+            layout.VerticalAlignment = VerticalAlignment.Center;
             AttachRowDeleteShortcut(card, delete);
             _countdownSourceRows[record.Id] = card;
             _countdownSourceFocusTargets[record.Id] = edit;
@@ -1924,6 +2017,34 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             CountdownRows.Children.Add(card);
+        }
+
+        ReattachInlineCountdownEditorAfterRebuild(hadInlineFocus, previousInlineFocused);
+    }
+
+    private (bool HadFocusInEditor, IInputElement? PreviousFocused) DetachInlineCountdownEditorBeforeClear()
+    {
+        var hadFocus = CountdownEditorSurface.IsKeyboardFocusWithin;
+        var previousFocused = hadFocus ? Keyboard.FocusedElement : null;
+        if (ReferenceEquals(CountdownEditorSurface.Parent, CountdownRows))
+        {
+            CountdownRows.Children.Remove(CountdownEditorSurface);
+        }
+
+        return (hadFocus, previousFocused);
+    }
+
+    private void ReattachInlineCountdownEditorAfterRebuild(bool hadFocusInEditor, IInputElement? previousFocused)
+    {
+        if (_editingCountdownId is null)
+        {
+            return;
+        }
+
+        SyncCountdownEditorHost();
+        if (hadFocusInEditor && previousFocused is UIElement { IsVisible: true, IsEnabled: true } element)
+        {
+            Keyboard.Focus(element);
         }
     }
 
@@ -2431,6 +2552,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var delete = InlineActionButton.Create(
             this, InlineActionSurface.MainRow, InlineActionIntent.Delete, note.Id, $"删除便签 {note.Text}", "便签");
         delete.Click += OnDeleteNote;
+        AlignRowCommands(edit, delete);
         var actions = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -2613,13 +2735,26 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     }
 
     private const string CountdownTimeFormatErrorMessage = "截止时刻请使用 HH:mm:ss。";
+    private const string CountdownDuplicateNameErrorMessage = "已存在同名倒计时，请换一个名称。";
+    private const string CountdownPastDateErrorMessage = "截止日期必须晚于当前北京时间。";
+    private const string CountdownPastTimeErrorMessage = "截止时刻必须晚于当前北京时间。";
+    private const long CountdownDoubleCommitWindowMs = 300;
 
     private void OnCountdownTimeTextChanged()
     {
+        if (!_loadingCountdownEditor)
+        {
+            _lastCountdownCommitTick = 0;
+        }
+
         OnCountdownTargetFieldsChanged();
         if (TimeInputBehavior.TryParseStrict(CountdownTime.Text, TimeInputFormat.HourMinuteSecond, out _))
         {
             ClearCountdownFieldError(CountdownTimeError);
+            if (CountdownDateError.Text.Contains("相对提醒", StringComparison.Ordinal))
+            {
+                ClearCountdownFieldError(CountdownDateError);
+            }
         }
     }
 
@@ -2642,13 +2777,46 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void SaveCountdown()
     {
-        // #151/#328：校验按字段拆开；错误完整出现在对应字段下方并聚焦第一个无效控件；
+        if (_savingCountdown)
+        {
+            return;
+        }
+
+        if (_editingCountdownId is null &&
+            _lastCountdownCommitTick != 0 &&
+            Environment.TickCount64 - _lastCountdownCommitTick <= CountdownDoubleCommitWindowMs &&
+            string.IsNullOrEmpty(CountdownName.Text))
+        {
+            return;
+        }
+
+        _savingCountdown = true;
+        try
+        {
+            SaveCountdownCore();
+        }
+        finally
+        {
+            _savingCountdown = false;
+        }
+    }
+
+    private void SaveCountdownCore()
+    {
+        // #151/#328/#390：校验按字段拆开；错误完整出现在对应字段下方并聚焦第一个无效控件；
         // 唯一错误行不再固定高度裁切或省略（XAML 侧已去除 MaxHeight/TextTrimming）。
         ClearCountdownFieldErrors();
         var validations = new List<(TextBlock Error, string Message, Control Source)>();
-        if (string.IsNullOrWhiteSpace(CountdownName.Text))
+        var trimmedName = CountdownName.Text.Trim();
+        if (trimmedName.Length == 0)
         {
             validations.Add((CountdownNameError, "请先填写倒计时名称。", CountdownName));
+        }
+        else if (_desktopWorkspace.Snapshot.Settings.Countdowns.Any(item =>
+                     !string.Equals(item.Id, _editingCountdownId, StringComparison.OrdinalIgnoreCase) &&
+                     StringComparer.OrdinalIgnoreCase.Equals(item.Name, trimmedName)))
+        {
+            validations.Add((CountdownNameError, CountdownDuplicateNameErrorMessage, CountdownName));
         }
 
         if (CountdownDate.SelectedDate is null)
@@ -2678,7 +2846,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             SetMessage(CountdownMessage, validations[0].Message, true);
-            validations[0].Source.Focus();
+            FocusCountdownControl(validations[0].Source);
             return;
         }
 
@@ -2687,28 +2855,130 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             targetTime.Hours,
             targetTime.Minutes,
             targetTime.Seconds);
+        var nowUtc = _desktopWorkspace.Clock.UtcNow.ToUniversalTime();
+        var existing = _editingCountdownId is null
+            ? null
+            : _desktopWorkspace.Snapshot.Settings.Countdowns.FirstOrDefault(item =>
+                string.Equals(item.Id, _editingCountdownId, StringComparison.OrdinalIgnoreCase));
 
+        if (target <= nowUtc)
+        {
+            var beijingNow = ChinaStandardTime.ToBeijingTime(nowUtc);
+            var targetBeijing = ChinaStandardTime.ToBeijingTime(target);
+            var isPastDate = targetBeijing.Date < beijingNow.Date;
+            var deadlineErrorBlock = isPastDate ? CountdownDateError : CountdownTimeError;
+            var deadlineErrorMessage = isPastDate ? CountdownPastDateErrorMessage : CountdownPastTimeErrorMessage;
+            var deadlineControl = (Control)(isPastDate ? CountdownDate : CountdownTime);
+
+            // 兼容 #221：若同时存在新建/修改的过期 FirstDue 提醒，展开提醒并打开规则窗定位 FirstDue，仍绝不提交过期目标。
+            var ruleCheck = _countdownReminderRules.Count > 0
+                ? ReminderRuleEditing.ValidateCountdownRules(
+                    existing?.ReminderRules ?? Array.Empty<ReminderRule>(),
+                    _countdownReminderRules,
+                    target,
+                    nowUtc)
+                : null;
+
+            if (!isPastDate || ruleCheck is { Succeeded: false, ErrorTarget: ReminderRuleEditingErrorTarget.FirstDue })
+            {
+                SetCountdownEditorExpanded(true);
+            }
+
+            ShowCountdownValidationError(deadlineErrorBlock, deadlineErrorMessage, deadlineControl);
+            SetMessage(CountdownMessage, deadlineErrorMessage, true);
+            if (ruleCheck is { Succeeded: false, ErrorTarget: ReminderRuleEditingErrorTarget.FirstDue })
+            {
+                SetMessage(CountdownMessage, $"保存失败：{ruleCheck.Error}", true);
+                OpenCountdownReminderRulesEditor(ruleCheck.ErrorTarget, ruleCheck.Error);
+            }
+
+            FocusCountdownControl(deadlineControl);
+            return;
+        }
+
+        var editingIdBeforeSave = _editingCountdownId;
+        var hadFocusInEditor = CountdownEditorSurface.IsKeyboardFocusWithin;
         var result = _desktopWorkspace.Apply(new SaveCountdownChange(
-            _editingCountdownId,
+            editingIdBeforeSave,
             CountdownName.Text,
             target,
             CountdownTags.SelectedTagIds.ToArray(),
             _countdownReminderRules));
         if (!result.Succeeded)
         {
-            SetMessage(CountdownMessage, $"保存失败：{result.Error}", true);
+            if (result.ReminderRuleErrorTarget == ReminderRuleEditingErrorTarget.RelativeOffset)
+            {
+                SetCountdownEditorExpanded(true);
+                var dateMovedEarlier = existing is not null &&
+                    CountdownDate.SelectedDate!.Value.Date < ChinaStandardTime.ToBeijingTime(existing.TargetUtc).Date;
+                var errorBlock = dateMovedEarlier ? CountdownDateError : CountdownTimeError;
+                var errorControl = (Control)(dateMovedEarlier ? CountdownDate : CountdownTime);
+                ShowCountdownValidationError(errorBlock, result.Error, errorControl);
+                SetMessage(CountdownMessage, result.Error, true);
+                FocusCountdownControl(errorControl);
+                return;
+            }
+
             if (result.ReminderRuleErrorTarget != ReminderRuleEditingErrorTarget.None)
             {
+                SetMessage(CountdownMessage, $"保存失败：{result.Error}", true);
                 SetCountdownEditorExpanded(true);
                 OpenCountdownReminderRulesEditor(
                     result.ReminderRuleErrorTarget,
                     result.Error);
+                return;
             }
+
+            if (result.Error.Contains("重复的倒计时", StringComparison.Ordinal))
+            {
+                ShowCountdownValidationError(CountdownNameError, CountdownDuplicateNameErrorMessage, CountdownName);
+                SetMessage(CountdownMessage, CountdownDuplicateNameErrorMessage, true);
+                FocusCountdownControl(CountdownName);
+                return;
+            }
+
+            SetMessage(CountdownMessage, $"保存失败：{result.Error}", true);
             return;
         }
 
+        _lastCountdownCommitTick = Environment.TickCount64;
         SetMessage(StatusText, "倒计时已保存。", false);
         ResetCountdownEditor();
+        RestoreFocusAfterCountdownExit(editingIdBeforeSave, hadFocusInEditor);
+    }
+
+    private void FocusCountdownControl(Control control)
+    {
+        UpdateLayout();
+        control.BringIntoView();
+        control.Focus();
+        Keyboard.Focus(control);
+    }
+
+    private void RestoreFocusAfterCountdownExit(string? exitedEditingId, bool hadFocusInEditor)
+    {
+        if (exitedEditingId is not null)
+        {
+            UpdateLayout();
+            if (_countdownSourceFocusTargets.TryGetValue(exitedEditingId, out var editButton) &&
+                editButton.IsVisible && editButton.IsEnabled)
+            {
+                if (_countdownSourceRows.TryGetValue(exitedEditingId, out var row))
+                {
+                    row.BringIntoView();
+                }
+
+                editButton.Focus();
+                Keyboard.Focus(editButton);
+                return;
+            }
+        }
+
+        if (hadFocusInEditor || Keyboard.FocusedElement is null)
+        {
+            CountdownName.Focus();
+            Keyboard.Focus(CountdownName);
+        }
     }
 
     private void SaveNote()
@@ -3004,11 +3274,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void BeginEditCountdown(CountdownRecord record)
     {
+        _lastCountdownCommitTick = 0;
         _loadingCountdownEditor = true;
         try
         {
             var beijing = ChinaStandardTime.ToBeijingTime(record.TargetUtc);
             _editingCountdownId = record.Id;
+            _editingCountdownOriginalName = record.Name;
             CountdownName.Text = record.Name;
             CountdownDate.SelectedDate = beijing.Date;
             TimeInputBehavior.SetValue(CountdownTime, new TimeSpan(beijing.Hour, beijing.Minute, beijing.Second));
@@ -3016,14 +3288,37 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             _countdownReminderRules = Array.AsReadOnly(record.ReminderRules.ToArray());
             SyncCountdownReminderModeFromRules();
             CountdownEditorTitle.Text = "编辑倒计时";
+            SyncCountdownEditorHost();
             SetCountdownEditorExpanded(true);
-            SaveCountdownButton.Content = "保存修改";
-            CancelCountdownEdit.Visibility = Visibility.Visible;
             ClearCountdownFieldErrors();
+            UiAccessibility.Announce(CountdownMessage, string.Empty);
         }
         finally
         {
             _loadingCountdownEditor = false;
+        }
+
+        UpdateLayout();
+        if (_countdownSourceRows.TryGetValue(record.Id, out var editedRow))
+        {
+            editedRow.BringIntoView();
+        }
+
+        CountdownEditorSurface.BringIntoView();
+        CountdownName.Focus();
+        Keyboard.Focus(CountdownName);
+        CountdownName.CaretIndex = CountdownName.Text.Length;
+    }
+
+    private void CancelCountdownEditAndRestoreFocus()
+    {
+        _lastCountdownCommitTick = 0;
+        var cancelledId = _editingCountdownId;
+        var hadFocus = CountdownEditorSurface.IsKeyboardFocusWithin;
+        ResetCountdownEditor();
+        if (cancelledId is not null)
+        {
+            RestoreFocusAfterCountdownExit(cancelledId, hadFocus);
         }
     }
 
@@ -3060,6 +3355,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var note = _desktopWorkspace.Snapshot.Settings.Notes.First(item => item.Id == id);
         LoadNoteIntoEditor(note);
         SaveNoteButton.Content = "保存";
+        SaveNoteButton.Width = 116;
         CancelNoteEdit.Visibility = Visibility.Visible;
     }
 
@@ -3080,6 +3376,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _noteReminderRules = Array.AsReadOnly(note.ReminderRules.ToArray());
         UpdateNoteReminderRulesSummary();
         SaveNoteButton.Content = "保存";
+        SaveNoteButton.Width = 116;
         CancelNoteEdit.Visibility = Visibility.Visible;
     }
 
@@ -3207,21 +3504,144 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         try
         {
             _editingCountdownId = null;
+            _editingCountdownOriginalName = null;
             CountdownName.Clear();
             SetCountdownTarget(_desktopWorkspace.Snapshot.BeijingNow.AddDays(1));
             CountdownTags.SetSelection(Array.Empty<string>());
             _countdownReminderRules = Array.Empty<ReminderRule>();
             SyncCountdownReminderModeFromRules();
             CountdownEditorTitle.Text = "新增倒计时";
+            SyncCountdownEditorHost();
             SetCountdownEditorExpanded(false);
-            SaveCountdownButton.Content = "添加倒计时";
-            CancelCountdownEdit.Visibility = Visibility.Collapsed;
             ClearCountdownFieldErrors();
             UiAccessibility.Announce(CountdownMessage, string.Empty);
         }
         finally
         {
             _loadingCountdownEditor = false;
+        }
+    }
+
+    private void SyncCountdownEditorHost()
+    {
+        var editing = _editingCountdownId is not null;
+        if (editing)
+        {
+            CountdownEditorSurface.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+            CountdownEditorCard.Margin = new Thickness(18, 14, 18, 14);
+            MainCountdownAddActionsHost.Visibility = Visibility.Collapsed;
+            CountdownEditorExpandButton.Visibility = Visibility.Collapsed;
+            MainCountdownEditTimeHost.Visibility = Visibility.Visible;
+            Grid.SetColumn(MainCountdownTimeFields, 0);
+            MoveChild(MainCountdownTimeFields, MainCountdownEditTimeHost);
+            CountdownTime.Height = 40;
+            MainCountdownEditFooterRow.Visibility = Visibility.Visible;
+            Grid.SetColumn(MainCountdownTagsFields, 0);
+            MoveChild(MainCountdownTagsFields, MainCountdownEditTagsHost);
+            Grid.SetColumn(CancelCountdownEdit, 0);
+            MoveChild(CancelCountdownEdit, MainCountdownEditActionsHost, 0);
+            CancelCountdownEdit.Width = 84;
+            CancelCountdownEdit.Height = 40;
+            CancelCountdownEdit.MinHeight = 40;
+            CancelCountdownEdit.Padding = new Thickness(13, 0, 13, 0);
+            CancelCountdownEdit.Margin = new Thickness(0);
+            CancelCountdownEdit.Visibility = Visibility.Visible;
+            MoveChild(SaveCountdownButton, MainCountdownEditActionsHost, 1);
+            SaveCountdownButton.Content = "保存修改";
+            SaveCountdownButton.Width = 116;
+            SaveCountdownButton.Height = 40;
+            SaveCountdownButton.Margin = new Thickness(12, 0, 0, 0);
+
+            if (_countdownSourceRows.TryGetValue(_editingCountdownId!, out var editedRow) &&
+                CountdownRows.Children.Contains(editedRow))
+            {
+                if (ReferenceEquals(CountdownEditorSurface.Parent, CountdownRows))
+                {
+                    CountdownRows.Children.Remove(CountdownEditorSurface);
+                }
+
+                var insertAt = CountdownRows.Children.IndexOf(editedRow) + 1;
+                MoveChild(CountdownEditorSurface, CountdownRows, insertAt);
+                CountdownEditorSurface.Margin = new Thickness(0, 0, 0, 12);
+                CountdownInlineEditingBannerText.Text =
+                    $"正在编辑「{_editingCountdownOriginalName ?? CountdownName.Text}」";
+                CountdownInlineEditingBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                Grid.SetRow(CountdownEditorSurface, 3);
+                var listIndex = CountdownWorkspaceBody.Children.IndexOf(CountdownListRegion);
+                MoveChild(CountdownEditorSurface, CountdownWorkspaceBody, listIndex >= 0 ? listIndex : null);
+                CountdownEditorSurface.Margin = new Thickness(0);
+                CountdownInlineEditingBanner.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            CountdownEditorSurface.SetResourceReference(Border.BackgroundProperty, "BackgroundBrush");
+            CountdownEditorSurface.Margin = new Thickness(0);
+            CountdownEditorCard.Margin = new Thickness(0, 8, 0, 8);
+            CountdownInlineEditingBanner.Visibility = Visibility.Collapsed;
+            Grid.SetRow(CountdownEditorSurface, 3);
+            var listIndex = CountdownWorkspaceBody.Children.IndexOf(CountdownListRegion);
+            MoveChild(CountdownEditorSurface, CountdownWorkspaceBody, listIndex >= 0 ? listIndex : null);
+            Grid.SetColumn(MainCountdownTimeFields, 0);
+            MoveChild(MainCountdownTimeFields, MainCountdownTimeTagRow, 0);
+            CountdownTime.ClearValue(HeightProperty);
+            Grid.SetColumn(MainCountdownTagsFields, 2);
+            MoveChild(MainCountdownTagsFields, MainCountdownTimeTagRow);
+            MainCountdownEditTimeHost.Visibility = Visibility.Collapsed;
+            MainCountdownEditFooterRow.Visibility = Visibility.Collapsed;
+            MoveChild(SaveCountdownButton, MainCountdownAddActionsHost, 0);
+            SaveCountdownButton.Content = "添加倒计时";
+            SaveCountdownButton.Width = 152;
+            SaveCountdownButton.Height = 40;
+            SaveCountdownButton.Margin = new Thickness(0);
+            CountdownEditorExpandButton.Visibility = Visibility.Visible;
+            MainCountdownAddActionsHost.Visibility = Visibility.Visible;
+            MoveChild(CancelCountdownEdit, MainCountdownActionRow);
+            Grid.SetColumn(CancelCountdownEdit, 3);
+            CancelCountdownEdit.Width = 53;
+            CancelCountdownEdit.Height = 41;
+            CancelCountdownEdit.ClearValue(MinHeightProperty);
+            CancelCountdownEdit.Padding = new Thickness(6, 0, 6, 0);
+            CancelCountdownEdit.Margin = new Thickness(9, 0, 0, 0);
+            CancelCountdownEdit.Visibility = Visibility.Collapsed;
+        }
+
+        UpdateCountdownListHeight();
+    }
+
+    private static void MoveChild(FrameworkElement child, Panel target, int? insertIndex = null)
+    {
+        if (ReferenceEquals(child.Parent, target))
+        {
+            if (insertIndex is { } desiredIndex)
+            {
+                var currentIndex = target.Children.IndexOf(child);
+                var bounded = Math.Clamp(desiredIndex, 0, Math.Max(0, target.Children.Count - 1));
+                if (currentIndex != bounded)
+                {
+                    target.Children.RemoveAt(currentIndex);
+                    target.Children.Insert(Math.Clamp(desiredIndex, 0, target.Children.Count), child);
+                }
+            }
+
+            return;
+        }
+
+        if (child.Parent is Panel previous)
+        {
+            previous.Children.Remove(child);
+        }
+
+        if (insertIndex is { } index)
+        {
+            target.Children.Insert(Math.Clamp(index, 0, target.Children.Count), child);
+        }
+        else
+        {
+            target.Children.Add(child);
         }
     }
 
@@ -3246,6 +3666,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _noteReminderRules = Array.Empty<ReminderRule>();
         UpdateNoteReminderRulesSummary();
         SaveNoteButton.Content = "添加";
+        SaveNoteButton.Width = 126;
         CancelNoteEdit.Visibility = Visibility.Collapsed;
         UiAccessibility.Announce(NoteMessage, string.Empty);
     }
@@ -3378,7 +3799,21 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         _countdownReminderRules = Array.AsReadOnly(editor.ResultRules.ToArray());
         SyncCountdownReminderModeFromRules();
+        ClearCountdownRelativeReminderErrors();
         UiAccessibility.Announce(CountdownMessage, string.Empty);
+    }
+
+    private void ClearCountdownRelativeReminderErrors()
+    {
+        if (CountdownDateError.Text.Contains("相对提醒", StringComparison.Ordinal))
+        {
+            ClearCountdownFieldError(CountdownDateError);
+        }
+
+        if (CountdownTimeError.Text.Contains("相对提醒", StringComparison.Ordinal))
+        {
+            ClearCountdownFieldError(CountdownTimeError);
+        }
     }
 
     private void ApplyCountdownReminderMode(CountdownReminderMode mode)
@@ -3393,6 +3828,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             case CountdownReminderMode.None:
                 _countdownReminderRules = Array.Empty<ReminderRule>();
                 _countdownReminderMode = CountdownReminderMode.None;
+                ClearCountdownRelativeReminderErrors();
                 EnsureCountdownReminderModeRadio(mode);
                 break;
             case CountdownReminderMode.AtDeadline:
@@ -3409,6 +3845,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), targetUtc.Value)
                 });
                 _countdownReminderMode = CountdownReminderMode.AtDeadline;
+                ClearCountdownRelativeReminderErrors();
                 EnsureCountdownReminderModeRadio(mode);
                 break;
             case CountdownReminderMode.Custom:
@@ -4322,6 +4759,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             tagIds,
             rowGap);
 
+    private void AlignRowCommands(Button edit, Button delete)
+    {
+        edit.Width = delete.Width = 64;
+        edit.Height = delete.Height = 34;
+        edit.Margin = new Thickness(4, 0, 0, 0);
+        delete.Margin = new Thickness((double)FindResource("SpacingUnit"), 0, 0, 0);
+    }
+
     private Border Card(UIElement content, string backgroundResource)
     {
         var card = new Border
@@ -4731,54 +5176,23 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void LoadCharacterAssets(string assetRoot)
     {
-        _assetRoot = assetRoot;
+        _coast = new MainCoast(assetRoot, _logger);
         var characterRoot = Path.Combine(assetRoot, "assets");
-        // #231：三丽鸥立绘运行时只以 92x64 空态吉祥物显示，按显示盒的受限边解码并保留宽高比；
-        // 角色背景与面板层仅在装饰图缺失时兜底显示，共用同一解码结果。
-        var myMelody = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-mymelody.png"),
-            decodePixelHeight: 64);
-        var cinnamoroll = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-cinnamoroll.png"),
-            decodePixelWidth: 92);
-        var kuromi = LoadImage(
-            Path.Combine(characterRoot, "sanrio-official-kuromi.png"),
-            decodePixelHeight: 64);
-        MyMelodyBackground.Source = myMelody;
-        CinnamorollBackground.Source = cinnamoroll;
-        KuromiBackground.Source = kuromi;
-        MyMelodyPanelCharacter.Source = myMelody;
-        CinnamorollPanelCharacter.Source = cinnamoroll;
-        KuromiPanelCharacter.Source = kuromi;
-        CountdownEmptyMascot.Source = cinnamoroll;
-        NotesEmptyMascot.Source = myMelody;
-    }
-
-    // #231：整页装饰图首次显示时只解码当前页，另一页在切换到时才解码；
-    // 解码尺寸等于 PNG 原生尺寸 1165x1350，渲染像素不变；由 Image 以 HighQuality
-    // 缩放 Fill 到 864x1000 管理窗画布。
-    private void EnsureReferenceDecoration(WorkspaceKind workspace)
-    {
-        if (_assetRoot is null)
+        // #231 空态插画只用于两页空列表，保持原 92×64 解码预算。
+        BitmapImage? Mascot(string file, int width, int height)
         {
-            return;
+            try
+            {
+                return LoadImage(Path.Combine(characterRoot, file), width, height) ?? throw new FileNotFoundException(file);
+            }
+            catch (Exception error) when (MainCoast.IsAssetError(error))
+            {
+                _logger.Warning("MainMascotUnavailable", error);
+                return null;
+            }
         }
-
-        var target = workspace == WorkspaceKind.Notes
-            ? NotesReferenceDecoration
-            : CountdownReferenceDecoration;
-        if (target.Source is not null)
-        {
-            return;
-        }
-
-        var fileName = workspace == WorkspaceKind.Notes
-            ? "main-notes-scene-day.png"
-            : "main-countdown-scene-day.png";
-        target.Source = LoadImage(
-            Path.Combine(_assetRoot, "assets", "main-decorations", fileName),
-            decodePixelWidth: 1165,
-            decodePixelHeight: 1350);
+        CountdownEmptyMascot.Source = Mascot("sanrio-official-cinnamoroll.png", 92, 0);
+        NotesEmptyMascot.Source = Mascot("sanrio-official-mymelody.png", 0, 64);
     }
 
     private void UpdateReferenceDecorationVisibility()
@@ -4790,23 +5204,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownDecorationSpacer.Visibility = decorationVisibility;
         CountdownDecorationBottomSpacer.Visibility = decorationVisibility;
         NotesDecorationSpacer.Visibility = decorationVisibility;
-        CountdownDecoTextTop.Visibility = decorationVisibility;
-        CountdownDecoTextBottom.Visibility = decorationVisibility;
-        NotesDecoText.Visibility = decorationVisibility;
+        CountdownDecoTextTop.Visibility = Visibility.Collapsed;
+        CountdownDecoTextBottom.Visibility = Visibility.Collapsed;
+        NotesDecoText.Visibility = Visibility.Collapsed;
+        UpdateCountdownListHeight();
         CountdownEmptyMascot.Visibility = !contrast && _desktopWorkspace.Snapshot.Settings.Countdowns.Count == 0
             ? Visibility.Visible : Visibility.Collapsed;
         NotesEmptyMascot.Visibility = !contrast && _desktopWorkspace.Snapshot.Settings.Notes.Count == 0
             ? Visibility.Visible : Visibility.Collapsed;
-        // #231：按当前页装饰图是否已解码判定，未解码页回到角色兜底层。
+        // 任意海岸分层失败时保持不透明同色底和全部原生命令，不叠加旧角色面板。
         var useReferenceDecorations = _workspace == WorkspaceKind.Notes
             ? NotesReferenceDecoration.Source is not null
             : CountdownReferenceDecoration.Source is not null;
-        CharacterBackgroundLayer.Visibility = useReferenceDecorations || contrast
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        CharacterPanelLayer.Visibility = useReferenceDecorations || contrast
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        CharacterBackgroundLayer.Visibility = CharacterPanelLayer.Visibility = Visibility.Collapsed;
         CountdownReferenceDecoration.Visibility =
             useReferenceDecorations && _workspace == WorkspaceKind.Countdowns
                 ? Visibility.Visible
@@ -4815,7 +5225,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             useReferenceDecorations && _workspace == WorkspaceKind.Notes
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        UpdateCountdownListHeight();
     }
 
     internal static BitmapImage? LoadImage(string path, int decodePixelWidth = 0, int decodePixelHeight = 0)

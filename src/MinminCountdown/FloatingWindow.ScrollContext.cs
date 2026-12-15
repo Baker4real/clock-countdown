@@ -47,6 +47,11 @@ public sealed partial class FloatingWindow
             last = element;
         }
 
+        if (_compact)
+        {
+            return ScrollContextHint.RowSpan(presenter, FloatingRows);
+        }
+
         Consider(SettingsRecoveryCompletedStatus);
         foreach (var row in FloatingRows.Children.OfType<FrameworkElement>())
         {

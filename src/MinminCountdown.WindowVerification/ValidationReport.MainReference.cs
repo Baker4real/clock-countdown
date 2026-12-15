@@ -62,18 +62,18 @@ internal static partial class ValidationReport
                     ReferenceEquals(VisualTreeHelper.GetParent(contentSurface), contentProjection) &&
                     ReferenceEquals(VisualTreeHelper.GetParent(countdownScene), decorationLayer) &&
                     ReferenceEquals(VisualTreeHelper.GetParent(notesScene), decorationLayer) &&
-                    layoutSurface.Width == 864 &&
+                    Math.Abs(layoutSurface.Width - main.ActualWidth) <= 0.5 &&
                     layoutSurface.Height >= main.ActualHeight - 0.5 &&
                     contentProjection.Width == layoutSurface.Width &&
                     contentProjection.Height == layoutSurface.Height &&
                     contentSurface.Width == layoutSurface.Width &&
-                    contentSurface.Height == MainWindow.PreferredHeight &&
-                    countdownScene.Width == layoutSurface.Width &&
-                    countdownScene.Height == MainWindow.PreferredHeight &&
-                    notesScene.Width == layoutSurface.Width &&
-                    notesScene.Height == MainWindow.PreferredHeight &&
+                    contentSurface.Height == layoutSurface.Height &&
+                    Math.Abs(BoundsIn(countdownScene, root).Right - layoutSurface.Width) <= 0.5 &&
+                    countdownScene.Height == (size.Width == 720 ? 104 : 182) &&
+                    notesScene.Width == countdownScene.Width &&
+                    notesScene.Height == countdownScene.Height &&
                     !HasNonIdentityTransform(contentProjection) &&
-                    scaleViewport.Width == 864 &&
+                    scaleViewport.Width == layoutSurface.Width &&
                     scaleViewport.Height == layoutSurface.Height &&
                     !HasNonIdentityTransform(scaleViewport);
                 layerOrderMatches &=
@@ -1014,9 +1014,19 @@ internal static partial class ValidationReport
                 .Take(Grid.GetColumnSpan(titleHostElement))
                 .Sum(column => column.ActualWidth)
             : 0;
-        var textFit = allottedWidth > 0
-            ? new TextFit(allottedWidth >= measuredFit.Required, allottedWidth, measuredFit.Required)
-            : measuredFit;
+        var formatted = new FormattedText(title.Text, System.Globalization.CultureInfo.CurrentCulture,
+            title.FlowDirection, new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch),
+            title.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(title).PixelsPerDip);
+        var lineHeight = formatted.Height;
+        formatted.MaxTextWidth = Math.Max(1, title.ActualWidth);
+        var first = title.ContentStart.GetCharacterRect(System.Windows.Documents.LogicalDirection.Forward);
+        var last = title.ContentEnd.GetCharacterRect(System.Windows.Documents.LogicalDirection.Backward);
+        var textFit = new TextFit(title.ActualWidth <= allottedWidth + .5 &&
+            formatted.Width <= title.ActualWidth + .5 && formatted.Height <= title.ActualHeight + .5 &&
+            first.Top >= -.5 && last.Bottom <= title.ActualHeight + .5 && last.Left <= title.ActualWidth + .5 &&
+            (measuredFit.Required <= title.ActualWidth + .5 ? Math.Abs(last.Top - first.Top) <= .5 :
+                last.Top - first.Top >= lineHeight - .5 && title.ActualHeight >= lineHeight * 2 - .5),
+            title.ActualWidth, formatted.Width);
         var fullyVisibleInViewport =
             titleBounds.Left >= viewportBounds.Left - 0.5 &&
             titleBounds.Top >= viewportBounds.Top - 0.5 &&

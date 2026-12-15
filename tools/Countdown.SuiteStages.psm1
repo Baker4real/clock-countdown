@@ -80,7 +80,7 @@ function Test-CountdownSuiteEntryPreflight {
     if (Test-Path -LiteralPath $windowVerificationDir -PathType Container) {
         $lookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'
         $lookupCeilings = [ordered]@{
-            'ValidationReport' = 338
+            'ValidationReport' = 334
             'ValidationExercises' = 204
         }
         $verificationFiles = @(Get-ChildItem -LiteralPath $windowVerificationDir -Filter '*.cs' -File)

@@ -516,10 +516,10 @@ internal static class MainWindowIssue364PolishScenario
 
         var workbench = Required<Grid>(main, "MainWorkbenchLayout");
         var countdownList = Required<ScrollViewer>(main, "CountdownListRegion");
-        Check(Math.Abs(workbench.RowDefinitions[3].Height.Value - 732) <= 0.01 &&
+        Check(Math.Abs(workbench.RowDefinitions[3].Height.Value - 720) <= 0.01 &&
               Math.Abs(workbench.RowDefinitions[4].Height.Value - 52) <= 0.01 &&
               countdownList.ViewportHeight >= 525,
-            $"首选工作台应为 732+52 且倒计时视口≥525，actual={workbench.RowDefinitions[3].Height.Value}+" +
+            $"首选工作台应为 720+52 且倒计时视口≥525，actual={workbench.RowDefinitions[3].Height.Value}+" +
             $"{workbench.RowDefinitions[4].Height.Value}, viewport={countdownList.ViewportHeight:0.##}", failures);
 
         main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
@@ -687,18 +687,23 @@ internal static class MainWindowIssue364PolishScenario
         var track = VisualDescendants<WpfRectangle>(card)
             .SingleOrDefault(rectangle => AutomationProperties.GetAutomationId(rectangle) == "MainPrimaryCountdownAccentTrack");
         var gradient = card.Background as LinearGradientBrush;
-        var gradientMatches = gradient is not null && gradient.GradientStops.Count == 2 &&
-            gradient.GradientStops[0].Color == ParseColor("#FFFFF9FA") &&
-            gradient.GradientStops[1].Color == ParseColor("#FFFDF1F4");
+        var gradientMatches = gradient is not null && gradient.GradientStops.Count == 3 &&
+            gradient.StartPoint == new Point(0, 0) && gradient.EndPoint == new Point(1, 0) &&
+            gradient.GradientStops[0].Color == ParseColor("#FFE4DEFB") &&
+            gradient.GradientStops[1].Color == ParseColor("#FFF6E6ED") &&
+            gradient.GradientStops[2].Color == ParseColor("#FFFFE4D4");
         var titleBounds = title is null ? Rect.Empty : Bounds(title, card);
         var remainingBounds = remaining is null ? Rect.Empty : Bounds(remaining, card);
         var badgeMatches = badge?.Parent is Border capsule && title is not null && remaining is not null &&
-                           title.Parent is StackPanel titleRow && titleRow.Orientation == Orientation.Horizontal &&
+                           title.Parent is DockPanel titleRow && DockPanel.GetDock(capsule) == Dock.Right &&
                            ReferenceEquals(title.Parent, capsule.Parent) && !capsule.IsHitTestVisible && !capsule.Focusable &&
                            capsule.CornerRadius.TopLeft >= capsule.ActualHeight / 2 - 0.5 &&
                            badge.DesiredSize.Width <= badge.ActualWidth + 0.5 &&
-                           title.TextWrapping == TextWrapping.NoWrap && title.TextTrimming == TextTrimming.None &&
-                           Measure(title) <= title.ActualWidth + 0.5 &&
+                           title.TextWrapping == TextWrapping.Wrap && title.TextTrimming == TextTrimming.None &&
+                           title.ActualWidth > 0 && title.ActualHeight + .5 >= new FormattedText(title.Text,
+                               CultureInfo.CurrentCulture, title.FlowDirection,
+                               new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch),
+                               title.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(title).PixelsPerDip) { MaxTextWidth = title.ActualWidth }.Height &&
                            Bounds(capsule, card) is var capsuleBounds &&
                            capsuleBounds.Left >= titleBounds.Right + 3.5 &&
                            Math.Abs((capsuleBounds.Top + capsuleBounds.Bottom) -
@@ -706,12 +711,9 @@ internal static class MainWindowIssue364PolishScenario
                            titleBounds.Right <= remainingBounds.Left + 0.5 &&
                            capsuleBounds.Right <= remainingBounds.Left + 0.5 &&
                            capsuleBounds.Right <= Bounds(titleRow, card).Right + 0.5;
-        var trackMatches = track is not null && Math.Abs(track.Width - 3.5) <= 0.01 &&
-                           Math.Abs(track.RadiusX - 1.75) <= 0.01 && Math.Abs(track.RadiusY - 1.75) <= 0.01 &&
-                           !track.IsHitTestVisible && Bounds(track, card).Left <= 1.5;
-        Check(expected ? gradientMatches && badgeMatches && trackMatches : !gradientMatches && badge is null && track is null,
-            $"{label} 樱花渐变/3.5 DIP 圆头轨成立，最近期待必须在完整标题旁且不侵入剩余时间列，" +
-            $"应{(expected ? "完整存在" : "完全不用")}（gradient={gradientMatches}, badge={badgeMatches}, track={trackMatches}, " +
+        Check(track is null && (expected ? gradientMatches && badgeMatches : gradient is null && badge is null),
+            $"{label} 横向薄釉与最近期待必须在完整标题旁且不侵入剩余时间列，" +
+            $"应{(expected ? "完整存在" : "完全不用")}（gradient={gradientMatches}, badge={badgeMatches}, track={track is not null}, " +
             $"title={titleBounds}, titleTextWidth={(title is null ? -1 : Measure(title)):0.##}, " +
             $"remaining={remainingBounds}, badgeWidth={badge?.ActualWidth}/{badge?.DesiredSize.Width}）", failures);
     }

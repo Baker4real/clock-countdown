@@ -230,7 +230,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             return;
         }
         var fill = ExpectedBrush("InputSlotBrush", "#FFFFFF");
-        var border = ExpectedBrush("InputSlotBorderBrush", "#C99686");
+        var border = host is MainWindow ? ExpectedBrush("MainCoastFieldBrush", "#807B96") : ExpectedBrush("InputSlotBorderBrush", "#C99686");
         RequireSameBrush(surface.Background, fill, $"{label} 常态白槽", failures);
         RequireSameBrush(surface.BorderBrush, border, $"{label} 常态玫瑰陶土边", failures);
         if (Math.Abs(surface.BorderThickness.Left - 1) > 0.01 ||
@@ -242,7 +242,7 @@ internal static class ThemeLayeredControlSurfaceScenario
 
         WithPointerHover(host, input, () =>
         {
-            RequireSameBrush(surface.BorderBrush, ExpectedBrush("InputSlotHoverBorderBrush", "#B07868"),
+            RequireSameBrush(surface.BorderBrush, host is MainWindow ? ExpectedBrush("EnamelTopBrush", "#585383") : ExpectedBrush("InputSlotHoverBorderBrush", "#B07868"),
                 $"{label} 悬停边", failures);
             RequireSameBrush(surface.Background, fill, $"{label} 悬停仍保持白槽", failures);
         }, failures);
@@ -396,11 +396,11 @@ internal static class ThemeLayeredControlSurfaceScenario
     {
         var phase = (highContrast ? "系统高对比" : "日间") + label;
         var hoverBackground = highContrast ? HighContrastPalette.Highlight : Color("#FCEAE3");
-        var hoverForeground = highContrast ? HighContrastPalette.HighlightText : Color("#3B190D");
+        var hoverForeground = highContrast ? HighContrastPalette.HighlightText : Color("#313456");
         var selectedBackground = highContrast ? HighContrastPalette.Highlight :
-            Color(selected is ComboBoxItem ? "#FEEFE1" : "#C33957");
+            Color(selected is ComboBoxItem ? "#FEEFE1" : "#403969");
         var selectedForeground = highContrast ? HighContrastPalette.HighlightText :
-            Color(selected is ComboBoxItem ? "#3B190D" : "#FFFDFB");
+            Color(selected is ComboBoxItem ? "#3B190D" : "#FFFEFD");
 
         void CheckColors(Control item, Color background, Color foreground, string state)
         {
@@ -412,7 +412,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         if (resting is not SolidColorBrush { Color.A: 0 })
             RequireSolidColor(resting, highContrast ? HighContrastPalette.Window : Color("#FFFFFE"),
                 $"{phase}未选中常态背景", failures);
-        RequireSolidColor(unselected.Foreground, highContrast ? HighContrastPalette.WindowText : Color("#3B190D"),
+        RequireSolidColor(unselected.Foreground, highContrast ? HighContrastPalette.WindowText : Color("#313456"),
             $"{phase}未选中常态前景", failures);
         CheckColors(selected, selectedBackground, selectedForeground, "选中常态");
         WithPointerHover(host, unselected, () =>
@@ -423,7 +423,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             {
                 CheckColors(today, hoverBackground, hoverForeground, "今日悬停");
                 RequireSolidColor(RequiredSurface(today).BorderBrush,
-                    highContrast ? HighContrastPalette.Highlight : Color("#E05A4A"),
+                    highContrast ? HighContrastPalette.Highlight : Color("#403969"),
                     $"{phase}今日悬停保留描边", failures);
             }, failures);
         }
@@ -443,7 +443,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少 InputSlotTopInset 顶缘微内凹层。");
             return;
         }
-        RequireSameBrush(inset.Background, ExpectedBrush("InputSlotInsetBrush", "#0A3B190D"),
+        RequireSameBrush(inset.Background, host is MainWindow ? ExpectedBrush("MainCoastTintBrush", "#E0DAF1") : ExpectedBrush("InputSlotInsetBrush", "#0A3B190D"),
             $"{label} 顶缘微内凹色", failures);
         host.UpdateLayout();
         if (Math.Abs(inset.ActualHeight - 1) > 0.01 || inset.ActualWidth <= 0 || inset.IsHitTestVisible)
@@ -475,8 +475,8 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少真实 Surface/InteractionSurface。");
             return;
         }
-        var normal = ExpectedBrush("SecondaryCapsuleBrush", "#F9EAE1");
-        var normalBorder = ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0");
+        var normal = host is MainWindow ? ExpectedBrush("MainCoastCeramicBrush", "#F9F8FE") : ExpectedBrush("SecondaryCapsuleBrush", "#F9EAE1");
+        var normalBorder = host is MainWindow ? ExpectedBrush("MainCoastFieldBrush", "#807B96") : ExpectedBrush("SecondaryCapsuleBorderBrush", "#EBCAC0");
         RequireSameBrush(surface.Background, normal, $"{label} 常态软胶囊填充", failures);
         RequireSameBrush(surface.BorderBrush, normalBorder, $"{label} 常态轻柔暖边", failures);
         RequireSameBrush(button.Foreground, (Brush)host.FindResource("InkBrush"),
@@ -495,9 +495,9 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
 
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: false);
-        var hover = ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7");
+        var hover = host is MainWindow ? ExpectedBrush("PearlBrush", "#FFFEFD") : ExpectedBrush("SecondaryCapsuleHoverBrush", "#FCEEE7");
         RequireSameBrush(surface.Background, hover, $"{label} 悬停填充", failures);
-        RequireSameBrush(surface.BorderBrush, ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"),
+        RequireSameBrush(surface.BorderBrush, host is MainWindow ? ExpectedBrush("PlatformIndigoBrush", "#484371") : ExpectedBrush("SecondaryCapsuleHoverBorderBrush", "#CFA090"),
             $"{label} 悬停边", failures);
         if (hover is SolidColorBrush hoverSurface && button.Foreground is SolidColorBrush hoverForeground)
         {
@@ -513,7 +513,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         }
 
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: true);
-        RequireSameBrush(surface.Background, ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8"),
+        RequireSameBrush(surface.Background, host is MainWindow ? ExpectedBrush("MainCoastTintBrush", "#E0DAF1") : ExpectedBrush("SecondaryCapsulePressedBrush", "#F6D6C8"),
             $"{label} 按压填充", failures);
         MotionBehavior.ClearInputForValidation(interaction);
         WindowValidationInput.Pump(host.Dispatcher);
@@ -820,9 +820,9 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少真实 Surface/InteractionSurface。");
             return;
         }
-        var normal = ExpectedGradient("MainActionGradientBrush", "#BD405C", "#C33957");
-        VerifyGradient(surface.Background, $"{label} 常态", "#BD405C", "#C33957", failures);
-        RequireSameBrush(button.Foreground, ExpectedBrush("MainActionTextBrush", "#FFFDFB"),
+        var normal = host is MainWindow ? ExpectedGradient("FloatingEnamelBrush", "#585383", "#403969") : ExpectedGradient("MainActionGradientBrush", "#BD405C", "#C33957");
+        VerifyGradient(surface.Background, $"{label} 常态", host is MainWindow ? "#585383" : "#BD405C", host is MainWindow ? "#403969" : "#C33957", failures);
+        RequireSameBrush(button.Foreground, host is MainWindow ? ExpectedBrush("PearlBrush", "#FFFEFD") : ExpectedBrush("MainActionTextBrush", "#FFFDFB"),
             $"{label} 浅白文字", failures);
         if (normal is LinearGradientBrush gradient && button.Foreground is SolidColorBrush foreground)
         {
@@ -837,9 +837,9 @@ internal static class ThemeLayeredControlSurfaceScenario
         VerifyInnerHighlight(host, surface, button, label, failures);
 
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: false);
-        VerifyGradient(surface.Background, $"{label} 悬停", "#C23A58", "#B82E4C", failures);
+        VerifyGradient(surface.Background, $"{label} 悬停", host is MainWindow ? "#585383" : "#C23A58", host is MainWindow ? "#403969" : "#B82E4C", failures);
         SetButtonInput(host, interaction, isMouseOver: true, isPressed: true);
-        RequireSameBrush(surface.Background, ExpectedBrush("MainActionPressedBrush", "#A62642"),
+        RequireSameBrush(surface.Background, host is MainWindow ? ExpectedBrush("EnamelBaseBrush", "#403969") : ExpectedBrush("MainActionPressedBrush", "#A62642"),
             $"{label} 按压", failures);
         MotionBehavior.ClearInputForValidation(interaction);
         WindowValidationInput.Pump(host.Dispatcher);
@@ -857,7 +857,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add($"{label} 缺少 InnerHighlight 顶缘内高光。");
             return;
         }
-        RequireSameBrush(highlight.BorderBrush, ExpectedBrush("MainActionInnerHighlightBrush", "#38FFFFFF"),
+        RequireSameBrush(highlight.BorderBrush, host is MainWindow ? ExpectedBrush("MainEnamelGlintBrush", "#14FFFFFF") : ExpectedBrush("MainActionInnerHighlightBrush", "#38FFFFFF"),
             $"{label} 内高光色", failures);
         host.UpdateLayout();
         if (Math.Abs(highlight.ActualHeight - 1) > 0.01 ||
@@ -1149,6 +1149,9 @@ internal static class ThemeLayeredControlSurfaceScenario
             var expectedBorderColor = input.IsKeyboardFocusWithin
                 ? "#C33957"
                 : input.IsMouseOver ? "#B07868" : "#C99686";
+            if (ReferenceEquals(name, input) || ReferenceEquals(date, input))
+                (expectedBorderKey, expectedBorderColor) = input.IsKeyboardFocusWithin ? ("PlatformIndigoBrush", "#484371") :
+                    input.IsMouseOver ? ("EnamelTopBrush", "#585383") : ("MainCoastFieldBrush", "#807B96");
             RequireSameBrush(surface?.BorderBrush, ExpectedBrush(expectedBorderKey, expectedBorderColor),
                 $"关闭系统高对比后 {input.Name} 状态边（hover={input.IsMouseOver}，focus={input.IsKeyboardFocusWithin}）", failures);
         }

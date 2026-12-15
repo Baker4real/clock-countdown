@@ -68,7 +68,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 - **方向参考图与现役双窗基线**：`assets/ui-references/` 根级 `*-ai-optimized-*.png`（5 张方向参考图），现役版本号由 `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` 的 `Version` 唯一声明，对应 `assets/ui-references/main-window/864x1000/<Version>/`（9 帧）与 `assets/ui-references/floating-window/520x390/<Version>/`（5 帧）。
 - **底层贴图资产与分带生成依赖**：悬浮窗外壳与标题栏底图在 `assets/floating-plush/component-day-*.png`；管理窗口双工作区装饰场景图在 `assets/main-decorations/main-*-scene-day.png`，由 `tools/Build-MainDayOrnamentScene.ps1` 按 `tools/MainDecorationSceneBands.psd1` 的分带配置生成并由 `tools/Test-MainDayOrnamentScene.ps1` 校验带外纯净度（改动装饰贴图时须同步检查分带配置，并经官方 Build 重新生成载荷清单）。
 - **版本化次级窗口与状态实拍证据**：`docs/evidence/clock-countdown-issue-253-final-surfaces/` 与 `docs/evidence/clock-countdown-issue-250-surfaces/`（提醒中心、规则编辑器、确认框、四大弹层、错误态与系统高对比度），以及同级 `issue-247-countdown-rows`、`issue-249-note-rows`、`issue-251-density-scroll-context`、`issue-255-focus-policy`、`issue-339-sliding-pill-baseline` 目录。
-- **本机最近验证实拍（未跟踪）**：`logs/ui-captures/` 下按时间戳命名的子目录（如 `*-validate-only`、`*-density`、`*-scroll-hint`）。
+- **本机实拍（未跟踪）**。从当前工作树的本轮阶段日志核对场景和时间，再查 `logs/ui-captures/` 下的对应目录，避免误选其他运行。按 [本机验证](../../README.md#本机验证) 用 `Get-CountdownSuiteEvidence.ps1 -CaptureDirectory` 递归列出 PNG 和实际存在的 `failure*.txt`。`-Limit` 只限制两份路径列表，计数与图片指纹覆盖全部子目录。归档前后比较 `ImageCount` 与 `Fingerprint`，另查 `FailureCount`。同名图按相对路径区分，指纹不含失败文本。
 
 ### 3.1 跨窗口视觉与令牌隐式门禁
 

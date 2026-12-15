@@ -536,15 +536,18 @@ internal static partial class ValidationExercises
             !titleMissing.ExactTitleRendered && titleMissing.LayoutSafe,
             "主窗口 Stress 标题缺失负夹具未单独让精确文本门禁变红。");
 
-        var truncatedOrOverlapping = EvaluateMainStressCountdownTitleGates(
-            passing with
-            {
-                TextIsSingleLineAndUntrimmed = false,
-                SeparatedFromActions = false
-            });
-        Must(
-            truncatedOrOverlapping.ExactTitleRendered && !truncatedOrOverlapping.LayoutSafe,
-            "主窗口 Stress 标题截断或重叠负夹具未单独让布局门禁变红。");
+        foreach (var invalid in new[]
+                 {
+                     passing with { TextIsSingleLineAndUntrimmed = false },
+                     passing with { TextFits = false },
+                     passing with { FullyVisibleInViewport = false },
+                     passing with { SeparatedFromActions = false }
+                 })
+        {
+            var result = EvaluateMainStressCountdownTitleGates(invalid);
+            Must(result.ExactTitleRendered && !result.LayoutSafe,
+                $"主窗口 Stress 标题截断、超出视口或动作重叠未独立触发布局门禁：{invalid}");
+        }
 
         var remainingOverlap = EvaluateMainStressCountdownTitleGates(
             passing with { SeparatedFromRemaining = false });

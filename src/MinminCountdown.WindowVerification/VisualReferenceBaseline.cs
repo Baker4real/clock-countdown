@@ -55,6 +55,13 @@ internal static class VisualReferenceBaseline
         {
             "assets/main-decorations/main-countdown-scene-day.png",
             "assets/main-decorations/main-notes-scene-day.png",
+            "assets/floating-plush/dusk-bay.png",
+            "assets/floating-plush/dusk-tram.png",
+            "assets/floating-plush/dusk-cinnamoroll.png",
+            "assets/floating-plush/dusk-mymelody.png",
+            "assets/floating-plush/dusk-kuromi.png",
+            "assets/floating-plush/dusk-petals.png",
+            "src/MinminCountdown/MainCoast.cs",
             "src/MinminCountdown.Core/DateDisplay.cs",
             "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
             "src/MinminCountdown.Core/DesktopWorkspace.cs",

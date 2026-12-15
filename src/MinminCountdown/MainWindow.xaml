@@ -2639,17 +2639,20 @@
                         Padding="10,6">
                 <Grid>
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="NowText"
+                           VerticalAlignment="Center"
                            FontSize="{DynamicResource TypeCaptionFontSize}"
                            Typography.NumeralAlignment="Tabular"
                            Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock x:Name="StatusText"
                            Grid.Column="1"
-                           MaxWidth="237"
+                           Margin="12,0,0,0"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
                            FontSize="{DynamicResource TypeCaptionFontSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            FocusVisualStyle="{StaticResource MainKeyboardFocusVisual}"

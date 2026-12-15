@@ -203,5 +203,10 @@ public sealed partial class MainWindow
         // Preserve the saved 4-color tag creation swatches inside TagManagerPopup.
         KeepApp(NewTagColorPeach, "PeachBadgeBrush");
         KeepApp(NewTagColorNoteYellow, "NoteBrush");
+        // #393：浅紫多选横幅（#E5DFFD）上的「删除所选」采用暮色危险深红 #992E3D（对比度 5.80:1 >= 4.5:1），
+        // 保持主窗口级 DangerBrush 与高对比度系统映射不变。
+        if (contrast) DeleteSelectedNotesButton.Resources.Remove("DangerBrush");
+        else DeleteSelectedNotesButton.Resources["DangerBrush"] = app.TryFindResource("DuskDangerBrush")
+            ?? throw new ResourceReferenceKeyNotFoundException("未找到“DuskDangerBrush”资源。", "DuskDangerBrush");
     }
 }

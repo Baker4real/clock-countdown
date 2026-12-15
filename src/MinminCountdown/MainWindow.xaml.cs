@@ -24,6 +24,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string? _noteSelectionAnchor;
     private bool _clearNoteSelectionPointerInitiated;
     private bool _displayedCompletedNotes;
+    private bool _committingNoteBatch;
+    private bool _committingMainUndo;
 
     private Border[] VisibleNoteSelectionRows() =>
         _noteSourceRows.Values.OfType<Border>().Where(row =>
@@ -129,7 +131,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             while (source is not null && source != row)
             {
                 if (source is ButtonBase or TextBoxBase) return;
-                source = VisualTreeHelper.GetParent(source);
+                source = (source is Visual ? VisualTreeHelper.GetParent(source) : null)
+                    ?? LogicalTreeHelper.GetParent(source);
             }
             row.Focus(); SelectNoteRow(row, Keyboard.Modifiers, animateBanner: true); args.Handled = true;
         };
@@ -140,17 +143,24 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (args.Handled || !row.IsKeyboardFocused || !MainShortcutScopeIsSafe) return;
             var modifiers = MainShortcutInput.ResolveModifiers(args);
             if (args.Key == Key.Space)
-            { SelectNoteRow(row, modifiers); args.Handled = true; }
+            {
+                args.Handled = true;
+                if (!args.IsRepeat) SelectNoteRow(row, modifiers);
+            }
             else if (args.Key is Key.Down or Key.Up)
             {
                 var rows = VisibleNoteSelectionRows();
+                if (rows.Length == 0) return;
                 var index = Math.Clamp(Array.IndexOf(rows, row) + (args.Key == Key.Down ? 1 : -1), 0, rows.Length - 1);
                 if (modifiers.HasFlag(ModifierKeys.Shift) && _noteSelectionAnchor is null) _noteSelectionAnchor = note.Id;
                 if (modifiers != ModifierKeys.Control) SelectNoteRow(rows[index], modifiers);
                 rows[index].Focus(); rows[index].BringIntoView(); args.Handled = true;
             }
             else if (args.Key == Key.Escape)
-            { OnClearSelectedNotes(this, new RoutedEventArgs()); args.Handled = true; }
+            {
+                args.Handled = true;
+                if (!args.IsRepeat) OnClearSelectedNotes(this, new RoutedEventArgs());
+            }
         };
     }
 
@@ -158,35 +168,74 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         var animateBanner = ReferenceEquals(sender, ClearSelectedNotesButton) && _clearNoteSelectionPointerInitiated;
         _clearNoteSelectionPointerInitiated = false;
+        var hadBannerFocus = NoteBatchActionsBanner.IsKeyboardFocusWithin;
+        var restoreTargetId = _noteSelectionAnchor;
         _selectedNoteIds.Clear();
         _noteSelectionAnchor = null;
         UpdateNoteSelection(animateBanner);
+        if (hadBannerFocus)
+        {
+            var rows = VisibleNoteSelectionRows();
+            var target = rows.FirstOrDefault(row =>
+                    restoreTargetId is not null &&
+                    string.Equals(row.Tag as string, restoreTargetId, StringComparison.OrdinalIgnoreCase))
+                ?? rows.FirstOrDefault()
+                ?? (UIElement)NotesListRegion;
+            if (target.IsVisible && target.IsEnabled)
+            {
+                target.Focus();
+                Keyboard.Focus(target);
+            }
+        }
     }
 
     private void OnCompleteSelectedNotes(object sender, RoutedEventArgs args)
     {
+        if (_committingNoteBatch || _displayedCompletedNotes) return;
         var ids = _selectedNoteIds.ToArray();
         if (ids.Length == 0) return;
-        var result = _desktopWorkspace.ApplyWithUndo(new SetNotesCompletionChange(ids, true), WorkspaceUndoSurface.Main);
-        if (!result.Succeeded) { SetMessage(StatusText, $"完成失败：{result.Error}", true); return; }
-        OnClearSelectedNotes(this, args);
-        MainStatusUndoButton.Focus();
+        _committingNoteBatch = true;
+        try
+        {
+            var result = _desktopWorkspace.ApplyWithUndo(new SetNotesCompletionChange(ids, true), WorkspaceUndoSurface.Main);
+            if (!result.Succeeded) { SetMessage(StatusText, $"完成失败：{result.Error}", true); return; }
+            OnClearSelectedNotes(this, args);
+            MainStatusUndoButton.Focus();
+        }
+        finally
+        {
+            _committingNoteBatch = false;
+        }
     }
 
     private void OnDeleteSelectedNotes(object sender, RoutedEventArgs args)
     {
+        if (_committingNoteBatch) return;
         var ids = _selectedNoteIds.ToArray();
         if (ids.Length == 0) return;
         var focus = Keyboard.FocusedElement;
-        if (new ConfirmationDialog(this, "删除所选便签", $"确定删除所选 {ids.Length} 条便签吗？{DeleteConfirmationCopy.UndoWindowNotice}。").ShowDialog() != true)
+        _committingNoteBatch = true;
+        try
         {
-            if (focus is UIElement { IsVisible: true } element) Keyboard.Focus(element);
-            return;
+            if (new ConfirmationDialog(this, "删除所选便签", $"确定删除所选 {ids.Length} 条便签吗？{DeleteConfirmationCopy.UndoWindowNotice}。").ShowDialog() != true)
+            {
+                if (focus is UIElement { IsVisible: true, IsEnabled: true } element) Keyboard.Focus(element);
+                return;
+            }
+            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNotesChange(ids), WorkspaceUndoSurface.Main);
+            if (!result.Succeeded)
+            {
+                SetMessage(StatusText, $"删除失败：{result.Error}", true);
+                if (focus is UIElement { IsVisible: true, IsEnabled: true } element) Keyboard.Focus(element);
+                return;
+            }
+            OnClearSelectedNotes(this, args);
+            MainStatusUndoButton.Focus();
         }
-        var result = _desktopWorkspace.ApplyWithUndo(new DeleteNotesChange(ids), WorkspaceUndoSurface.Main);
-        if (!result.Succeeded) { SetMessage(StatusText, $"删除失败：{result.Error}", true); return; }
-        OnClearSelectedNotes(this, args);
-        MainStatusUndoButton.Focus();
+        finally
+        {
+            _committingNoteBatch = false;
+        }
     }
 
     // 列宽让四格次项在 10 DIP 间距下、四格主项在紧凑 4 DIP 间距下都留出余量（DESIGN.md §8）。
@@ -1675,6 +1724,34 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearSelectedNotesButton.PreviewKeyDown += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.LostKeyboardFocus += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.Unloaded += (_, _) => _clearNoteSelectionPointerInitiated = false;
+        void SuppressRepeatActivation(Button button)
+        {
+            button.PreviewKeyDown += (_, args) =>
+            {
+                if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+                {
+                    args.Handled = true;
+                }
+            };
+        }
+        SuppressRepeatActivation(CompleteSelectedNotesButton);
+        SuppressRepeatActivation(DeleteSelectedNotesButton);
+        SuppressRepeatActivation(ClearSelectedNotesButton);
+        SuppressRepeatActivation(MainStatusUndoButton);
+        NoteBatchActionsBanner.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key != Key.Escape || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
+                !MainShortcutScopeIsSafe || _selectedNoteIds.Count == 0)
+            {
+                return;
+            }
+
+            args.Handled = true;
+            if (!args.IsRepeat)
+            {
+                OnClearSelectedNotes(this, new RoutedEventArgs());
+            }
+        };
         void BindNotesSegment(ToggleButton segment, bool showCompleted)
         {
             var pointerInitiated = false;
@@ -2922,6 +2999,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (args.Handled || args.Key != Key.Delete || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
                 !MainShortcutScopeIsSafe || IsTextEntryFocus(Keyboard.FocusedElement)) return;
             args.Handled = true;
+            if (args.IsRepeat) return;
             if (card.IsKeyboardFocused && _selectedNoteIds.Contains(note.Id)) OnDeleteSelectedNotes(this, args);
             else delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };
@@ -3866,32 +3944,46 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         if (change.Current is { Surface: WorkspaceUndoSurface.Main } offer)
         {
-            SetMessage(StatusText, offer.Payload.OfferedMessage, false);
             AutomationProperties.SetName(
                 MainStatusUndoButton,
                 offer.Payload.AccessibleName);
             MainStatusUndoButton.Visibility = Visibility.Visible;
+            SetMessage(StatusText, offer.Payload.OfferedMessage, false);
             return;
         }
 
         MainStatusUndoButton.Visibility = Visibility.Collapsed;
+        OnStatusInteractionChanged();
     }
 
     private void CommitMainUndo()
     {
+        if (_committingMainUndo)
+        {
+            return;
+        }
+
         if (_desktopWorkspace.UndoOffer is not { Surface: WorkspaceUndoSurface.Main } offer)
         {
             return;
         }
 
-        var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Main);
-        if (!result.Succeeded)
+        _committingMainUndo = true;
+        try
         {
-            SetMessage(StatusText, $"撤销失败：{result.Error}", true);
-            return;
-        }
+            var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Main);
+            if (!result.Succeeded)
+            {
+                SetMessage(StatusText, $"撤销失败：{result.Error}", true);
+                return;
+            }
 
-        SetMessage(StatusText, offer.Payload.RestoredMessage, false);
+            SetMessage(StatusText, offer.Payload.RestoredMessage, false);
+        }
+        finally
+        {
+            _committingMainUndo = false;
+        }
     }
 
     internal DeletedRecordUndo? DeleteUndoForValidation =>
@@ -5919,6 +6011,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _statusErrorActive = isError && !string.IsNullOrWhiteSpace(text);
         if (_statusErrorActive)
         {
+            StatusText.ToolTip = text;
             UiAccessibility.Announce(StatusText, text, block =>
                 block.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush"));
             return;
@@ -5932,13 +6025,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         _statusSuccessActive = true;
         _statusSuccessHoldFinished = false;
+        StatusText.ToolTip = text;
         UiAccessibility.Announce(StatusText, text, block =>
             block.SetResourceReference(TextBlock.ForegroundProperty, "StatusSuccessBrush"));
         _statusSuccessHoldTimer.Start();
     }
 
     private bool StatusInteractionPresent =>
-        _statusPointerInside || StatusText.IsMouseOver || StatusText.IsKeyboardFocusWithin;
+        _statusPointerInside || StatusText.IsMouseOver || StatusText.IsKeyboardFocusWithin ||
+        MainStatusUndoButton.IsVisible;
 
     private void SetStatusPointerInside(bool inside)
     {
@@ -6023,9 +6118,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         if (_statusSuccessActive || _statusErrorActive) return;
         var filtered = _desktopWorkspace.Snapshot.AppliedFilterCount > 0;
+        var summary = filtered ? $"已筛选：{RecordCountText.Text}" : string.Empty;
+        StatusText.ToolTip = string.IsNullOrWhiteSpace(summary) ? null : summary;
         UiAccessibility.Announce(
             StatusText,
-            filtered ? $"已筛选：{RecordCountText.Text}" : string.Empty,
+            summary,
             block => block.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush"));
     }
 

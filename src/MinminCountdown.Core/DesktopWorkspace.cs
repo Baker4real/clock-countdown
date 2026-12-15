@@ -402,7 +402,7 @@ public sealed partial class DesktopWorkspace
             ? new CompletedNoteUndo(note.Id, note.Text)
             : null,
         SetNotesCompletionChange { Completed: true } completion =>
-            new CompletedNotesUndo(FreezeStrings(completion.Ids)),
+            new CompletedNotesUndo(FreezeStrings(completion.Ids.Distinct(StringComparer.OrdinalIgnoreCase))),
         _ => throw new ArgumentException("该变更不提供撤销。", nameof(change))
     };
 

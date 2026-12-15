@@ -187,11 +187,22 @@ public sealed partial class DesktopWorkspace
     }
 
     private bool TrySetNoteCompletion(string id, bool completed, out string error)
-        => TrySetNotesCompletion(new[] { id }, completed, out error);
+        => TrySetNotesCompletion(new[] { id }, completed, out error, requireStateTransition: false);
 
-    private bool TrySetNotesCompletion(IReadOnlyList<string> ids, bool completed, out string error)
+    private bool TrySetNotesCompletion(
+        IReadOnlyList<string> ids,
+        bool completed,
+        out string error,
+        bool requireStateTransition = true)
     {
         if (!TryResolveNotes(ids, out var selected, out error)) return false;
+        if (requireStateTransition &&
+            _current.Notes.Any(note => selected.Contains(note.Id) && note.IsCompleted == completed))
+        {
+            error = "部分所选便签状态已变化，请重新确认。";
+            return false;
+        }
+
         var transitionUtc = _store.Clock.UtcNow;
         var records = _current.Notes
             .Select(item => selected.Contains(item.Id)

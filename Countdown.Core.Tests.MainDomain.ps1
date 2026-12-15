@@ -154,3 +154,266 @@ $zeroSpan = [TimeSpan]::Zero
 Assert-Equal '23:00:00' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segHour, -1, $fmtHms)), $fmtHms))) 'Hour -1 wraps 00->23'
 Assert-Equal '00:59:00' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segMinute, -1, $fmtHms)), $fmtHms))) 'Minute -1 wraps 00->59'
 Assert-Equal '00:00:59' ([string] $formatMethod.Invoke($null, [object[]]@($stepMethod.Invoke($null, [object[]]@($zeroSpan, $segSecond, -1, $fmtHms)), $fmtHms))) 'Second -1 wraps 00->59'
+
+# #393 便签整批完成、整批删除、单次写盘、状态变更/缺失拒绝、ID 冲突整批拒绝与完成撤销不补发历史（DesktopWorkspace seam）
+$batchCoreCandidates = @(
+    (Join-Path $PSScriptRoot 'verification\MinminCountdown.Core.dll'),
+    (Join-Path $PSScriptRoot 'window-verification\MinminCountdown.Core.dll'),
+    (Join-Path $PSScriptRoot 'app\MinminCountdown.Core.dll'),
+    (Join-Path $PSScriptRoot 'src\MinminCountdown.Verification\bin\Release\net10.0-windows\MinminCountdown.Core.dll'),
+    (Join-Path $PSScriptRoot 'src\MinminCountdown.Verification\bin\Debug\net10.0-windows\MinminCountdown.Core.dll')
+)
+$batchCoreDll = @($batchCoreCandidates | Where-Object {
+    (Test-Path -LiteralPath $_ -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path ([System.IO.Path]::GetDirectoryName($_)) 'Ical.Net.dll') -PathType Leaf)
+})[0]
+Assert-Equal $true (-not [string]::IsNullOrWhiteSpace($batchCoreDll)) 'Built MinminCountdown.Core.dll exists for #393 batch domain tests'
+if (-not [string]::IsNullOrWhiteSpace($batchCoreDll)) {
+    $batchCoreDir = [System.IO.Path]::GetDirectoryName($batchCoreDll)
+    $batchCoreResolver = [System.ResolveEventHandler]{
+        param($sender, $eventArgs)
+        $assemblyName = ([System.Reflection.AssemblyName]::new($eventArgs.Name)).Name + '.dll'
+        $sibling = [System.IO.Path]::Combine($batchCoreDir, $assemblyName)
+        if ([System.IO.File]::Exists($sibling)) {
+            return [System.Reflection.Assembly]::LoadFrom($sibling)
+        }
+        return $null
+    }
+    [System.AppDomain]::CurrentDomain.add_AssemblyResolve($batchCoreResolver)
+    try {
+        [void][System.Reflection.Assembly]::LoadFrom($batchCoreDll)
+        $batchProbeClass = 'MinminBatchDomainProbe393_' + ([guid]::NewGuid().ToString('N'))
+        $batchProbeSource = (@'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using MinminCountdown.Core;
+
+public sealed class __CLASS__
+{
+    private sealed class MutableClock(DateTimeOffset utcNow) : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = utcNow;
+    }
+
+    private sealed class CountingFaultFiles(string settingsPath) : ISettingsFileOperations
+    {
+        private static readonly UTF8Encoding Utf8NoBom = new(false);
+        private readonly string _target = Path.GetFullPath(settingsPath);
+        public bool FailNextWrite { get; set; }
+        public int CommitCount { get; private set; }
+
+        private bool IsTarget(string path) =>
+            string.Equals(Path.GetFullPath(path), _target, StringComparison.OrdinalIgnoreCase);
+
+        public SettingsPathState GetPathState(string path)
+        {
+            try
+            {
+                var attrs = File.GetAttributes(path);
+                return (attrs & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0
+                    ? SettingsPathState.Occupied
+                    : SettingsPathState.RegularFile;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return SettingsPathState.Absent;
+            }
+        }
+
+        public bool FileExists(string path) => File.Exists(path);
+        public string ReadUtf8Text(string path) => File.ReadAllText(path, Utf8NoBom);
+        public byte[] ReadFileBytes(string path) => File.ReadAllBytes(path);
+        public DateTime GetLastWriteTimeUtc(string path) => File.GetLastWriteTimeUtc(path);
+        public void WriteUtf8NoBomText(string path, string content)
+        {
+            if (FailNextWrite) throw new IOException("模拟磁盘写入失败");
+            File.WriteAllText(path, content, Utf8NoBom);
+        }
+        public void CopyFile(string sourcePath, string destinationPath, bool overwrite) =>
+            File.Copy(sourcePath, destinationPath, overwrite);
+        public void MoveFile(string sourcePath, string destinationPath, bool overwrite)
+        {
+            if (FailNextWrite) throw new IOException("模拟磁盘写入失败");
+            File.Move(sourcePath, destinationPath, overwrite);
+            if (IsTarget(destinationPath)) CommitCount++;
+        }
+        public void ReplaceFile(string sourcePath, string destinationPath, string? backupPath, bool ignoreMetadataErrors)
+        {
+            if (FailNextWrite) throw new IOException("模拟磁盘写入失败");
+            File.Replace(sourcePath, destinationPath, backupPath, ignoreMetadataErrors);
+            if (IsTarget(destinationPath)) CommitCount++;
+        }
+        public void DeleteFile(string path) => File.Delete(path);
+        public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+        public void WriteNewFileAndFlush(string path, ReadOnlySpan<byte> content)
+        {
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            stream.Write(content);
+            stream.Flush(flushToDisk: true);
+        }
+    }
+
+    public static string[] Run(string tempDir)
+    {
+        var failures = new List<string>();
+        void Check(bool ok, string msg) { if (!ok) failures.Add(msg); }
+
+        var path = Path.Combine(tempDir, "settings.json");
+        var baseUtc = new DateTimeOffset(2026, 7, 17, 8, 30, 0, TimeSpan.Zero); // 16:30 +08:00
+        var clock = new MutableClock(baseUtc);
+        var files = new CountingFaultFiles(path);
+        var store = new SettingsStore(fileOperations: files, clock: clock);
+        var ws = DesktopWorkspace.Load(path, store);
+
+        var repeatRule = new FixedIntervalReminderRule("r393-repeat", baseUtc.AddMinutes(5), new ReminderInterval(15));
+        var calRule = new CalendarReminderRule(
+            "r393-cal",
+            CalendarFrequency.Daily,
+            1,
+            new DateOnly(2026, 7, 17),
+            new TimeOnly(16, 40),
+            new DailyCalendarSelector());
+        var futureOnceRule = new AbsoluteOnceReminderRule("r393-once", baseUtc.AddHours(3));
+
+        Check(ws.Apply(new SaveNoteChange(null, "批一-今天", new DateTime(2026, 7, 17), false, Array.Empty<string>(), new ReminderRule[] { repeatRule })).Succeeded, "seed n1");
+        Check(ws.Apply(new SaveNoteChange(null, "批二-今天", new DateTime(2026, 7, 17), false, Array.Empty<string>(), new ReminderRule[] { calRule, futureOnceRule })).Succeeded, "seed n2");
+        Check(ws.Apply(new SaveNoteChange(null, "批三-无日期", null, false, Array.Empty<string>(), Array.Empty<ReminderRule>())).Succeeded, "seed n3");
+        Check(ws.Apply(new SaveNoteChange(null, "批四-已完成", new DateTime(2026, 7, 10), true, Array.Empty<string>(), Array.Empty<ReminderRule>())).Succeeded, "seed n4");
+
+        string IdOf(string text) => ws.Snapshot.Settings.Notes.Single(n => n.Text == text).Id;
+        var n1 = IdOf("批一-今天");
+        var n2 = IdOf("批二-今天");
+        var n3 = IdOf("批三-无日期");
+        var n4 = IdOf("批四-已完成");
+
+        // 1. State-changed target in batch complete: 0 writes, 0 half-batch, no undo offer
+        var writesBefore = files.CommitCount;
+        var staleStateRes = ws.ApplyWithUndo(new SetNotesCompletionChange(new[] { n1, n4 }, true), WorkspaceUndoSurface.Main);
+        Check(!staleStateRes.Succeeded && files.CommitCount == writesBefore &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n1).IsCompleted &&
+              ws.UndoOffer is null,
+              $"batch complete with already-completed target must reject atomically: ok={staleStateRes.Succeeded} writes={files.CommitCount - writesBefore}");
+
+        // 2. Missing target in batch complete: 0 writes, 0 half-batch, no undo offer
+        var missingRes = ws.ApplyWithUndo(new SetNotesCompletionChange(new[] { n1, "missing-393" }, true), WorkspaceUndoSurface.Main);
+        Check(!missingRes.Succeeded && files.CommitCount == writesBefore &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n1).IsCompleted &&
+              ws.UndoOffer is null,
+              "batch complete with missing target must reject atomically");
+
+        // 3. Disk write failure in batch complete: 0 persisted commits, no undo offer
+        files.FailNextWrite = true;
+        var faultComplete = ws.ApplyWithUndo(new SetNotesCompletionChange(new[] { n1, n2 }, true), WorkspaceUndoSurface.Main);
+        files.FailNextWrite = false;
+        Check(!faultComplete.Succeeded && files.CommitCount == writesBefore &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n1).IsCompleted &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n2).IsCompleted &&
+              ws.UndoOffer is null,
+              "disk failure on batch complete must reject atomically");
+
+        // 4. Duplicate IDs in batch complete: single write, deduplicated undo count (2 not 3)
+        clock.UtcNow = baseUtc.AddMinutes(5); // 16:35: repeat fires
+        Check(ws.ConfirmReminderDisplayed(ReminderSourceKind.Note, n1, repeatRule.Id, repeatRule.FirstDueUtc).Succeeded, "deliver repeat");
+        Check(ws.SnoozeReminder(ReminderSourceKind.Note, n1, repeatRule.Id, repeatRule.FirstDueUtc, ReminderSnoozeOption.TenMinutes, null).Succeeded, "snooze repeat");
+        clock.UtcNow = baseUtc.AddMinutes(6); // 16:36
+        writesBefore = files.CommitCount;
+        var dupComplete = ws.ApplyWithUndo(new SetNotesCompletionChange(new[] { n1, n1.ToUpperInvariant(), n2 }, true), WorkspaceUndoSurface.Main);
+        Check(dupComplete.Succeeded && files.CommitCount == writesBefore + 1 &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Main, Payload: CompletedNotesUndo { Ids.Count: 2 } } &&
+              ws.UndoOffer.Payload.OfferedMessage == "已完成 2 条便签 ·" &&
+              ws.Snapshot.Settings.ReminderStates[repeatRule.Id].ActiveSnooze is null,
+              $"batch complete with duplicate IDs must commit once with deduplicated count: ok={dupComplete.Succeeded} writes={files.CommitCount - writesBefore} msg={ws.UndoOffer?.Payload.OfferedMessage}");
+
+        // 5. Undo from non-initiating surface rejected (0 writes)
+        writesBefore = files.CommitCount;
+        var wrongSurface = ws.Undo(WorkspaceUndoSurface.Floating);
+        Check(!wrongSurface.Succeeded && files.CommitCount == writesBefore && ws.UndoOffer is not null,
+              "undo from floating must be rejected when initiated on main");
+
+        // 6. Advance across missed repeat (16:50, 17:05) and calendar (16:40) occurrences -> Undo completion MUST NOT backfill
+        ws.SetUndoFocused(WorkspaceUndoSurface.Main, true);
+        clock.UtcNow = baseUtc.AddMinutes(37); // 17:07 (+08:00), missed 16:40 cal, 16:50 & 17:05 repeat
+        ws.ExpireUndoIfDue();
+        Check(ws.UndoOffer is not null, "focused undo must pause expiry");
+        writesBefore = files.CommitCount;
+        var undoComplete = ws.Undo(WorkspaceUndoSurface.Main);
+        ws.SetUndoFocused(WorkspaceUndoSurface.Main, false);
+        Check(undoComplete.Succeeded && files.CommitCount == writesBefore + 1 &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n1).IsCompleted &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == n2).IsCompleted &&
+              ws.GetDueReminderOccurrences(clock.UtcNow).Count == 0 &&
+              ws.Snapshot.Settings.ReminderStates[repeatRule.Id].HandledThroughUtc == baseUtc.AddMinutes(35) &&
+              ws.Snapshot.Settings.ReminderStates[calRule.Id].HandledThroughUtc == baseUtc.AddMinutes(10),
+              $"batch completion undo must reopen atomically without backfilling missed occurrences: due={ws.GetDueReminderOccurrences(clock.UtcNow).Count}");
+
+        // Future occurrences still fire strictly in the future (17:20 repeat, 19:30 once)
+        Check(ws.GetDueReminderOccurrences(baseUtc.AddMinutes(50)).Any(o => o.Rule.Id == repeatRule.Id),
+              "next future repeating occurrence after undo must still fire");
+        Check(ws.GetDueReminderOccurrences(futureOnceRule.ScheduledUtc).Any(o => o.Rule.Id == futureOnceRule.Id),
+              "future absolute once rule after undo must still fire");
+
+        // 7. Batch delete: single write, order + reminder state snapshot, ID conflict whole-batch rejection
+        var orderBeforeDelete = ws.Snapshot.Settings.Notes.Select(n => n.Id).ToArray();
+        var statesBeforeDelete = ws.Snapshot.Settings.ReminderStates.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+        var snapN1 = ws.Snapshot.Settings.Notes.Single(n => n.Id == n1);
+        writesBefore = files.CommitCount;
+        var missingDelete = ws.ApplyWithUndo(new DeleteNotesChange(new[] { n1, "missing-del" }), WorkspaceUndoSurface.Main);
+        Check(!missingDelete.Succeeded && files.CommitCount == writesBefore && ws.Snapshot.Settings.Notes.Count == 4,
+              "batch delete with missing ID must reject atomically");
+
+        var delOk = ws.ApplyWithUndo(new DeleteNotesChange(new[] { n3, n1 }), WorkspaceUndoSurface.Main);
+        Check(delOk.Succeeded && files.CommitCount == writesBefore + 1 &&
+              ws.Snapshot.Settings.Notes.Count == 2 &&
+              !ws.Snapshot.Settings.ReminderStates.ContainsKey(repeatRule.Id),
+              "batch delete must commit in 1 write and clear reminder states");
+
+        // Insert a conflicting note with n1's ID -> undo MUST reject whole batch (0 writes, n3 NOT restored, colliding note intact)
+        Check(ws.Apply(new RestoreDeletedNoteChange(snapN1 with { Text = "冲突占位" }, new Dictionary<string, ReminderRuleState>())).Succeeded, "seed collision");
+        writesBefore = files.CommitCount;
+        var conflictUndo = ws.Undo(WorkspaceUndoSurface.Main);
+        Check(!conflictUndo.Succeeded && files.CommitCount == writesBefore &&
+              ws.Snapshot.Settings.Notes.Count == 3 &&
+              ws.Snapshot.Settings.Notes.Single(n => n.Id == n1).Text == "冲突占位" &&
+              ws.Snapshot.Settings.Notes.All(n => n.Id != n3) &&
+              ws.UndoOffer is not null,
+              "ID collision on batch delete undo must reject whole batch with 0 writes");
+
+        // Clear collision and add a new note in between -> undo restores exact original relative order & reminder states in 1 write
+        Check(ws.Apply(new DeleteNoteChange(n1)).Succeeded, "remove collision");
+        Check(ws.Apply(new SaveNoteChange(null, "删除后新加", null, false, Array.Empty<string>(), Array.Empty<ReminderRule>())).Succeeded, "add after delete");
+        var addedAfterId = IdOf("删除后新加");
+        writesBefore = files.CommitCount;
+        var undoDelOk = ws.Undo(WorkspaceUndoSurface.Main);
+        var restoredOrder = ws.Snapshot.Settings.Notes.Select(n => n.Id).ToArray();
+        Check(undoDelOk.Succeeded && files.CommitCount == writesBefore + 1 &&
+              restoredOrder.SequenceEqual(orderBeforeDelete.Append(addedAfterId)) &&
+              ws.Snapshot.Settings.ReminderStates[repeatRule.Id] == statesBeforeDelete[repeatRule.Id] &&
+              ws.UndoOffer is null,
+              $"batch delete undo must restore exact order and reminder states in 1 write: ok={undoDelOk.Succeeded} writes={files.CommitCount - writesBefore}");
+
+        return failures.ToArray();
+    }
+}
+'@).Replace('__CLASS__', $batchProbeClass)
+        $batchCoreRefs = @(
+            Get-ChildItem -LiteralPath (Join-Path $netCoreRefPack 'ref\net10.0') -Filter '*.dll' -File |
+                ForEach-Object { $_.FullName }
+        ) + @($batchCoreDll)
+        Add-Type -TypeDefinition $batchProbeSource -ReferencedAssemblies $batchCoreRefs -IgnoreWarnings -WarningAction SilentlyContinue | Out-Null
+        $batchProbeDir = Join-Path ([System.IO.Path]::GetTempPath()) ('MinminCountdown-batch-domain-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $batchProbeDir -Force | Out-Null
+        try {
+            $batchProbeFailures = @(([type]$batchProbeClass)::Run($batchProbeDir))
+            Assert-Equal 0 $batchProbeFailures.Count ("#393 batch note domain atomicity, conflict rejection, and undo cursor tests: " + ($batchProbeFailures -join ' | '))
+        }
+        finally {
+            Remove-CountdownIsolatedTestTree -Path $batchProbeDir -AllowedRoot ([System.IO.Path]::GetTempPath())
+        }
+    }
+    finally {
+        [System.AppDomain]::CurrentDomain.remove_AssemblyResolve($batchCoreResolver)
+    }
+}

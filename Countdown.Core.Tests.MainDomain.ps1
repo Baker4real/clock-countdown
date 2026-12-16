@@ -452,6 +452,102 @@ public sealed class __CLASS__
               File.ReadAllBytes(path).SequenceEqual(persistedBytes396),
               "disk write failure on preferences must not pollute memory or disk");
 
+        // #395 filter count, match mode exclusion, undated normalization, note-only workday exit,
+        // no disk write on filter/search, and floating filter summary formatting.
+        var tLife = ws.Apply(new CreateTagChange("生活", null)).CreatedTag!;
+        var tWork = ws.Apply(new CreateTagChange("工作", null)).CreatedTag!;
+        var tTrip = ws.Apply(new CreateTagChange("出行", null)).CreatedTag!;
+        var bytesBeforeFilter395 = File.ReadAllBytes(path);
+        var writesBeforeFilter395 = files.CommitCount;
+
+        Check(DesktopWorkspaceFilter.Empty.AppliedCount == 0, "empty filter count must be 0");
+        var twoAny = DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id, tWork.Id }, MatchMode = TagMatchMode.Any };
+        var twoAll = twoAny with { MatchMode = TagMatchMode.All };
+        Check(twoAny.AppliedCount == 2 && twoAll.AppliedCount == 2,
+              $"match mode must not add to AppliedCount: any={twoAny.AppliedCount} all={twoAll.AppliedCount}");
+
+        ws.ApplyFilter(DesktopWorkspaceFilter.Empty with
+        {
+            SelectedTagIds = new[] { tLife.Id, tWork.Id, tLife.Id },
+            MatchMode = TagMatchMode.All,
+            CountdownStatus = CountdownStatusFilter.Expired,
+            NoteStatus = NoteStatusFilter.Active,
+            NoteSearch = "海边灯塔",
+            NoteDate = "2026-07-17",
+            UndatedNotesOnly = true
+        });
+        var f395 = ws.Snapshot.Filter;
+        Check(f395.SelectedTagIds.Count == 2 &&
+              f395.NoteDate is null &&
+              f395.UndatedNotesOnly &&
+              f395.AppliedCount == 6 &&
+              ws.Snapshot.AppliedFilterCount == 6,
+              $"normalized filter must dedupe tags, clear NoteDate when UndatedNotesOnly, and count 6 (not 7): count={f395.AppliedCount} date={f395.NoteDate}");
+        Check((DesktopWorkspaceFilter.Empty with { NoteSearch = "   " }).AppliedCount == 0,
+              "whitespace NoteSearch must count as 0");
+        Check(files.CommitCount == writesBeforeFilter395 &&
+              File.ReadAllBytes(path).SequenceEqual(bytesBeforeFilter395) &&
+              !File.ReadAllText(path).Contains("海边灯塔", StringComparison.Ordinal),
+              "applying filter and NoteSearch must never write settings.json");
+        var reloaded395 = DesktopWorkspace.Load(path, new SettingsStore(fileOperations: files, clock: clock));
+        Check(string.IsNullOrEmpty(reloaded395.Snapshot.Filter.NoteSearch) &&
+              reloaded395.Snapshot.AppliedFilterCount == 0,
+              "fresh workspace load must not persist NoteSearch");
+
+        // Note-only filter constraints must still exit workday countdown and workday completion
+        var activePersonal395 = ws.Apply(new SaveCountdownChange(null, "395-进行中", clock.UtcNow.AddHours(4), new[] { tLife.Id }));
+        var expiredPersonal395 = ws.Apply(new SaveCountdownChange(null, "395-已到期", clock.UtcNow.AddHours(-2), new[] { tLife.Id }));
+        Check(activePersonal395.Succeeded && expiredPersonal395.Succeeded, "seed 395 countdowns");
+        var workdayEnd395 = clock.UtcNow.AddHours(1);
+        foreach (var noteOnlyFilter in new[]
+        {
+            DesktopWorkspaceFilter.Empty with { NoteSearch = "仅搜索" },
+            DesktopWorkspaceFilter.Empty with { NoteStatus = NoteStatusFilter.Active },
+            DesktopWorkspaceFilter.Empty with { NoteDate = "2026-07-17" },
+            DesktopWorkspaceFilter.Empty with { UndatedNotesOnly = true }
+        })
+        {
+            ws.ApplyFilter(noteOnlyFilter);
+            var activeDayView = FloatingCountdownProjection.Project(ws.Snapshot, clock.UtcNow, workdayEnd395, workdayComplete: false);
+            var completeDayView = FloatingCountdownProjection.Project(ws.Snapshot, clock.UtcNow, null, workdayComplete: true);
+            Check(!activeDayView.Rows.Any(r => r.Kind == FloatingCountdownRowKind.WorkdayEnd) &&
+                  !completeDayView.ShowsWorkdayCompletion &&
+                  activeDayView.Rows.All(r => r.TargetUtc > clock.UtcNow) &&
+                  !FloatingCountdownProjection.CountdownConstraintsActive(noteOnlyFilter),
+                  $"note-only filter must exit workday countdown/completion and keep only active personal rows: {noteOnlyFilter}");
+        }
+        ws.ApplyFilter(DesktopWorkspaceFilter.Empty);
+        var restoredDayView = FloatingCountdownProjection.Project(ws.Snapshot, clock.UtcNow, workdayEnd395, workdayComplete: false);
+        Check(restoredDayView.Rows.Count >= 1 && restoredDayView.Rows[0].Kind == FloatingCountdownRowKind.WorkdayEnd,
+              "clearing note-only filter must restore workday countdown");
+
+        // Floating filter summary formatting & NoteConstraintsActive
+        var tags395 = ws.Snapshot.Settings.Tags;
+        Check(!FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty) &&
+              !FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty with { NoteSearch = "仅搜索" }) &&
+              !FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active }) &&
+              FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty with { UndatedNotesOnly = true }) &&
+              FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty with { NoteDate = "2026-07-19" }) &&
+              FloatingCountdownProjection.NoteConstraintsActive(DesktopWorkspaceFilter.Empty with { NoteStatus = NoteStatusFilter.Active }),
+              "NoteConstraintsActive semantics must match note filter constraints without NoteSearch");
+        Check(FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty, tags395) is null &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id } }, tags395) == "生活" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id, tWork.Id }, MatchMode = TagMatchMode.Any }, tags395) == "生活、工作" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id, tWork.Id }, MatchMode = TagMatchMode.All }, tags395) == "生活+工作" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id, tWork.Id, tTrip.Id }, MatchMode = TagMatchMode.Any }, tags395) == "生活等3标签" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id, tWork.Id, tTrip.Id }, MatchMode = TagMatchMode.All }, tags395) == "生活等3标签(全)" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { UntaggedOnly = true }, tags395) == "无标签" &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id }, CountdownStatus = CountdownStatusFilter.Active }, tags395) == "生活 · 未到期",
+              "FormatCountdownFilterSummary must format tag, match mode, untagged, and status accurately");
+        Check(FloatingCountdownProjection.FormatNoteFilterSummary(DesktopWorkspaceFilter.Empty, tags395) is null &&
+              FloatingCountdownProjection.FormatNoteFilterSummary(DesktopWorkspaceFilter.Empty with { NoteSearch = "仅搜索" }, tags395) is null &&
+              FloatingCountdownProjection.FormatNoteFilterSummary(DesktopWorkspaceFilter.Empty with { UndatedNotesOnly = true }, tags395) == "未设日期" &&
+              FloatingCountdownProjection.FormatNoteFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id }, NoteStatus = NoteStatusFilter.Active, NoteDate = "2026-07-19" }, tags395) == "生活 · 未完成 · 7 月 19 日",
+              "FormatNoteFilterSummary must format undated, date, status, and tag accurately");
+        Check(ws.Apply(new RenameTagChange(tLife.Id, "旅行", null)).Succeeded &&
+              FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id } }, ws.Snapshot.Settings.Tags) == "旅行",
+              "FormatCountdownFilterSummary must reflect tag rename immediately");
+
         return failures.ToArray();
     }
 }

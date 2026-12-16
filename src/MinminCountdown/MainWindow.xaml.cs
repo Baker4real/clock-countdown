@@ -767,6 +767,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 if (_workspace == WorkspaceKind.Notes)
                 {
                     NoteSearch.Focus();
+                    Keyboard.Focus(NoteSearch);
                 }
                 else
                 {
@@ -1863,14 +1864,31 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearFilterButton.Click += (_, _) => ClearFilters();
         ResetEmptyNotesFiltersButton.Click += (_, _) =>
         {
+            var returnFocus = ResetEmptyNotesFiltersButton.IsKeyboardFocusWithin;
             _noteSearchDebounceTimer.Stop();
+            SetNoteSearchTextSilently(string.Empty);
+            _lastSyncedFilterNoteSearch = string.Empty;
             UpdateFilter(current => DesktopWorkspaceFilter.Empty with { CountdownStatus = current.CountdownStatus });
+            if (returnFocus)
+            {
+                ReturnFocusToFilterTrigger();
+            }
         };
-        ResetEmptyCountdownFiltersButton.Click += (_, _) => UpdateFilter(current => current with
+        ResetEmptyCountdownFiltersButton.Click += (_, _) =>
         {
-            SelectedTagIds = Array.Empty<string>(), MatchMode = TagMatchMode.Any,
-            UntaggedOnly = false, CountdownStatus = CountdownStatusFilter.All
-        });
+            var returnFocus = ResetEmptyCountdownFiltersButton.IsKeyboardFocusWithin;
+            UpdateFilter(current => current with
+            {
+                SelectedTagIds = Array.Empty<string>(),
+                MatchMode = TagMatchMode.Any,
+                UntaggedOnly = false,
+                CountdownStatus = CountdownStatusFilter.All
+            });
+            if (returnFocus)
+            {
+                ReturnFocusToFilterTrigger();
+            }
+        };
     }
 
     private void OnNoteSearchTextChanged()
@@ -1992,6 +2010,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         SyncNoteSearchFromFilter();
+        SyncFilterControlsFromSnapshot(snapshot.Filter);
         RenderFilterTags();
         RenderTagManager();
         RenderVisibleWorkspace();
@@ -5838,23 +5857,64 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         UpdateFilter(current => current with { NoteStatus = filter });
     }
 
+    private void SyncFilterControlsFromSnapshot(DesktopWorkspaceFilter filter)
+    {
+        CountdownAllFilter.IsChecked = filter.CountdownStatus == CountdownStatusFilter.All;
+        CountdownActiveFilter.IsChecked = filter.CountdownStatus == CountdownStatusFilter.Active;
+        CountdownExpiredFilter.IsChecked = filter.CountdownStatus == CountdownStatusFilter.Expired;
+        NoteAllFilter.IsChecked = filter.NoteStatus == NoteStatusFilter.All;
+        NoteActiveFilter.IsChecked = filter.NoteStatus == NoteStatusFilter.Active;
+        NoteCompletedFilter.IsChecked = filter.NoteStatus == NoteStatusFilter.Completed;
+        NoteUndatedFilter.IsChecked = filter.UndatedNotesOnly;
+        DateTime? parsedDate = null;
+        if (!filter.UndatedNotesOnly &&
+            !string.IsNullOrWhiteSpace(filter.NoteDate) &&
+            DateTime.TryParseExact(
+                filter.NoteDate,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var exactDate))
+        {
+            parsedDate = exactDate;
+        }
+
+        SetNoteDateFilterSilently(parsedDate);
+    }
+
+    private void ReturnFocusToFilterTrigger()
+    {
+        if (!FilterButton.IsVisible || !FilterButton.IsEnabled || !FilterButton.Focusable)
+        {
+            return;
+        }
+
+        FocusManager.SetFocusedElement(this, FilterButton);
+        FilterButton.Focus();
+        Keyboard.Focus(FilterButton);
+    }
+
     private void ClearFilters()
     {
+        if (_workspace == WorkspaceKind.Countdowns)
+        {
+            UpdateFilter(current => current with
+            {
+                SelectedTagIds = Array.Empty<string>(),
+                MatchMode = TagMatchMode.Any,
+                UntaggedOnly = false,
+                CountdownStatus = CountdownStatusFilter.All
+            });
+            return;
+        }
+
         _noteSearchDebounceTimer.Stop();
-        AnyTagMode.IsChecked = true;
-        AllTagMode.IsChecked = false;
-        UntaggedOnly.IsChecked = false;
-        CountdownAllFilter.IsChecked = true;
-        CountdownActiveFilter.IsChecked = false;
-        CountdownExpiredFilter.IsChecked = false;
-        NoteAllFilter.IsChecked = true;
-        NoteActiveFilter.IsChecked = false;
-        NoteCompletedFilter.IsChecked = false;
-        NoteUndatedFilter.IsChecked = false;
-        SetNoteDateFilterSilently(null);
         SetNoteSearchTextSilently(string.Empty);
         _lastSyncedFilterNoteSearch = string.Empty;
-        _desktopWorkspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+        UpdateFilter(current => DesktopWorkspaceFilter.Empty with
+        {
+            CountdownStatus = current.CountdownStatus
+        });
     }
 
     private void UpdateFilterSummary()
@@ -5863,6 +5923,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         // #154：只更新筛选文字，不再整体替换 Button.Content——原实现把 XAML 里的漏斗图标+
         // 文字 StackPanel 换成纯字符串，运行时第一次摘要刷新后漏斗即消失（v22 帧实证只剩「筛选」）。
         FilterButtonText.Text = count == 0 ? "筛选" : $"筛选 · {count}";
+        FilterButton.Width = count >= 10 ? double.NaN : 99;
         FilterButton.SetResourceReference(Control.BackgroundProperty, count > 0 ? "PeachTintBrush" : "SecondaryCapsuleBrush");
         FilterButton.SetResourceReference(Control.BorderBrushProperty, count > 0 ? "PeachRailBrush" : "SecondaryCapsuleBorderBrush");
         MotionBehavior.SetCommandActive(FilterButton, count > 0);

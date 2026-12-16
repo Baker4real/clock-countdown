@@ -58,7 +58,8 @@ internal static class MainCoastScenario
         var tagLifecycle = MainTagLifecycleAndPickerScenario.Run(theme, assetRoot);
         var notesBatch = MainNotesBatchMultiSelectAndUndoScenario.Run(theme, assetRoot);
         var preferencesRecalc = MainPreferencesAndWorkHoursRecalcScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed)
+        var filterSync = MainAndFloatingFilterSyncScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed && filterSync.Passed)
         {
             return (true, string.Empty);
         }
@@ -72,6 +73,7 @@ internal static class MainCoastScenario
         if (!tagLifecycle.Passed) parts.Add($"tag-lifecycle-picker: {tagLifecycle.Explanation}");
         if (!notesBatch.Passed) parts.Add($"notes-batch-multiselect-undo: {notesBatch.Explanation}");
         if (!preferencesRecalc.Passed) parts.Add($"preferences-workhours-recalc: {preferencesRecalc.Explanation}");
+        if (!filterSync.Passed) parts.Add($"main-floating-filter-sync: {filterSync.Explanation}");
         return (false, string.Join(" | ", parts));
     }
 

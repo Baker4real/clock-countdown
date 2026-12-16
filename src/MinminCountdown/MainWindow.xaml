@@ -1453,6 +1453,7 @@
                 <Button x:Name="FilterButton"
                         Grid.Column="2"
                         Width="99"
+                        MinWidth="99"
                         Height="36"
                         VerticalAlignment="Center"
                         Style="{StaticResource MainSecondaryButton}">

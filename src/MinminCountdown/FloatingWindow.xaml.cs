@@ -801,6 +801,25 @@ public sealed partial class FloatingWindow : Window
             _bottomIncomeHovered = false;
             ApplyEarningsHover(FloatingIncome);
         };
+        FloatingFilterSummaryClearButton.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
+            {
+                args.Handled = true;
+            }
+        };
+        FloatingFilterSummaryClearButton.Click += (_, _) =>
+        {
+            var returnFocus = FloatingFilterSummaryClearButton.IsKeyboardFocusWithin;
+            if (_workspace == WorkspaceKind.Notes)
+            {
+                ClearNoteFilterConstraints(returnFocus);
+            }
+            else
+            {
+                ClearCountdownFilterConstraints(returnFocus);
+            }
+        };
         WorkspaceEntryMotion.BindPointer(FloatingCountdownsButton, pointerInitiated =>
         {
             if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Countdowns);
@@ -1167,6 +1186,7 @@ public sealed partial class FloatingWindow : Window
                 UpdateCountdownRowsInPlace(countdownView);
             }
 
+            UpdateFloatingFilterSummary(snapshot, workspace, countdownView);
             ApplyFloatingBottomStatus(snapshot, workspace, nowUtc);
             UpdateArrival(nowUtc, snapshot.Settings.Preferences, countdownView, clockTick);
             return;
@@ -1261,6 +1281,7 @@ public sealed partial class FloatingWindow : Window
             }
         }
 
+        UpdateFloatingFilterSummary(snapshot, workspace, countdownView, forceArrangeFooter: true);
         ApplyFloatingBottomStatus(snapshot, workspace, nowUtc);
         _renderedWorkspace = workspace;
         RestoreFloatingViewportAfterRender(
@@ -1555,14 +1576,52 @@ public sealed partial class FloatingWindow : Window
     }
 
     internal static bool NoteConstraintsActive(DesktopWorkspaceFilter filter) =>
-        filter.SelectedTagIds.Count > 0 ||
-        filter.UntaggedOnly ||
-        filter.NoteStatus != NoteStatusFilter.All ||
-        filter.NoteDate is not null ||
-        filter.UndatedNotesOnly;
+        FloatingCountdownProjection.NoteConstraintsActive(filter);
 
     internal static string NoteEmptyStateText(DesktopWorkspaceFilter filter) =>
         NoteConstraintsActive(filter) ? "没有匹配的便签。" : "还没有待办便签。";
+
+    private void UpdateFloatingFilterSummary(
+        DesktopWorkspaceSnapshot snapshot,
+        WorkspaceKind workspace,
+        FloatingCountdownView? countdownView,
+        bool forceArrangeFooter = false)
+    {
+        var summary = workspace == WorkspaceKind.Countdowns
+            ? countdownView is { Rows.Count: > 0 } && !countdownView.ShowsWorkdayCompletion
+                ? FloatingCountdownProjection.FormatCountdownFilterSummary(snapshot.Filter, snapshot.Settings.Tags)
+                : null
+            : snapshot.VisibleActiveNotes.Count > 0
+                ? FloatingCountdownProjection.FormatNoteFilterSummary(snapshot.Filter, snapshot.Settings.Tags)
+                : null;
+        var wasVisible = FloatingFilterSummaryClearButton.Visibility == Visibility.Visible;
+        var shouldShow = !string.IsNullOrEmpty(summary);
+        if (shouldShow)
+        {
+            FloatingFilterSummaryText.Text = summary!;
+            FloatingFilterSummaryClearButton.ToolTip = $"当前筛选：{summary}（点击清除当前页筛选）";
+            AutomationProperties.SetName(
+                FloatingFilterSummaryClearButton,
+                workspace == WorkspaceKind.Countdowns
+                    ? $"清除倒计时筛选：{summary}"
+                    : $"清除便签筛选：{summary}");
+            FloatingFilterSummaryClearButton.Visibility = Visibility.Visible;
+            FloatingFilterSummaryClearButton.IsTabStop = true;
+        }
+        else
+        {
+            FloatingFilterSummaryText.Text = string.Empty;
+            FloatingFilterSummaryClearButton.ToolTip = null;
+            AutomationProperties.SetName(FloatingFilterSummaryClearButton, string.Empty);
+            FloatingFilterSummaryClearButton.Visibility = Visibility.Collapsed;
+            FloatingFilterSummaryClearButton.IsTabStop = false;
+        }
+
+        if (wasVisible != shouldShow || forceArrangeFooter)
+        {
+            ArrangeCoastFooter();
+        }
+    }
 
     private FrameworkElement BuildNoteSearchEmptyState()
     {
@@ -1611,7 +1670,7 @@ public sealed partial class FloatingWindow : Window
                 Style = TryFindResource("SecondaryButton") as Style
             },
             "清除便签筛选");
-        clear.Click += (_, _) => ClearNoteFilterConstraints();
+        clear.Click += (_, _) => ClearNoteFilterConstraints(returnFocus: clear.IsKeyboardFocusWithin);
         if (!_notes)
         {
             return clear;
@@ -1636,20 +1695,26 @@ public sealed partial class FloatingWindow : Window
                 Style = TryFindResource("SecondaryButton") as Style
             },
             "清除倒计时筛选");
-        clear.Click += (_, _) =>
-        {
-            var filter = _desktopWorkspace.Snapshot.Filter;
-            _desktopWorkspace.ApplyFilter(filter with
-            {
-                SelectedTagIds = Array.Empty<string>(),
-                UntaggedOnly = false,
-                CountdownStatus = CountdownStatusFilter.All
-            });
-        };
+        clear.Click += (_, _) => ClearCountdownFilterConstraints(returnFocus: clear.IsKeyboardFocusWithin);
         return clear;
     }
 
-    private void ClearNoteFilterConstraints()
+    private void ClearCountdownFilterConstraints(bool returnFocus = false)
+    {
+        var filter = _desktopWorkspace.Snapshot.Filter;
+        _desktopWorkspace.ApplyFilter(filter with
+        {
+            SelectedTagIds = Array.Empty<string>(),
+            UntaggedOnly = false,
+            CountdownStatus = CountdownStatusFilter.All
+        });
+        if (returnFocus)
+        {
+            RestoreFloatingFocusAfterFilterClear(WorkspaceKind.Countdowns);
+        }
+    }
+
+    private void ClearNoteFilterConstraints(bool returnFocus = false)
     {
         var filter = _desktopWorkspace.Snapshot.Filter;
         _desktopWorkspace.ApplyFilter(filter with
@@ -1660,6 +1725,25 @@ public sealed partial class FloatingWindow : Window
             NoteDate = null,
             UndatedNotesOnly = false
         });
+        if (returnFocus)
+        {
+            RestoreFloatingFocusAfterFilterClear(WorkspaceKind.Notes);
+        }
+    }
+
+    private void RestoreFloatingFocusAfterFilterClear(WorkspaceKind workspace)
+    {
+        var target = workspace == WorkspaceKind.Notes
+            ? (FrameworkElement)FloatingNotesButton
+            : FloatingCountdownsButton;
+        if (!target.IsVisible || !target.IsEnabled || !target.Focusable)
+        {
+            return;
+        }
+
+        FocusManager.SetFocusedElement(this, target);
+        target.Focus();
+        Keyboard.Focus(target);
     }
 
     // #214：悬浮窗发起的删除与完成就地呈现。本窗载荷被撤销或到期时保留结果文字、只收起按钮；

@@ -54,6 +54,14 @@ internal static partial class FloatingDuskScenario
             VerifyTram(window, folder, "personal-filtered-no-progress", 206);
             At(Now);
             VerifyTram(window, folder, "03-filtered", 206);
+            Require(window.FloatingFilterSummaryClearButton.IsVisible &&
+                window.FloatingFilterSummaryText.Text == "生活" &&
+                window.FloatingFilterClearSuffix.Text == " · 清除筛选" &&
+                !window.CoastSignature.IsVisible &&
+                !Bounds(window.FloatingFilterSummaryClearButton, window.TaskWrap)
+                    .IntersectsWith(Bounds(window.FloatingIncome, window.TaskWrap)),
+                "稿 03 筛选匹配态缺少可见「生活 · 清除筛选」入口或与底栏收入重叠");
+            ValidationReport.MeasureClockContrast(window.TaskWrap, [window.FloatingFilterSummaryText, window.FloatingFilterClearSuffix]);
             VerifyPersonalOrder(window, "周末去看海", "插画展闭幕");
             var reading = VerifyPersonalReading(window, "7 月 19 日 09:00", "1 天 16 小时 28 分钟 36 秒", "1 天 16 时 28 分 36 秒", 46);
             VerifyPersonalClipping(window, folder, reading);

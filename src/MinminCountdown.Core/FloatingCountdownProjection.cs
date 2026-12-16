@@ -52,6 +52,129 @@ public static class FloatingCountdownProjection
         filter.UntaggedOnly ||
         filter.CountdownStatus != CountdownStatusFilter.All;
 
+    public static bool NoteConstraintsActive(DesktopWorkspaceFilter filter) =>
+        filter.SelectedTagIds.Count > 0 ||
+        filter.UntaggedOnly ||
+        filter.NoteStatus != NoteStatusFilter.All ||
+        filter.NoteDate is not null ||
+        filter.UndatedNotesOnly;
+
+    public static string? FormatCountdownFilterSummary(
+        DesktopWorkspaceFilter filter,
+        IReadOnlyList<TagRecord> tags)
+    {
+        if (!CountdownConstraintsActive(filter))
+        {
+            return null;
+        }
+
+        var parts = new List<string>(2);
+        if (FormatTagSummaryPart(filter, tags) is { } tagPart)
+        {
+            parts.Add(tagPart);
+        }
+
+        if (filter.CountdownStatus == CountdownStatusFilter.Active)
+        {
+            parts.Add("未到期");
+        }
+        else if (filter.CountdownStatus == CountdownStatusFilter.Expired)
+        {
+            parts.Add("已到期");
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    public static string? FormatNoteFilterSummary(
+        DesktopWorkspaceFilter filter,
+        IReadOnlyList<TagRecord> tags)
+    {
+        if (!NoteConstraintsActive(filter))
+        {
+            return null;
+        }
+
+        var parts = new List<string>(3);
+        if (FormatTagSummaryPart(filter, tags) is { } tagPart)
+        {
+            parts.Add(tagPart);
+        }
+
+        if (filter.NoteStatus == NoteStatusFilter.Active)
+        {
+            parts.Add("未完成");
+        }
+        else if (filter.NoteStatus == NoteStatusFilter.Completed)
+        {
+            parts.Add("已完成");
+        }
+
+        if (filter.UndatedNotesOnly)
+        {
+            parts.Add("未设日期");
+        }
+        else if (filter.NoteDate is { } noteDate)
+        {
+            parts.Add(DateOnly.TryParseExact(
+                    noteDate,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var parsed)
+                ? $"{parsed.Month} 月 {parsed.Day} 日"
+                : noteDate);
+        }
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    private static string? FormatTagSummaryPart(
+        DesktopWorkspaceFilter filter,
+        IReadOnlyList<TagRecord> tags)
+    {
+        if (filter.UntaggedOnly)
+        {
+            return "无标签";
+        }
+
+        if (filter.SelectedTagIds.Count == 0)
+        {
+            return null;
+        }
+
+        var resolved = new List<string>(filter.SelectedTagIds.Count);
+        foreach (var id in filter.SelectedTagIds)
+        {
+            var match = tags.FirstOrDefault(tag => string.Equals(tag.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (match is not null && !string.IsNullOrWhiteSpace(match.Name))
+            {
+                resolved.Add(match.Name);
+            }
+        }
+
+        if (resolved.Count == 0)
+        {
+            return "已选标签";
+        }
+
+        if (resolved.Count == 1)
+        {
+            return resolved[0];
+        }
+
+        if (resolved.Count == 2)
+        {
+            return filter.MatchMode == TagMatchMode.All
+                ? $"{resolved[0]}+{resolved[1]}"
+                : $"{resolved[0]}、{resolved[1]}";
+        }
+
+        return filter.MatchMode == TagMatchMode.All
+            ? $"{resolved[0]}等{resolved.Count}标签(全)"
+            : $"{resolved[0]}等{resolved.Count}标签";
+    }
+
     public static string CountdownEmptyStateText(DesktopWorkspaceFilter filter) =>
         CountdownConstraintsActive(filter) ? "没有匹配的倒计时。" : "没有未到期的倒计时。";
 

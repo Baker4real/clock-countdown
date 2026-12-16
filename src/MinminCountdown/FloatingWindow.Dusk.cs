@@ -319,15 +319,36 @@ public sealed partial class FloatingWindow
         var contrast = ApplicationTheme.HighContrastEnabled;
         var unavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
         var arrival = _workdayCompletionIncome is not null;
+        var filterSummaryVisible = FloatingFilterSummaryClearButton.Visibility == Visibility.Visible;
         FloatingRows.MinHeight = contrast ? 0 : _panorama ? (unavailable ? 230 : 193) : _compact ? 230 : 0;
-        CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable ? Visibility.Visible : Visibility.Collapsed;
+        CoastSignature.Visibility = _workday && !contrast && FloatingIncome.IsInvokable && !filterSummaryVisible ? Visibility.Visible : Visibility.Collapsed;
+        FloatingFilterSummaryText.MaxWidth = unavailable ? 56 : 136;
+        if (contrast)
+        {
+            FloatingFilterSummaryClearButton.BorderBrush = ThemeBrush("ControlBorderBrush");
+        }
+        else
+        {
+            FloatingFilterSummaryClearButton.ClearValue(Button.BorderBrushProperty);
+        }
         FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29)
             : _notes ? new Thickness(11, contrast ? 4 : 0, 11, 2)
             : contrast ? new Thickness(11, 13, 11, 2)
             : new Thickness(11, 0, 11, unavailable ? 0 : 2);
         FloatingEncouragement.FontWeight = _coast && !arrival ? FontWeights.SemiBold : FontWeights.Normal;
         FloatingEncouragement.FontSize = (double)FindResource(_coast && !arrival ? "WorkdayCompletionBadgeFontSize" : "TypeCaptionFontSize");
-        FloatingIncome.HorizontalAlignment = unavailable || _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        FloatingEncouragement.HorizontalAlignment = filterSummaryVisible
+            ? HorizontalAlignment.Left
+            : _coast ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        FloatingEncouragement.TextTrimming = filterSummaryVisible
+            ? TextTrimming.CharacterEllipsis
+            : TextTrimming.None;
+        FloatingIncome.HorizontalAlignment = filterSummaryVisible
+            ? HorizontalAlignment.Left
+            : unavailable || _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        FloatingIncomeFocusRing.HorizontalAlignment = filterSummaryVisible
+            ? HorizontalAlignment.Left
+            : _notes ? HorizontalAlignment.Center : _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         // 两条个人目标时从读数与次项之间回收 2 DIP，不压低状态字号或挤占前景。
         var primaryHeight = _panorama && !contrast ? unavailable ? 191d : 193d : 0d;
         if (!Equals(Resources["CoastPrimaryHeight"], primaryHeight)) Resources["CoastPrimaryHeight"] = primaryHeight;

@@ -6,11 +6,14 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MinminCountdown.Core;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace MinminCountdown;
 
@@ -32,6 +35,7 @@ public sealed partial class FloatingWindow : Window
     private int _floatingRowsRenderVersion;
     private string? _floatingRenderSignature;
     private bool _hasBeenVisible;
+    private bool _nativeWindowHidden;
     private bool _settingDefaultDate;
     private bool _dateDirty;
     private bool _searchExpanded;
@@ -461,15 +465,40 @@ public sealed partial class FloatingWindow : Window
 
     internal void UpdateTime(DateTimeOffset nowUtc)
     {
-        if (!_dateDirty)
+        if (IsRenderingSuppressedByVisibility())
         {
-            _settingDefaultDate = true;
-            FloatingNoteDate.SelectedDate = ChinaStandardTime.ToBeijingTime(nowUtc).Date;
-            _settingDefaultDate = false;
+            FloatingRowsSkippedRenderCountForValidation++;
+            return;
         }
 
+        SyncDefaultNoteDate(nowUtc);
         RenderRows(nowUtc, clockTick: true);
     }
+
+    private void SyncDefaultNoteDate(DateTimeOffset nowUtc)
+    {
+        if (_dateDirty)
+        {
+            return;
+        }
+
+        var today = ChinaStandardTime.ToBeijingTime(nowUtc).Date;
+        if (FloatingNoteDate.SelectedDate != today)
+        {
+            _settingDefaultDate = true;
+            FloatingNoteDate.SelectedDate = today;
+            _settingDefaultDate = false;
+        }
+    }
+
+    private bool IsRenderingSuppressedByVisibility() =>
+        WindowState == WindowState.Minimized ||
+        (_hasBeenVisible && (!IsVisible || (_nativeWindowHidden && IsNativeWindowHidden())));
+
+    private bool IsNativeWindowHidden() =>
+        PresentationSource.FromVisual(this) is HwndSource { Handle: var handle } &&
+        handle != IntPtr.Zero &&
+        !PInvoke.IsWindowVisible(new HWND(handle));
 
     internal void Reanchor()
     {
@@ -900,7 +929,23 @@ public sealed partial class FloatingWindow : Window
             SetQuickAddExpanded(!_quickAddExpanded, immediate: false);
         };
         FloatingOpenSettings.Click += (_, _) => _manager.RevealPreferences(_workspace);
-        FloatingSearchNotes.Click += (_, _) => ToggleNoteSearch();
+        var searchKeyboardInitiated = false;
+        FloatingSearchNotes.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key is Key.Space or Key.Enter && MainShortcutInput.ResolveModifiers(args) == ModifierKeys.None)
+            {
+                searchKeyboardInitiated = true;
+            }
+        };
+        FloatingSearchNotes.PreviewMouseLeftButtonDown += (_, _) => searchKeyboardInitiated = false;
+        FloatingSearchNotes.LostKeyboardFocus += (_, _) => searchKeyboardInitiated = false;
+        FloatingSearchNotes.Unloaded += (_, _) => searchKeyboardInitiated = false;
+        FloatingSearchNotes.Click += (_, _) =>
+        {
+            var immediate = searchKeyboardInitiated;
+            searchKeyboardInitiated = false;
+            ToggleNoteSearch(immediate);
+        };
         FloatingDeleteUndoButton.PreviewKeyDown += (_, args) =>
         {
             if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
@@ -1023,6 +1068,7 @@ public sealed partial class FloatingWindow : Window
                 return;
             }
             // #212：恢复可见时立即渲染一次（隐藏/托盘期间 tick 跳过渲染）。
+            _nativeWindowHidden = false;
             _hasBeenVisible = true;
             Reanchor();
             Refresh();
@@ -1166,6 +1212,7 @@ public sealed partial class FloatingWindow : Window
     private void Refresh()
     {
         var snapshot = _desktopWorkspace.Snapshot;
+        SyncDefaultNoteDate(snapshot.UtcNow);
         FloatingTags.SetTags(snapshot.Settings.Tags);
         SyncNoteSearchFromFilter();
         RenderRows(snapshot.UtcNow);
@@ -1174,9 +1221,9 @@ public sealed partial class FloatingWindow : Window
 
     private void RenderRows(DateTimeOffset nowUtc, bool clockTick = false)
     {
-        // #212：隐藏（托盘）或最小化时 tick 跳过渲染；恢复可见/正常态时立即渲染一次。
+        // #212：隐藏（托盘/外部 SW_HIDE）或最小化时 tick 跳过渲染；恢复可见/正常态时立即渲染一次。
         // 首次显示前允许渲染，保证构造期初始内容与未 Show 的验证路径不变。
-        if (WindowState == WindowState.Minimized || (_hasBeenVisible && !IsVisible))
+        if (IsRenderingSuppressedByVisibility())
         {
             FloatingRowsSkippedRenderCountForValidation++;
             return;
@@ -1500,17 +1547,24 @@ public sealed partial class FloatingWindow : Window
             : presentation;
         var wasIncome = FloatingIncome.IsInvokable;
         var wasUnavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
+        var bottomBrushKey = ResolveEarningsBrushKey(
+            FloatingIncome,
+            bottomPresentation.Text,
+            bottomPresentation.Kind == FloatingBottomStatusKind.Earnings);
         FloatingBottomStatus.Apply(
             FloatingIncome,
             FloatingEncouragement,
             bottomPresentation,
-            ActiveTheme.MutedBrushKey,
+            bottomBrushKey,
             _coast ? "PlatformIndigoBrush" : "DecoTextSoftBrush",
             (FontFamily)FindResource(_coast ? "UiFontFamily" : "HandwrittenDecoFontFamily"));
         if (FloatingIncome.IsInvokable != wasIncome || wasUnavailable != (bottomPresentation.Text == FloatingBottomStatus.CalendarUnavailableText) ||
             _workdayCompletionIncome is not null && FloatingEncouragement.FontWeight != FontWeights.Normal)
             ArrangeCoastFooter();
-        ApplyEarningsHover(FloatingIncome);
+        if (FloatingIncome.Visibility == Visibility.Visible)
+        {
+            ApplyEarningsHover(FloatingIncome);
+        }
     }
 
     private void OnWorkdayIncomeMouseEnter(object? sender, MouseEventArgs args)
@@ -1527,12 +1581,16 @@ public sealed partial class FloatingWindow : Window
 
     private void ApplyEarningsHover(InteractiveStatusTextBlock target)
     {
+        var key = ResolveEarningsBrushKey(target, target.Text, target.IsInvokable);
+        FloatingBottomStatus.SetForegroundResourceReferenceIfChanged(target, key);
+    }
+
+    private string ResolveEarningsBrushKey(InteractiveStatusTextBlock target, string text, bool invokable)
+    {
         var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
-        target.SetResourceReference(
-            TextBlock.ForegroundProperty,
-            target.Text == FloatingBottomStatus.CalendarUnavailableText ? "DuskDangerBrush"
-                     : _coast ? hovered && target.IsInvokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
-                     : hovered && target.IsInvokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey);
+        return text == FloatingBottomStatus.CalendarUnavailableText ? "DuskDangerBrush"
+            : _coast ? hovered && invokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
+            : hovered && invokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey;
     }
 
     private void UpdateHeaderDateTitle(DateTimeOffset nowUtc)
@@ -1616,6 +1674,18 @@ public sealed partial class FloatingWindow : Window
                 : null;
         var wasVisible = FloatingFilterSummaryClearButton.Visibility == Visibility.Visible;
         var shouldShow = !string.IsNullOrEmpty(summary);
+        var nextText = shouldShow ? summary! : string.Empty;
+        if (wasVisible == shouldShow &&
+            string.Equals(FloatingFilterSummaryText.Text, nextText, StringComparison.Ordinal))
+        {
+            if (forceArrangeFooter)
+            {
+                ArrangeCoastFooter();
+            }
+
+            return;
+        }
+
         if (shouldShow)
         {
             FloatingFilterSummaryText.Text = summary!;
@@ -1948,16 +2018,16 @@ public sealed partial class FloatingWindow : Window
         args.Handled = true;
     }
 
-    private void ToggleNoteSearch()
+    private void ToggleNoteSearch(bool immediate = false)
     {
         if (_searchExpanded)
         {
             _searchExpanded = false;
-            UpdateSearchPresentation(immediate: false);
+            UpdateSearchPresentation(immediate: immediate);
             return;
         }
 
-        ExpandNoteSearch(focus: true, immediate: false);
+        ExpandNoteSearch(focus: true, immediate: immediate);
     }
 
     private void ExpandNoteSearchFromShortcut()

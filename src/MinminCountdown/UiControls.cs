@@ -446,6 +446,8 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
 
     public InteractiveStatusTextBlock()
     {
+        Focusable = false;
+        KeyboardNavigation.SetIsTabStop(this, false);
         IsVisibleChanged += (_, _) => CancelInteraction();
     }
 
@@ -1147,7 +1149,23 @@ internal sealed class TagSelector : Grid
         _popup.Closed += (_, _) => ClearCreateError();
         PopupMotionBehavior.Attach(_popup);
         PopupFocusLifecycle.Attach(_popup, _trigger, () => _search);
-        _trigger.Click += (_, _) => PopupMotionBehavior.Toggle(_popup);
+        var triggerKeyboardInitiated = false;
+        _trigger.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key is Key.Space or Key.Enter && MainShortcutInput.ResolveModifiers(args) == ModifierKeys.None)
+            {
+                triggerKeyboardInitiated = true;
+            }
+        };
+        _trigger.PreviewMouseLeftButtonDown += (_, _) => triggerKeyboardInitiated = false;
+        _trigger.LostKeyboardFocus += (_, _) => triggerKeyboardInitiated = false;
+        _trigger.Unloaded += (_, _) => triggerKeyboardInitiated = false;
+        _trigger.Click += (_, _) =>
+        {
+            var immediate = triggerKeyboardInitiated;
+            triggerKeyboardInitiated = false;
+            PopupMotionBehavior.ToggleWithMode(_popup, immediate);
+        };
         Children.Add(_popup);
     }
 
@@ -2250,6 +2268,11 @@ internal sealed class ScrollContextHint : IDisposable
             return;
         }
 
+        if (!_scroller.IsVisible && _applied is null && !_pendingReveal && !_revealTimer.IsEnabled)
+        {
+            return;
+        }
+
         if (_pendingReveal)
         {
             if (!ReadTarget().Active)
@@ -2381,7 +2404,7 @@ internal sealed class ScrollContextHint : IDisposable
     private void SetMask(MaskKey? key, ScrollContentPresenter? presenter = null)
     {
         var target = presenter ?? _presenter;
-        if (target is not null)
+        if (target is not null && (key is not null || target.OpacityMask is not null))
         {
             target.OpacityMask = key is null ? null : CreateMask(key);
         }

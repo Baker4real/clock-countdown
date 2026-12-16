@@ -28,6 +28,7 @@ internal sealed class SegmentIndicator
     private Rect? _animatedTargetBounds;
     private readonly DispatcherTimer _animationDeadline;
     private long _animationDeadlineVersion;
+    private bool _paletteSubscribed;
 
     internal SegmentIndicator(
         FrameworkElement coordinateRoot,
@@ -46,7 +47,8 @@ internal sealed class SegmentIndicator
             Interval = MotionTokens.IndicatorDuration + TimeSpan.FromMilliseconds(16)
         };
         _animationDeadline.Tick += (_, _) => CommitAtAnimationDeadline();
-        _coordinateRoot.Unloaded += (_, _) => _animationDeadline.Stop();
+        _coordinateRoot.Unloaded += (_, _) => StopActiveTransition();
+        _coordinateRoot.IsVisibleChanged += OnCoordinateRootVisibleChanged;
         _indicator.Visibility = Visibility.Collapsed;
     }
 
@@ -228,11 +230,16 @@ internal sealed class SegmentIndicator
         {
             _animationDeadlineVersion = _requestVersion;
             _animationDeadline.Interval = effectiveDuration + TimeSpan.FromMilliseconds(16);
+            if (!_paletteSubscribed)
+            {
+                ApplicationTheme.PaletteChanged += OnPaletteChanged;
+                _paletteSubscribed = true;
+            }
             _animationDeadline.Start();
         }
         else
         {
-            _animationDeadline.Stop();
+            StopDeadline();
             _animatedMovePending = false;
         }
     }
@@ -271,7 +278,7 @@ internal sealed class SegmentIndicator
 
     private void CommitAtAnimationDeadline()
     {
-        _animationDeadline.Stop();
+        StopDeadline();
         if (_animatedMovePending ||
             _animationDeadlineVersion != _requestVersion ||
             _target is null)
@@ -283,6 +290,64 @@ internal sealed class SegmentIndicator
         if (!TryGetTargetBounds(target, out var bounds)) return;
         _lastTargetBounds = bounds;
         ApplyTarget(IndicatorBounds(target, bounds), immediate: true);
+    }
+
+    private void OnPaletteChanged(object? sender, EventArgs args)
+    {
+        if (ApplicationTheme.ClientAreaAnimationEnabled)
+        {
+            return;
+        }
+
+        StopDeadline();
+        if (_target is { } target && TryGetTargetBounds(target, out var bounds))
+        {
+            _lastTargetBounds = bounds;
+            _animatedTarget = null;
+            _animatedTargetBounds = null;
+            _animatedMovePending = false;
+            ApplyTarget(IndicatorBounds(target, bounds), immediate: true);
+        }
+        else
+        {
+            ClearClocks();
+            _animatedMovePending = false;
+        }
+    }
+
+    private void OnCoordinateRootVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+    {
+        if (args.NewValue is false)
+        {
+            StopActiveTransition();
+            _hasPresentedPill = false;
+        }
+    }
+
+    private void StopActiveTransition()
+    {
+        StopDeadline();
+        ClearClocks();
+        _animatedTarget = null;
+        _animatedTargetBounds = null;
+        _animatedMovePending = false;
+    }
+
+    private void StopDeadline()
+    {
+        _animationDeadline.Stop();
+        if (_paletteSubscribed)
+        {
+            ApplicationTheme.PaletteChanged -= OnPaletteChanged;
+            _paletteSubscribed = false;
+        }
+    }
+
+    private void ClearClocks()
+    {
+        _indicator.BeginAnimation(FrameworkElement.WidthProperty, null);
+        _translate.BeginAnimation(TranslateTransform.XProperty, null);
+        _translate.BeginAnimation(TranslateTransform.YProperty, null);
     }
 
     private bool TryGetTargetBounds(FrameworkElement target, out Rect bounds)

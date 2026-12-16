@@ -602,7 +602,7 @@ public sealed partial class App : Application
         }
 
         var nowUtc = _desktopWorkspace.Clock.UtcNow;
-        if (_runtimeReceiptWritten)
+        if (_runtimeReceiptWritten && _calendar is not null && _calendar.NeedsRefresh(nowUtc))
         {
             _ = RefreshHolidayCalendarAsync(nowUtc);
         }

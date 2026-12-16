@@ -22,10 +22,34 @@ public sealed partial class FloatingWindow
 
     private IntPtr OnArrivalWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int timeChanged = 0x001E, powerBroadcast = 0x0218;
+        const int showWindow = 0x0018, timeChanged = 0x001E, powerBroadcast = 0x0218;
         // 挂起、恢复或系统校时可能在两次相邻的读数之间发生。
         if (message == timeChanged || message == powerBroadcast && (int)wParam is 4 or 6 or 7 or 18)
             InterruptArrival();
+        else if (message == showWindow)
+        {
+            if (wParam == IntPtr.Zero)
+            {
+                _nativeWindowHidden = true;
+                InterruptArrival();
+            }
+            else
+            {
+                _nativeWindowHidden = false;
+                if (_hasBeenVisible)
+                {
+                    Dispatcher.BeginInvoke(
+                        System.Windows.Threading.DispatcherPriority.Render,
+                        new Action(() =>
+                        {
+                            if (!IsRenderingSuppressedByVisibility())
+                            {
+                                Refresh();
+                            }
+                        }));
+                }
+            }
+        }
         return IntPtr.Zero;
     }
 

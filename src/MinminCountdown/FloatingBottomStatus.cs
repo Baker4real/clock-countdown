@@ -75,15 +75,68 @@ internal static class FloatingBottomStatus
         return new(FloatingBottomStatusKind.Status, calendarStatusText);
     }
 
+    private static readonly DependencyProperty AppliedForegroundBrushKeyProperty =
+        DependencyProperty.RegisterAttached(
+            "AppliedForegroundBrushKey",
+            typeof(string),
+            typeof(FloatingBottomStatus),
+            new PropertyMetadata(null));
+
+    private static readonly DependencyProperty StableEarningsWidthCacheProperty =
+        DependencyProperty.RegisterAttached(
+            "StableEarningsWidthCache",
+            typeof(StableEarningsWidthKey),
+            typeof(FloatingBottomStatus),
+            new PropertyMetadata(null));
+
+    private sealed record StableEarningsWidthKey(
+        string Text,
+        double FontSize,
+        string FontFamilySource,
+        FontWeight FontWeight,
+        FontStyle FontStyle,
+        Thickness Padding,
+        double PixelsPerDip);
+
+    internal static void SetForegroundResourceReferenceIfChanged(TextBlock target, string resourceKey)
+    {
+        if (string.Equals(
+                target.GetValue(AppliedForegroundBrushKeyProperty) as string,
+                resourceKey,
+                StringComparison.Ordinal) &&
+            target.ReadLocalValue(TextBlock.ForegroundProperty) != DependencyProperty.UnsetValue)
+        {
+            return;
+        }
+
+        target.SetValue(AppliedForegroundBrushKeyProperty, resourceKey);
+        target.SetResourceReference(TextBlock.ForegroundProperty, resourceKey);
+    }
+
     // #366：显示与遮罩共用字族/字重；最小槽宽至少容纳 3 个表格数字，并取明文金额与遮罩的较大值。
     // 多余宽度自然留作尾随空白，切换或遮罩重建后首次显示只改字形，不改外层布局或眼睛位置。
     public static void ApplyStableEarningsWidth(InteractiveStatusTextBlock target, string text)
     {
+        var dpi = VisualTreeHelper.GetDpi(target).PixelsPerDip;
+        var cacheKey = new StableEarningsWidthKey(
+            text,
+            target.FontSize,
+            target.FontFamily.Source,
+            target.FontWeight,
+            target.FontStyle,
+            target.Padding,
+            dpi);
+        if (target.MinWidth > 0 && Equals(target.GetValue(StableEarningsWidthCacheProperty), cacheKey))
+        {
+            return;
+        }
+
         var zeroWidth = Measure(target, "0");
         var prefixWidth = Measure(target, "今日已赚 ¥");
         var required = Math.Max(
             prefixWidth + 3 * zeroWidth,
             Math.Max(Measure(target, text), Measure(target, HiddenEarningsText))) + 0.5 + target.Padding.Left + target.Padding.Right;
+        target.SetValue(StableEarningsWidthCacheProperty, cacheKey);
         target.MinWidth = required;
     }
 
@@ -114,26 +167,31 @@ internal static class FloatingBottomStatus
 
         if (isEncouragement)
         {
-            statusTarget.IsInvokable = false;
-            statusTarget.Text = string.Empty;
-            statusTarget.MinWidth = 0;
-            AutomationProperties.SetName(statusTarget, string.Empty);
-            statusTarget.Visibility = Visibility.Collapsed;
-            statusTarget.IsHitTestVisible = false;
+            if (statusTarget.IsInvokable) statusTarget.IsInvokable = false;
+            if (statusTarget.Text.Length != 0) statusTarget.Text = string.Empty;
+            if (statusTarget.MinWidth != 0) statusTarget.MinWidth = 0;
+            if (!string.IsNullOrEmpty(previousName)) AutomationProperties.SetName(statusTarget, string.Empty);
+            if (statusTarget.Visibility != Visibility.Collapsed) statusTarget.Visibility = Visibility.Collapsed;
+            if (statusTarget.IsHitTestVisible) statusTarget.IsHitTestVisible = false;
 
-            encouragementTarget.Text = presentation.Text;
-            encouragementTarget.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
-            encouragementTarget.SetResourceReference(TextBlock.ForegroundProperty, encouragementBrushKey);
-            encouragementTarget.FontFamily = encouragementFontFamily;
-            encouragementTarget.IsHitTestVisible = false;
+            if (!string.Equals(encouragementTarget.Text, presentation.Text, StringComparison.Ordinal))
+                encouragementTarget.Text = presentation.Text;
+            var nextEncouragementVisibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+            if (encouragementTarget.Visibility != nextEncouragementVisibility)
+                encouragementTarget.Visibility = nextEncouragementVisibility;
+            SetForegroundResourceReferenceIfChanged(encouragementTarget, encouragementBrushKey);
+            if (!Equals(encouragementTarget.FontFamily, encouragementFontFamily))
+                encouragementTarget.FontFamily = encouragementFontFamily;
+            if (encouragementTarget.IsHitTestVisible) encouragementTarget.IsHitTestVisible = false;
         }
         else
         {
-            encouragementTarget.Text = string.Empty;
-            encouragementTarget.Visibility = Visibility.Collapsed;
-            encouragementTarget.IsHitTestVisible = false;
+            if (encouragementTarget.Text.Length != 0) encouragementTarget.Text = string.Empty;
+            if (encouragementTarget.Visibility != Visibility.Collapsed) encouragementTarget.Visibility = Visibility.Collapsed;
+            if (encouragementTarget.IsHitTestVisible) encouragementTarget.IsHitTestVisible = false;
 
-            statusTarget.IsInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
+            var nextInvokable = presentation.Kind == FloatingBottomStatusKind.Earnings;
+            if (statusTarget.IsInvokable != nextInvokable) statusTarget.IsInvokable = nextInvokable;
             if (presentation.Text != previousText)
             {
                 if (presentation.Text == CalendarUnavailableText)
@@ -156,15 +214,18 @@ internal static class FloatingBottomStatus
                 statusTarget.UpdatePrivacyHint();
                 ApplyStableEarningsWidth(statusTarget, presentation.StableWidthText ?? presentation.Text);
             }
-            else
+            else if (statusTarget.MinWidth != 0)
             {
                 statusTarget.MinWidth = 0;
             }
-            AutomationProperties.SetName(statusTarget, presentation.Text);
-            statusTarget.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
-            statusTarget.SetResourceReference(TextBlock.ForegroundProperty, statusBrushKey);
-            statusTarget.ClearValue(TextBlock.FontFamilyProperty);
-            statusTarget.IsHitTestVisible = true;
+            if (!string.Equals(previousName, presentation.Text, StringComparison.Ordinal))
+                AutomationProperties.SetName(statusTarget, presentation.Text);
+            var nextStatusVisibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+            if (statusTarget.Visibility != nextStatusVisibility) statusTarget.Visibility = nextStatusVisibility;
+            SetForegroundResourceReferenceIfChanged(statusTarget, statusBrushKey);
+            if (statusTarget.ReadLocalValue(TextBlock.FontFamilyProperty) != DependencyProperty.UnsetValue)
+                statusTarget.ClearValue(TextBlock.FontFamilyProperty);
+            if (!statusTarget.IsHitTestVisible) statusTarget.IsHitTestVisible = true;
         }
 
         if (statusTarget.Visibility != previousVisibility ||

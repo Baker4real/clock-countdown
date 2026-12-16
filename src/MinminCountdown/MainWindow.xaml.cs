@@ -400,6 +400,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private IReadOnlyList<ReminderRule> _countdownReminderRules = Array.Empty<ReminderRule>();
     private IReadOnlyList<ReminderRule> _noteReminderRules = Array.Empty<ReminderRule>();
     private long _lastRenderedNoteMinuteUtc = -1;
+    private long _lastRenderedNowSecond = long.MinValue;
+    private DateTime _lastRenderedCalendarDate = DateTime.MinValue;
     private string? _noteTimeRenderSignature;
     private string? _renderedNoteRevealId;
     private string? _reminderSourceCountdownId;
@@ -587,6 +589,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 {
                     ApplyNoteSearchInput();
                 }
+            }
+        };
+        StateChanged += (_, _) =>
+        {
+            if (WindowState != WindowState.Minimized && IsVisible)
+            {
+                UpdateTime(ChinaStandardTime.ToBeijingTime(_desktopWorkspace.Snapshot.UtcNow));
             }
         };
         Loaded += (_, _) =>
@@ -1275,13 +1284,24 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal void UpdateTime(DateTimeOffset beijingNow)
     {
-        if (!IsVisible)
+        if (!IsVisible || WindowState == WindowState.Minimized)
         {
             return;
         }
 
-        NowText.Text = $"当前北京时间：{DateDisplay.FullMoment(beijingNow, includeSeconds: true)}";
-        MainCalendarDay.Text = $"{beijingNow:M 月 d 日}  ·  周{"日一二三四五六"[(int)beijingNow.DayOfWeek]}";
+        var currentSecond = beijingNow.Ticks / TimeSpan.TicksPerSecond;
+        if (_lastRenderedNowSecond != currentSecond || string.IsNullOrEmpty(NowText.Text))
+        {
+            _lastRenderedNowSecond = currentSecond;
+            NowText.Text = $"当前北京时间：{DateDisplay.FullMoment(beijingNow, includeSeconds: true)}";
+        }
+
+        if (_lastRenderedCalendarDate != beijingNow.Date || string.IsNullOrEmpty(MainCalendarDay.Text))
+        {
+            _lastRenderedCalendarDate = beijingNow.Date;
+            MainCalendarDay.Text = $"{beijingNow:M 月 d 日}  ·  周{"日一二三四五六"[(int)beijingNow.DayOfWeek]}";
+        }
+
         RefreshDefaultNoteDate(beijingNow);
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
@@ -1630,22 +1650,72 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         CloseButton.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         MinimizeButton.Click += (_, _) => MinimizeToTray();
-        WorkspaceEntryMotion.BindPointer(CountdownTab, pointerInitiated =>
+        static void BindKeyboardAwareClick(ButtonBase button, Action<bool> onClick)
         {
-            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Countdowns);
-            else ShowWorkspace(WorkspaceKind.Countdowns);
-        });
-        WorkspaceEntryMotion.BindPointer(NotesTab, pointerInitiated =>
+            var keyboardInitiated = false;
+            button.PreviewKeyDown += (_, args) =>
+            {
+                if (args.Key is Key.Space or Key.Enter && MainShortcutInput.ResolveModifiers(args) == ModifierKeys.None)
+                {
+                    keyboardInitiated = true;
+                }
+            };
+            button.PreviewMouseLeftButtonDown += (_, _) => keyboardInitiated = false;
+            button.LostKeyboardFocus += (_, _) => keyboardInitiated = false;
+            button.Unloaded += (_, _) => keyboardInitiated = false;
+            button.Click += (_, _) =>
+            {
+                var immediate = keyboardInitiated;
+                keyboardInitiated = false;
+                onClick(immediate);
+            };
+        }
+
+        void BindWorkspaceTab(ToggleButton tab, WorkspaceKind target)
         {
-            if (pointerInitiated) ShowWorkspaceFromPointer(WorkspaceKind.Notes);
-            else ShowWorkspace(WorkspaceKind.Notes);
-        });
-        FilterButton.Click += (_, _) => PopupMotionBehavior.Toggle(FilterPopup);
-        TagManagerButton.Click += (_, _) =>
+            var pointerInitiated = false;
+            var keyboardInitiated = false;
+            tab.PreviewMouseLeftButtonDown += (_, _) =>
+            {
+                pointerInitiated = true;
+                keyboardInitiated = false;
+            };
+            tab.PreviewKeyDown += (_, args) =>
+            {
+                pointerInitiated = false;
+                if (args.Key is Key.Space or Key.Enter)
+                {
+                    keyboardInitiated = true;
+                }
+            };
+            tab.LostKeyboardFocus += (_, _) =>
+            {
+                pointerInitiated = false;
+                keyboardInitiated = false;
+            };
+            tab.Unloaded += (_, _) =>
+            {
+                pointerInitiated = false;
+                keyboardInitiated = false;
+            };
+            tab.Click += (_, _) =>
+            {
+                var fromPointer = pointerInitiated;
+                var fromKeyboard = keyboardInitiated;
+                pointerInitiated = false;
+                keyboardInitiated = false;
+                if (fromPointer) ShowWorkspaceFromPointer(target);
+                else ShowWorkspace(target, immediateIndicator: fromKeyboard);
+            };
+        }
+        BindWorkspaceTab(CountdownTab, WorkspaceKind.Countdowns);
+        BindWorkspaceTab(NotesTab, WorkspaceKind.Notes);
+        BindKeyboardAwareClick(FilterButton, immediate => PopupMotionBehavior.ToggleWithMode(FilterPopup, immediate));
+        BindKeyboardAwareClick(TagManagerButton, immediate =>
         {
             RenderTagManager();
-            PopupMotionBehavior.Toggle(TagManagerPopup);
-        };
+            PopupMotionBehavior.ToggleWithMode(TagManagerPopup, immediate);
+        });
         TagManagerPopup.Opened += (_, _) =>
         {
             _suppressTagRenameOnClose = false;
@@ -1675,7 +1745,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         };
         AttachSingleLineSubmit(CountdownName, SaveCountdown, () => MainShortcutScopeIsSafe);
         AttachSingleLineSubmit(CountdownTime, SaveCountdown, () => MainShortcutScopeIsSafe);
-        PreferencesButton.Click += (_, _) => PreferencesPopup.IsOpen = !PreferencesPopup.IsOpen;
+        BindKeyboardAwareClick(PreferencesButton, immediate => PopupMotionBehavior.ToggleWithMode(PreferencesPopup, immediate));
         Deactivated += (_, _) =>
         {
             // #362：窗口外轻触只关闭，不回滚草稿；显式取消才调用 CancelPreferences。
@@ -1837,15 +1907,37 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         void BindNotesSegment(ToggleButton segment, bool showCompleted)
         {
             var pointerInitiated = false;
-            segment.PreviewMouseLeftButtonDown += (_, _) => pointerInitiated = true;
-            segment.PreviewKeyDown += (_, _) => pointerInitiated = false;
-            segment.LostKeyboardFocus += (_, _) => pointerInitiated = false;
-            segment.Unloaded += (_, _) => pointerInitiated = false;
+            var keyboardInitiated = false;
+            segment.PreviewMouseLeftButtonDown += (_, _) =>
+            {
+                pointerInitiated = true;
+                keyboardInitiated = false;
+            };
+            segment.PreviewKeyDown += (_, args) =>
+            {
+                pointerInitiated = false;
+                if (args.Key is Key.Space or Key.Enter)
+                {
+                    keyboardInitiated = true;
+                }
+            };
+            segment.LostKeyboardFocus += (_, _) =>
+            {
+                pointerInitiated = false;
+                keyboardInitiated = false;
+            };
+            segment.Unloaded += (_, _) =>
+            {
+                pointerInitiated = false;
+                keyboardInitiated = false;
+            };
             segment.Click += (_, _) =>
             {
                 var animate = pointerInitiated;
+                var immediateIndicator = keyboardInitiated;
                 pointerInitiated = false;
-                SelectNotesSegment(showCompleted, animate);
+                keyboardInitiated = false;
+                SelectNotesSegment(showCompleted, animate, immediateIndicator);
             };
         }
         BindNotesSegment(ActiveNotesSegment, showCompleted: false);
@@ -2573,7 +2665,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void RenderNotes(
         DateTimeOffset? nowUtc = null,
         bool skipUnchanged = false,
-        bool animateStatusReveal = false)
+        bool animateStatusReveal = false,
+        bool immediateSegmentIndicator = false)
     {
         var snapshot = _desktopWorkspace.Snapshot;
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
@@ -2669,7 +2762,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             hasActiveRows: active.Length > 0,
             hasCompletedRows: completed.Length > 0,
             countsChanged,
-            animateStatusReveal);
+            animateStatusReveal,
+            immediateSegmentIndicator);
 
         var showEmpty = (showCompleted ? completed.Length : active.Length) == 0;
         var isFirstUse = snapshot.Settings.Notes.Count == 0;
@@ -2726,11 +2820,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    private void SelectNotesSegment(bool showCompleted, bool animate = false)
+    private void SelectNotesSegment(bool showCompleted, bool animate = false, bool immediateIndicator = false)
     {
         ClearReminderSourceReveal();
         _completedSegmentSelected = showCompleted;
-        RenderNotes(animateStatusReveal: animate);
+        RenderNotes(animateStatusReveal: animate, immediateSegmentIndicator: immediateIndicator);
     }
 
     private void ApplyNotesSegmentState(
@@ -2740,12 +2834,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         bool hasActiveRows,
         bool hasCompletedRows,
         bool countsChanged,
-        bool animateReveal)
+        bool animateReveal,
+        bool immediateIndicator)
     {
         _displayedCompletedNotes = showCompleted;
         ActiveNotesSegment.IsChecked = !showCompleted;
         CompletedNotesSegment.IsChecked = showCompleted;
-        UpdateNotesSegmentIndicator(showCompleted, immediate: countsChanged);
+        UpdateNotesSegmentIndicator(showCompleted, immediate: countsChanged || immediateIndicator);
         HeightRevealMotion.SetExpanded(
             ActiveNoteRowsReveal,
             !showCompleted && hasActiveRows,
@@ -6264,7 +6359,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void RefreshDefaultNoteDate(DateTimeOffset beijingNow)
     {
-        if (_editingNoteId is not null || _noteDateDirty)
+        if (_editingNoteId is not null || _noteDateDirty || NoteDate.SelectedDate == beijingNow.Date)
         {
             return;
         }

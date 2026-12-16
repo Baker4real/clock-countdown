@@ -43,6 +43,7 @@ internal static class HeightRevealMotion
             _host = host;
             _host.ClipToBounds = true;
             _host.Unloaded += OnUnloaded;
+            _host.IsVisibleChanged += OnVisibleChanged;
         }
 
         internal void SetExpanded(bool expanded, bool immediate)
@@ -162,6 +163,14 @@ internal static class HeightRevealMotion
             }
         }
 
+        private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (args.NewValue is false && _heightAnimation is not null)
+            {
+                Complete(_targetExpanded);
+            }
+        }
+
         private void Complete(bool expanded)
         {
             _version++;
@@ -255,6 +264,7 @@ internal static class WorkspaceEntryMotion
         {
             _entering = entering;
             _entering.Unloaded += OnUnloaded;
+            _entering.IsVisibleChanged += OnVisibleChanged;
         }
 
         internal void Enter(WorkspaceEntryDirection direction, bool immediate)
@@ -366,6 +376,14 @@ internal static class WorkspaceEntryMotion
         private void OnUnloaded(object sender, RoutedEventArgs args)
         {
             if (_opacityAnimation is not null)
+            {
+                Complete();
+            }
+        }
+
+        private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (args.NewValue is false && _opacityAnimation is not null)
             {
                 Complete();
             }
@@ -959,6 +977,7 @@ internal static class MotionBehavior
         {
             _host.Loaded += OnLoaded;
             _host.Unloaded += OnUnloaded;
+            _host.IsVisibleChanged += OnVisibleChanged;
             if (_host.IsLoaded)
             {
                 ResolveAndApply();
@@ -969,12 +988,27 @@ internal static class MotionBehavior
         {
             _host.Loaded -= OnLoaded;
             _host.Unloaded -= OnUnloaded;
+            _host.IsVisibleChanged -= OnVisibleChanged;
             DetachFromControl();
         }
 
         private void OnLoaded(object sender, RoutedEventArgs args) => ResolveAndApply();
 
         private void OnUnloaded(object sender, RoutedEventArgs args) => DetachFromControl();
+
+        private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (args.NewValue is false && _surface is not null)
+            {
+                _stateVersion++;
+                ApplyState(
+                    CurrentBrush(_surface.Background),
+                    CurrentBrush(_surface.BorderBrush),
+                    CurrentScale(_surface),
+                    animateColors: false,
+                    animateScale: false);
+            }
+        }
 
         private void ResolveAndApply()
         {
@@ -1119,7 +1153,12 @@ internal static class MotionBehavior
                 }));
         }
 
-        private void ApplyState(Brush? currentBackground, Brush? currentBorder, double currentScale, bool animateColors = true)
+        private void ApplyState(
+            Brush? currentBackground,
+            Brush? currentBorder,
+            double currentScale,
+            bool animateColors = true,
+            bool animateScale = true)
         {
             if (_control is null || _surface is null)
             {
@@ -1149,6 +1188,7 @@ internal static class MotionBehavior
                     isPressed ? "MotionPressDuration" : "MotionHoverDuration",
                     isPressed ? MotionTokens.PressDuration : MotionTokens.HoverDuration)
                 : TimeSpan.Zero;
+            var version = _stateVersion;
             var easing = ResolveMotionEasing();
             AnimateBrush(
                 _surface,
@@ -1156,7 +1196,8 @@ internal static class MotionBehavior
                 currentBackground,
                 targetBackground,
                 colorDuration,
-                easing);
+                easing,
+                version);
             if (!FocusVisualState.GetHostDrawsFocus(_control))
             {
                 AnimateBrush(
@@ -1165,7 +1206,8 @@ internal static class MotionBehavior
                     currentBorder,
                     targetBorder,
                     colorDuration,
-                    easing);
+                    easing,
+                    version);
             }
 
             var scale = EnsureScaleTransform(_surface);
@@ -1174,8 +1216,9 @@ internal static class MotionBehavior
                 scale,
                 currentScale,
                 targetScale,
-                ResolveMotionDuration("MotionPressDuration", MotionTokens.PressDuration),
-                easing);
+                animateScale ? ResolveMotionDuration("MotionPressDuration", MotionTokens.PressDuration) : TimeSpan.Zero,
+                easing,
+                version);
         }
 
         private TimeSpan ResolveMotionDuration(string key, TimeSpan fallback)
@@ -1215,13 +1258,14 @@ internal static class MotionBehavior
                 Brushes.Transparent;
         }
 
-        private static void AnimateBrush(
+        private void AnimateBrush(
             Border surface,
             DependencyProperty property,
             Brush? current,
             Brush target,
             TimeSpan duration,
-            IEasingFunction easing)
+            IEasingFunction easing,
+            long version)
         {
             surface.BeginAnimation(property, null);
             surface.SetValue(property, target);
@@ -1230,16 +1274,22 @@ internal static class MotionBehavior
                 return;
             }
 
-            surface.BeginAnimation(
-                property,
-                new BrushColorAnimation
+            var animation = new BrushColorAnimation
+            {
+                From = from,
+                To = target,
+                Duration = new Duration(duration),
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+            animation.Completed += (_, _) =>
+            {
+                if (_stateVersion == version && ReferenceEquals(_surface, surface))
                 {
-                    From = from,
-                    To = target,
-                    Duration = new Duration(duration),
-                    EasingFunction = easing
-                },
-                HandoffBehavior.SnapshotAndReplace);
+                    surface.BeginAnimation(property, null);
+                }
+            };
+            surface.BeginAnimation(property, animation, HandoffBehavior.SnapshotAndReplace);
         }
 
         private static bool BrushesEqual(Brush first, Brush second) =>
@@ -1250,12 +1300,13 @@ internal static class MotionBehavior
              gradient.GradientStops.Select(stop => (stop.Offset, stop.Color)).SequenceEqual(
                  target.GradientStops.Select(stop => (stop.Offset, stop.Color))));
 
-        private static void AnimateScale(
+        private void AnimateScale(
             ScaleTransform scale,
             double current,
             double target,
             TimeSpan duration,
-            IEasingFunction easing)
+            IEasingFunction easing,
+            long version)
         {
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
@@ -1266,26 +1317,38 @@ internal static class MotionBehavior
                 return;
             }
 
-            scale.BeginAnimation(
-                ScaleTransform.ScaleXProperty,
-                new DoubleAnimation
+            var animX = new DoubleAnimation
+            {
+                From = current,
+                To = target,
+                Duration = new Duration(duration),
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+            var animY = new DoubleAnimation
+            {
+                From = current,
+                To = target,
+                Duration = new Duration(duration),
+                EasingFunction = easing,
+                FillBehavior = FillBehavior.Stop
+            };
+            animX.Completed += (_, _) =>
+            {
+                if (_stateVersion == version)
                 {
-                    From = current,
-                    To = target,
-                    Duration = new Duration(duration),
-                    EasingFunction = easing
-                },
-                HandoffBehavior.SnapshotAndReplace);
-            scale.BeginAnimation(
-                ScaleTransform.ScaleYProperty,
-                new DoubleAnimation
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                }
+            };
+            animY.Completed += (_, _) =>
+            {
+                if (_stateVersion == version)
                 {
-                    From = current,
-                    To = target,
-                    Duration = new Duration(duration),
-                    EasingFunction = easing
-                },
-                HandoffBehavior.SnapshotAndReplace);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                }
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animX, HandoffBehavior.SnapshotAndReplace);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animY, HandoffBehavior.SnapshotAndReplace);
         }
 
         private static ScaleTransform EnsureScaleTransform(Border surface)
@@ -1625,11 +1688,13 @@ internal static class PopupMotionBehavior
         }
     }
 
-    internal static void Toggle(Popup popup)
+    internal static void Toggle(Popup popup) => ToggleWithMode(popup, immediate: false);
+
+    internal static void ToggleWithMode(Popup popup, bool immediate)
     {
         if (popup.ReadLocalValue(ControllerProperty) is PopupMotionController controller)
         {
-            controller.RequestToggle();
+            controller.RequestToggle(immediate);
             return;
         }
 
@@ -2052,15 +2117,15 @@ internal static class PopupMotionBehavior
             }
         }
 
-        public void RequestToggle()
+        public void RequestToggle(bool immediate = false)
         {
             if (_requestedOpen)
             {
-                RequestClose();
+                RequestClose(immediate);
             }
             else
             {
-                RequestOpen();
+                RequestOpen(immediate);
             }
         }
 

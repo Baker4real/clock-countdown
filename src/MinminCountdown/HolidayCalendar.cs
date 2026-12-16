@@ -64,6 +64,18 @@ internal sealed class HolidayCalendar : IDisposable
         }
     }
 
+    internal bool NeedsRefresh(DateTimeOffset nowUtc)
+    {
+        var year = ChinaStandardTime.ToBeijingTime(nowUtc).Year;
+        lock (_sync)
+        {
+            return !_disposed &&
+                _readyYear != year &&
+                _refreshingYear != year &&
+                (_retryYear != year || nowUtc >= _nextRetryUtc);
+        }
+    }
+
     public Task<bool> RefreshAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
         var year = ChinaStandardTime.ToBeijingTime(nowUtc).Year;

@@ -24,6 +24,9 @@ FlashWindowEx
 // TrayIconHost.cs
 FindWindow
 
+// FloatingWindow.xaml.cs
+IsWindowVisible
+
 // WindowWorkAreaGeometry.cs
 WM_DISPLAYCHANGE
 WM_SETTINGCHANGE

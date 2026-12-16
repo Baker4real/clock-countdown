@@ -23,6 +23,7 @@ internal sealed class HolidayCalendar : IDisposable
     private int _consecutiveFailureCount;
     private long _refreshGeneration;
     private bool _disposed;
+    private (int Year, int Month, IReadOnlyDictionary<string, bool> Map, int Workdays)? _cachedMonthWorkdays;
 
     public HolidayCalendar(string applicationRoot)
         : this(new HolidayCalendarSource(applicationRoot))
@@ -249,17 +250,7 @@ internal sealed class HolidayCalendar : IDisposable
             return null;
         }
 
-        var workdays = 0;
-        for (var day = new DateTime(beijing.Year, beijing.Month, 1);
-             day.Month == beijing.Month;
-             day = day.AddDays(1))
-        {
-            var key = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (workdayMap.TryGetValue(key, out var isWorkday) && isWorkday)
-            {
-                workdays++;
-            }
-        }
+        var workdays = GetMonthWorkdayCount(beijing.Year, beijing.Month, workdayMap);
 
         if (workdays == 0)
         {
@@ -287,6 +278,39 @@ internal sealed class HolidayCalendar : IDisposable
             (decimal)((beijing.TimeOfDay - preferences.WorkStart).TotalSeconds /
                       (preferences.WorkEnd - preferences.WorkStart).TotalSeconds);
         return Math.Round(daySalary * progress, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private int GetMonthWorkdayCount(int year, int month, IReadOnlyDictionary<string, bool> workdayMap)
+    {
+        lock (_sync)
+        {
+            if (_cachedMonthWorkdays is { } cached &&
+                cached.Year == year &&
+                cached.Month == month &&
+                ReferenceEquals(cached.Map, workdayMap))
+            {
+                return cached.Workdays;
+            }
+        }
+
+        var workdays = 0;
+        for (var day = new DateTime(year, month, 1);
+             day.Month == month;
+             day = day.AddDays(1))
+        {
+            var key = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (workdayMap.TryGetValue(key, out var isWorkday) && isWorkday)
+            {
+                workdays++;
+            }
+        }
+
+        lock (_sync)
+        {
+            _cachedMonthWorkdays = (year, month, workdayMap, workdays);
+        }
+
+        return workdays;
     }
 
     public void Dispose()

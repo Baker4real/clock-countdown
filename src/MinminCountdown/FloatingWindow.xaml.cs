@@ -45,6 +45,12 @@ public sealed partial class FloatingWindow : Window
     private bool _submittingQuickAdd;
     private bool _earningsHidden;
     private bool _bottomIncomeHovered;
+    private long _lastRenderedClockSecond = long.MinValue;
+    private DesktopWorkspaceSnapshot? _lastRenderedSnapshot;
+    private string? _lastRenderedCalendarState;
+    private bool _lastRenderedEarningsHidden;
+    private bool _lastRenderedRecoveryVisible;
+    private double _lastRenderedDpiScale;
     private IReadOnlyList<ReminderRule> _floatingReminderRules = Array.Empty<ReminderRule>();
     private FloatingThemePalette? _activeTheme;
     private bool _isApplyingBottomAnchor;
@@ -562,6 +568,7 @@ public sealed partial class FloatingWindow : Window
 
     internal void ApplyTheme()
     {
+        _lastRenderedClockSecond = long.MinValue;
         var nextTheme = FloatingThemePalette.Daylight;
         _activeTheme = nextTheme;
         ApplyQuickAddThemeResources(nextTheme);
@@ -1229,12 +1236,34 @@ public sealed partial class FloatingWindow : Window
             return;
         }
 
+        var workspace = _workspace;
+        var snapshot = _desktopWorkspace.Snapshot;
+        var nowSecond = nowUtc.UtcTicks / TimeSpan.TicksPerSecond;
+        var dpiScale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (clockTick &&
+            _floatingRenderSignature is not null &&
+            _lastRenderedClockSecond == nowSecond &&
+            workspace == _renderedWorkspace &&
+            ReferenceEquals(_lastRenderedSnapshot, snapshot) &&
+            string.Equals(_lastRenderedCalendarState, _calendar.State, StringComparison.Ordinal) &&
+            _lastRenderedEarningsHidden == _earningsHidden &&
+            _lastRenderedRecoveryVisible == _recovery &&
+            Math.Abs(_lastRenderedDpiScale - dpiScale) <= 0.0001)
+        {
+            FloatingRowsRenderPassCountForValidation++;
+            FloatingLastRenderWasInPlaceForValidation = true;
+            RefreshArrivalApproachTick(nowUtc);
+            if (snapshot.Settings.Preferences.MonthlySalary > 0 && _workday && _workdayCompletionIncome is null)
+            {
+                ApplyFloatingBottomStatus(snapshot, workspace, nowUtc);
+            }
+            return;
+        }
+
         FloatingRowsRenderPassCountForValidation++;
         UpdateHeaderDateTitle(nowUtc);
         var previouslyRenderedWorkspace = _renderedWorkspace;
         _workspaceScrollOffsets[previouslyRenderedWorkspace] = FloatingBodyScroller.VerticalOffset;
-        var workspace = _workspace;
-        var snapshot = _desktopWorkspace.Snapshot;
         var countdownView = workspace == WorkspaceKind.Countdowns
             ? ProjectFloatingCountdowns(snapshot, nowUtc)
             : null;
@@ -1256,6 +1285,12 @@ public sealed partial class FloatingWindow : Window
             UpdateFloatingFilterSummary(snapshot, workspace, countdownView);
             ApplyFloatingBottomStatus(snapshot, workspace, nowUtc);
             UpdateArrival(nowUtc, snapshot.Settings.Preferences, countdownView, clockTick);
+            _lastRenderedClockSecond = nowSecond;
+            _lastRenderedSnapshot = snapshot;
+            _lastRenderedCalendarState = _calendar.State;
+            _lastRenderedEarningsHidden = _earningsHidden;
+            _lastRenderedRecoveryVisible = _recovery;
+            _lastRenderedDpiScale = dpiScale;
             return;
         }
 
@@ -1358,6 +1393,12 @@ public sealed partial class FloatingWindow : Window
             previouslyRenderedWorkspace == workspace,
             renderVersion);
         _floatingRenderSignature = signature;
+        _lastRenderedClockSecond = nowSecond;
+        _lastRenderedSnapshot = snapshot;
+        _lastRenderedCalendarState = _calendar.State;
+        _lastRenderedEarningsHidden = _earningsHidden;
+        _lastRenderedRecoveryVisible = _recovery;
+        _lastRenderedDpiScale = dpiScale;
         FloatingRowsRebuildGenerationForValidation++;
         UpdateArrival(nowUtc, snapshot.Settings.Preferences, countdownView, clockTick);
     }
@@ -1612,22 +1653,29 @@ public sealed partial class FloatingWindow : Window
         var showsEarnings = presentation.Kind == FloatingBottomStatusKind.Earnings;
         var nextText = showsEarnings ? presentation.Text : string.Empty;
 
-        target.IsInvokable = showsEarnings;
-        target.Text = nextText;
+        if (target.IsInvokable != showsEarnings) target.IsInvokable = showsEarnings;
+        if (!string.Equals(previousText, nextText, StringComparison.Ordinal)) target.Text = nextText;
         if (showsEarnings)
         {
             target.UpdatePrivacyHint();
             FloatingBottomStatus.ApplyStableEarningsWidth(target, presentation.StableWidthText ?? nextText);
         }
-        else
+        else if (target.MinWidth != 0)
         {
             target.MinWidth = 0;
         }
-        AutomationProperties.SetName(target, nextText);
-        target.IsHitTestVisible = showsEarnings;
+        if (!string.Equals(previousName, nextText, StringComparison.Ordinal))
+        {
+            AutomationProperties.SetName(target, nextText);
+        }
+        if (target.IsHitTestVisible != showsEarnings) target.IsHitTestVisible = showsEarnings;
         if (target.Parent is FrameworkElement host)
         {
-            host.Visibility = showsEarnings ? Visibility.Visible : Visibility.Collapsed;
+            var nextHostVisibility = showsEarnings ? Visibility.Visible : Visibility.Collapsed;
+            if (host.Visibility != nextHostVisibility)
+            {
+                host.Visibility = nextHostVisibility;
+            }
         }
 
         if (target.IsInvokable != previousInvokable ||

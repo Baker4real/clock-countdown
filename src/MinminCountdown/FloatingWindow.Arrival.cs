@@ -65,6 +65,21 @@ public sealed partial class FloatingWindow
 
     private void ArrivalCompleted(object? sender, EventArgs args) => InterruptArrival();
 
+    private void RefreshArrivalApproachTick(DateTimeOffset now)
+    {
+        if (!IsVisible || !DuskTram.IsVisible || !ApplicationTheme.ClientAreaAnimationEnabled ||
+            ApplicationTheme.HighContrastEnabled)
+        {
+            InterruptArrival();
+            return;
+        }
+
+        if (_approach is { } last && now < last.End)
+        {
+            _approach = last with { At = now, Timestamp = Stopwatch.GetTimestamp() };
+        }
+    }
+
     // 只认连续显示的实际工作日投影。切页、重开、筛选与日历通知只刷新内容，不触发跨点。
     private void UpdateArrival(DateTimeOffset now, CountdownPreferences hours, FloatingCountdownView? view, bool clockTick)
     {

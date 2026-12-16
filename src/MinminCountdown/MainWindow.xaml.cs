@@ -402,6 +402,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private long _lastRenderedNoteMinuteUtc = -1;
     private long _lastRenderedNowSecond = long.MinValue;
     private DateTime _lastRenderedCalendarDate = DateTime.MinValue;
+    private DesktopWorkspaceSnapshot? _lastRenderedCountdownSnapshot;
     private string? _noteTimeRenderSignature;
     private string? _renderedNoteRevealId;
     private string? _reminderSourceCountdownId;
@@ -1290,7 +1291,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         var currentSecond = beijingNow.Ticks / TimeSpan.TicksPerSecond;
-        if (_lastRenderedNowSecond != currentSecond || string.IsNullOrEmpty(NowText.Text))
+        var secondChanged = _lastRenderedNowSecond != currentSecond;
+        if (secondChanged || string.IsNullOrEmpty(NowText.Text))
         {
             _lastRenderedNowSecond = currentSecond;
             NowText.Text = $"当前北京时间：{DateDisplay.FullMoment(beijingNow, includeSeconds: true)}";
@@ -1306,11 +1308,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var nowUtc = beijingNow.ToUniversalTime();
         if (_workspace == WorkspaceKind.Countdowns)
         {
-            var previousCount = RecordCountText.Text;
-            RenderCountdowns(nowUtc);
-            if (!string.Equals(previousCount, RecordCountText.Text, StringComparison.Ordinal))
+            if (secondChanged ||
+                _countdownRenderSignature is null ||
+                !ReferenceEquals(_lastRenderedCountdownSnapshot, _desktopWorkspace.Snapshot))
             {
-                RenderStatusFilterSummary();
+                var previousCount = RecordCountText.Text;
+                RenderCountdowns(nowUtc);
+                if (!string.Equals(previousCount, RecordCountText.Text, StringComparison.Ordinal))
+                {
+                    RenderStatusFilterSummary();
+                }
             }
             return;
         }
@@ -2223,6 +2230,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void RenderCountdowns(DateTimeOffset? nowUtc = null)
     {
         var snapshot = _desktopWorkspace.Snapshot;
+        _lastRenderedCountdownSnapshot = snapshot;
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
         if (_reminderSourceCountdownId is not null &&
             !snapshot.Settings.Countdowns.Any(countdown =>
@@ -2275,27 +2283,39 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var hasSavedCountdowns = snapshot.Settings.Countdowns.Count > 0;
             var emptyState = CountdownEmptyStatePresentation(hasSavedCountdowns);
             var isFirstUse = !hasSavedCountdowns;
-            CountdownEmptyStateContent.Visibility = Visibility.Visible;
-            CountdownEmptyMascot.Visibility = isFirstUse && !ApplicationTheme.HighContrastEnabled
+            if (CountdownEmptyStateContent.Visibility != Visibility.Visible)
+                CountdownEmptyStateContent.Visibility = Visibility.Visible;
+            var nextMascotVisibility = isFirstUse && !ApplicationTheme.HighContrastEnabled
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            AutomationProperties.SetLiveSetting(EmptyCountdownMessage, AutomationLiveSetting.Polite);
+            if (CountdownEmptyMascot.Visibility != nextMascotVisibility)
+                CountdownEmptyMascot.Visibility = nextMascotVisibility;
+            if (AutomationProperties.GetLiveSetting(EmptyCountdownMessage) != AutomationLiveSetting.Polite)
+                AutomationProperties.SetLiveSetting(EmptyCountdownMessage, AutomationLiveSetting.Polite);
             UiAccessibility.Announce(EmptyCountdownMessage, emptyState.Message);
-            EmptyCountdownMessage.Visibility = Visibility.Visible;
-            if (emptyState.Hint is { } countdownHint)
+            if (EmptyCountdownMessage.Visibility != Visibility.Visible)
+                EmptyCountdownMessage.Visibility = Visibility.Visible;
+            if (emptyState.Hint is { } countdownHint &&
+                !string.Equals(EmptyCountdownHint.Text, countdownHint, StringComparison.Ordinal))
             {
                 EmptyCountdownHint.Text = countdownHint;
             }
 
-            EmptyCountdownHint.Visibility = emptyState.Hint is not null
+            var nextHintVisibility = emptyState.Hint is not null
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            AddEmptyCountdownButton.Visibility = emptyState.ShowGuide
+            if (EmptyCountdownHint.Visibility != nextHintVisibility)
+                EmptyCountdownHint.Visibility = nextHintVisibility;
+            var nextGuideVisibility = emptyState.ShowGuide
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            ResetEmptyCountdownFiltersButton.Visibility = emptyState.ShowReset
+            if (AddEmptyCountdownButton.Visibility != nextGuideVisibility)
+                AddEmptyCountdownButton.Visibility = nextGuideVisibility;
+            var nextResetVisibility = emptyState.ShowReset
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            if (ResetEmptyCountdownFiltersButton.Visibility != nextResetVisibility)
+                ResetEmptyCountdownFiltersButton.Visibility = nextResetVisibility;
             return;
         }
         if (!shouldRebuild)

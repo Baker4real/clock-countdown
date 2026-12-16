@@ -467,6 +467,7 @@ internal sealed class InteractiveStatusTextBlock : TextBlock
         get => _isInvokable;
         set
         {
+            if (_isInvokable == value) return;
             _isInvokable = value;
             if (!value)
             {

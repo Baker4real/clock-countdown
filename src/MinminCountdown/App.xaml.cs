@@ -4,6 +4,9 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
@@ -54,6 +57,7 @@ public sealed partial class App : Application
             typeof(DatePickerTextBox),
             new FrameworkPropertyMetadata(true));
         KeyboardFocusPolicy.RegisterClassHandlers();
+        SharedWindowIcon.RegisterClassHandlers();
     }
 
     private readonly CancellationTokenSource _shutdownCancellation = new();
@@ -79,6 +83,7 @@ public sealed partial class App : Application
     private bool _firstFrameWorkStarted;
     private bool _floatingWindowClosed;
     private bool _shuttingDown;
+    private bool _exitConfirmationOpen;
 
     internal DiagnosticLogger? DiagnosticLogger => _logger;
 
@@ -169,7 +174,12 @@ public sealed partial class App : Application
                 desktopWorkspace,
                 _logger,
                 (sourceKind, sourceId) => managerLifecycle.OpenReminderSource(sourceKind, sourceId),
-                () => new ReminderCenterWindow(_floatingWindow, _logger, assetRoot: AppContext.BaseDirectory));
+                () =>
+                {
+                    var center = new ReminderCenterWindow(_floatingWindow, _logger, assetRoot: AppContext.BaseDirectory);
+                    SharedWindowIcon.ApplyTo(center);
+                    return center;
+                });
             _floatingWindow = new FloatingWindow(
                 desktopWorkspace,
                 _calendar,
@@ -321,6 +331,7 @@ public sealed partial class App : Application
 
     private void AttachManagerWindow(MainWindow window)
     {
+        SharedWindowIcon.ApplyTo(window);
         window.ApplyTheme();
 
         window.CloseRequested += (_, _) => window.Hide();
@@ -359,6 +370,7 @@ public sealed partial class App : Application
 
     private void AttachFloatingWindow(FloatingWindow window)
     {
+        SharedWindowIcon.ApplyTo(window);
         // #213：Alt+F4 与标题栏关闭走同一条退出确认；取消时不关掉最后一扇窗。
         FloatingWindowCloseBridge.Attach(
             window,
@@ -662,9 +674,14 @@ public sealed partial class App : Application
         _logger?.Info("FloatingWindowRecreatedAfterExternalClose");
     }
 
-    // 退出确认挂在仍打开、可见的窗口上：悬浮退出时归悬浮窗，托盘退出（悬浮已隐藏）时归管理窗口。
+    // 退出确认挂在仍打开、可见的窗口上：优先当前活动可见窗，其次悬浮窗，再其次管理窗口。
     private Window? FindVisibleExitConfirmationOwner()
     {
+        if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
+        {
+            return _mainWindow;
+        }
+
         if (!_floatingWindowClosed && _floatingWindow?.IsVisible == true)
         {
             return _floatingWindow;
@@ -714,6 +731,11 @@ public sealed partial class App : Application
 
     private bool ConfirmDirtyExitAllowed()
     {
+        if (_exitConfirmationOpen)
+        {
+            return false;
+        }
+
         var reasons = new List<string>();
         if (_mainWindow?.DescribeUnsavedExitWork() is { } mainReason)
         {
@@ -734,10 +756,18 @@ public sealed partial class App : Application
             return false;
         }
 
-        _logger?.Info("ExitConfirmationOffered");
-        var confirmed = ProcessExitConfirmation.Confirm(owner, reasons);
-        _logger?.Info(confirmed ? "ExitConfirmationConfirmed" : "ExitConfirmationCancelled");
-        return confirmed;
+        _exitConfirmationOpen = true;
+        try
+        {
+            _logger?.Info("ExitConfirmationOffered");
+            var confirmed = ProcessExitConfirmation.Confirm(owner, reasons);
+            _logger?.Info(confirmed ? "ExitConfirmationConfirmed" : "ExitConfirmationCancelled");
+            return confirmed;
+        }
+        finally
+        {
+            _exitConfirmationOpen = false;
+        }
     }
 
     protected override void OnExit(ExitEventArgs eventArgs)
@@ -776,20 +806,229 @@ public sealed partial class App : Application
     }
 }
 
-// #213：进程退出确认。干净状态也弹出，正文写明退出后不再提醒；有未保存项时额外列出。
+// #213/#405：进程退出确认。干净状态也弹出，正文写明退出后不再提醒；有未保存项时额外列出；
+// 默认安全聚焦「取消」，取消或 Esc 时精确归还宿主窗口原控件焦点。
 internal static class ProcessExitConfirmation
 {
     internal static bool Confirm(Window owner, IReadOnlyList<string> reasons)
     {
+        var focusTarget = CaptureFocusTarget(owner);
         var message = reasons.Count == 0
             ? "退出后不再提醒。确定退出吗？"
             : string.Join(string.Empty, reasons) + "退出后不再提醒。未保存内容将丢失。确定退出吗？";
-        return new ConfirmationDialog(
+        var dialog = new ConfirmationDialog(
             owner,
             "退出敏敏子倒计时",
             message,
             confirmText: "退出",
-            confirmStyleKey: "DangerButton").ShowDialog() == true;
+            confirmStyleKey: "DangerButton");
+        SharedWindowIcon.ApplyTo(dialog);
+        dialog.Loaded += (_, _) =>
+        {
+            dialog.Dispatcher.BeginInvoke(
+                DispatcherPriority.Input,
+                new Action(() =>
+                {
+                    if (!dialog.IsVisible || dialog.CancelButton is null)
+                    {
+                        return;
+                    }
+
+                    if (!dialog.CancelButton.IsKeyboardFocused &&
+                        dialog.ConfirmButton?.IsKeyboardFocused != true &&
+                        dialog.CancelButton.IsEnabled &&
+                        dialog.CancelButton.IsVisible)
+                    {
+                        Keyboard.Focus(dialog.CancelButton);
+                    }
+                }));
+        };
+
+        var confirmed = dialog.ShowDialog() == true;
+        if (!confirmed)
+        {
+            RestoreFocusTarget(owner, focusTarget);
+        }
+
+        return confirmed;
+    }
+
+    private static UIElement? CaptureFocusTarget(Window owner)
+    {
+        if (Keyboard.FocusedElement is UIElement keyboardElement && IsWithinWindow(keyboardElement, owner))
+        {
+            return keyboardElement;
+        }
+
+        return FocusManager.GetFocusedElement(owner) is UIElement logicalElement &&
+               !ReferenceEquals(logicalElement, owner) &&
+               IsWithinWindow(logicalElement, owner)
+            ? logicalElement
+            : null;
+    }
+
+    private static void RestoreFocusTarget(Window owner, UIElement? target)
+    {
+        if (!owner.IsVisible || target is null)
+        {
+            return;
+        }
+
+        if (!target.IsEnabled || !target.IsVisible || !target.Focusable || !IsWithinWindow(target, owner))
+        {
+            return;
+        }
+
+        owner.Activate();
+        FocusManager.SetFocusedElement(owner, target);
+        Keyboard.Focus(target);
+    }
+
+    private static bool IsWithinWindow(DependencyObject candidate, Window owner)
+    {
+        if (ReferenceEquals(candidate, owner))
+        {
+            return true;
+        }
+
+        var current = candidate;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, owner))
+            {
+                return true;
+            }
+
+            var visualParent = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : null;
+            current = visualParent ?? LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+}
+
+// #405：全应用所有窗口共享同一套多分辨率 countdown-icon.ico，自动向 WPF 暴露大/小帧。
+internal static class SharedWindowIcon
+{
+    private static readonly object Sync = new();
+    private static string? _cachedPath;
+    private static BitmapFrame? _cachedIcon;
+    private static bool _classHandlerRegistered;
+
+    internal static void RegisterClassHandlers()
+    {
+        lock (Sync)
+        {
+            if (_classHandlerRegistered)
+            {
+                return;
+            }
+
+            _classHandlerRegistered = true;
+        }
+
+        EventManager.RegisterClassHandler(
+            typeof(Window),
+            FrameworkElement.LoadedEvent,
+            new RoutedEventHandler(OnWindowLoaded));
+    }
+
+    internal static string? ResolveIconPath(string? preferredDirectory = null)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredDirectory))
+        {
+            var preferred = Path.Combine(preferredDirectory, "countdown-icon.ico");
+            if (File.Exists(preferred))
+            {
+                return preferred;
+            }
+        }
+
+        var baseCandidate = Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico");
+        if (File.Exists(baseCandidate))
+        {
+            return baseCandidate;
+        }
+
+        var currentAppCandidate = Path.Combine(Environment.CurrentDirectory, "app", "countdown-icon.ico");
+        if (File.Exists(currentAppCandidate))
+        {
+            return currentAppCandidate;
+        }
+
+        var currentRootCandidate = Path.Combine(Environment.CurrentDirectory, "countdown-icon.ico");
+        return File.Exists(currentRootCandidate) ? currentRootCandidate : null;
+    }
+
+    internal static BitmapFrame? TryLoad(string? preferredDirectory = null)
+    {
+        var path = ResolveIconPath(preferredDirectory);
+        if (path is null)
+        {
+            return null;
+        }
+
+        lock (Sync)
+        {
+            if (_cachedIcon is not null &&
+                string.Equals(_cachedPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                return _cachedIcon;
+            }
+
+            var bytes = File.ReadAllBytes(path);
+            var stream = new MemoryStream(bytes, writable: false);
+            var decoder = new IconBitmapDecoder(
+                stream,
+                BitmapCreateOptions.PreservePixelFormat,
+                BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0)
+            {
+                return null;
+            }
+
+            BitmapFrame? selected = null;
+            foreach (var frame in decoder.Frames)
+            {
+                if (frame.CanFreeze && !frame.IsFrozen)
+                {
+                    frame.Freeze();
+                }
+
+                if (selected is null || frame.PixelWidth > selected.PixelWidth)
+                {
+                    selected = frame;
+                }
+            }
+
+            _cachedPath = path;
+            _cachedIcon = selected;
+            return _cachedIcon;
+        }
+    }
+
+    internal static void ApplyTo(Window window, string? preferredDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (window.Icon is not null)
+        {
+            return;
+        }
+
+        if (TryLoad(preferredDirectory) is { } icon)
+        {
+            window.Icon = icon;
+        }
+    }
+
+    private static void OnWindowLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is Window window)
+        {
+            ApplyTo(window);
+        }
     }
 }
 

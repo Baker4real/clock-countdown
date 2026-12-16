@@ -62,7 +62,8 @@ internal sealed class FloatingTrayController : IDisposable
                 Restore,
                 RequestExit,
                 ResetWindowPosition,
-                OpenManager)
+                OpenManager,
+                ResolveTrayDpiScale(floatingWindow))
             : new MemoryTrayIconHost(Restore, RequestExit, ResetWindowPosition, OpenManager);
         _floatingWindow.MinimizeToTrayRequested += OnMinimizeRequested;
         // #213：应用运行期间托盘图标常驻，不等到悬浮窗隐藏才出现。
@@ -192,6 +193,18 @@ internal sealed class FloatingTrayController : IDisposable
     private void ResetWindowPosition() => _floatingWindow.ResetPositionIntoWorkArea();
 
     private bool CanTransition() => !_disposed && _canTransition();
+
+    private static double ResolveTrayDpiScale(FloatingWindow floatingWindow)
+    {
+        var monitorScale = MonitorWorkAreaResolver.ResolveForWindow(floatingWindow).DpiScaleX;
+        if (monitorScale > 0)
+        {
+            return monitorScale;
+        }
+
+        var visualScale = System.Windows.Media.VisualTreeHelper.GetDpi(floatingWindow).DpiScaleX;
+        return visualScale > 0 ? visualScale : 1.0;
+    }
 }
 
 // RestoreCore 判定成功所依赖的 shell 交互 seam；验证替身可注入确定性失败。

@@ -101,14 +101,15 @@ internal sealed class TrayIconHost : ITrayIconHost
         Action restore,
         Action exit,
         Action? resetPosition = null,
-        Action? openManager = null)
+        Action? openManager = null,
+        double dpiScale = 1.0)
     {
         _dispatcher = dispatcher;
         _restore = restore;
         _exit = exit;
         _resetPosition = resetPosition;
         _openManager = openManager;
-        _icon = LoadIcon(iconPath);
+        _icon = LoadSmallIcon(iconPath, dpiScale);
         (_menu, _openManagerItem, _restoreItem, _resetPositionItem, _exitItem) = TrayMenuFactory.Create(
             () => Invoke(OpenManager),
             () => Invoke(_restore),
@@ -126,6 +127,8 @@ internal sealed class TrayIconHost : ITrayIconHost
     }
 
     public bool IsVisible => !_disposed && _visible;
+
+    internal System.Drawing.Size LoadedIconSizeForValidation => _icon.Size;
 
     public void Show()
     {
@@ -184,11 +187,15 @@ internal sealed class TrayIconHost : ITrayIconHost
 
     private void OpenManager() => _openManager?.Invoke();
 
-    private static Icon LoadIcon(string iconPath)
+    internal static int ResolveTrayIconPixelSize(double dpiScale) =>
+        dpiScale <= 1.125 ? 16 : dpiScale <= 1.75 ? 24 : 32;
+
+    internal static Icon LoadSmallIcon(string iconPath, double dpiScale = 1.0)
     {
+        var pixelSize = ResolveTrayIconPixelSize(dpiScale);
         if (File.Exists(iconPath))
         {
-            return new Icon(iconPath);
+            return new Icon(iconPath, pixelSize, pixelSize);
         }
 
         using var associated = string.IsNullOrWhiteSpace(Environment.ProcessPath)

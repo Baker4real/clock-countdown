@@ -40,6 +40,8 @@ internal static class StartupSafetyScenario
         }
         finally { root.Delete(recursive: true); }
 
+        DesktopIconTrayResetAndSafeExitScenario.Run(failures);
+
         void Check(string name, Action run)
         {
             try

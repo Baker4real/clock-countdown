@@ -1346,10 +1346,20 @@ internal static class MainTagLifecycleAndPickerScenario
             throw new InvalidOperationException("弹层悬停探针缺少 HWND。");
         }
 
-        var point = target.TransformToAncestor(root).Transform(
-            new Point(target.RenderSize.Width / 2, target.RenderSize.Height / 2));
-        point = source.CompositionTarget.TransformToDevice.Transform(point);
-        var coordinates = new IntPtr(((int)point.Y << 16) | ((int)point.X & 0xffff));
+        IntPtr ComputeTargetCoordinates()
+        {
+            if (root is UIElement rootElement)
+            {
+                rootElement.UpdateLayout();
+            }
+
+            target.UpdateLayout();
+            var point = target.TransformToAncestor(root).Transform(
+                new Point(target.RenderSize.Width / 2, target.RenderSize.Height / 2));
+            point = source.CompositionTarget.TransformToDevice.Transform(point);
+            return new IntPtr(((int)point.Y << 16) | ((int)point.X & 0xffff));
+        }
+
         var previousCapture = GetCapture();
         var acquiredCapture = false;
         if (previousCapture != source.Handle)
@@ -1360,8 +1370,24 @@ internal static class MainTagLifecycleAndPickerScenario
 
         try
         {
-            SendMessage(source.Handle, WmMouseMove, IntPtr.Zero, coordinates);
+            WindowValidationInput.WaitUntil(owner.Dispatcher, () =>
+            {
+                if (GetCapture() != source.Handle)
+                {
+                    SetCapture(source.Handle);
+                    acquiredCapture = true;
+                }
+
+                SendMessage(source.Handle, WmMouseMove, IntPtr.Zero, ComputeTargetCoordinates());
+                return target.IsMouseOver;
+            }, 500);
             SettleLayout(owner);
+            if (!target.IsMouseOver)
+            {
+                SendMessage(source.Handle, WmMouseMove, IntPtr.Zero, ComputeTargetCoordinates());
+                SettleLayout(owner);
+            }
+
             verify();
         }
         finally

@@ -13,7 +13,7 @@ namespace MinminCountdown;
 internal static class VisualReferenceBaseline
 {
     // 主窗与悬浮窗共用一个版本号；编号跨分支全局分配，换号用 tools/Set-CountdownBaselineVersion.ps1。
-    public const string Version = "2026-12-12-v101";
+    public const string Version = "2026-12-16-v102";
 
     private const string SourceRootVariable = "MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT";
     private const string SourceAggregateAlgorithm =
@@ -53,8 +53,6 @@ internal static class VisualReferenceBaseline
 
         public static IReadOnlyList<string> CanonicalSourcePaths { get; } = new[]
         {
-            "assets/main-decorations/main-countdown-scene-day.png",
-            "assets/main-decorations/main-notes-scene-day.png",
             "assets/floating-plush/dusk-bay.png",
             "assets/floating-plush/dusk-tram.png",
             "assets/floating-plush/dusk-cinnamoroll.png",
@@ -80,11 +78,10 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/MotionBehavior.cs",
             "src/MinminCountdown/NoteCompletionExit.cs",
             "src/MinminCountdown/SegmentIndicator.cs",
+            "src/MinminCountdown/SharedMenuStyles.cs",
+            "src/MinminCountdown/SharedMenuStyles.xaml",
             "src/MinminCountdown/KeyboardFocusPolicy.cs",
-            "src/MinminCountdown/UiControls.cs",
-            "tools/Build-MainDayOrnamentScene.ps1",
-            "tools/MainDecorationSceneBands.psd1",
-            "tools/Test-MainDayOrnamentScene.ps1"
+            "src/MinminCountdown/UiControls.cs"
         };
 
         public static VisualReferenceMode ModeFromEnvironment() =>
@@ -919,10 +916,6 @@ internal static class VisualReferenceBaseline
 
         public static IReadOnlyList<string> CanonicalSourcePaths { get; } = new[]
         {
-            "assets/floating-plush/component-day-card-blank.png",
-            "assets/floating-plush/component-day-header-blank.png",
-            "assets/floating-plush/component-day-mascots.png",
-            "assets/floating-plush/component-day-outer-shell.png",
             "assets/floating-plush/dusk-autumn.png",
             "assets/floating-plush/dusk-bay.png",
             "assets/floating-plush/dusk-cinnamoroll.png",
@@ -932,9 +925,6 @@ internal static class VisualReferenceBaseline
             "assets/floating-plush/dusk-spring.png",
             "assets/floating-plush/dusk-tram.png",
             "assets/floating-plush/dusk-winter.png",
-            "assets/floating-plush/floating-plush-cinnamoroll-reference.png",
-            "assets/floating-plush/floating-plush-kuromi-reference.png",
-            "assets/floating-plush/floating-plush-mymelody-reference.png",
             "src/MinminCountdown.Core/DateDisplay.cs",
             "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
             "src/MinminCountdown.Core/DesktopWorkspace.cs",
@@ -953,6 +943,7 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/FloatingWindow.Personal.cs",
             "src/MinminCountdown/SegmentIndicator.cs",
             "src/MinminCountdown/SharedMenuStyles.cs",
+            "src/MinminCountdown/SharedMenuStyles.xaml",
             "src/MinminCountdown/FloatingWindow.Notes.cs",
             "src/MinminCountdown/FloatingWindow.ScrollContext.cs",
             "src/MinminCountdown/FloatingWindow.xaml",

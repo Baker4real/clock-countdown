@@ -4598,8 +4598,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             else
             {
                 Grid.SetRow(CountdownEditorSurface, 3);
-                var listIndex = CountdownWorkspaceBody.Children.IndexOf(CountdownListRegion);
-                MoveChild(CountdownEditorSurface, CountdownWorkspaceBody, listIndex >= 0 ? listIndex : null);
+                MoveChildBefore(CountdownEditorSurface, CountdownWorkspaceBody, CountdownListRegion);
                 CountdownEditorSurface.Margin = new Thickness(0);
                 CountdownInlineEditingBanner.Visibility = Visibility.Collapsed;
             }
@@ -4611,8 +4610,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             CountdownEditorCard.Margin = new Thickness(0, 8, 0, 8);
             CountdownInlineEditingBanner.Visibility = Visibility.Collapsed;
             Grid.SetRow(CountdownEditorSurface, 3);
-            var listIndex = CountdownWorkspaceBody.Children.IndexOf(CountdownListRegion);
-            MoveChild(CountdownEditorSurface, CountdownWorkspaceBody, listIndex >= 0 ? listIndex : null);
+            MoveChildBefore(CountdownEditorSurface, CountdownWorkspaceBody, CountdownListRegion);
             Grid.SetColumn(MainCountdownTimeFields, 0);
             MoveChild(MainCountdownTimeFields, MainCountdownTimeTagRow, 0);
             CountdownTime.ClearValue(HeightProperty);
@@ -4638,6 +4636,24 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         UpdateCountdownListHeight();
+    }
+
+    // 将编辑器锚定到列表控件之前，避免 child 已在 anchor 之前时按移除前的 anchorIndex 触发奇偶次序翻转。
+    private static void MoveChildBefore(FrameworkElement child, Panel target, FrameworkElement anchor)
+    {
+        var anchorIndex = target.Children.IndexOf(anchor);
+        if (anchorIndex < 0)
+        {
+            MoveChild(child, target);
+            return;
+        }
+
+        if (ReferenceEquals(child.Parent, target) && target.Children.IndexOf(child) < anchorIndex)
+        {
+            return;
+        }
+
+        MoveChild(child, target, anchorIndex);
     }
 
     private static void MoveChild(FrameworkElement child, Panel target, int? insertIndex = null)
@@ -4759,8 +4775,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         else
         {
             Grid.SetRow(NoteEditorCard, 3);
-            var listIndex = NotesWorkspaceBody.Children.IndexOf(NotesListCard);
-            MoveChild(NoteEditorCard, NotesWorkspaceBody, listIndex >= 0 ? listIndex : null);
+            MoveChildBefore(NoteEditorCard, NotesWorkspaceBody, NotesListCard);
             NoteEditorCard.Margin = new Thickness(0);
             NoteInlineEditingBanner.Visibility = Visibility.Collapsed;
         }

@@ -304,11 +304,11 @@ internal static class CrossWindowVisualParityScenario
         var retiredPayloadRelativePaths = new[]
         {
             Path.Combine("assets", "floating-plush", "component-day-outer-shell.png"),
-            Path.Combine("assets", "floating-plush", "component-day-header.png"),
+            Path.Combine("assets", "floating-plush", "component-day-header-blank.png"),
             Path.Combine("assets", "floating-plush", "component-day-mascots.png"),
-            Path.Combine("assets", "floating-plush", "component-day-card-frame.png"),
-            Path.Combine("assets", "main-decoration", "main-countdown-scene-day.png"),
-            Path.Combine("assets", "main-decoration", "main-notes-scene-day.png")
+            Path.Combine("assets", "floating-plush", "component-day-card-blank.png"),
+            Path.Combine("assets", "main-decorations", "main-countdown-scene-day.png"),
+            Path.Combine("assets", "main-decorations", "main-notes-scene-day.png")
         };
         foreach (var rel in retiredPayloadRelativePaths)
         {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-12-12-v101",
+  "baselineVersion": "2026-12-16-v102",
   "captureKind": "actual-wpf-floating-window",
   "canvas": {
     "width": 520,
@@ -9,35 +9,43 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "07025BCFCF1E1E8CC8B27C3207ECC203F43FFEDB6A756AF75B64022C99C5BD1A",
+    "aggregateSha256": "D7CE52149E9580EC966D8EC94CFB1871736B5C225988D1D30AAF0AC7674C1FFE",
     "files": [
       {
-        "path": "assets/floating-plush/component-day-card-blank.png",
-        "sha256": "253EF68502B1F798E37DDF02BF17F9BEE08D818B8AEE76EA287A4403226FB1C8"
+        "path": "assets/floating-plush/dusk-autumn.png",
+        "sha256": "9DA17C544A91F2180E1CB7184EE9E4B3322032FA5A734C5E8A36B4C0C1CD906B"
       },
       {
-        "path": "assets/floating-plush/component-day-header-blank.png",
-        "sha256": "CE6DC0F627243A465CB8FBAB908134B2830BF1CB8E1A46C1732848B142B507CC"
+        "path": "assets/floating-plush/dusk-bay.png",
+        "sha256": "808EF34D0870D01D9B761053437A80051FCFE733D38B9B214D22FB6C2091E8F0"
       },
       {
-        "path": "assets/floating-plush/component-day-mascots.png",
-        "sha256": "D000285BFFC2CBCF3411C11407FF691E531A8602E9D3E8F3FD68EBFC4ADC0726"
+        "path": "assets/floating-plush/dusk-cinnamoroll.png",
+        "sha256": "171CE4A557DB8104C8BA2BDDD56511F15B3176AC38266C654F751B6B9FBE1A70"
       },
       {
-        "path": "assets/floating-plush/component-day-outer-shell.png",
-        "sha256": "85CE58D4A7BB5B353499E3C17AEAB95AA408EB7DF55E7E2E3D34FA6DA96402EE"
+        "path": "assets/floating-plush/dusk-kuromi.png",
+        "sha256": "8072763B55D3A084737E21EB2F0E42418647CBB68930145F7D7F010D7EFF1ACE"
       },
       {
-        "path": "assets/floating-plush/floating-plush-cinnamoroll-reference.png",
-        "sha256": "9B4E007395F1AF3B20E2EC492C22C8A4FB1F205473A2AD16AFD71F457B44E6B9"
+        "path": "assets/floating-plush/dusk-mymelody.png",
+        "sha256": "D83B9A3E2DDD476EA81229C49EF7073E98FDE9F9A3791AB6C6B27ADD9F0CB5CD"
       },
       {
-        "path": "assets/floating-plush/floating-plush-kuromi-reference.png",
-        "sha256": "52D0814F2A764EE1262F8919FE70BD535CC14BAFC399295532AAEEFA352384DC"
+        "path": "assets/floating-plush/dusk-petals.png",
+        "sha256": "E122FCE5951057F53F6F122D8DBE5C811494588C38F2F9B502D0CA9092FE7AEE"
       },
       {
-        "path": "assets/floating-plush/floating-plush-mymelody-reference.png",
-        "sha256": "54F7C2EB62D48783D5977CF68AA795757EC891BE96298351D88784866ED98B07"
+        "path": "assets/floating-plush/dusk-spring.png",
+        "sha256": "6A617ACCAC7F37D3B5B26E1A43EEEEB2A7499054E2EF7ABFCC46605674A88096"
+      },
+      {
+        "path": "assets/floating-plush/dusk-tram.png",
+        "sha256": "0BAC02D6C79E8E40B7184F205BEC9939894C23BE168C066B9846EB8DA2438362"
+      },
+      {
+        "path": "assets/floating-plush/dusk-winter.png",
+        "sha256": "50B59077A7C0C0473CF7E279A1EAD6CA34D3EB760BCE6840A85B7DBE5FB5D386"
       },
       {
         "path": "src/MinminCountdown.Core/DateDisplay.cs",
@@ -45,11 +53,11 @@
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
-        "sha256": "DADB85308CCFBB9A0287FAC97C65B834F6B5AB7152FC74735C087A54C375FFDE"
+        "sha256": "82A4CA7984067B5DD78922190775ECBC064CE44AF3DDE64CF78A692F3C098CAE"
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.cs",
-        "sha256": "116D65B3206F3D5C057FDCA81774B49DD1A758A73F0D2B075E17348D0035F84D"
+        "sha256": "B8AC4E97CA36BD91EEFA901A5E512D1F8649BFA5D95205110D74C153A348B1C3"
       },
       {
         "path": "src/MinminCountdown.Core/DomainLogic.cs",
@@ -57,7 +65,7 @@
       },
       {
         "path": "src/MinminCountdown.Core/FloatingCountdownProjection.cs",
-        "sha256": "D01B64A4E2FEBEFCF251081D928D551A37B4A03D4C17A0D15C79FED3434155BB"
+        "sha256": "C3DCD5D59FA3E5EB6C0036E06FC83D59E3F43AF58B8D88F082DE18A6636529FD"
       },
       {
         "path": "src/MinminCountdown.Core/NoteOrdering.cs",
@@ -65,11 +73,11 @@
       },
       {
         "path": "src/MinminCountdown/App.xaml",
-        "sha256": "C0C943712349C919E9D4ED0646C053E88259BD7D968C6DCCFE95B5DA011B0405"
+        "sha256": "4BC7EF0A18832A5B4ABC7A57157996625B6440A4144ECB28A0DA7DCC814CF1E5"
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
-        "sha256": "139C2FD666F05AECAD32587B8754E38FA44613BD2A0E4E70FE837CFB9631C4E2"
+        "sha256": "B3DFD39A8548356FFABFA97F774B7809E1A67A12D6D3CCF92852886CC4F37373"
       },
       {
         "path": "src/MinminCountdown/DeleteUndoOffer.cs",
@@ -77,35 +85,67 @@
       },
       {
         "path": "src/MinminCountdown/FloatingBottomStatus.cs",
-        "sha256": "F763F3E0C9B7938BC68708E41CDFEA02A1ED2CD77EB75FBFC543FF82FCC3A5DD"
+        "sha256": "C6471050BB23BEB0481A2A40DBE9EAD303500BA6B76E0791E2D81C897FAF5683"
+      },
+      {
+        "path": "src/MinminCountdown/FloatingCoastLight.cs",
+        "sha256": "6A7BCE335269A347129459B94E2751D7321878B2B318CE8AAE7E0AB66EC33089"
+      },
+      {
+        "path": "src/MinminCountdown/FloatingCoastSeason.cs",
+        "sha256": "B4D61913FDA467459DB65CAB5F64CE531603785170E6E34672BB86FB0D6BDFD0"
+      },
+      {
+        "path": "src/MinminCountdown/FloatingWindow.Arrival.cs",
+        "sha256": "AD422AFFA5612870D5E1BF930A026A34F9AD710A365AA32561A343734BB92306"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Countdowns.cs",
-        "sha256": "9E2B8185FC43B309F9A349DD3AF4A2FA371E2CEDC51B00AB2E8DFB9215ADA20A"
+        "sha256": "59C816D9FEBFDF8E3DE97E19031ADC1FB0847C30BE1587EFDA09B34BB22C027A"
+      },
+      {
+        "path": "src/MinminCountdown/FloatingWindow.Dusk.cs",
+        "sha256": "0211CBF9B9651EE7181FE70EA95DBEC31548DA8977EEA6E980041A45AFD51D20"
+      },
+      {
+        "path": "src/MinminCountdown/FloatingWindow.Personal.cs",
+        "sha256": "7DD5292A09B597C94B4AB38F870EEDC428C12D6E7C42C941390335B36D215264"
+      },
+      {
+        "path": "src/MinminCountdown/SegmentIndicator.cs",
+        "sha256": "40E5E83EFF66AF69FC26314731214FC62A1B5C4E3B56674143540A081632EFEB"
+      },
+      {
+        "path": "src/MinminCountdown/SharedMenuStyles.cs",
+        "sha256": "08B23B64A231D11432300D489272DF4942CD5D4A908EC975858EEC2395EE80DC"
+      },
+      {
+        "path": "src/MinminCountdown/SharedMenuStyles.xaml",
+        "sha256": "674510B9ED755AE33E6A54E1CC7A2CB464C838ECFC470A8B5BB08BFB00A9BB66"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Notes.cs",
-        "sha256": "3636C867B46A788F737228871E1F0F54402F6E0D1A48E49031FF5A0FB9FC328B"
+        "sha256": "5FBBE9EA89958D0E76CFE7927BE7E9078C800F68CAB93F40034A3D8B49C4F4FC"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.ScrollContext.cs",
-        "sha256": "36CEC5AB468E0DDB0B20C2F3842F524584BC8F52C1226ADF5B2EE05E4A87759A"
+        "sha256": "6F7475282724B5DA2FBBD5741A2BDF596FE80576304EEFAE2D10EE2C13E2F352"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml",
-        "sha256": "9F47CC5FD69C5E05DAB9D5C552D3C0C49A00D653FA00E697CB485E389ADF5659"
+        "sha256": "03EE7900AB004AF3FB063B0812FD29A4741E301117D0704D96352772A91E96C9"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml.cs",
-        "sha256": "0B30B2EA9C07A3D18C47F1DFEF787DDC915B150AD2D54CA9AEA1B32DCE1835EC"
+        "sha256": "57B4E965530ACC66582B3C286DA680E02FF255B6F85933FF7830B459DB557330"
       },
       {
         "path": "src/MinminCountdown/HolidayCalendar.cs",
-        "sha256": "92A78F07B62128391940EFE96C8D3F6B6949DC815898B5AD51159B81C97FE75B"
+        "sha256": "770728E391AC468EFDE44BDA525C0D92AAB34B366E66093C2EB46F581C420ED1"
       },
       {
         "path": "src/MinminCountdown/MinminCountdown.csproj",
-        "sha256": "57C496354FCC09726E1F64B6A640A39E01643CCFEED69B88C7B8011BFE221F46"
+        "sha256": "883B2518C59734FFF25D0D95A8EBC128B7B3379703C795561B0FE65917920169"
       },
       {
         "path": "src/MinminCountdown.WindowVerification/MinminCountdown.WindowVerification.csproj",
@@ -113,7 +153,7 @@
       },
       {
         "path": "src/MinminCountdown/MotionBehavior.cs",
-        "sha256": "6B8238A179D239D65A81B3CA1FC909752D948110E1FCAA2F1B26849290ABBA62"
+        "sha256": "EB970276A4D716926499CEB5F48385557EABD6F7AC207EADD7D710D573282AE7"
       },
       {
         "path": "src/MinminCountdown/NoteCompletionExit.cs",
@@ -125,13 +165,13 @@
       },
       {
         "path": "src/MinminCountdown/UiControls.cs",
-        "sha256": "AF3CDDB73419FC70F8E6F7F0D699D336674D9F7E1B534B1FC3B7F7B2F11A19FB"
+        "sha256": "4669E1C7E5DB8C54808D273171E84EF32FE8A53B0AB1D80FDC80C0A8769B5572"
       }
     ]
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "D9D7EBFDD90484A1733EB2A5D447B52DF423712A1B3AD46D26D07AB82BD1EAB7",
+    "sha256": "DBE2A826DC2062CF48FC168DE4F66FDF251B122917BE391A938A29308E4E5CFD",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -151,10 +191,10 @@
         "theme": "Day",
         "topCaptureId": "long-notes-day-top",
         "bottomCaptureId": "long-notes-day-bottom",
-        "maxAbsoluteChannelDelta": 237,
-        "meanAbsoluteError": 4.782353,
-        "rootMeanSquareError": 27.489289,
-        "changedPixelCount": 37726
+        "maxAbsoluteChannelDelta": 223,
+        "meanAbsoluteError": 7.210325,
+        "rootMeanSquareError": 31.459557,
+        "changedPixelCount": 22402
       }
     ]
   },
@@ -164,10 +204,10 @@
       "scenario": "floating-countdowns-baseline",
       "theme": "Day",
       "state": "Baseline",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-12-v101/floating-countdowns-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-16-v102/floating-countdowns-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "BB9BF68EFB35FE18B9055260F2267E2B3D99F0499377FE0B87310F2B7085CDD9",
+      "pngSha256": "5F2AB9C2F3B35D485212C144A7346F935D27F3A85397AF4B4CFE040A9C9170E5",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "B5DECF9D636E640D8DF8CD975F24C2E5BE307724EC69352FBDFDE3C3C432E343",
@@ -185,18 +225,18 @@
         "algorithm": "BGRA8 alpha scan",
         "minimum": 0,
         "maximum": 255,
-        "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 49986,
-        "opaquePixelCount": 152814
+        "transparentPixelCount": 21694,
+        "nonOpaquePixelCount": 38993,
+        "opaquePixelCount": 163807
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
         "alphaThreshold": 32,
-        "x": 7,
-        "y": 4,
-        "width": 513,
-        "height": 360,
-        "pixelCount": 154216
+        "x": 5,
+        "y": 1,
+        "width": 510,
+        "height": 382,
+        "pixelCount": 172618
       },
       "comparison": {
         "maxAbsoluteChannelDelta": 0,
@@ -210,10 +250,10 @@
       "scenario": "floating-workday-complete",
       "theme": "Day",
       "state": "Complete",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-12-v101/floating-workday-complete-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-16-v102/floating-workday-complete-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "7B40A4D843C52426D7CAF42BA6BE06EF147925A7BB8667423041CC0392F47D06",
+      "pngSha256": "5A648425304EDA8B8CC1DE0BDEEE6D4E5BD8B4604EB29F0921C07F6CCE8FEBC0",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
         "sha256": "393AB52B4F7AA096BC450F9566BE48B012856EA7C8F9A5F1923D07B74E93D773",
@@ -231,18 +271,18 @@
         "algorithm": "BGRA8 alpha scan",
         "minimum": 0,
         "maximum": 255,
-        "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 49986,
-        "opaquePixelCount": 152814
+        "transparentPixelCount": 21694,
+        "nonOpaquePixelCount": 38993,
+        "opaquePixelCount": 163807
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
         "alphaThreshold": 32,
-        "x": 7,
-        "y": 4,
-        "width": 513,
-        "height": 360,
-        "pixelCount": 154216
+        "x": 5,
+        "y": 1,
+        "width": 510,
+        "height": 382,
+        "pixelCount": 172618
       },
       "comparison": {
         "maxAbsoluteChannelDelta": 0,
@@ -256,20 +296,20 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Top",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-12-v101/long-notes-day-top.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-16-v102/long-notes-day-top.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "201D848A3488173097A5B2E74E3BE938ADA6276B6AE22858361E68995BE7009D",
+      "pngSha256": "7BE521B76B65935860021BB6C0FA08DFF01FBDF1331ABB19897D7DBC612A8269",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
-        "sha256": "D01DEAFBDB9E8D287BD384B1B54E2E1A49FF7B8F89A3426C685DF891DCB4EFB4",
+        "sha256": "F163E214FCEC9159257974616123914C279F615A87C2387346E9E4E71C2F07EC",
         "theme": "Day",
         "workspace": "Notes",
         "noteId": "reference-note-6",
         "noteTextSha256": "EDD146B6B25D26BD5A0BC7964B73DAAD9544C3EC194275D126E1768BFD5982C3",
         "viewportState": "Top",
         "verticalOffset": 0,
-        "scrollableHeight": 1079.79,
+        "scrollableHeight": 1102.33,
         "firstVisibleAnchor": "reference-note-6:中段锚点6：这是一条没有",
         "lastVisibleAnchor": "reference-note-6:的末尾校验文字，尾锚点。"
       },
@@ -277,18 +317,18 @@
         "algorithm": "BGRA8 alpha scan",
         "minimum": 0,
         "maximum": 255,
-        "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 49986,
-        "opaquePixelCount": 152814
+        "transparentPixelCount": 21694,
+        "nonOpaquePixelCount": 39341,
+        "opaquePixelCount": 163459
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
         "alphaThreshold": 32,
-        "x": 7,
-        "y": 4,
-        "width": 513,
-        "height": 360,
-        "pixelCount": 154216
+        "x": 5,
+        "y": 1,
+        "width": 510,
+        "height": 382,
+        "pixelCount": 172618
       },
       "comparison": {
         "maxAbsoluteChannelDelta": 0,
@@ -302,20 +342,20 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Bottom",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-12-v101/long-notes-day-bottom.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-16-v102/long-notes-day-bottom.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "74165815F21976C05720C10EDEFEB6BF049B937A4727C1134A49D88F2220C821",
+      "pngSha256": "961213A8D1C3467D203920946A3D072653A42A18642FB3A745F9B3D0D3AAF63C",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
-        "sha256": "B70CECA2C3438C4F89662399708014C3C5AC95C5CD42B9EBD53DE657348A3016",
+        "sha256": "EE65D034FC8F8491C4266E3B26D045F7029C2722608A6317E8B5EB6B82389E3E",
         "theme": "Day",
         "workspace": "Notes",
         "noteId": "reference-note-1",
         "noteTextSha256": "F5F77918BA836A251A5CC842AA8FC6BE8AA2DE0F0EC7C35A4E0D97689E18ED52",
         "viewportState": "Bottom",
-        "verticalOffset": 1079.79,
-        "scrollableHeight": 1079.79,
+        "verticalOffset": 1102.33,
+        "scrollableHeight": 1102.33,
         "firstVisibleAnchor": "reference-note-1:首锚点：这是一条没有手工",
         "lastVisibleAnchor": "reference-note-1:号 1 的末尾校验文字。"
       },
@@ -323,18 +363,18 @@
         "algorithm": "BGRA8 alpha scan",
         "minimum": 0,
         "maximum": 255,
-        "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 49986,
-        "opaquePixelCount": 152814
+        "transparentPixelCount": 21694,
+        "nonOpaquePixelCount": 39341,
+        "opaquePixelCount": 163459
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
         "alphaThreshold": 32,
-        "x": 7,
-        "y": 4,
-        "width": 513,
-        "height": 360,
-        "pixelCount": 154216
+        "x": 5,
+        "y": 1,
+        "width": 510,
+        "height": 382,
+        "pixelCount": 172618
       },
       "comparison": {
         "maxAbsoluteChannelDelta": 0,
@@ -348,20 +388,20 @@
       "scenario": "notes-search-expanded",
       "theme": "Day",
       "state": "Expanded",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-12-v101/notes-search-expanded-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-16-v102/notes-search-expanded-day.png",
       "width": 520,
       "height": 390,
-      "pngSha256": "C7DA04D2CCD583F982CF3BB5C0F4865A0222B05E4082FB15A7D25AB69E492F75",
+      "pngSha256": "D258DAB03B7C159B75B633564B93E31FD7B0F2FF848E1E023F882B8A12EF7A57",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 floating capture state",
-        "sha256": "047B98E934A58F87DBBE2DF0E9DB59BD8381E6025E4872AB835253E22BC583B0",
+        "sha256": "E4F15A83586C493ED7899FB3CD668DABA5BC627CB22BD4E8F474C8764656A431",
         "theme": "Day",
         "workspace": "Notes",
         "noteId": "",
         "noteTextSha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
         "viewportState": "Expanded",
         "verticalOffset": 0,
-        "scrollableHeight": 1123.79,
+        "scrollableHeight": 1146.33,
         "firstVisibleAnchor": "search-expanded",
         "lastVisibleAnchor": "search-expanded"
       },
@@ -369,18 +409,18 @@
         "algorithm": "BGRA8 alpha scan",
         "minimum": 0,
         "maximum": 255,
-        "transparentPixelCount": 45820,
-        "nonOpaquePixelCount": 49986,
-        "opaquePixelCount": 152814
+        "transparentPixelCount": 21694,
+        "nonOpaquePixelCount": 39341,
+        "opaquePixelCount": 163459
       },
       "contentRoi": {
         "algorithm": "minimal bounding rectangle of pixels with alpha > 32",
         "alphaThreshold": 32,
-        "x": 7,
-        "y": 4,
-        "width": 513,
-        "height": 360,
-        "pixelCount": 154216
+        "x": 5,
+        "y": 1,
+        "width": 510,
+        "height": 382,
+        "pixelCount": 172618
       },
       "comparison": {
         "maxAbsoluteChannelDelta": 0,

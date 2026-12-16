@@ -99,6 +99,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void SelectNoteRow(Border row, ModifierKeys modifiers, bool animateBanner = false)
     {
+        if (_reminderSourceNoteId is not null)
+        {
+            _reminderSourceNoteId = null;
+            _reminderSourceNoteWasCompleted = false;
+        }
+
         var id = (string)row.Tag;
         var rows = VisibleNoteSelectionRows();
         if (modifiers.HasFlag(ModifierKeys.Shift) && _noteSelectionAnchor is not null)
@@ -395,6 +401,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string? _renderedNoteRevealId;
     private string? _reminderSourceCountdownId;
     private string? _reminderSourceNoteId;
+    private bool _reminderSourceNoteWasCompleted;
+    private bool _openingReminderSource;
+    private DesktopWorkspaceFilter _lastRenderedFilter = DesktopWorkspaceFilter.Empty;
     private string? _countdownRenderSignature;
     private string? _countdownTagRenderSignature;
     private string? _tagPickersRenderSignature;
@@ -831,9 +840,18 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     internal void ShowWorkspaceFromPointer(WorkspaceKind workspace) =>
         ShowWorkspaceCore(workspace, immediateIndicator: false, pointerInitiated: true);
 
-    private void ShowWorkspaceCore(WorkspaceKind workspace, bool immediateIndicator, bool pointerInitiated)
+    private void ShowWorkspaceCore(
+        WorkspaceKind workspace,
+        bool immediateIndicator,
+        bool pointerInitiated,
+        bool preserveReminderSourceReveal = false)
     {
         var workspaceChanged = _workspace != workspace;
+        if (workspaceChanged && !preserveReminderSourceReveal)
+        {
+            ClearReminderSourceReveal();
+        }
+
         var previousWorkspacePanel = _workspace == WorkspaceKind.Countdowns
             ? CountdownWorkspace
             : NotesWorkspace;
@@ -874,7 +892,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             showCountdowns ? WorkspaceEntryDirection.Backward : WorkspaceEntryDirection.Forward,
             immediate: !pointerInitiated || !workspaceChanged);
 
-        if (workspaceChanged && IsVisible && (hadFocusInPreviousWorkspace || hadFocusInWindow || IsActive))
+        if (!preserveReminderSourceReveal &&
+            workspaceChanged &&
+            IsVisible &&
+            (hadFocusInPreviousWorkspace || hadFocusInWindow || IsActive))
         {
             RestoreWorkspaceFocusAfterSwitch(workspace, hadFocusInPreviousWorkspace);
         }
@@ -1126,6 +1147,23 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             ? OpenCountdownReminderSource(sourceId)
             : OpenNoteReminderSource(sourceId);
 
+    private void ClearReminderSourceReveal()
+    {
+        _reminderSourceCountdownId = null;
+        _reminderSourceNoteId = null;
+        _reminderSourceNoteWasCompleted = false;
+    }
+
+    private static bool AreFiltersEqual(DesktopWorkspaceFilter left, DesktopWorkspaceFilter right) =>
+        left.MatchMode == right.MatchMode &&
+        left.UntaggedOnly == right.UntaggedOnly &&
+        left.CountdownStatus == right.CountdownStatus &&
+        left.NoteStatus == right.NoteStatus &&
+        string.Equals(left.NoteSearch, right.NoteSearch, StringComparison.Ordinal) &&
+        string.Equals(left.NoteDate, right.NoteDate, StringComparison.Ordinal) &&
+        left.UndatedNotesOnly == right.UndatedNotesOnly &&
+        left.SelectedTagIds.SequenceEqual(right.SelectedTagIds, StringComparer.OrdinalIgnoreCase);
+
     private bool OpenNoteReminderSource(string noteId)
     {
         var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(candidate =>
@@ -1135,10 +1173,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return false;
         }
 
-        _reminderSourceNoteId = note.Id;
+        _openingReminderSource = true;
         try
         {
-            ShowWorkspace(WorkspaceKind.Notes);
+            _reminderSourceCountdownId = null;
+            _reminderSourceNoteId = note.Id;
+            _reminderSourceNoteWasCompleted = note.IsCompleted;
+            ShowWorkspaceCore(
+                WorkspaceKind.Notes,
+                immediateIndicator: false,
+                pointerInitiated: false,
+                preserveReminderSourceReveal: true);
             if (!IsVisible)
             {
                 Show();
@@ -1161,13 +1206,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
             if (_noteSourceFocusTargets.TryGetValue(note.Id, out var focusTarget))
             {
+                FocusManager.SetFocusedElement(this, focusTarget);
+                focusTarget.Focus();
                 Keyboard.Focus(focusTarget);
             }
             return true;
         }
         finally
         {
-            _reminderSourceNoteId = null;
+            _openingReminderSource = false;
         }
     }
 
@@ -1180,10 +1227,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return false;
         }
 
-        _reminderSourceCountdownId = countdown.Id;
+        _openingReminderSource = true;
         try
         {
-            ShowWorkspace(WorkspaceKind.Countdowns);
+            _reminderSourceNoteId = null;
+            _reminderSourceNoteWasCompleted = false;
+            _reminderSourceCountdownId = countdown.Id;
+            ShowWorkspaceCore(
+                WorkspaceKind.Countdowns,
+                immediateIndicator: false,
+                pointerInitiated: false,
+                preserveReminderSourceReveal: true);
             if (!IsVisible)
             {
                 Show();
@@ -1196,18 +1250,22 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             Activate();
             if (_countdownSourceRows.TryGetValue(countdown.Id, out var row))
             {
+                UpdateLayout();
                 row.BringIntoView();
+                UpdateLayout();
             }
 
             if (_countdownSourceFocusTargets.TryGetValue(countdown.Id, out var focusTarget))
             {
+                FocusManager.SetFocusedElement(this, focusTarget);
+                focusTarget.Focus();
                 Keyboard.Focus(focusTarget);
             }
             return true;
         }
         finally
         {
-            _reminderSourceCountdownId = null;
+            _openingReminderSource = false;
         }
     }
 
@@ -2001,6 +2059,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         _needsRefresh = false;
         var snapshot = _desktopWorkspace.Snapshot;
+        if (!_openingReminderSource && !AreFiltersEqual(snapshot.Filter, _lastRenderedFilter))
+        {
+            ClearReminderSourceReveal();
+        }
+        _lastRenderedFilter = snapshot.Filter;
         var tagSignature = BuildTagRenderSignature(snapshot.Settings.Tags);
         if (!string.Equals(tagSignature, _tagPickersRenderSignature, StringComparison.Ordinal))
         {
@@ -2055,6 +2118,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         var snapshot = _desktopWorkspace.Snapshot;
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
+        if (_reminderSourceCountdownId is not null &&
+            !snapshot.Settings.Countdowns.Any(countdown =>
+                string.Equals(countdown.Id, _reminderSourceCountdownId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _reminderSourceCountdownId = null;
+        }
+
         var visibleIds = snapshot.VisibleCountdowns
             .Select(static countdown => countdown.Id)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -2068,8 +2138,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                         _reminderSourceCountdownId,
                         StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-        SetRecordCountText(RecordCountText, $"{records.Count} 个倒计时");
-        var signature = string.Join(
+        SetRecordCountText(RecordCountText, $"{snapshot.VisibleCountdowns.Count} 个倒计时");
+        var signature = $"{_reminderSourceCountdownId ?? string.Empty}||" + string.Join(
             "|",
             records.Select(record =>
                 $"{record.Id}:{record.Name}:{record.TargetUtc.UtcTicks}:{string.Join(',', record.TagIds)}:{record.TargetUtc > effectiveNowUtc}:{snapshot.Settings.Preferences.DisplayPrecision}"));
@@ -2158,6 +2228,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
+        var focusedRevealedCountdownId =
+            _reminderSourceCountdownId is not null &&
+            Keyboard.FocusedElement is Button { Tag: string focusedId } &&
+            string.Equals(focusedId, _reminderSourceCountdownId, StringComparison.OrdinalIgnoreCase) &&
+            _countdownSourceFocusTargets.TryGetValue(focusedId, out var focusedEditButton) &&
+            ReferenceEquals(Keyboard.FocusedElement, focusedEditButton)
+                ? focusedId
+                : null;
         var (hadInlineFocus, previousInlineFocused) = DetachInlineCountdownEditorBeforeClear();
         CountdownRowsWereRebuiltForValidation = true;
         CountdownRowRebuildGenerationForValidation++;
@@ -2364,6 +2442,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     StringComparison.OrdinalIgnoreCase))
             {
                 card.BorderThickness = new Thickness(2);
+                card.Padding = new Thickness(22, 5, 10, 5);
                 card.SetResourceReference(Border.BorderBrushProperty, "ActiveBrush");
                 UiAccessibility.Name(card, $"当前提醒来源倒计时：{record.Name}");
             }
@@ -2372,6 +2451,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         ReattachInlineCountdownEditorAfterRebuild(hadInlineFocus, previousInlineFocused);
+        if (!hadInlineFocus &&
+            focusedRevealedCountdownId is not null &&
+            _countdownSourceFocusTargets.TryGetValue(focusedRevealedCountdownId, out var restoredEdit))
+        {
+            FocusManager.SetFocusedElement(this, restoredEdit);
+            restoredEdit.Focus();
+            Keyboard.Focus(restoredEdit);
+        }
     }
 
     private (bool HadFocusInEditor, IInputElement? PreviousFocused) DetachInlineCountdownEditorBeforeClear()
@@ -2476,6 +2563,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var snapshot = _desktopWorkspace.Snapshot;
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
         _lastRenderedNoteMinuteUtc = effectiveNowUtc.UtcDateTime.Ticks / TimeSpan.TicksPerMinute;
+        if (_reminderSourceNoteId is not null)
+        {
+            var revealedNote = snapshot.AllNotes.FirstOrDefault(note =>
+                string.Equals(note.Id, _reminderSourceNoteId, StringComparison.OrdinalIgnoreCase));
+            if (revealedNote is null || (!_reminderSourceNoteWasCompleted && revealedNote.IsCompleted))
+            {
+                _reminderSourceNoteId = null;
+                _reminderSourceNoteWasCompleted = false;
+            }
+        }
+
         var visibleIds = snapshot.VisibleNotes
             .Select(static note => note.Id)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -2531,23 +2629,32 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _noteSourceFocusTargets.Clear();
         _noteReminderSummaryTexts.Clear();
         _noteDateRefreshers.Clear();
+        var visibleActiveCount = snapshot.VisibleNotes.Count(note => !note.IsCompleted);
+        var visibleCompletedCount = snapshot.VisibleNotes.Count - visibleActiveCount;
         var active = records.Where(note => !note.IsCompleted).ToArray();
         var completed = records.Where(note => note.IsCompleted).ToArray();
         var revealNoteId = _reminderSourceNoteId;
         var revealCompleted = revealNoteId is not null &&
             completed.Any(note =>
                 string.Equals(note.Id, revealNoteId, StringComparison.OrdinalIgnoreCase));
-        SetRecordCountText(RecordCountText, $"{active.Length} 个待办");
+        SetRecordCountText(RecordCountText, $"{visibleActiveCount} 个待办");
         AddNotesGroupedByDay(ActiveNoteRows, active, isCompleted: false, effectiveNowUtc, revealNoteId);
         AddNotesGroupedByDay(CompletedNoteRows, completed, isCompleted: true, effectiveNowUtc, revealNoteId);
-        var activeCountText = active.Length.ToString(CultureInfo.InvariantCulture);
-        var completedCountText = completed.Length.ToString(CultureInfo.InvariantCulture);
+        var activeCountText = visibleActiveCount.ToString(CultureInfo.InvariantCulture);
+        var completedCountText = visibleCompletedCount.ToString(CultureInfo.InvariantCulture);
         var countsChanged = ActiveNotesCount.Text != activeCountText ||
             CompletedNotesCount.Text != completedCountText;
         ActiveNotesCount.Text = activeCountText;
         CompletedNotesCount.Text = completedCountText;
         var showCompleted = revealNoteId is not null ? revealCompleted : _completedSegmentSelected;
-        ApplyNotesSegmentState(showCompleted, active.Length, completed.Length, countsChanged, animateStatusReveal);
+        ApplyNotesSegmentState(
+            showCompleted,
+            visibleActiveCount,
+            visibleCompletedCount,
+            hasActiveRows: active.Length > 0,
+            hasCompletedRows: completed.Length > 0,
+            countsChanged,
+            animateStatusReveal);
 
         var showEmpty = (showCompleted ? completed.Length : active.Length) == 0;
         var isFirstUse = snapshot.Settings.Notes.Count == 0;
@@ -2606,6 +2713,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void SelectNotesSegment(bool showCompleted, bool animate = false)
     {
+        ClearReminderSourceReveal();
         _completedSegmentSelected = showCompleted;
         RenderNotes(animateStatusReveal: animate);
     }
@@ -2614,6 +2722,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         bool showCompleted,
         int activeCount,
         int completedCount,
+        bool hasActiveRows,
+        bool hasCompletedRows,
         bool countsChanged,
         bool animateReveal)
     {
@@ -2623,11 +2733,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         UpdateNotesSegmentIndicator(showCompleted, immediate: countsChanged);
         HeightRevealMotion.SetExpanded(
             ActiveNoteRowsReveal,
-            !showCompleted && activeCount > 0,
+            !showCompleted && hasActiveRows,
             immediate: !animateReveal);
         HeightRevealMotion.SetExpanded(
             CompletedNoteRowsReveal,
-            showCompleted && completedCount > 0,
+            showCompleted && hasCompletedRows,
             immediate: !animateReveal);
         SetNoteStatusSegmentState(ActiveNotesSegment, "未完成", activeCount);
         SetNoteStatusSegmentState(CompletedNotesSegment, "已完成", completedCount);
@@ -2719,6 +2829,26 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 isExpanded);
             DisclosureMotion.Bind(sectionToggle, animate =>
             {
+                if (_reminderSourceNoteId is not null)
+                {
+                    var wasTemporarilyExpanded =
+                        _collapsedNoteDateSections.Contains(sectionKey) &&
+                        sectionRows.Visibility == Visibility.Visible;
+                    _reminderSourceNoteId = null;
+                    _reminderSourceNoteWasCompleted = false;
+                    if (!wasTemporarilyExpanded)
+                    {
+                        var toggledExpand = _collapsedNoteDateSections.Remove(sectionKey);
+                        if (!toggledExpand)
+                        {
+                            _collapsedNoteDateSections.Add(sectionKey);
+                        }
+                    }
+
+                    RenderNotes();
+                    return;
+                }
+
                 var expand = _collapsedNoteDateSections.Remove(sectionKey);
                 if (!expand)
                 {
@@ -3375,6 +3505,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _lastCountdownCommitTick = Environment.TickCount64;
         SetMessage(StatusText, "倒计时已保存。", false);
         ResetCountdownEditor();
+        if (_reminderSourceCountdownId is not null)
+        {
+            _reminderSourceCountdownId = null;
+            RenderCountdowns();
+        }
         RestoreFocusAfterCountdownExit(editingIdBeforeSave, hadFocusInEditor);
     }
 
@@ -3507,6 +3642,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _lastNoteCommitTick = Environment.TickCount64;
         SetMessage(StatusText, "便签已保存。", false);
         ResetNoteEditor();
+        if (_reminderSourceNoteId is not null)
+        {
+            _reminderSourceNoteId = null;
+            _reminderSourceNoteWasCompleted = false;
+            RenderNotes();
+        }
         RestoreFocusAfterNoteExit(editingIdBeforeSave, hadFocusInEditor);
     }
 
@@ -3792,6 +3933,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void BeginEditCountdown(CountdownRecord record)
     {
+        if (_reminderSourceCountdownId is not null &&
+            !string.Equals(_reminderSourceCountdownId, record.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _reminderSourceCountdownId = null;
+            RenderCountdowns();
+        }
+
         _lastCountdownCommitTick = 0;
         _loadingCountdownEditor = true;
         try
@@ -3834,6 +3982,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var cancelledId = _editingCountdownId;
         var hadFocus = CountdownEditorSurface.IsKeyboardFocusWithin;
         ResetCountdownEditor();
+        if (_reminderSourceCountdownId is not null)
+        {
+            _reminderSourceCountdownId = null;
+            RenderCountdowns();
+        }
         if (cancelledId is not null)
         {
             RestoreFocusAfterCountdownExit(cancelledId, hadFocus);
@@ -3876,6 +4029,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal void LoadNoteIntoEditor(NoteRecord note)
     {
+        if (_reminderSourceNoteId is not null &&
+            !string.Equals(_reminderSourceNoteId, note.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _reminderSourceNoteId = null;
+            _reminderSourceNoteWasCompleted = false;
+            RenderNotes();
+        }
+
         _lastNoteCommitTick = 0;
         _loadingNoteEditor = true;
         try
@@ -3899,9 +4060,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             SaveNoteButton.Width = 116;
             CancelNoteEdit.Visibility = Visibility.Visible;
 
+            var isTemporarilyRevealed = string.Equals(
+                _reminderSourceNoteId,
+                note.Id,
+                StringComparison.OrdinalIgnoreCase);
             var persisted = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item =>
                 string.Equals(item.Id, note.Id, StringComparison.OrdinalIgnoreCase));
-            if (persisted is not null)
+            if (persisted is not null && !isTemporarilyRevealed)
             {
                 var needRender = false;
                 if (_collapsedNoteDateSections.Remove((persisted.IsCompleted, persisted.Date)))
@@ -3946,6 +4111,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var cancelledId = _editingNoteId;
         var hadFocus = NoteEditorCard.IsKeyboardFocusWithin;
         ResetNoteEditor();
+        if (_reminderSourceNoteId is not null)
+        {
+            _reminderSourceNoteId = null;
+            _reminderSourceNoteWasCompleted = false;
+            RenderNotes();
+        }
         if (cancelledId is not null)
         {
             RestoreFocusAfterNoteExit(cancelledId, hadFocus);
@@ -4286,7 +4457,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item =>
             string.Equals(item.Id, noteId, StringComparison.OrdinalIgnoreCase));
-        if (note is not null && _collapsedNoteDateSections.Contains((note.IsCompleted, note.Date)))
+        if (note is not null &&
+            !string.Equals(noteId, _reminderSourceNoteId, StringComparison.OrdinalIgnoreCase) &&
+            _collapsedNoteDateSections.Contains((note.IsCompleted, note.Date)))
         {
             return false;
         }
@@ -5838,6 +6011,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void UpdateFilter(Func<DesktopWorkspaceFilter, DesktopWorkspaceFilter> update)
     {
+        ClearReminderSourceReveal();
         _desktopWorkspace.ApplyFilter(update(_desktopWorkspace.Snapshot.Filter));
     }
 

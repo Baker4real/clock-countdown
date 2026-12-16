@@ -1028,12 +1028,23 @@ internal static partial class ValidationExercises
             main.UpdateTime(ChinaStandardTime.ToBeijingTime(clock.UtcNow));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
+                NoteReminderHighlightVisible(main, noteAlpha) &&
+                NoteStatusSectionIsShown(main, false) &&
+                NoteDateSectionIsExpanded(main, noteAlpha.Date, false) &&
+                Keyboard.FocusedElement is Button { Tag: string stableFocusedNote } &&
+                string.Equals(stableFocusedNote, noteAlpha.Id, StringComparison.OrdinalIgnoreCase),
+                "稳定分钟刷新期间临时来源揭示与编辑焦点应保持稳定。");
+
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Notes);
+            WindowValidationInput.Pump(main.Dispatcher);
+            Must(
                 NoteStatusSectionIsShown(main, true) &&
                 NoteStatusSectionIsHidden(main, false) &&
                 !NoteDateSectionIsExpanded(main, noteAlpha.Date, false) &&
                 !NoteDateSectionIsExpanded(main, noteGamma.Date, true) &&
                 !NoteReminderHighlightVisible(main, noteAlpha),
-                "重渲染后来源揭示应还原为用户保持的分段与分组收放状态。");
+                "切页重渲染后来源揭示应还原为用户保持的分段与分组收放状态。");
 
             Must(
                 main.OpenReminderSource(ReminderSourceKind.Note, noteGamma.Id),
@@ -1050,10 +1061,19 @@ internal static partial class ValidationExercises
             main.UpdateTime(ChinaStandardTime.ToBeijingTime(clock.UtcNow));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
+                NoteReminderHighlightVisible(main, noteGamma) &&
+                NoteStatusSectionIsShown(main, true) &&
+                NoteDateSectionIsExpanded(main, noteGamma.Date, true),
+                "稳定分钟刷新期间已完成便签来源揭示应保持稳定。");
+
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Notes);
+            WindowValidationInput.Pump(main.Dispatcher);
+            Must(
                 NoteStatusSectionIsShown(main, true) &&
                 !NoteDateSectionIsExpanded(main, noteGamma.Date, true) &&
                 !NoteReminderHighlightVisible(main, noteGamma),
-                "重渲染后已完成日期分组应恢复收起。");
+                "切页重渲染后已完成日期分组应恢复收起。");
 
             Must(center.RequestOpenSource(keyCountdown), "未接受倒计时来源打开请求。");
             WindowValidationInput.Pump(main.Dispatcher);

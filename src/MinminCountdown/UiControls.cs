@@ -2780,6 +2780,15 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         AutomationProperties.SetAutomationId(CancelButton, "ConfirmationCancelButton");
         AutomationProperties.SetAutomationId(ConfirmButton, "ConfirmationConfirmButton");
         ApplyTheme();
+        FocusManager.SetFocusedElement(this, CancelButton);
+        if (IsActive)
+        {
+            Keyboard.Focus(CancelButton);
+        }
+        else
+        {
+            CancelButton.Focus();
+        }
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root)

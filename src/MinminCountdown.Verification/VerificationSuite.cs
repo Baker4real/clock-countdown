@@ -123,7 +123,7 @@ internal static class VerificationSuite
             ConfirmationCopy.Delete("发布检查单"),
             "删除确认对象名称使用中文直角引号");
         Equal(
-            "确定完成「整理周报」吗？完成将清除该便签在提醒中心的全部条目。",
+            "确定完成「整理周报」吗？完成后将停止后续提醒，并清除该便签在提醒中心的全部条目。",
             ConfirmationCopy.Complete("整理周报"),
             "完成确认对象名称使用中文直角引号");
     }

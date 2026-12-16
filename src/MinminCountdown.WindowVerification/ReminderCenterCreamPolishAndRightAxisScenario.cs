@@ -28,6 +28,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             ReminderCenterCoastAndLongTitleScenario.Run(theme, failures);
             ReminderCenterSnoozePresetsAndCustomScenario.Run(theme, failures);
             ReminderDeliveryAndBatchRetryScenario.Run(theme, failures);
+            ReminderSourceAndCompleteScenario.Run(theme, failures);
         }
         catch (Exception exception)
         {

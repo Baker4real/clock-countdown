@@ -1001,6 +1001,14 @@ internal sealed class ReminderCenterWindow : Window
             return;
         }
 
+        var removedIndex = _itemsHost.Children.IndexOf(entry.Row);
+        var logicalFocused = FocusManager.GetFocusedElement(this) as DependencyObject;
+        var shouldTransferFocus =
+            IsVisible &&
+            (entry.Row.IsKeyboardFocusWithin ||
+             IsActive ||
+             (IsKeyboardFocusWithin && logicalFocused is not null && entry.Row.IsAncestorOf(logicalFocused)));
+
         if (entry.SnoozeMenu.IsOpen)
         {
             PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
@@ -1019,6 +1027,63 @@ internal sealed class ReminderCenterWindow : Window
         _viewModel.Remove(key);
         _itemsHost.Children.Remove(entry.Row);
         UpdateTitle();
+        if (shouldTransferFocus && _itemsHost.Children.Count > 0)
+        {
+            FocusRemainingEntry(Math.Max(0, removedIndex));
+        }
+    }
+
+    internal int GetEntryIndex(ActiveReminderOccurrenceKey key) =>
+        _entries.TryGetValue(key, out var entry)
+            ? Math.Max(0, _itemsHost.Children.IndexOf(entry.Row))
+            : 0;
+
+    internal void RestoreFocusToCompleteButton(ActiveReminderOccurrenceKey key)
+    {
+        if (!IsVisible ||
+            !_entries.TryGetValue(key, out var entry) ||
+            !entry.Complete.IsVisible ||
+            !entry.Complete.IsEnabled)
+        {
+            return;
+        }
+
+        entry.Row.BringIntoView();
+        FocusManager.SetFocusedElement(this, entry.Complete);
+        entry.Complete.Focus();
+        Keyboard.Focus(entry.Complete);
+    }
+
+    internal void FocusRemainingEntry(int preferredIndex = 0, bool forceKeyboardFocus = false)
+    {
+        if (!IsVisible || _itemsHost.Children.Count == 0)
+        {
+            return;
+        }
+
+        var clampedIndex = Math.Clamp(preferredIndex, 0, _itemsHost.Children.Count - 1);
+        if (_itemsHost.Children[clampedIndex] is not Border nextRow ||
+            nextRow.Tag is not ActiveReminderOccurrenceKey nextKey ||
+            !_entries.TryGetValue(nextKey, out var nextEntry))
+        {
+            return;
+        }
+
+        var target = nextEntry.ViewModel.IsAcknowledgeEnabled && nextEntry.Acknowledge.IsEnabled
+            ? nextEntry.Acknowledge
+            : nextEntry.OpenSource;
+        if (!target.IsVisible || !target.IsEnabled)
+        {
+            return;
+        }
+
+        nextRow.BringIntoView();
+        FocusManager.SetFocusedElement(this, target);
+        target.Focus();
+        if (forceKeyboardFocus || IsActive || IsKeyboardFocusWithin)
+        {
+            Keyboard.Focus(target);
+        }
     }
 
     internal void UpdateTime(DateTimeOffset nowUtc) => _viewModel.UpdateTime(nowUtc);

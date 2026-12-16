@@ -933,8 +933,19 @@ internal static partial class ValidationReport
                 string.Equals(focusedNoteId, firstNote.Id, StringComparison.OrdinalIgnoreCase);
             sourceWindow.UpdateTime(ChinaStandardTime.ToBeijingTime(dueUtc.AddMinutes(1)));
             PumpDispatcher();
+            var sourceStableAcrossMinuteTick =
+                Descendants<Border>(sourceWindow).Any(border =>
+                    AutomationProperties.GetName(border).Contains(
+                        $"当前提醒来源便签：{firstNote.Text}",
+                        StringComparison.Ordinal)) &&
+                Keyboard.FocusedElement is Button { Tag: string stillFocusedNoteId } &&
+                string.Equals(stillFocusedNoteId, firstNote.Id, StringComparison.OrdinalIgnoreCase);
+            sourceWindow.ShowWorkspace(WorkspaceKind.Countdowns);
+            sourceWindow.ShowWorkspace(WorkspaceKind.Notes);
+            PumpDispatcher();
             var openSourceFindsExactNote =
                 sourceWasFocused &&
+                sourceStableAcrossMinuteTick &&
                 !Descendants<Border>(sourceWindow).Any(border =>
                     AutomationProperties.GetName(border).Contains(
                         $"当前提醒来源便签：{firstNote.Text}",

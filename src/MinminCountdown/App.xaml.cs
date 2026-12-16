@@ -1750,37 +1750,88 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
     private void OnCompleteRequested(ActiveReminderOccurrenceKey key)
     {
-        if (_active.TryGetValue(key, out var active) &&
-            active.Confirmed &&
-            active.NextAcknowledgementRetryUtc is null &&
-            active.NextSnoozeRetryUtc is null &&
-            active.NextCompletionRetryUtc is null)
+        if (_disposed ||
+            !_active.TryGetValue(key, out var active) ||
+            !active.Confirmed ||
+            active.NextAcknowledgementRetryUtc is not null ||
+            active.NextSnoozeRetryUtc is not null ||
+            active.NextCompletionRetryUtc is not null ||
+            active.Source is not NoteReminderSource noteSource)
         {
-            // #155：「完成便签」先确认再提交——用户主动点击时以取消为安全默认；
-            // 送达失败后的自动重试路径（Tick → CompleteNote）不经确认，不改变完成语义。
+            return;
+        }
+
+        if (!OccurrenceIsCurrent(active))
+        {
+            Remove(active);
+            return;
+        }
+
+        var hadFocusInCenter = false;
+        if (_window is { } center)
+        {
+            hadFocusInCenter = center.IsActive || center.IsKeyboardFocusWithin;
+            var currentNoteText = FindSource(
+                _workspace.Snapshot.Settings,
+                ReminderSourceKind.Note,
+                noteSource.Note.Id) is NoteReminderSource currentNote
+                ? currentNote.Note.Text
+                : noteSource.Note.Text;
+
+            // #155/#403：「完成便签」先确认再提交——用户主动点击时以取消为安全默认；
+            // 取消后焦点安全回落至发起项；确认后复核来源有效性防止模态期竞态；
+            // 写盘失败后的自动/手动重试路径直接走 CompleteNote，不重复弹窗。
             // 「全部知道了」继续是批量「知道了」，不经过本入口。
-            if (_window is { } center &&
-                active.Source is NoteReminderSource noteSource &&
-                new ConfirmationDialog(
+            if (new ConfirmationDialog(
                     center,
                     "完成便签",
-                    ConfirmationCopy.Complete(noteSource.Note.Text),
+                    ConfirmationCopy.Complete(currentNoteText),
                     confirmText: "确认完成",
                     confirmStyleKey: "SecondaryButton").ShowDialog() != true)
             {
+                if (!_disposed && IsActive(active) && ReferenceEquals(_window, center) && center.IsVisible)
+                {
+                    center.RestoreFocusToCompleteButton(active.Key);
+                }
+
                 return;
             }
 
-            CompleteNote(active, _workspace.Snapshot.UtcNow);
+            if (_disposed || !IsActive(active) || !OccurrenceIsCurrent(active))
+            {
+                if (!_disposed && IsActive(active))
+                {
+                    Remove(active);
+                }
+
+                return;
+            }
+        }
+
+        var preferredFocusIndex = _window?.GetEntryIndex(active.Key) ?? 0;
+        CompleteNote(active, _workspace.Snapshot.UtcNow);
+        if (!_disposed &&
+            _active.Count > 0 &&
+            _window is { IsVisible: true } remainingCenter &&
+            (hadFocusInCenter || remainingCenter.IsActive || remainingCenter.IsKeyboardFocusWithin))
+        {
+            remainingCenter.FocusRemainingEntry(preferredFocusIndex, forceKeyboardFocus: hadFocusInCenter);
         }
     }
 
     private void CompleteNote(ActiveReminder active, DateTimeOffset nowUtc)
     {
-        if (!IsActive(active) ||
+        if (_disposed ||
+            !IsActive(active) ||
             !active.Confirmed ||
             active.Source is not NoteReminderSource noteSource)
         {
+            return;
+        }
+
+        if (!OccurrenceIsCurrent(active))
+        {
+            Remove(active);
             return;
         }
 
@@ -1831,10 +1882,19 @@ internal sealed class ReminderDeliveryCoordinator : IDisposable
 
     private void OnOpenSourceRequested(ActiveReminderOccurrenceKey key)
     {
-        if (_active.TryGetValue(key, out var active))
+        if (_disposed || !_active.TryGetValue(key, out var active))
         {
-            _openSource?.Invoke(active.Source.Kind, active.Source.Id);
+            return;
         }
+
+        if (FindSource(_workspace.Snapshot.Settings, active.Source.Kind, active.Source.Id) is null ||
+            !OccurrenceIsCurrent(active))
+        {
+            Remove(active);
+            return;
+        }
+
+        _openSource?.Invoke(active.Source.Kind, active.Source.Id);
     }
 
     private void OnRetryRequested(ActiveReminderOccurrenceKey key)

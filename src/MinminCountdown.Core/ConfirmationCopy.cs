@@ -14,6 +14,6 @@ public static class ConfirmationCopy
     public static string Complete(string subject)
     {
         ArgumentNullException.ThrowIfNull(subject);
-        return $"确定完成「{subject}」吗？完成将清除该便签在提醒中心的全部条目。";
+        return $"确定完成「{subject}」吗？完成后将停止后续提醒，并清除该便签在提醒中心的全部条目。";
     }
 }

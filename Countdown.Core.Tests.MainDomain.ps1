@@ -548,6 +548,65 @@ public sealed class __CLASS__
               FloatingCountdownProjection.FormatCountdownFilterSummary(DesktopWorkspaceFilter.Empty with { SelectedTagIds = new[] { tLife.Id } }, ws.Snapshot.Settings.Tags) == "旅行",
               "FormatCountdownFilterSummary must reflect tag rename immediately");
 
+        // --- #403: ConfirmationCopy.Complete & three-path note reminder completion semantics ---
+        var completeCopy403 = ConfirmationCopy.Complete("回家路上取冲洗好的照片。");
+        Check(completeCopy403 == "确定完成「回家路上取冲洗好的照片。」吗？完成后将停止后续提醒，并清除该便签在提醒中心的全部条目。" &&
+              completeCopy403.Contains("停止后续提醒", StringComparison.Ordinal),
+              $"#403 ConfirmationCopy.Complete must state subject and stopping future reminders: '{completeCopy403}'");
+
+        var due403 = clock.UtcNow.AddMinutes(5);
+        var ackRule403 = new FixedIntervalReminderRule("prd403-ack-rule", due403, new ReminderInterval(30));
+        var snoozeRule403 = new FixedIntervalReminderRule("prd403-snooze-rule", due403, new ReminderInterval(30));
+        var completeRuleA403 = new FixedIntervalReminderRule("prd403-complete-a", due403, new ReminderInterval(30));
+        var completeRuleB403 = new FixedIntervalReminderRule("prd403-complete-b", due403, new ReminderInterval(45));
+        Check(ws.Apply(new SaveNoteChange(null, "403-知道了便签", new DateTime(2026, 7, 17), false, Array.Empty<string>(), new ReminderRule[] { ackRule403 })).Succeeded &&
+              ws.Apply(new SaveNoteChange(null, "403-稍后便签", new DateTime(2026, 7, 17), false, Array.Empty<string>(), new ReminderRule[] { snoozeRule403 })).Succeeded &&
+              ws.Apply(new SaveNoteChange(null, "403-完成便签", new DateTime(2026, 7, 17), false, Array.Empty<string>(), new ReminderRule[] { completeRuleA403, completeRuleB403 })).Succeeded,
+              "#403 seed three-path reminder notes");
+        var ackNote403 = ws.Snapshot.Settings.Notes.Single(n => n.Text == "403-知道了便签");
+        var snoozeNote403 = ws.Snapshot.Settings.Notes.Single(n => n.Text == "403-稍后便签");
+        var completeNote403 = ws.Snapshot.Settings.Notes.Single(n => n.Text == "403-完成便签");
+
+        clock.UtcNow = due403;
+        Check(ws.ConfirmReminderDisplayed(ackNote403, ackRule403.Id, due403).Succeeded &&
+              ws.ConfirmReminderDisplayed(snoozeNote403, snoozeRule403.Id, due403).Succeeded &&
+              ws.ConfirmReminderDisplayed(completeNote403, completeRuleA403.Id, due403).Succeeded &&
+              ws.ConfirmReminderDisplayed(completeNote403, completeRuleB403.Id, due403).Succeeded,
+              "#403 confirm delivery for three-path notes");
+
+        // Pre-snooze second rule of completeNote403 to verify atomic completion clears same-source active snooze
+        Check(ws.SnoozeReminder(completeNote403, completeRuleB403.Id, due403, ReminderSnoozeOption.TenMinutes, null).Succeeded &&
+              ws.Snapshot.Settings.ReminderStates[completeRuleB403.Id].ActiveSnooze is not null,
+              "#403 seed same-source active snooze on second rule");
+
+        // Path 1: Acknowledge -> never completes note; repeating rule continues at +30m
+        Check(ws.AcknowledgeReminder(ReminderSourceKind.Note, ackNote403.Id, ackRule403.Id, due403).Succeeded &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == ackNote403.Id).IsCompleted,
+              "#403 Acknowledge must not complete note");
+
+        // Path 2: Snooze -> never completes note; active snooze persisted
+        Check(ws.SnoozeReminder(ReminderSourceKind.Note, snoozeNote403.Id, snoozeRule403.Id, due403, ReminderSnoozeOption.TenMinutes, null).Succeeded &&
+              !ws.Snapshot.Settings.Notes.Single(n => n.Id == snoozeNote403.Id).IsCompleted &&
+              ws.Snapshot.Settings.ReminderStates[snoozeRule403.Id].ActiveSnooze is not null,
+              "#403 Snooze must not complete note");
+
+        // Path 3: Complete -> single atomic write completes note, clears same-source active snooze, stops future reminders
+        var writesBeforeComplete403 = files.CommitCount;
+        Check(ws.Apply(new SetNoteCompletionChange(completeNote403.Id, true)).Succeeded &&
+              files.CommitCount == writesBeforeComplete403 + 1 &&
+              ws.Snapshot.Settings.Notes.Single(n => n.Id == completeNote403.Id).IsCompleted &&
+              ws.Snapshot.Settings.ReminderStates[completeRuleA403.Id].ActiveSnooze is null &&
+              ws.Snapshot.Settings.ReminderStates[completeRuleB403.Id].ActiveSnooze is null &&
+              ws.Snapshot.Settings.ReminderStates[completeRuleA403.Id].LastDispositionOccurrenceKey == ReminderOccurrenceKey.Create(completeRuleA403, due403).ToString() &&
+              ws.Snapshot.Settings.ReminderStates[completeRuleB403.Id].LastDispositionOccurrenceKey == ReminderOccurrenceKey.Create(completeRuleB403, due403).ToString(),
+              "#403 Complete must atomically complete note, dispose delivered occurrences, and clear same-source snoozes");
+
+        var futureDue403 = ws.GetDueReminderOccurrences(due403.AddHours(2));
+        Check(!futureDue403.Any(o => o.Source.Kind == ReminderSourceKind.Note && o.Source.Id == completeNote403.Id) &&
+              futureDue403.Any(o => o.Source.Kind == ReminderSourceKind.Note && o.Source.Id == ackNote403.Id) &&
+              futureDue403.Any(o => o.Source.Kind == ReminderSourceKind.Note && o.Source.Id == snoozeNote403.Id),
+              "#403 Complete must stop future reminders while Acknowledge and Snooze continue scheduling");
+
         return failures.ToArray();
     }
 }

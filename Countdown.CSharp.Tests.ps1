@@ -2286,10 +2286,12 @@ foreach ($trayDependency in @(
     Assert-Equal $true ($trayDependency -in $publishedPayloadPaths) "H.NotifyIcon 托盘发布闭包包含 $trayDependency"
 }
 $dayRasterComponentFiles = @(
-    'component-day-outer-shell.png',
-    'component-day-header-blank.png',
-    'component-day-card-blank.png',
-    'component-day-mascots.png'
+    'dusk-bay.png',
+    'dusk-tram.png',
+    'dusk-cinnamoroll.png',
+    'dusk-mymelody.png',
+    'dusk-kuromi.png',
+    'dusk-petals.png'
 )
 $coastLayers = @('dusk-bay.png', 'dusk-tram.png', 'dusk-cinnamoroll.png', 'dusk-mymelody.png', 'dusk-kuromi.png', 'dusk-petals.png', 'dusk-spring.png', 'dusk-autumn.png', 'dusk-winter.png')
 foreach ($file in $coastLayers) {
@@ -2297,28 +2299,27 @@ foreach ($file in $coastLayers) {
     $copy = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
     Assert-Equal (Get-FileHash -LiteralPath $source).Hash (Get-FileHash -LiteralPath $copy).Hash "工作日图层 $file 发布字节一致"
 }
-# #231：三张派生姿态参考图只作视觉基线
-# sourceBinding 输入，只留在仓库，不随应用或办公室发布包分发。
+# #231/#407（3B）：三张派生姿态参考图与六张已退役旧暖粉装饰图只留仓库供 v101 sourceBinding 与静态校验，不随应用或发布包分发。
 $verificationOnlyReferenceFiles = @(
-    'floating-plush-mymelody-reference.png',
-    'floating-plush-cinnamoroll-reference.png',
-    'floating-plush-kuromi-reference.png'
+    'floating-plush\floating-plush-mymelody-reference.png',
+    'floating-plush\floating-plush-cinnamoroll-reference.png',
+    'floating-plush\floating-plush-kuromi-reference.png',
+    'floating-plush\component-day-outer-shell.png',
+    'floating-plush\component-day-header-blank.png',
+    'floating-plush\component-day-card-blank.png',
+    'floating-plush\component-day-mascots.png',
+    'main-decorations\main-countdown-scene-day.png',
+    'main-decorations\main-notes-scene-day.png'
 )
-foreach ($file in $dayRasterComponentFiles) {
-    $publishedComponent = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
-    if (-not (Test-Path -LiteralPath $publishedComponent -PathType Leaf)) {
-        throw "C# 发布缺少复刻版悬浮窗资产：$publishedComponent"
-    }
-}
 foreach ($file in $verificationOnlyReferenceFiles) {
-    $publishedReference = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
+    $publishedReference = Join-Path $PSScriptRoot "app\assets\$file"
     if (Test-Path -LiteralPath $publishedReference -PathType Leaf) {
-        throw "C# 发布不应包含验证专用参考图：$publishedReference"
+        throw "C# 发布不应包含验证专用或已退役旧暖粉图：$publishedReference"
     }
 
-    $repositoryReference = Join-Path $PSScriptRoot "assets\floating-plush\$file"
+    $repositoryReference = Join-Path $PSScriptRoot "assets\$file"
     if (-not (Test-Path -LiteralPath $repositoryReference -PathType Leaf)) {
-        throw "验证专用参考图必须留在仓库：$repositoryReference"
+        throw "验证专用/v101 源绑定图必须留在仓库：$repositoryReference"
     }
 }
 Import-Module (Join-Path $PSScriptRoot 'Countdown.ReleaseContract.psm1') -Force
@@ -2648,6 +2649,7 @@ exit 23
         FloatingStickyDateStripAndSharedScrollContextHint = '16 张长便签在中段与底端真实滚动时，同卡底护板覆盖日期条下沿外 2 DIP 且不漏残字，sticky 日期条 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板，边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）'
         FloatingDuskWorkdayReadingAndContrast = '夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）'
         FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
+        CrossWindowVisualParityAndWarmPinkRetirement = '跨七大表面统一暮蓝金霞色板与海岸结构层、全量退役旧暖粉分支与零消费者死键、保留用户已有标签色、统一排版/间距/8与12 DIP圆角/十项动效时长，确认框 144 DPI 标准 2-4 行正文无垂直滚动条且超长可滚，托盘菜单、筛选芯片、清除筛选与居中悬浮快速新增（x=260）均通过 144 DPI 实拍核验（#407）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))
@@ -4388,7 +4390,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $singleBorderMeasurements = @($applicationValidation.MainDaySingleBorder.Measurements | Sort-Object StateId)
     Assert-Equal 'Countdown-Day,Notes-Day' ((@($singleBorderMeasurements.StateId) -join ',')) '主窗口单边框精确覆盖日间两个工作区'
     Assert-Equal 0 @($singleBorderMeasurements | Where-Object { -not $_.ExactControlEdges -or -not $_.LabelsClear -or -not $_.LowerDecorationPresent -or [int] $_.LowerDecorationPixelCount -le 0 }).Count '主窗口两态控件边、标签隔离和声明下半装饰均由像素测量通过'
-    Assert-Equal 'Countdown-Day:332/333/334/349/350/353/354/356/357/358/359/360/372/373/374:328:799;Notes-Day:314/315/348/350/365/366/371/372/377/378:309:625' ((@($singleBorderMeasurements | ForEach-Object { "$($_.StateId):$(@($_.EdgeRows) -join '/'):$($_.ControlScanTop):$($_.DeclaredBottomBandStart)" }) -join ';')) '主窗口控件边线和共享装饰带边界精确固定（#251 将折叠标题的 10 DIP 空白收回后，倒计时输入及扫描相对 v57 整体上移 10 DIP，按 v74 实拍逐像素核对；便签、装饰带换算、#189 阈值与负控不变）'
+    Assert-Equal 'Countdown-Day:893/894/895/932/933:889:174;Notes-Day:819/820/836/837/842/843/848/849/864/865/866:813:174' ((@($singleBorderMeasurements | ForEach-Object { "$($_.StateId):$(@($_.EdgeRows) -join '/'):$($_.ControlScanTop):$($_.DeclaredBottomBandStart)" }) -join ';')) '主窗口实时渲染暮蓝金霞空列表单边框、标签隔离区与顶部海岸装饰带边界精确固定（#407 2A）'
     }
     else {
         Assert-Equal $false ([bool] $applicationValidation.MainReferenceBaselineValidated) '发布包不伪造未携带主窗口参考资产时的视觉验收'
@@ -4561,8 +4563,8 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true ([double] $applicationValidation.FloatingNotesButtonTextAvailableWidth -gt 0) '悬浮便签页签实测可用宽度为正（#129 自 U1 迁移）'
     Assert-Equal $true ([double] $applicationValidation.FloatingNotesButtonTextRequiredWidth -gt 0) '悬浮便签页签实测需求宽度为正（#129 自 U1 迁移）'
     Assert-Equal 'Day' ([string]::Join(',', @($applicationValidation.FloatingThemeBoundaryModes))) '悬浮窗固定单一日间主题'
-    Assert-Equal '#FFFEFCFB' ([string]::Join(',', @($applicationValidation.FloatingThemePanelColors))) '悬浮窗面板使用预期的暖白配色'
-    Assert-Equal '#FFB9794E' ([string]::Join(',', @($applicationValidation.FloatingThemePlushGlowColors))) '悬浮窗角色场景保持日间暖色阴影'
+    Assert-Equal '#FFFFFEFD' ([string]::Join(',', @($applicationValidation.FloatingThemePanelColors))) '悬浮窗面板使用暮蓝金霞珍珠白配色'
+    Assert-Equal '#FF484371' ([string]::Join(',', @($applicationValidation.FloatingThemePlushGlowColors))) '悬浮窗角色场景使用站台靛阴影语义'
     Assert-Equal 'DayRaster' ([string]::Join(',', @($applicationValidation.FloatingMascotPresentationModes))) '悬浮窗固定使用日间单一角色层'
     $primaryContrastMeasurements = @($applicationValidation.FloatingPrimaryCountdownContrastMeasurements)
     Assert-Equal 3 $primaryContrastMeasurements.Count '悬浮窗主倒计时覆盖工作日、普通主项和 999 天真实 WPF 测量'
@@ -4615,19 +4617,19 @@ function Get-RejectionMessage([string[]] $Arguments) {
     }
     Assert-Equal 'TextBox,DatePicker,DatePickerPopup,ComboBox,ComboBoxPopup,TagSelector,TagSelectorPopup,CheckBox,ScrollViewer,ScrollBar' ([string]::Join(',', @($applicationValidation.FloatingQuickAddDayResourceChecks.PSObject.Properties.Name))) '悬浮窗快速新增日间资源枚举覆盖全部真实控件族'
     Assert-Equal 0 @($applicationValidation.FloatingQuickAddDayResourceChecks.PSObject.Properties | Where-Object { -not [bool] $_.Value }).Count '悬浮窗快速新增日间资源枚举没有失败项'
-    Assert-Equal '#FFFEFCFB' ([string] $applicationValidation.FloatingQuickAddLocalCanvasColor) '悬浮窗快速新增局部表面使用暖白'
-    Assert-Equal '#FFE05A4A' ([string] $applicationValidation.FloatingQuickAddLocalActiveColor) '悬浮窗快速新增焦点和按压使用 Active，不复用 Danger（#232）'
+    Assert-Equal '#FFFFFEFD' ([string] $applicationValidation.FloatingQuickAddLocalCanvasColor) '悬浮窗快速新增局部表面使用珍珠白'
+    Assert-Equal '#FF403969' ([string] $applicationValidation.FloatingQuickAddLocalActiveColor) '悬浮窗快速新增焦点和按压使用釉面靛 Active，不复用 Danger（#232/#407）'
     Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '主窗口背景使用预期的海岸浅薰衣草底色'
     Assert-Equal '8' ([string] $applicationValidation.MainThemeCharacterOpacities) '主窗口角色装饰在日间主题下保持低对比度'
-    Assert-Equal '#FFFFF7E8' ([string] $applicationValidation.MainThemeCharacterPanelColors) '主窗口角色场景栏使用暖白配色'
+    Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeCharacterPanelColors) '主窗口角色场景栏使用薄雾紫配色'
     Assert-Equal $true ([int] $applicationValidation.MainDynamicCountdownCardSampleCount -gt 0) '主窗口动态倒计时卡片至少命中一个样本'
     Assert-Equal $true ([int] $applicationValidation.MainDynamicNoteCardSampleCount -gt 0) '主窗口动态便签卡片至少命中一个样本'
-    Assert-Equal '#FFC33957' ([string] $applicationValidation.MainActionPalette.Default) '主行动纯色语义与悬浮窗同为暖珊瑚玫瑰底端色（#357）'
-    Assert-Equal '#FFB82E4C' ([string] $applicationValidation.MainActionPalette.Hover) '主行动纯色悬停语义使用同族暖珊瑚玫瑰底端色（#357）'
-    Assert-Equal '#FFA62642' ([string] $applicationValidation.MainActionPalette.Pressed) '主行动按压使用题定深珊瑚纯色（#357）'
-    Assert-Equal ([string] $applicationValidation.MainActionPalette.Default) ([string] $applicationValidation.MainActionPalette.Floating) '主窗口与悬浮窗纯色主行动语义一致（#357）'
-    Assert-Equal '#FFFFFDFB' ([string] $applicationValidation.MainActionPalette.Text) '主行动文字使用题定浅白（#357）'
-    Assert-Equal '#FFB74C39' ([string] $applicationValidation.MainActionPalette.Danger) 'Danger 删除操作仍保留砖红且不复用主行动玫粉（#199/#217）'
+    Assert-Equal '#FF403969' ([string] $applicationValidation.MainActionPalette.Default) '主行动纯色语义与悬浮窗同为站台靛釉面底端色（#357/#407）'
+    Assert-Equal '#FF484371' ([string] $applicationValidation.MainActionPalette.Hover) '主行动纯色悬停语义使用站台靛色（#357/#407）'
+    Assert-Equal '#FF313456' ([string] $applicationValidation.MainActionPalette.Pressed) '主行动按压使用暮蓝墨纯色（#357/#407）'
+    Assert-Equal ([string] $applicationValidation.MainActionPalette.Default) ([string] $applicationValidation.MainActionPalette.Floating) '主窗口与悬浮窗纯色主行动语义一致（#357/#407）'
+    Assert-Equal '#FFFFFEFD' ([string] $applicationValidation.MainActionPalette.Text) '主行动文字使用珍珠白（#357/#407）'
+    Assert-Equal '#FF992E3D' ([string] $applicationValidation.MainActionPalette.Danger) 'Danger 删除操作使用暮色危险深红且不复用主行动靛紫（#199/#217/#407）'
     Assert-Equal $true ([bool] $applicationValidation.ReminderCenterSourceLabelContrast.TextContrast) '提醒中心来源标签对便签卡对比度达到 4.5:1'
     Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.TextContrast) '设置恢复与激活失败主按钮文字对比度达到 5.1:1'
     Assert-Equal $true ([bool] $applicationValidation.SystemDialogPrimaryButtonContrast.UsesActiveStaticPalette) '设置恢复与激活失败窗使用不透明淡紫底和单层海岸线边框，随系统对比度切换并恢复（#368/#406）'

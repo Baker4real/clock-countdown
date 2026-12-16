@@ -741,11 +741,10 @@ public sealed partial class FloatingWindow
 
     private static void ApplyNoteMenuPalette(ContextMenu menu, MenuItem edit)
     {
-        // 共享模板已写入系统色。仅日间覆盖便签菜单本地资源，不影响托盘与提醒菜单。
+        // 共享模板已写入系统色。仅日间微调便签菜单海岸线边框与薄雾紫首项高亮，不影响托盘与提醒菜单。
         if (ApplicationTheme.HighContrastEnabled)
         {
-            edit.Resources.Remove("MainActionBrush");
-            edit.Resources.Remove("MainActionTextBrush");
+            edit.Resources.Remove("OverlayHoverBrush");
             return;
         }
         var resources = Application.Current.Resources;
@@ -754,8 +753,7 @@ public sealed partial class FloatingWindow
         menu.Resources["PeachLineBrush"] = resources["FloatingCoastRuleBrush"];
         menu.Resources["InkBrush"] = resources["DuskInkBrush"];
         menu.Resources["DangerBrush"] = resources["DuskDangerBrush"];
-        edit.Resources["MainActionBrush"] = resources["LavenderMistBrush"];
-        edit.Resources["MainActionTextBrush"] = resources["DuskInkBrush"];
+        edit.Resources["OverlayHoverBrush"] = resources["LavenderMistBrush"];
     }
 
     private static void WireOverflowMenuItemSpaceActivation(MenuItem item)

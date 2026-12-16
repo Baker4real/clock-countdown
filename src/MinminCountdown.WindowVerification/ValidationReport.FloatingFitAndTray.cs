@@ -922,9 +922,10 @@ internal static partial class ValidationReport
             WindowValidationInput.RaiseKey(menu, Key.Down);
             WindowValidationInput.Pump(menu.Dispatcher);
             if (!openManager.IsKeyboardFocused || !openManager.IsHighlighted ||
-                !ReferenceEquals(openManager.Background, Application.Current.FindResource("MainActionBrush")) ||
-                !ReferenceEquals(openManager.Foreground, Application.Current.FindResource("MainActionTextBrush")))
-                throw new InvalidOperationException("#232 托盘真实键盘高亮未使用主行动配色。" +
+                !ReferenceEquals(openManager.Background, Application.Current.FindResource("OverlayHoverBrush")) ||
+                !ReferenceEquals(openManager.Foreground, Application.Current.FindResource("InkBrush")) ||
+                !ApplicationTheme.MeetsContrast(openManager.Background, openManager.Foreground, 4.5))
+                throw new InvalidOperationException("#232/#407 托盘真实键盘高亮未使用暮蓝金霞雾紫+暮蓝墨配色，或文字对比度低于 4.5:1。" +
                     $" open={menu.IsOpen}; focused={Keyboard.FocusedElement}; enabled={openManager.IsEnabled}; visible={openManager.IsVisible}; focusable={openManager.Focusable}; highlighted={openManager.IsHighlighted}; background={openManager.Background}; foreground={openManager.Foreground}");
 
             Keyboard.Focus(exit);

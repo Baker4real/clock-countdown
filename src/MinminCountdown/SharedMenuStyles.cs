@@ -6,7 +6,7 @@ using System.Windows.Shapes;
 namespace MinminCountdown;
 
 /// <summary>
-/// 独立窗口树外的原生菜单共享同一份暖粉样式，并只在打开期间跟随应用配色。
+/// 独立窗口树外的原生菜单共享同一份暮蓝金霞样式，并只在打开期间跟随应用配色。
 /// </summary>
 internal static class SharedMenuStyles
 {

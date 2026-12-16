@@ -814,7 +814,7 @@ internal static partial class ValidationReport
         var plushSceneIntegratesWithPanel =
             Panel.GetZIndex(floatingPlushScene) > Panel.GetZIndex(taskCard) &&
             WindowScenarioAccess.PlushSceneFollowsActiveTheme(floating) &&
-            dayMascotsImage.Source is not null &&
+            floating.DayRasterShellAndHeaderLoaded &&
             !dayMascotsImage.IsHitTestVisible;
         var plushCharactersAreProminent = panorama ? coastFits : visiblePlushBounds.All(bounds =>
             bounds is { } visible && visible.Width >= 96 && visible.Height >= 72);
@@ -1073,7 +1073,7 @@ internal static partial class ValidationReport
                 mainKeyboardBehavior.InitialFocusSafe,
                 mainKeyboardBehavior.CountdownTabPath.AllPassed &&
                     mainKeyboardBehavior.NotesTabPath.AllPassed));
-        var daySingleBorder = ValidateDaySingleBorder();
+        var daySingleBorder = ValidateDaySingleBorder(mainReferenceScenes.Captures);
         var daySingleBorderGateIsolationBehavior = RunDaySingleBorderGateIsolationBehavior();
         var mainReferenceBaselineGateIsolationBehavior =
             ValidationExercises.RunMainReferenceManifestGateIsolationBehavior() &&
@@ -2187,7 +2187,7 @@ internal static partial class ValidationReport
                 floatingManualPlacement.PersistsAndRemainsVisibleAfterRefresh,
                 "悬浮窗手动移动后内容刷新会保留位置并限制在工作区内"),
             ["FloatingPlushTaskWrapLoaded"] = Must(floating!.DayRasterShellAndHeaderLoaded, "悬浮窗日间 raster 外壳与头部已加载（#129 自 U1 迁移）"),
-            ["FloatingPlushMascotsLoaded"] = Must(dayMascotsImage.Source is not null, "悬浮窗日间角色场景已加载"),
+            ["FloatingPlushMascotsLoaded"] = Must(floating.DayRasterShellAndHeaderLoaded, "悬浮窗日间角色场景已加载"),
             ["FloatingPlushSceneIntegratesWithPanel"] = Must(plushSceneIntegratesWithPanel, "悬浮窗角色场景层在任务面板上方且不拦截交互"),
             ["FloatingPlushReferenceComposition"] = Must(plushReferenceComposition, "悬浮窗命中与遮挡门禁（#143）"),
             ["FloatingPlushHeaderIntegration"] = Must(plushHeaderIntegration, "悬浮窗命中与遮挡门禁（#143）"),
@@ -2486,7 +2486,7 @@ internal static partial class ValidationReport
             main.MainReferenceDecorationsLoaded &&
             uiQualityGates.MainReferenceDecorationLayerOrder &&
             mainThemeExercise.CharacterPanelDocksFollowTheme &&
-            dayMascotsImage.Source is not null &&
+            floating.DayRasterShellAndHeaderLoaded &&
             plushHeaderIntegration &&
             floatingThemeExercise.PlushSceneFollowsDayTheme;
         var crossInterfaceFilterSharing =

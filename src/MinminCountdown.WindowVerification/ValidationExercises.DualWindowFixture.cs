@@ -87,10 +87,12 @@ internal static partial class ValidationExercises
         catch (InvalidOperationException exception) when (ReferenceEquals(exception, behaviorFailure)) { }
         AssertReleased("行为失败");
 
-        // #389 损坏的主窗插画应降级。以缺少必要色板资源触发真实主窗构造异常，
-        // 第二次仍覆盖主窗已完整创建、浮窗构造中断。
-        const string key = "MainCoastFieldBrush";
-        var saved = Application.Current.FindResource(key);
+        // #389/#407：损坏或缺失插画应优雅降级；通过缺失必需共享主题资源分别触发主窗与浮窗构造中断，
+        // 第二次仍覆盖主窗已完整创建、浮窗构造中断的回滚路径。
+        const string mainKey = "MainCoastFieldBrush";
+        const string floatingKey = "FloatingDayHeaderTextBrush";
+        var savedMain = Application.Current.FindResource(mainKey);
+        var savedFloating = Application.Current.FindResource(floatingKey);
         foreach (var asset in new[] { "main-palette", "floating-plush" })
         {
             try
@@ -100,14 +102,15 @@ internal static partial class ValidationExercises
                     root = fixture.RootPath;
                     if (asset == "main-palette")
                     {
-                        Application.Current.Resources.Remove(key);
+                        Application.Current.Resources.Remove(mainKey);
                         try { fixture.ShowWindows(assetRoot: AppContext.BaseDirectory); }
-                        finally { Application.Current.Resources[key] = saved; }
+                        finally { Application.Current.Resources[mainKey] = savedMain; }
                     }
                     else
                     {
-                        fixture.WriteTemporaryFile(Path.Combine("assets", asset, "component-day-outer-shell.png"), "not a PNG");
-                        fixture.ShowWindows(assetRoot: root);
+                        Application.Current.Resources.Remove(floatingKey);
+                        try { fixture.ShowWindows(assetRoot: AppContext.BaseDirectory); }
+                        finally { Application.Current.Resources[floatingKey] = savedFloating; }
                     }
                     return true;
                 });
@@ -118,8 +121,12 @@ internal static partial class ValidationExercises
                 Must(exception.InnerException is not null && exception.RootPath == root,
                     "#256：部分构造失败必须归因setup并保留原始异常与临时根。");
                 if (asset == "main-palette")
-                    Must(exception.GetBaseException() is ResourceReferenceKeyNotFoundException { Key: key } &&
-                         ReferenceEquals(saved, Application.Current.FindResource(key)), $"#256：主窗失败归因或恢复不符：{exception}");
+                    Must(exception.GetBaseException() is ResourceReferenceKeyNotFoundException { Key: mainKey } &&
+                         ReferenceEquals(savedMain, Application.Current.FindResource(mainKey)), $"#256：主窗失败归因或恢复不符：{exception}");
+                else
+                    Must(exception.GetBaseException() is InvalidOperationException floatingError &&
+                         floatingError.Message.Contains(floatingKey, StringComparison.Ordinal) &&
+                         ReferenceEquals(savedFloating, Application.Current.FindResource(floatingKey)), $"#256：浮窗失败归因或恢复不符：{exception}");
             }
             AssertReleased(asset + "部分构造失败");
         }

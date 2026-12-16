@@ -790,35 +790,37 @@ internal static partial class ValidationReport
             theme.Apply();
             var dayMatches = new[]
             {
-                ("CanvasColor", "#FFFDF3EB"),
-                ("BackgroundColor", "#FFFDF0E4"),
-                ("CardColor", "#FFFEFCFB"),
-                ("PanelColor", "#FFFFFDFC"),
-                ("CardAltColor", "#FFFEF9F5"),
-                ("NoteWhiteColor", "#FFFEFDFD"),
-                ("NoteColor", "#FFFEF5DC"),
-                ("NoteLineColor", "#FFF6D9B2"),
-                ("ActiveHoverColor", "#FFB84A36"),
-                ("MutedColor", "#FF82665F"),
-                ("MainActionColor", "#FFC33957"),
-                ("MainActionHoverColor", "#FFB82E4C"),
-                ("MainActionPressedColor", "#FFA62642"),
-                ("DangerColor", "#FFB74C39"),
-                ("PrimaryCountdownNumberColor", "#FFC0102F"),
-                ("PeachLineColor", "#FFF6DFD3"),
+                ("CanvasColor", "#FFEEEAF9"),
+                ("BackgroundColor", "#FFEEEAF9"),
+                ("CardColor", "#FFFFFEFD"),
+                ("PanelColor", "#FFFFFEFD"),
+                ("CardAltColor", "#FFF9F8FE"),
+                ("NoteWhiteColor", "#FFFFFEFD"),
+                ("NoteColor", "#FFFFFEFD"),
+                ("NoteLineColor", "#FFD2CCE2"),
+                ("ActiveHoverColor", "#FF313456"),
+                ("MutedColor", "#FF595675"),
+                ("MainActionColor", "#FF403969"),
+                ("MainActionHoverColor", "#FF484371"),
+                ("MainActionPressedColor", "#FF313456"),
+                ("DangerColor", "#FF992E3D"),
+                ("PrimaryCountdownNumberColor", "#FFAD304B"),
+                ("PeachLineColor", "#FFD2CCE2"),
                 ("TagColor", "#FFF7E8"),
-                ("TagChipTextColor", "#FF3B190D"),
-                ("SegmentSelectedColor", "#FFFEEFE1"),
-                ("SegmentSelectedForegroundColor", "#FF3B190D"),
-                ("PinkTintColor", "#FFFEDDDE"),
-                ("PinkAccentStrongColor", "#FFC33957"),
-                ("WorkspacePanelColor", "#00FFFDFC"),
-                ("WorkspacePanelLineColor", "#00F6DFD3"),
-                ("FloatingDayPanelBrush", "#FFFEFCFB"),
-                ("FloatingDayHeaderBrush", "#FFFEF5DC"),
-                ("FloatingDayNoteInputBrush", "#FFFEF5DC"),
-                ("FloatingDayPlushGlowBrush", "#B9794E"),
-                ("FloatingDayCinnamorollDockBrush", "#FFF0D2")
+                ("TagPalettePeachColor", "#FBAE90"),
+                ("TagPaletteNoteYellowColor", "#FEF5DC"),
+                ("TagPaletteCoralColor", "#F9DFDB"),
+                ("TagChipTextColor", "#FF313456"),
+                ("SegmentSelectedColor", "#FFE0DAF1"),
+                ("SegmentSelectedForegroundColor", "#FF313456"),
+                ("PinkTintColor", "#FFE0DAF1"),
+                ("PinkAccentStrongColor", "#FF403969"),
+                ("WorkspacePanelColor", "#00FFFEFD"),
+                ("WorkspacePanelLineColor", "#00D2CCE2"),
+                ("FloatingDayPanelBrush", "#FFFFFEFD"),
+                ("FloatingDayHeaderBrush", "#FFFFFEFD"),
+                ("FloatingDayNoteInputBrush", "#FFFFFEFD"),
+                ("FloatingDayPlushGlowBrush", "#FF484371")
             }.All(pair => HasExpectedColor(pair.Item1, pair.Item2));
 
             return dayMatches && defaultTagColorsMatch;
@@ -846,13 +848,13 @@ internal static partial class ValidationReport
             theme.Apply();
             var dayMatches = new[]
             {
-                ("NoteActiveRailColor", "#CD623E"),
-                ("NoteCompletedRailColor", "#8A7069"),
-                ("NoteTimelineColor", "#F6DFD3"),
-                ("PeachTintColor", "#FEEFE1"),
-                ("PeachRailColor", "#CD623E"),
-                ("PeachBadgeColor", "#FBAE90"),
-                ("PeachBadgeMutedColor", "#F3DED8")
+                ("NoteActiveRailColor", "#635495"),
+                ("NoteCompletedRailColor", "#595675"),
+                ("NoteTimelineColor", "#D2CCE2"),
+                ("PeachTintColor", "#E5DFFD"),
+                ("PeachRailColor", "#635495"),
+                ("PeachBadgeColor", "#D5CCF3"),
+                ("PeachBadgeMutedColor", "#EEEAF9")
             }.All(pair => HasExpectedColor(pair.Item1, pair.Item2));
 
             return dayMatches;
@@ -1007,7 +1009,7 @@ internal static partial class ValidationReport
                 dayCanvas,
                 dayActive,
                 independent &&
-                dayCanvas == "#FFFEFCFB" &&
+                dayCanvas == "#FFFFFEFD" &&
                 ReferenceEquals(floating.FindResource("ActiveBrush"), Application.Current.FindResource("ActiveBrush")),
                 dayBindings);
         }

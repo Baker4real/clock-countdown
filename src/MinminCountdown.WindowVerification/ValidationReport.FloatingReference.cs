@@ -2092,9 +2092,11 @@ internal static partial class ValidationReport
             scrollerSlotRight,
             designedScrollBarRail,
             scrollBarVisible);
+        // #407（4A）：319 DIP 快速新增卡片相对 520 DIP 浮窗水平居中（x=100.5..419.5，中心 260），
+        // 便签卡片与搜索槽仍严守 x<=396.5。
         var noteEntryFitsSafeArea =
             !noteEntry.IsVisible ||
-            noteEntryBounds.Right <= 396.5;
+            (noteEntryBounds.Left >= 99.0 && noteEntryBounds.Right <= 421.5);
         var workspaceSurfaceGeometryMatches =
             !isNoteWorkspace ||
             (renderedCardBounds.All(bounds =>

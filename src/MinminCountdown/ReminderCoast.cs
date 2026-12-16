@@ -105,12 +105,8 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
 
         // Primary enamel action and focus tokens
         Map("MainActionGradientBrush", "FloatingEnamelBrush");
-        Map("MainActionHoverGradientBrush", "FloatingEnamelBrush");
         Map("MainActionBrush", "EnamelBaseBrush");
-        Map("MainActionHoverBrush", "EnamelTopBrush");
-        Map("MainActionPressedBrush", "EnamelBaseBrush");
         Map("MainActionTextBrush", "PearlBrush");
-        Map("MainActionInnerHighlightBrush", "MainEnamelGlintBrush");
         Map("MainActionFocusBrush", "PlatformIndigoBrush");
         Map("ActiveBrush", "EnamelBaseBrush");
         Map("ActiveHoverBrush", "DuskInkBrush");
@@ -150,8 +146,7 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         Map("OverlayBorderBrush", "MainCoastEdgeBrush");
         Map("PeachLineBrush", "MainCoastEdgeBrush");
         Map("InkBrush", "DuskInkBrush");
-        Map("MainActionBrush", "LavenderMistBrush");
-        Map("MainActionTextBrush", "DuskInkBrush");
+        Map("OverlayHoverBrush", "LavenderMistBrush");
     }
 
     private DrawingImage Compose()

@@ -292,9 +292,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private static readonly (string BrushKey, string Name)[] DefaultTagColorPalette =
     [
         ("TagBrush", "暖白色"),
-        ("PeachBadgeBrush", "蜜桃色"),
-        ("NoteBrush", "便签黄色"),
-        ("ExpiredBrush", "珊瑚色")
+        ("TagPalettePeachBrush", "蜜桃色"),
+        ("TagPaletteNoteYellowBrush", "便签黄色"),
+        ("TagPaletteCoralBrush", "珊瑚色")
     ];
 
     private static readonly string[] DefaultTagColorBrushKeys =

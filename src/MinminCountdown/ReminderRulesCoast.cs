@@ -35,12 +35,8 @@ internal static class ReminderRulesCoast
 
         // Primary enamel action ("完成") and focus tokens
         ("MainActionGradientBrush", "FloatingEnamelBrush"),
-        ("MainActionHoverGradientBrush", "FloatingEnamelBrush"),
         ("MainActionBrush", "EnamelBaseBrush"),
-        ("MainActionHoverBrush", "EnamelTopBrush"),
-        ("MainActionPressedBrush", "EnamelBaseBrush"),
         ("MainActionTextBrush", "PearlBrush"),
-        ("MainActionInnerHighlightBrush", "MainEnamelGlintBrush"),
         ("MainActionFocusBrush", "PlatformIndigoBrush"),
         ("ActiveBrush", "EnamelBaseBrush"),
         ("ActiveHoverBrush", "DuskInkBrush"),

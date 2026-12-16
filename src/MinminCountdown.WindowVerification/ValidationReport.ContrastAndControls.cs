@@ -1291,7 +1291,7 @@ internal static partial class ValidationReport
                 measurements.All(measurement => measurement.ContrastRatio >= 5.1),
                 measurements.All(measurement =>
                     string.Equals(measurement.Background, "#FF403969", StringComparison.Ordinal) &&
-                    string.Equals(measurement.Foreground, "#FFFFFDFB", StringComparison.Ordinal)),
+                    string.Equals(measurement.Foreground, "#FFFFFEFD", StringComparison.Ordinal)),
                 usesActiveStaticPalette && UsesStartupShell(recovery) && UsesStartupShell(activation),
                 measurements);
         }

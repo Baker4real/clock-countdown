@@ -469,9 +469,9 @@ internal static class MainWindowIssue364PolishScenario
                 {
                     var tag = tags.Single(item => item.Id == chip.Uid);
                     return chip.Background is SolidColorBrush background && ColorsEqual(background.Color, tag.Color) &&
-                           chip.Child is TextBlock text && BrushIs(text.Foreground, Color.FromRgb(0x3B, 0x19, 0x0D));
+                           chip.Child is TextBlock text && BrushIs(text.Foreground, Color.FromRgb(0x31, 0x34, 0x56));
                 }),
-                $"{surface.Label} 关闭高对比后应恢复每枚既有标签颜色与深暖墨字", failures);
+                $"{surface.Label} 关闭高对比后应恢复每枚既有标签颜色与暮蓝墨字", failures);
             Check(chips.All(chip => BrushIs(chip.BorderBrush, main.FindResource("TagChipBorderBrush") is SolidColorBrush border ? border.Color : default)),
                 $"{surface.Label} 关闭高对比后应恢复共享暖细边", failures);
         }

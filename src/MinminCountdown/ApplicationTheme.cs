@@ -15,27 +15,26 @@ internal sealed class ApplicationTheme : IDisposable
 {
     private static readonly ThemeToken[] Tokens =
     [
-        // 画布与表面
-        Token("CanvasColor", "CanvasBrush", "#FFFDF3EB", SystemColorRole.Window),
-        Token("CanvasDeepColor", "CanvasDeepBrush", "#FFFDE8DC", SystemColorRole.Window),
-        Token("BackgroundColor", "BackgroundBrush", "#FFFDF0E4", SystemColorRole.Window),
-        Token("CardColor", "CardBrush", "#FFFEFCFB", SystemColorRole.Window),
-        Token("PanelColor", "PanelBrush", "#FFFFFDFC", SystemColorRole.Window),
-        // #360：浮层独立暖瓷 Surface、细边、弥散阴影与未选中 hover；高对比由 Surface 样式去阴影。
-        Token("OverlaySurfaceColor", "OverlaySurfaceBrush", "#FFFFFFFE", SystemColorRole.Window),
-        Token("OverlayBorderColor", "OverlayBorderBrush", "#FFE6CBC0", SystemColorRole.WindowText),
-        Token("OverlayShadowColor", "OverlayShadowBrush", "#1E3B190D", SystemColorRole.WindowText),
-        Token("OverlayHoverColor", "OverlayHoverBrush", "#FFFCEAE3", SystemColorRole.Control),
-        Token("CardAltColor", "CardAltBrush", "#FFFEF9F5", SystemColorRole.Window),
-        Token("StatusBarColor", "StatusBarBrush", "#FFFDFAF8", SystemColorRole.Window),
-        Token("NoteColor", "NoteBrush", "#FFFEF5DC", SystemColorRole.Window),
-        Token("NoteWhiteColor", "NoteWhiteBrush", "#FFFEFDFD", SystemColorRole.Window),
-        Token("NoteLineColor", "NoteLineBrush", "#FFF6D9B2", SystemColorRole.WindowText),
-        Token("NoteActiveRailColor", "NoteActiveRailBrush", "#FFCD623E", SystemColorRole.Highlight),
-        Token("NoteCompletedRailColor", "NoteCompletedRailBrush", "#FF8A7069", SystemColorRole.WindowText),
-        Token("NoteTimelineColor", "NoteTimelineBrush", "#FFF6DFD3", SystemColorRole.WindowText),
+        // 画布与表面（暮蓝金霞现行色板）
+        Token("CanvasColor", "CanvasBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("BackgroundColor", "BackgroundBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("CardColor", "CardBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("PanelColor", "PanelBrush", "#FFFEFD", SystemColorRole.Window),
+        // #360/#407：浮层独立珍珠白 Surface、冷紫细边、暮蓝弥散阴影与雾紫 hover；高对比由 Surface 样式去阴影。
+        Token("OverlaySurfaceColor", "OverlaySurfaceBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("OverlayBorderColor", "OverlayBorderBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("OverlayShadowColor", "OverlayShadowBrush", "#1E313456", SystemColorRole.WindowText),
+        Token("OverlayHoverColor", "OverlayHoverBrush", "#E0DAF1", SystemColorRole.Control),
+        Token("CardAltColor", "CardAltBrush", "#F9F8FE", SystemColorRole.Window),
+        Token("StatusBarColor", "StatusBarBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("NoteColor", "NoteBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("NoteWhiteColor", "NoteWhiteBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("NoteLineColor", "NoteLineBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("NoteActiveRailColor", "NoteActiveRailBrush", "#635495", SystemColorRole.Highlight),
+        Token("NoteCompletedRailColor", "NoteCompletedRailBrush", "#595675", SystemColorRole.WindowText),
+        Token("NoteTimelineColor", "NoteTimelineBrush", "#D2CCE2", SystemColorRole.WindowText),
 
-        // 文字与结构线
+        // 暮蓝金霞核心色板与文字/结构线
         Token("DuskInkColor", "DuskInkBrush", "#313456", SystemColorRole.WindowText),
         Token("PlatformIndigoColor", "PlatformIndigoBrush", "#484371", SystemColorRole.WindowText),
         Token("EnamelRoseColor", "EnamelRoseBrush", "#AD304B", SystemColorRole.WindowText),
@@ -46,58 +45,59 @@ internal sealed class ApplicationTheme : IDisposable
         Token("FloatingCoastRuleColor", "FloatingCoastRuleBrush", "#E0CED7", SystemColorRole.WindowText),
         Token("EnamelTopColor", "EnamelTopBrush", "#585383", SystemColorRole.Highlight),
         Token("EnamelBaseColor", "EnamelBaseBrush", "#403969", SystemColorRole.Highlight),
-        Token("InkColor", "InkBrush", "#FF3B190D", SystemColorRole.WindowText),
-        Token("BodyColor", "BodyBrush", "#FF6B4A3C", SystemColorRole.WindowText),
-        Token("MutedColor", "MutedBrush", "#FF82665F", SystemColorRole.WindowText),
-        Token("ActiveColor", "ActiveBrush", "#FFE05A4A", SystemColorRole.Highlight),
-        Token("ActiveHoverColor", "ActiveHoverBrush", "#FFB84A36", SystemColorRole.Highlight),
+        Token("InkColor", "InkBrush", "#313456", SystemColorRole.WindowText),
+        Token("BodyColor", "BodyBrush", "#484371", SystemColorRole.WindowText),
+        Token("MutedColor", "MutedBrush", "#595675", SystemColorRole.WindowText),
+        Token("ActiveColor", "ActiveBrush", "#403969", SystemColorRole.Highlight),
+        Token("ActiveHoverColor", "ActiveHoverBrush", "#313456", SystemColorRole.Highlight),
         // #151：文本选区高亮独立语义色（不得复用 1px 结构线色）。
-        Token("SelectionColor", "SelectionBrush", "#FFD4526A", SystemColorRole.Highlight),
-        // #357（用户 2026-11-27 改定）：纯色语义供菜单、勾选和日历等消费；按钮表面另用冻结纵向渐变。
-        Token("MainActionColor", "MainActionBrush", "#FFC33957", SystemColorRole.Highlight),
-        Token("MainActionTopColor", "MainActionTopBrush", "#FFBD405C", SystemColorRole.Highlight),
-        Token("MainActionHoverColor", "MainActionHoverBrush", "#FFB82E4C", SystemColorRole.Highlight),
-        Token("MainActionHoverTopColor", "MainActionHoverTopBrush", "#FFC23A58", SystemColorRole.Highlight),
-        Token("MainActionPressedColor", "MainActionPressedBrush", "#FFA62642", SystemColorRole.Highlight),
-        Token("MainActionFocusColor", "MainActionFocusBrush", "#FFC33957", SystemColorRole.Highlight),
-        Token("MainActionTextColor", "MainActionTextBrush", "#FFFDFB", SystemColorRole.HighlightText),
-        Token("MainActionInnerHighlightColor", "MainActionInnerHighlightBrush", "#38FFFFFF", SystemColorRole.HighlightText),
-        // 历史珊瑚语义色保留给既有调用；#357 次级按钮与输入槽使用独立分层语义。
-        Token("CoralActionColor", "CoralActionBrush", "#FFD68481", SystemColorRole.Window),
-        Token("PeachLineColor", "PeachLineBrush", "#FFF6DFD3", SystemColorRole.WindowText),
-        Token("ControlBorderColor", "ControlBorderBrush", "#FFA87866", SystemColorRole.WindowText),
-        Token("WhisperBorderColor", "WhisperBorderBrush", "#FFF2DCD0", SystemColorRole.WindowText),
-        Token("SecondaryCapsuleColor", "SecondaryCapsuleBrush", "#FFF9EAE1", SystemColorRole.Window),
-        Token("SecondaryCapsuleBorderColor", "SecondaryCapsuleBorderBrush", "#FFEBCAC0", SystemColorRole.WindowText),
-        Token("SecondaryCapsuleHoverColor", "SecondaryCapsuleHoverBrush", "#FFFCEEE7", SystemColorRole.Window),
-        Token("SecondaryCapsuleHoverBorderColor", "SecondaryCapsuleHoverBorderBrush", "#FFCFA090", SystemColorRole.Highlight),
-        Token("SecondaryCapsulePressedColor", "SecondaryCapsulePressedBrush", "#FFF6D6C8", SystemColorRole.Window),
+        Token("SelectionColor", "SelectionBrush", "#635495", SystemColorRole.Highlight),
+        // #357/#407：站台靛釉面主行动纯色与冻结纵向渐变（常态与悬停最亮端 #585383 对珍珠白 6.996:1，叠加悬停高光实测 >= 5.2:1 >= 5.1:1）。
+        Token("MainActionColor", "MainActionBrush", "#403969", SystemColorRole.Highlight),
+        Token("MainActionTopColor", "MainActionTopBrush", "#585383", SystemColorRole.Highlight),
+        Token("MainActionHoverColor", "MainActionHoverBrush", "#484371", SystemColorRole.Highlight),
+        Token("MainActionHoverTopColor", "MainActionHoverTopBrush", "#585383", SystemColorRole.Highlight),
+        Token("MainActionPressedColor", "MainActionPressedBrush", "#313456", SystemColorRole.Highlight),
+        Token("MainActionFocusColor", "MainActionFocusBrush", "#484371", SystemColorRole.Highlight),
+        Token("MainActionTextColor", "MainActionTextBrush", "#FFFEFD", SystemColorRole.HighlightText),
+        Token("MainActionInnerHighlightColor", "MainActionInnerHighlightBrush", "#14FFFFFF", SystemColorRole.HighlightText),
+        Token("PeachLineColor", "PeachLineBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("ControlBorderColor", "ControlBorderBrush", "#807B96", SystemColorRole.WindowText),
+        Token("WhisperBorderColor", "WhisperBorderBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleColor", "SecondaryCapsuleBrush", "#F9F8FE", SystemColorRole.Window),
+        Token("SecondaryCapsuleBorderColor", "SecondaryCapsuleBorderBrush", "#807B96", SystemColorRole.WindowText),
+        Token("SecondaryCapsuleHoverColor", "SecondaryCapsuleHoverBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("SecondaryCapsuleHoverBorderColor", "SecondaryCapsuleHoverBorderBrush", "#484371", SystemColorRole.Highlight),
+        Token("SecondaryCapsulePressedColor", "SecondaryCapsulePressedBrush", "#E0DAF1", SystemColorRole.Window),
         Token("InputSlotColor", "InputSlotBrush", "#FFFFFFFF", SystemColorRole.Window),
-        Token("InputSlotBorderColor", "InputSlotBorderBrush", "#FFC99686", SystemColorRole.WindowText),
-        Token("InputSlotInsetColor", "InputSlotInsetBrush", "#0A3B190D", SystemColorRole.WindowText),
-        Token("InputSlotHoverBorderColor", "InputSlotHoverBorderBrush", "#FFB07868", SystemColorRole.Highlight),
-        Token("DangerColor", "DangerBrush", "#FFB74C39", SystemColorRole.WindowText),
-        Token("InlineActionEditColor", "InlineActionEditBrush", "#FF7A4B3A", SystemColorRole.WindowText),
-        Token("InlineActionDangerColor", "InlineActionDangerBrush", "#FFA6243C", SystemColorRole.WindowText),
-        Token("SuccessColor", "SuccessBrush", "#FF266B5E", SystemColorRole.Highlight),
+        Token("InputSlotBorderColor", "InputSlotBorderBrush", "#807B96", SystemColorRole.WindowText),
+        Token("InputSlotInsetColor", "InputSlotInsetBrush", "#E0DAF1", SystemColorRole.WindowText),
+        Token("InputSlotHoverBorderColor", "InputSlotHoverBorderBrush", "#585383", SystemColorRole.Highlight),
+        Token("DangerColor", "DangerBrush", "#992E3D", SystemColorRole.WindowText),
+        Token("InlineActionEditColor", "InlineActionEditBrush", "#484371", SystemColorRole.WindowText),
+        Token("InlineActionDangerColor", "InlineActionDangerBrush", "#992E3D", SystemColorRole.WindowText),
+        Token("SuccessColor", "SuccessBrush", "#484371", SystemColorRole.Highlight),
         Token("StatusSuccessColor", "StatusSuccessBrush", "#FF2F6B4F", SystemColorRole.WindowText),
+        // #407：保留用户已有四色标签创建色板，绝不改写历史标签颜色。
         Token("TagColor", "TagBrush", "#FFF7E8", SystemColorRole.Control),
-        Token("TagChipTextColor", "TagChipTextBrush", "#FF3B190D", SystemColorRole.WindowText),
-        Token("TagChipBorderColor", "TagChipBorderBrush", "#FFD89B7C", SystemColorRole.WindowText),
-        Token("ExpiredColor", "ExpiredBrush", "#FFF9DFDB", SystemColorRole.Window),
-        Token("SegmentSelectedColor", "SegmentSelectedBrush", "#FFFEEFE1", SystemColorRole.Highlight),
-        Token("SegmentSelectedForegroundColor", "SegmentSelectedForegroundBrush", "#FF3B190D", SystemColorRole.HighlightText),
-        Token("WorkspacePanelColor", "WorkspacePanelBrush", "#00FFFDFC", SystemColorRole.Window),
-        Token("WorkspacePanelLineColor", "WorkspacePanelLineBrush", "#00F6DFD3", SystemColorRole.WindowText),
-        Token("FloatingVectorCardColor", "FloatingVectorCardBrush", "#EBFFFDFB", SystemColorRole.Window),
+        Token("TagPalettePeachColor", "TagPalettePeachBrush", "#FBAE90", SystemColorRole.Control),
+        Token("TagPaletteNoteYellowColor", "TagPaletteNoteYellowBrush", "#FEF5DC", SystemColorRole.Control),
+        Token("TagPaletteCoralColor", "TagPaletteCoralBrush", "#F9DFDB", SystemColorRole.Control),
+        Token("TagChipTextColor", "TagChipTextBrush", "#313456", SystemColorRole.WindowText),
+        Token("TagChipBorderColor", "TagChipBorderBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("ExpiredColor", "ExpiredBrush", "#F6F4FA", SystemColorRole.Window),
+        Token("SegmentSelectedColor", "SegmentSelectedBrush", "#E0DAF1", SystemColorRole.Highlight),
+        Token("SegmentSelectedForegroundColor", "SegmentSelectedForegroundBrush", "#313456", SystemColorRole.HighlightText),
+        Token("WorkspacePanelColor", "WorkspacePanelBrush", "#00FFFEFD", SystemColorRole.Window),
+        Token("WorkspacePanelLineColor", "WorkspacePanelLineBrush", "#00D2CCE2", SystemColorRole.WindowText),
+        Token("FloatingVectorCardColor", "FloatingVectorCardBrush", "#EBFFFEFD", SystemColorRole.Window),
 
-        // 强调与控件
-        Token("PrimaryCountdownNumberColor", "PrimaryCountdownNumberBrush", "#FFC0102F", SystemColorRole.WindowText),
-        Token("PinkTintColor", "PinkTintBrush", "#FFFEDDDE", SystemColorRole.Window),
-        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#FFC33957", SystemColorRole.Highlight),
-        Token("PinkBadgeColor", "PinkBadgeBrush", "#FFFD97A1", SystemColorRole.Window),
-        Token("PinkBlockColor", "PinkBlockBrush", "#FEE0E4", SystemColorRole.Window),
-        Token("PinkTintSoftColor", "PinkTintSoftBrush", "#FEF0F1", SystemColorRole.Window),
+        // 强调与海岸结构层
+        Token("PrimaryCountdownNumberColor", "PrimaryCountdownNumberBrush", "#AD304B", SystemColorRole.WindowText),
+        Token("PinkTintColor", "PinkTintBrush", "#E0DAF1", SystemColorRole.Window),
+        Token("PinkAccentStrongColor", "PinkAccentStrongBrush", "#403969", SystemColorRole.Highlight),
+        Token("PinkBlockColor", "PinkBlockBrush", "#E0DAF1", SystemColorRole.Window),
+        Token("PinkTintSoftColor", "PinkTintSoftBrush", "#F6E6ED", SystemColorRole.Window),
         Token("MainPrimaryCountdownTopColor", "MainPrimaryCountdownTopBrush", "#E4DEFB", SystemColorRole.Window),
         Token("MainPrimaryCountdownMiddleColor", "MainPrimaryCountdownMiddleBrush", "#F6E6ED", SystemColorRole.Window),
         Token("MainPrimaryCountdownBottomColor", "MainPrimaryCountdownBottomBrush", "#FFE4D4", SystemColorRole.Window),
@@ -109,27 +109,23 @@ internal sealed class ApplicationTheme : IDisposable
         Token("MainCoastTintColor", "MainCoastTintBrush", "#E0DAF1", SystemColorRole.Window),
         Token("MainCoastWarmEdgeColor", "MainCoastWarmEdgeBrush", "#FFF3E7", SystemColorRole.Window),
         Token("MainEnamelFootColor", "MainEnamelFootBrush", "#2C254E", SystemColorRole.Highlight),
-        Token("MainEnamelGlintColor", "MainEnamelGlintBrush", "#14FFFFFF", SystemColorRole.HighlightText),
         Token("MainEnamelHoverGlintColor", "MainEnamelHoverGlintBrush", "#1EFFFFFF", SystemColorRole.HighlightText),
-        Token("MainEnamelDisabledColor", "MainEnamelDisabledBrush", "#696686", SystemColorRole.Control),
-        Token("MainPrimaryCountdownAccentColor", "MainPrimaryCountdownAccentBrush", "#FFD65F74", SystemColorRole.Highlight),
-        Token("EmptyStateHaloColor", "EmptyStateHaloBrush", "#FFFDF8F0", SystemColorRole.Window),
-        Token("CompletedNoteStrikeColor", "CompletedNoteStrikeBrush", "#807A4B3A", SystemColorRole.WindowText),
-        Token("SecondaryBlockColor", "SecondaryBlockBrush", "#FAF0EA", SystemColorRole.Window),
-        Token("PeachTintColor", "PeachTintBrush", "#FEEFE1", SystemColorRole.Window),
-        Token("PeachRailColor", "PeachRailBrush", "#CD623E", SystemColorRole.Highlight),
-        Token("PeachBadgeColor", "PeachBadgeBrush", "#FBAE90", SystemColorRole.Window),
-        Token("PeachBadgeMutedColor", "PeachBadgeMutedBrush", "#F3DED8", SystemColorRole.Window),
-        Token("IconAccentColor", "IconAccentBrush", "#F28995", SystemColorRole.WindowText),
+        Token("EmptyStateHaloColor", "EmptyStateHaloBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("CompletedNoteStrikeColor", "CompletedNoteStrikeBrush", "#80595675", SystemColorRole.WindowText),
+        Token("SecondaryBlockColor", "SecondaryBlockBrush", "#F9F8FE", SystemColorRole.Window),
+        Token("PeachTintColor", "PeachTintBrush", "#E5DFFD", SystemColorRole.Window),
+        Token("PeachRailColor", "PeachRailBrush", "#635495", SystemColorRole.Highlight),
+        Token("PeachBadgeColor", "PeachBadgeBrush", "#D5CCF3", SystemColorRole.Window),
+        Token("PeachBadgeMutedColor", "PeachBadgeMutedBrush", "#EEEAF9", SystemColorRole.Window),
 
         // 便签与提醒
         Token("WarningAccentColor", "WarningAccentBrush", "#FFAD4A10", SystemColorRole.WindowText),
         Token("WarningTintColor", "WarningTintBrush", "#FDEDD8", SystemColorRole.Window),
-        Token("ReminderCardColor", "ReminderCardBrush", "#FFFFFDFA", SystemColorRole.Window),
-        Token("ReminderPageColor", "ReminderPageBrush", "#FFFDF6EF", SystemColorRole.Window),
-        Token("SourceNoteIconColor", "SourceNoteIconBrush", "#FED67F", SystemColorRole.Window),
-        Token("DecoTextColor", "DecoTextBrush", "#D9B7B1", SystemColorRole.WindowText),
-        Token("DecoTextSoftColor", "DecoTextSoftBrush", "#E5AE9C", SystemColorRole.WindowText),
+        Token("ReminderCardColor", "ReminderCardBrush", "#FFFEFD", SystemColorRole.Window),
+        Token("ReminderPageColor", "ReminderPageBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("SourceNoteIconColor", "SourceNoteIconBrush", "#E0DAF1", SystemColorRole.Window),
+        Token("DecoTextColor", "DecoTextBrush", "#807B96", SystemColorRole.WindowText),
+        Token("DecoTextSoftColor", "DecoTextSoftBrush", "#595675", SystemColorRole.WindowText),
 
         // 日期印记 pastel 轮换
         Token("StampPinkColor", "StampPinkBrush", "#FEEFF1", SystemColorRole.Window),
@@ -139,19 +135,11 @@ internal sealed class ApplicationTheme : IDisposable
         Token("StampGreenColor", "StampGreenBrush", "#EDF6E8", SystemColorRole.Window),
         Token("StampGreenTextColor", "StampGreenTextBrush", "#FF26732D", SystemColorRole.WindowText),
 
-        // 角色面板（三丽鸥玩偶泊位）
-        Token("CharacterPanelColor", "CharacterPanelBrush", "#FFF7E8", SystemColorRole.Window),
-        Token("CharacterLineColor", "CharacterLineBrush", "#EFC9A7", SystemColorRole.WindowText),
-        Token("CharacterMyMelodyDockColor", "CharacterMyMelodyDockBrush", "#FFE3C7", SystemColorRole.Window),
-        Token("CharacterCinnamorollDockColor", "CharacterCinnamorollDockBrush", "#FFF0D2", SystemColorRole.Window),
-        Token("CharacterKuromiDockColor", "CharacterKuromiDockBrush", "#F5DEC5", SystemColorRole.Window),
-
-        // 悬浮窗组件原色
-        Token("FloatingDayPrimaryCountdownAccentColor", "FloatingDayPrimaryCountdownAccentBrush", "#EE2B46", SystemColorRole.Highlight),
-        // #366：下班系统卡的暖金奶油微光；高对比下整层隐藏，仅保留系统 Window 底。
-        Token("WorkdayCompletionGlowTopColor", "WorkdayCompletionGlowTopBrush", "#FFFFFBF0", SystemColorRole.Window),
-        Token("WorkdayCompletionGlowBottomColor", "WorkdayCompletionGlowBottomBrush", "#FFFEF4DC", SystemColorRole.Window),
-        Token("FloatingDayPlushGlowColor", "FloatingDayPlushGlowBrush", "#B9794E", SystemColorRole.Window)
+        // 兼容保留的已折叠容器语义与悬浮窗组件原色
+        Token("CharacterPanelColor", "CharacterPanelBrush", "#EEEAF9", SystemColorRole.Window),
+        Token("CharacterLineColor", "CharacterLineBrush", "#D2CCE2", SystemColorRole.WindowText),
+        Token("FloatingDayPrimaryCountdownAccentColor", "FloatingDayPrimaryCountdownAccentBrush", "#AD304B", SystemColorRole.Highlight),
+        Token("FloatingDayPlushGlowColor", "FloatingDayPlushGlowBrush", "#484371", SystemColorRole.Window)
     ];
 
     // Tokens 与组件别名生成冻结 SolidColorBrush；主按钮的独立渐变资源也只整枚替换，不就地改色。
@@ -179,9 +167,6 @@ internal sealed class ApplicationTheme : IDisposable
         ("FloatingDayErrorBrush", "DangerColor"),
         ("FloatingDayTextBrush", "InkColor"),
         ("FloatingDayMutedBrush", "MutedColor"),
-        ("FloatingDayMyMelodyDockBrush", "CharacterMyMelodyDockColor"),
-        ("FloatingDayCinnamorollDockBrush", "CharacterCinnamorollDockColor"),
-        ("FloatingDayKuromiDockBrush", "CharacterKuromiDockColor"),
         ("FloatingHeaderTextBrush", "InkColor"),
         ("FloatingHeaderDangerBrush", "DangerColor"),
         ("FloatingHeaderHoverBrush", "CardAltColor"),
@@ -345,10 +330,8 @@ internal sealed class ApplicationTheme : IDisposable
 
     private static void WriteIssue366Resources(ResourceDictionary resources)
     {
-        // #366：收尾卡专属层级保留直接验收的 24/15/13 DIP，固定时刻守住父票 13 DIP 下限。
-        resources["WorkdayCompletionTitleFontSize"] = 24d;
+        // #366/#407：保留仍由暮色底栏与到站状态消费的 15 DIP 徽章字号，退役无消费者旧字号键。
         resources["WorkdayCompletionBadgeFontSize"] = 15d;
-        resources["WorkdayCompletionTimeFontSize"] = 13d;
     }
 
     private static void WriteIssue364Resources(ResourceDictionary resources, bool highContrast)

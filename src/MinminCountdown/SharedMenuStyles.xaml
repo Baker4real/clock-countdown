@@ -53,14 +53,30 @@
     </Setter>
     <Style.Triggers>
       <Trigger Property="IsHighlighted" Value="True">
-        <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       </Trigger>
       <!-- 原生菜单以高亮表达键盘焦点；显式焦点分支与高亮同帧换色。 -->
       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      </Trigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsHighlighted" Value="True" />
+          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+        </MultiTrigger.Conditions>
         <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
-      </Trigger>
+      </MultiTrigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsKeyboardFocused" Value="True" />
+          <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource MainActionBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
+      </MultiTrigger>
     </Style.Triggers>
   </Style>
 

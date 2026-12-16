@@ -198,9 +198,9 @@ internal static class ConfirmationStartupChromeScenario
                     !ReferenceEquals(button.Style, primary) && !ReferenceEquals(button.Style, secondary)) ||
                 buttons.Any(button => VisualDescendants<Border>(button)
                     .Where(border => border.Name is "Surface" or "FocusRing")
-                    .Any(border => border.CornerRadius != new CornerRadius(9))))
+                    .Any(border => border.CornerRadius != new CornerRadius(8))))
             {
-                failures.Add($"{label} 主次按钮共享样式或 9 DIP 真实模板圆角不符。");
+                failures.Add($"{label} 主次按钮共享样式或 8 DIP 真实模板圆角不符。");
             }
 
             foreach (var button in buttons)

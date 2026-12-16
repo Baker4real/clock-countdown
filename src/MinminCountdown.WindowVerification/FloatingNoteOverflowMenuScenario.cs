@@ -134,9 +134,9 @@ internal static class FloatingNoteOverflowMenuScenario
                 Check(failures, "菜单表面圆角消费 RadiusOverlay，透明安全槽为 10/6/10/14",
                     surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
                     surfaceBorder.Margin == new Thickness(10, 6, 10, 14));
-                Check(failures, "菜单可视 Surface 挂载 #1E3B190D/20/6/270° 暖棕阴影且关闭原生叠影",
+                Check(failures, "菜单可视 Surface 挂载 #1E313456/20/6/270° 暮蓝阴影且关闭原生叠影",
                     !menu.HasDropShadow && surfaceBorder?.Effect is System.Windows.Media.Effects.DropShadowEffect shadow &&
-                    shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                    shadow.Color == Color.FromArgb(0x1E, 0x31, 0x34, 0x56) &&
                     shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270);
                 Check(failures, "菜单项常态透明零框，Margin=0,1、Padding=12,8",
                     items.All(item =>

@@ -660,7 +660,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                    HasSolidColor(noteIconBlock.Background, Color.FromArgb(0xFF, 0xE0, 0xDA, 0xF1)) &&
                    HasSolidColor(noteIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xD2, 0xCC, 0xE2)) &&
                    HasSolidColor(noteIconPath.Stroke, Color.FromArgb(0xFF, 0x31, 0x34, 0x56)) &&
-                   HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xFE, 0xF0, 0xF1)) &&
+                   HasSolidColor(countdownIconBlock.Background, Color.FromArgb(0xFF, 0xF6, 0xE6, 0xED)) &&
                    HasSolidColor(countdownIconBlock.BorderBrush, Color.FromArgb(0xFF, 0xAD, 0x30, 0x4B)) &&
                    HasSolidColor(countdownIconPath.Stroke, Color.FromArgb(0xFF, 0xAD, 0x30, 0x4B)) &&
                    noteAcknowledgeSurface.Background is LinearGradientBrush { IsFrozen: true, GradientStops.Count: 2 } restoredGradient &&

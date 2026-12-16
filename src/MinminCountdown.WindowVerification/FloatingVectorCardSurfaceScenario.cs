@@ -11,9 +11,9 @@ namespace MinminCountdown.WindowVerification;
 // 集成 owner 注册为 FloatingVectorCardSurfacesGeometryAndContrast 后运行；本文件不修改共享 Program。
 internal static class FloatingVectorCardSurfaceScenario
 {
-    private static readonly Color DaySurface = ParseColor("#EBFFFDFB");
-    private static readonly Color DayBorder = ParseColor("#F2DCD0");
-    private static readonly Color ShellCanvas = ParseColor("#FDF3EB");
+    private static readonly Color DaySurface = ParseColor("#EBFFFEFD");
+    private static readonly Color DayBorder = ParseColor("#D2CCE2");
+    private static readonly Color ShellCanvas = ParseColor("#EEEAF9");
     private static readonly ApplicationTheme.SystemContrastPalette ContrastPalette = new(
         Color.FromRgb(8, 12, 20), Colors.White, Color.FromRgb(20, 28, 40), Colors.White,
         Colors.Yellow, Colors.Black, Colors.Silver);

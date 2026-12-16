@@ -275,7 +275,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         var surfaceInRoot = SurfaceRectInRoot(root, surface);
         measurements.Add($"AC1 864x1000 surface={surfaceInRoot} width={surface.ActualWidth:0.##} rightPx={surfaceScreenRight:0.#} cmdRightPx={commandScreenRight:0.#} titleCR={titleCr:F2} labelCR={labelCr:F2}");
         check(Math.Abs(surface.ActualWidth - 444.0) <= GeometryTolerance &&
-              surfaceBg == Color.FromRgb(0xFF, 0xFF, 0xFE) &&
+              surfaceBg == Color.FromRgb(0xFF, 0xFE, 0xFD) &&
               titleFg == Color.FromRgb(0x31, 0x34, 0x56) &&
               labelFg == Color.FromRgb(0x48, 0x43, 0x71) &&
               titleCr >= 4.5 &&
@@ -308,7 +308,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         SettleLayout(main);
         surface.UpdateLayout();
         check(popup.IsOpen &&
-              BrushColor(surface.Background) == Color.FromRgb(0xFF, 0xFF, 0xFE) &&
+              BrushColor(surface.Background) == Color.FromRgb(0xFF, 0xFE, 0xFD) &&
               BrushColor(title.Foreground) == Color.FromRgb(0x31, 0x34, 0x56) &&
               surface.Effect is not null,
             "AC1: 退出系统高对比后显示设置弹层应完整恢复暮蓝珠光表面与弥散投影");

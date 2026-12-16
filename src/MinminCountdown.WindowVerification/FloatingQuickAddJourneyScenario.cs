@@ -271,14 +271,18 @@ internal static class FloatingQuickAddJourneyScenario
 
         var entryBounds = Bounds(noteEntry, root);
         var headerBounds = Bounds(floating.FloatingHeaderSurface, root);
-        var kuromiBounds = new Rect(405.5, 205.5, 101, 91.5);
         var cinnamorollBounds = new Rect(202, 3, 115.5, 62.5);
-        Check(failures, $"AC1: 快速新增在 520x390 壳内不越界、不遮挡顶部页头/玉桂狗/酷洛米（entry={entryBounds}, header={headerBounds}）",
-            entryBounds.Left >= 29 &&
-            entryBounds.Right <= 396.5 &&
+        var kuromiFaceBounds = new Rect(424, 225, 76, 68);
+        var melodyFaceBounds = new Rect(24, 225, 72, 68);
+        var entryCenter = (entryBounds.Left + entryBounds.Right) / 2.0;
+        Check(failures, $"AC1: 快速新增在 520x390 壳内相对 x=260 居中、不越界且不遮挡页头/玉桂狗/玩偶脸部（entry={entryBounds}, center={entryCenter:F2}, header={headerBounds}）",
+            Math.Abs(entryCenter - 260.0) <= 1.0 &&
+            entryBounds.Left >= 99.0 &&
+            entryBounds.Right <= 421.5 &&
             entryBounds.Top >= headerBounds.Bottom - 0.5 &&
             entryBounds.Bottom <= 366 &&
-            !entryBounds.IntersectsWith(kuromiBounds) &&
+            !entryBounds.IntersectsWith(kuromiFaceBounds) &&
+            !entryBounds.IntersectsWith(melodyFaceBounds) &&
             !entryBounds.IntersectsWith(cinnamorollBounds));
 
         Check(failures, $"AC1: 打开新增时自动按当前筛选标签初始化（selected=[{string.Join(",", tags.SelectedTagIds)}], summary='{tags.SummaryText}'）",
@@ -1021,7 +1025,7 @@ internal static class FloatingQuickAddJourneyScenario
             return false;
         }
         var b = Bounds(button, root);
-        if (b.Width < 37.5 || b.Height < 37.5 || b.Right > 396.5 || b.Bottom > root.ActualHeight + 0.5)
+        if (b.Width < 37.5 || b.Height < 37.5 || b.Right > 421.5 || b.Bottom > root.ActualHeight + 0.5)
         {
             return false;
         }

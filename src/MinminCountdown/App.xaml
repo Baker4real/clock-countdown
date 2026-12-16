@@ -39,7 +39,7 @@
     <Thickness x:Key="FocusBorderThickness">2</Thickness>
     <CornerRadius x:Key="RadiusPill">19</CornerRadius>
     <CornerRadius x:Key="RadiusOverlay">12</CornerRadius>
-    <CornerRadius x:Key="RadiusControl">9</CornerRadius>
+    <CornerRadius x:Key="RadiusControl">8</CornerRadius>
     <CornerRadius x:Key="RadiusCard">8</CornerRadius>
     <CornerRadius x:Key="RadiusChip">5</CornerRadius>
     <CornerRadius x:Key="RadiusThumb">4</CornerRadius>
@@ -875,7 +875,7 @@
                                 IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                     <ToggleButton.Template>
                       <ControlTemplate TargetType="{x:Type ToggleButton}">
-                        <Border x:Name="ArrowSurface" Margin="0,1,1,1" Background="Transparent" CornerRadius="0,9,9,0">
+                        <Border x:Name="ArrowSurface" Margin="0,1,1,1" Background="Transparent" CornerRadius="0,8,8,0">
                           <Path Width="10"
                                 Height="6"
                                 Fill="{DynamicResource BodyBrush}"
@@ -1051,7 +1051,7 @@
                         <Border x:Name="ArrowSurface"
                                 Margin="0,1,1,1"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="0,9,9,0">
+                                CornerRadius="0,8,8,0">
                           <Path Width="10"
                                 Height="6"
                                 Fill="{DynamicResource BodyBrush}"

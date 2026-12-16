@@ -427,16 +427,6 @@ internal static partial class ValidationReport
         (string Id, string FilePath)[] artifacts =
         [
             ("validation-runner-executable", Path.Combine(runtimeRoot, "MinminCountdown.WindowVerification.exe")),
-            ("app-main-countdown-scene", Path.Combine(
-                runtimeRoot,
-                "assets",
-                "main-decorations",
-                "main-countdown-scene-day.png")),
-            ("app-main-notes-scene", Path.Combine(
-                runtimeRoot,
-                "assets",
-                "main-decorations",
-                "main-notes-scene-day.png")),
             ("source-main-window-xaml", Path.Combine(
                 sourceRoot,
                 "src",
@@ -695,47 +685,40 @@ internal static partial class ValidationReport
             noteCardReminderFonts.OrderBy(measurement => measurement.CaptureId, StringComparer.Ordinal).ToArray());
     }
 
-    private static MainDaySingleBorderValidation ValidateDaySingleBorder()
+    private static MainDaySingleBorderValidation ValidateDaySingleBorder(
+        IReadOnlyList<MainReferenceActualCapture> captures)
     {
-        var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
-        if (string.IsNullOrWhiteSpace(sourceRoot))
+        if (captures.Count == 0)
         {
             return MainDaySingleBorderValidation.NotRequested;
         }
 
-        var bands = ReadMainDecorationBands(sourceRoot);
-        // #221/#237: the 864x1000 form remains below its top decoration band (TopBandEnd 395 ->
-        // 395 * 1000 / 1350 = 292.6, form top 300). #251 moves the 10 DIP heading-to-fields gap
-        // onto the collapsed heading, so the countdown label/input and their scan shift up 10 DIP.
-        // Independently compare the current PNGs at x=200 with delta>=30. #369 verified that
-        // countdown edges are unchanged; notes edges follow #363's compact 46/41 editor and layered
-        // input/focus surfaces. Label exclusion, lower-decoration bands and all #189 negative fixtures stay unchanged.
+        // #407（2A）：改为直接校验本次实时捕获的暮蓝金霞 864×1000 空列表参考帧（不触碰磁盘 v101 PNG）。
+        // 在 x=200 按通道差 >= 30 精确核对底部快速录入输入框单层边框（倒计时 y=889..937、便签 y=813..870），
+        // 核对输入标签行独立无相交，并独立探测顶部海岸页头装饰带（y=0..173, x=240..863，与底部录入区完全隔离）。
+        const int coastHeaderBandHeight = 174;
+        const int coastHeaderMinX = 240;
+        const int backgroundSampleX = 10;
+        const int backgroundSampleY = 160;
         var specs = new[]
         {
-            new MainDaySingleBorderSpec("Countdown-Day", "countdown", "main-day-countdowns-empty.png", 328, 381, new[] { 332, 333, 334, 349, 350, 353, 354, 356, 357, 358, 359, 360, 372, 373, 374 }, 309, 327),
-            new MainDaySingleBorderSpec("Notes-Day", "notes", "main-day-notes-empty.png", 309, 389, new[] { 314, 315, 348, 350, 365, 366, 371, 372, 377, 378 }, 300, 313)
+            new MainDaySingleBorderSpec("Countdown-Day", "countdown", "main-day-countdowns-empty", 889, 937, new[] { 893, 894, 895, 932, 933 }, 875, 888),
+            new MainDaySingleBorderSpec("Notes-Day", "notes", "main-day-notes-empty", 813, 870, new[] { 819, 820, 836, 837, 842, 843, 848, 849, 864, 865, 866 }, 797, 812)
         };
+        var capturesById = captures.ToDictionary(capture => capture.Spec.CaptureId, StringComparer.Ordinal);
         var measurements = specs.Select(spec =>
         {
-            var path = VisualReferenceBaseline.Main.BaselineFilePath(sourceRoot, spec.FileName);
-            if (!File.Exists(path))
+            if (!capturesById.TryGetValue(spec.FileName, out var capture))
             {
                 return new MainDaySingleBorderMeasurement(
                     spec.StateId, spec.Scene, Array.Empty<int>(), false, false, false, 0, 0, 0);
             }
 
-            var band = bands.Scenes[spec.Scene];
-            var source = DecodeBitmap(File.ReadAllBytes(path));
+            var source = DecodeBitmap(capture.PngBytes);
             var (pixels, stride) = GetBgra32Pixels(source);
-            // 装饰带定义以装饰图原生像素为坐标；参考帧把装饰图 Fill 到管理窗画布，
-            // 先按帧/装饰图尺寸换算：底部带首行向下取整，缩放过渡行不漏计下沿装饰。
-            var rowScale = (double)source.PixelHeight / bands.CanvasHeight;
-            var bottomBandStart = (int)Math.Floor(band.BottomBandStart * rowScale);
-            var backgroundSampleX = (int)Math.Round(
-                bands.BackgroundSampleX * (double)source.PixelWidth / bands.CanvasWidth);
             var edges = new List<int>();
             var controlScanTop = spec.ScanTop;
-            for (var y = controlScanTop; y <= spec.ScanBottom; y++)
+            for (var y = controlScanTop; y <= spec.ScanBottom && y + 1 < source.PixelHeight; y++)
             {
                 var offset = y * stride + 200 * 4;
                 var next = offset + stride;
@@ -750,18 +733,19 @@ internal static partial class ValidationReport
                 }
             }
 
-            var lowerDecorationPixelCount = 0;
-            for (var y = bottomBandStart; y < source.PixelHeight; y++)
+            var coastOrnamentPixelCount = 0;
+            var background = backgroundSampleY * stride + backgroundSampleX * 4;
+            var bandEnd = Math.Min(coastHeaderBandHeight, source.PixelHeight);
+            for (var y = 0; y < bandEnd; y++)
             {
-                var background = y * stride + backgroundSampleX * 4;
-                for (var x = 0; x < source.PixelWidth; x++)
+                for (var x = coastHeaderMinX; x < source.PixelWidth; x++)
                 {
                     var sample = y * stride + x * 4;
                     if (Math.Abs(pixels[sample] - pixels[background]) >= 4 ||
                         Math.Abs(pixels[sample + 1] - pixels[background + 1]) >= 4 ||
                         Math.Abs(pixels[sample + 2] - pixels[background + 2]) >= 4)
                     {
-                        lowerDecorationPixelCount++;
+                        coastOrnamentPixelCount++;
                     }
                 }
             }
@@ -772,10 +756,10 @@ internal static partial class ValidationReport
                 edges,
                 edges.SequenceEqual(spec.ExpectedEdges),
                 edges.All(y => y < spec.LabelTop || y > spec.LabelBottom),
-                lowerDecorationPixelCount > 0,
+                coastOrnamentPixelCount > 10_000,
                 controlScanTop,
-                bottomBandStart,
-                lowerDecorationPixelCount);
+                coastHeaderBandHeight,
+                coastOrnamentPixelCount);
         }).ToArray();
         return EvaluateDaySingleBorder(measurements);
     }
@@ -807,57 +791,6 @@ internal static partial class ValidationReport
             !EvaluateDaySingleBorder(valid.Select((item, index) => index == 0 ? item with { ExactControlEdges = false } : item).ToArray()).AllPassed &&
             !EvaluateDaySingleBorder(valid.Select((item, index) => index == 0 ? item with { LabelsClear = false } : item).ToArray()).AllPassed &&
             !EvaluateDaySingleBorder(valid.Select((item, index) => index == 1 ? item with { LowerDecorationPresent = false } : item).ToArray()).AllPassed;
-    }
-
-    private static MainDecorationBands ReadMainDecorationBands(string sourceRoot)
-    {
-        var path = Path.Combine(sourceRoot, "tools", "MainDecorationSceneBands.psd1");
-        var startInfo = new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = "D:\\Codex\\tools\\PowerShell\\7.6.4\\pwsh.exe",
-            UseShellExecute = false,
-            // 本进程是无控制台的 WPF 应用：不设 CreateNoWindow 会给 pwsh 新建可见控制台，经默认终端委托弹到用户桌面。
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        foreach (var argument in new[]
-                 {
-                     "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-                     "& { param([string]$Path) Import-PowerShellDataFile -LiteralPath $Path | ConvertTo-Json -Depth 6 -Compress }",
-                     path
-                 })
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-        using var process = System.Diagnostics.Process.Start(startInfo) ??
-            throw new InvalidOperationException("无法读取主窗口装饰带定义。");
-        var output = process.StandardOutput.ReadToEnd();
-        var error = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"主窗口装饰带定义读取失败：{error}");
-        }
-        using var document = JsonDocument.Parse(output);
-        var root = document.RootElement;
-        var scenes = root.GetProperty("Scenes");
-        MainDecorationBand ReadScene(string name)
-        {
-            var scene = scenes.GetProperty(name);
-            return new MainDecorationBand(
-                scene.GetProperty("TopBandEnd").GetInt32(),
-                scene.GetProperty("BottomBandStart").GetInt32());
-        }
-        return new MainDecorationBands(
-            root.GetProperty("CanvasWidth").GetInt32(),
-            root.GetProperty("CanvasHeight").GetInt32(),
-            root.GetProperty("BackgroundSampleX").GetInt32(),
-            new Dictionary<string, MainDecorationBand>(StringComparer.Ordinal)
-            {
-                ["countdown"] = ReadScene("countdown"),
-                ["notes"] = ReadScene("notes")
-            });
     }
 
     private static MainNoteCardReminderFontMeasurement? MeasureMainNoteCardReminderFont(

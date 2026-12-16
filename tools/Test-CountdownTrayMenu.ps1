@@ -193,12 +193,12 @@ public sealed class TrayMenuVerificationEvidence
 public static class CountdownTrayMenuHarness
 {
     private const BindingFlags StaticPrivate = BindingFlags.Static | BindingFlags.NonPublic;
-    // #360：实拍期望值对应 OverlaySurface / MainAction / Danger / MainActionText 的题定色值。
-    private static readonly Color Ink = Color.FromRgb(0x3B, 0x19, 0x0D);
-    private static readonly Color Surface = Color.FromRgb(0xFF, 0xFF, 0xFE);
-    private static readonly Color Highlight = Color.FromRgb(0xC3, 0x39, 0x57);
-    private static readonly Color Danger = Color.FromRgb(0xB7, 0x4C, 0x39);
-    private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFD, 0xFB);
+    // #360/#407：实拍期望值对应暮蓝金霞 OverlaySurface / OverlayHover / Danger / MainActionText 的现行色值。
+    private static readonly Color Ink = Color.FromRgb(0x31, 0x34, 0x56);
+    private static readonly Color Surface = Color.FromRgb(0xFF, 0xFE, 0xFD);
+    private static readonly Color Highlight = Color.FromRgb(0xE0, 0xDA, 0xF1);
+    private static readonly Color Danger = Color.FromRgb(0x99, 0x2E, 0x3D);
+    private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFE, 0xFD);
 
     public static TrayMenuVerificationEvidence Run(string assemblyPath, string validationAssemblyPath, string evidenceDirectory,
         Func<FrameworkElement, bool, RenderTargetBitmap> capture, Func<string, BitmapSource, string> writePng)
@@ -292,8 +292,8 @@ public static class CountdownTrayMenuHarness
             result.WarmOverlayMaterialApplied = menuSurface != null &&
                 menuSurface.Margin == new Thickness(10, 6, 10, 14) &&
                 menuSurface.CornerRadius == (CornerRadius)Application.Current.FindResource("RadiusOverlay") &&
-                BrushColor(menu.Background) == Surface && BrushColor(menu.BorderBrush) == Color.FromRgb(0xE6, 0xCB, 0xC0) &&
-                !menu.HasDropShadow && shadow != null && shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                BrushColor(menu.Background) == Surface && BrushColor(menu.BorderBrush) == Color.FromRgb(0xD2, 0xCC, 0xE2) &&
+                !menu.HasDropShadow && shadow != null && shadow.Color == Color.FromArgb(0x1E, 0x31, 0x34, 0x56) &&
                 shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270;
             result.MenuItemsTransparentAndZeroBorder = items.All(item =>
                 BrushColor(item.Background).A == 0 && item.BorderThickness == new Thickness(0) &&
@@ -603,7 +603,7 @@ public static class CountdownTrayMenuHarness
                         text.ActualWidth + 0.5 >= formatted.WidthIncludingTrailingWhitespace &&
                         text.ActualHeight + 0.5 >= formatted.Height &&
                         itemBounds.Contains(textBounds) && new Rect(menu.RenderSize).Contains(itemBounds),
-                    TextUsesInk = foreground == (item.IsHighlighted ? HighlightInk : (dangerItem ? Danger : Ink)),
+                    TextUsesInk = foreground == (item.IsHighlighted ? (dangerItem ? HighlightInk : Ink) : (dangerItem ? Danger : Ink)),
                     TextPixels = pixels.Count(Physical(textBounds), foreground),
                     WarmBackgroundPixels = pixels.Count(itemPixels, background)
                 };

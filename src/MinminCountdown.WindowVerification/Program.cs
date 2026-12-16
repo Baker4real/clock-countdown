@@ -393,7 +393,8 @@ internal static class Program
             [MainWindowIssue364PolishFactName] = false,
             [Issue365ScrollContextFactName] = false,
             [Issue366CountdownClosureFactName] = false,
-            [DuskFactName] = false
+            [DuskFactName] = false,
+            [CrossWindowVisualParityScenario.FactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -823,6 +824,10 @@ internal static class Program
                 Issue366CountdownClosureFactName,
                 Issue366CountdownClosureFactMeaning,
                 () => FloatingIssue366CountdownScenario.Run(Issue366CountdownClosureFactMeaning));
+            RunFact(
+                CrossWindowVisualParityScenario.FactName,
+                CrossWindowVisualParityScenario.FactMeaning,
+                () => CrossWindowVisualParityScenario.Run(theme));
         }
         catch (Exception exception)
         {

@@ -1570,10 +1570,11 @@ internal static partial class ValidationExercises
                 return false;
             }
 
-            var cardRight = card.TranslatePoint(new Point(card.ActualWidth, 0), floating).X;
-            var entryRight = entry.TranslatePoint(new Point(entry.ActualWidth, 0), floating).X;
-            return Math.Abs(cardRight - entryRight) <= 1.5 &&
-                   Math.Abs(card.ActualWidth - 272) <= 0.5;
+            var cardCenter = card.TranslatePoint(new Point(card.ActualWidth / 2, 0), floating).X;
+            var entryCenter = entry.TranslatePoint(new Point(entry.ActualWidth / 2, 0), floating).X;
+            return Math.Abs(cardCenter - entryCenter) <= 1.5 &&
+                   Math.Abs(card.ActualWidth - 272) <= 0.5 &&
+                   Math.Abs(entry.ActualWidth - 319) <= 0.5;
         }
         finally
         {
@@ -1748,7 +1749,7 @@ internal static partial class ValidationExercises
             ["Card"] = 8,
             ["FloatingVectorCard"] = 12,
             ["WindowShell"] = 0,
-            ["Control"] = 9,
+            ["Control"] = 8,
             ["Chip"] = 5
         };
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-surface-radius-{Guid.NewGuid():N}.json");

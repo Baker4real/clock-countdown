@@ -724,9 +724,9 @@ internal static class ReminderCenterSnoozeMenuScenario
                 Require(surfaceBorder is not null && surfaceBorder.CornerRadius == expectedOverlayRadius &&
                         surfaceBorder.Margin == new Thickness(10, 6, 10, 14) &&
                         surfaceBorder.Effect is System.Windows.Media.Effects.DropShadowEffect shadow &&
-                        shadow.Color == Color.FromArgb(0x1E, 0x3B, 0x19, 0x0D) &&
+                        shadow.Color == Color.FromArgb(0x1E, 0x31, 0x34, 0x56) &&
                         shadow.BlurRadius == 20 && shadow.ShadowDepth == 6 && shadow.Direction == 270,
-                    "稍后菜单 Surface 缺少 #360 圆角、透明安全槽或暖棕弥散阴影。");
+                    "稍后菜单 Surface 缺少 #360/#407 圆角、透明安全槽或暮蓝弥散阴影。");
                 Require(snoozeMenu.Items.Count == 6 &&
                         snoozeMenu.Items[4] is Separator separator &&
                         !separator.Focusable && !KeyboardNavigation.GetIsTabStop(separator) &&

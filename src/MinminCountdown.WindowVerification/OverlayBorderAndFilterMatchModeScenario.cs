@@ -19,9 +19,9 @@ internal static class OverlayBorderAndFilterMatchModeScenario
     private const double GeometryTolerance = 0.5;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
-    private static readonly Color ExpectedDayOverlayBorder = ParseColor("#FFE6CBC0");
-    private static readonly Color ExpectedDayOverlaySurface = ParseColor("#FFFFFFFE");
-    private static readonly Color ExpectedDayOverlayShadow = ParseColor("#1E3B190D");
+    private static readonly Color ExpectedDayOverlayBorder = ParseColor("#FFD2CCE2");
+    private static readonly Color ExpectedDayOverlaySurface = ParseColor("#FFFFFEFD");
+    private static readonly Color ExpectedDayOverlayShadow = ParseColor("#1E313456");
     private static readonly Thickness ExpectedSafetySlot = new(10, 6, 10, 14);
 
     internal static (bool Passed, string Explanation) RunOverlayBordersAndContrast(

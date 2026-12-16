@@ -238,11 +238,7 @@ internal static class WindowScenarioAccess
         window.FloatingCountdownsButton.IsChecked == true && !window.SettingsRecoveryCompletedStatus.IsVisible &&
         window.FloatingRows.Children.OfType<Border>().Count() <= 2;
 
-    internal static bool ExpectsCoast(this FloatingWindow window) =>
-        window.FloatingNotesButton.IsChecked == true ||
-        window.ExpectsPanorama() || (window.FloatingCountdownsButton.IsChecked == true &&
-            window.FloatingRows.Children.OfType<Border>().FirstOrDefault() is { } first &&
-            first.Child is FrameworkElement row && AutomationProperties.GetName(row).StartsWith("主要倒计时 ", StringComparison.Ordinal));
+    internal static bool ExpectsCoast(this FloatingWindow window) => true;
 
     internal static string MascotPresentationMode(this FloatingWindow window) =>
         window.PlushSceneFollowsActiveTheme() ? "DayRaster" : "Text";

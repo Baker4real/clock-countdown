@@ -25,26 +25,6 @@ $script:buildAssetDefinitions = @(
         Category = 'OfficialCharacter'
     },
     [pscustomobject]@{
-        SourcePath = 'assets\floating-plush\component-day-outer-shell.png'
-        PublishedPath = 'app\assets\floating-plush\component-day-outer-shell.png'
-        Category = 'CurrentFloating'
-    },
-    [pscustomobject]@{
-        SourcePath = 'assets\floating-plush\component-day-header-blank.png'
-        PublishedPath = 'app\assets\floating-plush\component-day-header-blank.png'
-        Category = 'CurrentFloating'
-    },
-    [pscustomobject]@{
-        SourcePath = 'assets\floating-plush\component-day-card-blank.png'
-        PublishedPath = 'app\assets\floating-plush\component-day-card-blank.png'
-        Category = 'CurrentFloating'
-    },
-    [pscustomobject]@{
-        SourcePath = 'assets\floating-plush\component-day-mascots.png'
-        PublishedPath = 'app\assets\floating-plush\component-day-mascots.png'
-        Category = 'CurrentFloating'
-    },
-    [pscustomobject]@{
         SourcePath = 'assets\floating-plush\dusk-bay.png'
         PublishedPath = 'app\assets\floating-plush\dusk-bay.png'
         Category = 'CurrentFloating'
@@ -88,16 +68,6 @@ $script:buildAssetDefinitions = @(
         SourcePath = 'assets\floating-plush\dusk-winter.png'
         PublishedPath = 'app\assets\floating-plush\dusk-winter.png'
         Category = 'CurrentFloating'
-    },
-    [pscustomobject]@{
-        SourcePath = 'assets\main-decorations\main-countdown-scene-day.png'
-        PublishedPath = 'app\assets\main-decorations\main-countdown-scene-day.png'
-        Category = 'MainDecoration'
-    },
-    [pscustomobject]@{
-        SourcePath = 'assets\main-decorations\main-notes-scene-day.png'
-        PublishedPath = 'app\assets\main-decorations\main-notes-scene-day.png'
-        Category = 'MainDecoration'
     },
     # #275 程序目录自足：随包节假日数据与图标随载荷进 app\，应用从程序目录读取。
     [pscustomobject]@{
@@ -313,7 +283,14 @@ function New-CountdownReleaseContractSnapshot {
         # #231：参考图自本版起不再随应用安装，清理既有安装的残留副本。
         'app\assets\floating-plush\floating-plush-mymelody-reference.png',
         'app\assets\floating-plush\floating-plush-cinnamoroll-reference.png',
-        'app\assets\floating-plush\floating-plush-kuromi-reference.png'
+        'app\assets\floating-plush\floating-plush-kuromi-reference.png',
+        # #407（3B）：旧暖粉悬浮窗四件套与管理窗日间旧背景图不再随应用打包分发，仅暂留仓库以兼容 v101 manifest sourceBinding。
+        'app\assets\floating-plush\component-day-outer-shell.png',
+        'app\assets\floating-plush\component-day-header-blank.png',
+        'app\assets\floating-plush\component-day-card-blank.png',
+        'app\assets\floating-plush\component-day-mascots.png',
+        'app\assets\main-decorations\main-countdown-scene-day.png',
+        'app\assets\main-decorations\main-notes-scene-day.png'
     )
     # PackageFiles 与 InstalledFiles 都由实际载荷和固定文件类别派生；包内哈希由 Deployer
     # 在真实 ZIP 中生成 package-manifest.json，不在本 module 保存静态钉值。

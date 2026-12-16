@@ -38,7 +38,7 @@ public sealed partial class FloatingWindow
     private bool _workday;
     private bool _personal;
     private bool _notes;
-    private bool _coast => _workday || _personal || _panorama || _notes;
+    private bool _coast => true;
     private bool _recovery => SettingsRecoveryCompletedStatus.Visibility == Visibility.Visible;
     private bool _compact => (_workday || _personal) && !_panorama && !_recovery;
     private bool _panorama;
@@ -151,11 +151,10 @@ public sealed partial class FloatingWindow
     private void ApplyCoastScene(bool contrast, double scale)
     {
         if (!contrast) LoadCoast(scale);
-        var show = _coast && _coastReady && !contrast;
+        var show = _coastReady && !contrast;
         var scenery = show && !_recovery;
         var compactScenery = scenery && !_panorama;
-        var legacy = !_coast && !contrast ? Visibility.Visible : Visibility.Collapsed;
-        DayMascotsImage.Visibility = DayHeaderImage.Visibility = DayOuterShellImage.Visibility = legacy;
+        DayMascotsImage.Visibility = DayHeaderImage.Visibility = DayOuterShellImage.Visibility = Visibility.Collapsed;
         DuskCloud.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         DawnLight.Visibility = PinkLight.Visibility = DuskBay.Visibility =
             DuskFlowers.Visibility = DuskStation.Visibility = DuskPetals.Visibility =
@@ -515,7 +514,8 @@ public sealed partial class FloatingWindow
         if (_quickAddExpanded)
         {
             FloatingNotesUndoRow.Height = GridLength.Auto;
-            var entryLeft = _coast ? (contrast ? 47d : 42d) : 9d;
+            // #407（4A）：319 DIP 快速新增卡片与 x=124..396 便签纸面及顶部胶囊严格同轴居中（x=100.5..419.5，中心 260）。
+            var entryLeft = contrast ? 70.5d : 65.5d;
             FloatingNoteEntry.Margin = new Thickness(entryLeft, 0, 0, 0);
             FloatingNotesCommandBar.Margin = new Thickness(
                 entryLeft,
@@ -526,7 +526,7 @@ public sealed partial class FloatingWindow
             FloatingNotesCommandBar.Width =
                 FloatingNoteEntry.Width - FloatingNoteEntry.BorderThickness.Right - FloatingNoteActionRow.Padding.Right;
             FloatingCommandButtons.HorizontalAlignment = HorizontalAlignment.Right;
-            var undoRight = _coast ? (contrast ? 94d : 89d) + 5d : 22d;
+            var undoRight = entryLeft + 5d;
             FloatingDeleteUndoLine.Margin = new Thickness(entryLeft + 39, 1, undoRight, 0);
             FloatingDeleteUndoLine.Background = Brushes.Transparent;
             FloatingNotesDecoRow.Visibility = Visibility.Collapsed;

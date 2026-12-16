@@ -548,14 +548,6 @@ internal static partial class ValidationReport
         int DeclaredBottomBandStart,
         int LowerDecorationPixelCount);
 
-    private sealed record MainDecorationBands(
-        int CanvasWidth,
-        int CanvasHeight,
-        int BackgroundSampleX,
-        IReadOnlyDictionary<string, MainDecorationBand> Scenes);
-
-    private sealed record MainDecorationBand(int TopBandEnd, int BottomBandStart);
-
     private sealed record MainDaySingleBorderValidation(
         bool Requested,
         bool DaySingleBorder,

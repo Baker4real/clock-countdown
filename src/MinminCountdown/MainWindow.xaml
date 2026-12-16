@@ -2909,14 +2909,14 @@
                       <RadioButton x:Name="NewTagColorWarmWhite" GroupName="NewTagPalette" Tag="TagBrush"
                                    Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagBrush}"
                                    AutomationProperties.Name="暖白色" />
-                      <RadioButton x:Name="NewTagColorPeach" GroupName="NewTagPalette" Tag="PeachBadgeBrush"
-                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource PeachBadgeBrush}"
+                      <RadioButton x:Name="NewTagColorPeach" GroupName="NewTagPalette" Tag="TagPalettePeachBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagPalettePeachBrush}"
                                    AutomationProperties.Name="蜜桃色" />
-                      <RadioButton x:Name="NewTagColorNoteYellow" GroupName="NewTagPalette" Tag="NoteBrush"
-                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource NoteBrush}"
+                      <RadioButton x:Name="NewTagColorNoteYellow" GroupName="NewTagPalette" Tag="TagPaletteNoteYellowBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagPaletteNoteYellowBrush}"
                                    AutomationProperties.Name="便签黄色" />
-                      <RadioButton x:Name="NewTagColorCoral" GroupName="NewTagPalette" Tag="ExpiredBrush"
-                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource ExpiredBrush}"
+                      <RadioButton x:Name="NewTagColorCoral" GroupName="NewTagPalette" Tag="TagPaletteCoralBrush"
+                                   Style="{StaticResource MainNewTagColorRadio}" Background="{DynamicResource TagPaletteCoralBrush}"
                                    AutomationProperties.Name="珊瑚色" />
                     </StackPanel>
                   </StackPanel>

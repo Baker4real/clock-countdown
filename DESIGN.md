@@ -1,132 +1,140 @@
 ---
 type: reference
-title: 便签暖粉日间设计系统
-tags: [design-system, notes, wpf, warm-pink, single-day-theme]
-intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为五个界面实现与视觉基线验收的唯一依据。
+title: 暮蓝金霞设计系统
+tags: [design-system, notes, wpf, dusk-blue-gold, single-day-theme]
+intent: 固化单一日间「暮蓝金霞」方向的视觉、组件、跨窗映射与主题契约，作为全应用七大表面实现与视觉验收的唯一依据。
 ---
 
-# 便签暖粉日间
+# 暮蓝金霞
 
 ## 1. 视觉主题与氛围
 
-“暖粉日间”是应用全部五个界面（主窗口倒计时页、主窗口便签页、悬浮窗倒计时工作区、悬浮窗便签工作区、提醒中心）的唯一视觉方向：暖白奶油底、粉色主强调、圆润分格数字和手写体装饰文案。界面面向每天反复查看倒计时和便签的使用者，优先让人一眼读出“还剩多久”“还有什么没做完”，装饰只承担情绪价值，不抢走注意力。
+「暮蓝金霞」是应用全部七处表面（悬浮窗 `FloatingWindow`、管理窗口 `MainWindow`、提醒中心 `ReminderWindow`、提醒规则编辑器 `ReminderRulesEditorWindow`、确认对话框 `ConfirmationDialog`、设置恢复与单实例激活窗 `SettingsRecoveryWindow` / `InstanceActivationFailureWindow`、托盘菜单 `TrayIconHost` 及共享弹层/日历/滚动条/错误与提示）的唯一视觉方向：薄雾紫 `#EEEAF9` 与珍珠白 `#FFFEFD` 清透海岸层次、暮蓝墨 `#313456` 与站台靛 `#484371` 沉稳读数与釉面主行动、珐琅玫红 `#AD304B` 关键秒位强调、霞金 `#FFE2A4` 晚霞点缀、危险深红 `#992E3D` 独立风险反馈，配海岸冷紫与轻瓷结构层。界面面向每天反复查看倒计时和便签的使用者，优先让人一眼读出「还剩多久」「还有什么没做完」，分层海湾与三丽鸥玩偶装饰只承担情绪价值，不抢走注意力。
 
-设计读取：这是桌面时间与便签管理控件，面向高频工作台使用者，用暖粉奶油表面、粉红主强调、pastel 分格和圆角分段控件表达，倾向现代 iOS 式圆角分段控件与 pastel 徽章语义，但保留项目既有的三丽鸥玩偶与手写体装饰。
+设计读取：这是桌面时间与便签管理控件，面向高频工作台使用者，用暮蓝金霞海湾氛围、珍珠白/薄雾紫表面、站台靛釉面主行动、海岸冷紫边界与圆角分段控件表达，保留项目既有的分层海湾与三只三丽鸥玩偶（玉桂狗、美乐蒂、酷洛米）视觉锚点，以及用户已有四色标签创建色板与历史标签颜色。
 
-已退役方向：旧版“暖纸时间轴”方向 B 不再有效，其章节与原型链接一并失效。视觉依据为 5 张 AI 优化稿（见 §11）。
+已退役方向：旧版「暖纸时间轴」（方向 B）与旧版「便签暖粉日间」（#407 随 PRD #377 全应用统一退场）均不再作为现行视觉主题；旧暖粉专属画刷、无消费者死资源键及 6 张旧暖粉贴图（`component-day-*.png` ×4、`main-*-scene-day.png` ×2）已全部退出生产代码与发布包载荷（Git 工作树内旧文件与 v101 基线暂留至 #410 统一换版）。静态方向依据为 PRD #377 的 38 张方向稿（稿 01–38，见 §11）；真实 WPF 渲染与自动化行为事实是唯一验收依据。
 
-拨盘：视觉冒险度 7/10（有明确记忆点，但控件形态仍是标准分段/单选/按钮）；动效强度 3/10（高频操作只保留短促、可中断的状态反馈，键盘与系统关闭客户区动画时即时到达终态）；信息密度 6/10（分格数字和徽章提高扫读密度，卡片间保留呼吸）。
+拨盘：视觉冒险度 7/10（有明确海岸暮色记忆点，但控件形态仍是标准分段/单选/按钮）；动效强度 3/10（高频操作只保留短促、可中断的状态反馈，键盘与系统关闭客户区动画时即时到达终态）；信息密度 6/10（原生表格数字、分格与徽章提高扫读密度，卡片间保留呼吸）。
 
 ## 2. 色板与角色
 
-应用固定为单一日间主题：没有夜间色板、没有自动/夜间模式、没有主题切换入口。旧设置中的 `Auto` / `Night` 偏好一律按日间解释。
+应用固定为单一日间主题（「暮蓝金霞」）：没有夜间色板、没有自动/夜间模式、没有主题切换入口。旧设置中的 `Auto` / `Night` 偏好一律按日间解释。
 
-#220/#304：Windows 系统对比度适配不是应用主题，不提供应用内切换入口。系统开启对比度主题时，五类窗口（主窗口、悬浮窗、提醒中心、规则编辑器、确认框）把语义画刷投影到系统窗口底、文字、控件面、高亮、高亮文字和禁用文字；控件边界、焦点、文本选区、选中项及打开的弹层同样适配。玩偶、装饰 raster 与手写体装饰隐藏，悬浮窗透明装饰承载面改为系统窗口底；管理窗口顶部与底部装饰带占位（`MainDecorationBandSpacer`、`CountdownDecorationSpacer`、`CountdownDecorationBottomSpacer`、`NotesDecorationSpacer`）同步置为 `Collapsed`，命令栏与内容卡之间只保留 `SpacingBlockGap`（12 DIP）而不留空白带，并将释放的高度让给列表，关闭系统对比度后恢复原样。
+#220/#304/#407：Windows 系统对比度适配不是应用主题，不提供应用内切换入口。系统开启对比度主题时，全部窗口与弹层/菜单把语义画刷投影到系统窗口底、文字、控件面、高亮、高亮文字和禁用文字；控件边界、焦点、文本选区、选中项及打开的弹层/菜单同样适配。玩偶、分层海湾插画与手写体装饰隐藏，悬浮窗透明装饰承载面改为系统窗口底；管理窗口顶部与底部装饰带占位（`MainDecorationBandSpacer`、`CountdownDecorationSpacer`、`CountdownDecorationBottomSpacer`、`NotesDecorationSpacer`）同步置为 `Collapsed`，命令栏与内容卡之间只保留 `SpacingBlockGap`（12 DIP）而不留空白带，并将释放的高度让给列表，关闭系统对比度后恢复原样。
 
-运行中开关或更换系统配色立即更新既有界面（主题画刷整枚替换，见 §13.1），保留业务行、焦点、草稿与选区；后续打开的窗口也使用当前系统状态。关闭后恢复本文定义的暖粉日间原色、自选标签底色和装饰显示。此能力以运行态行为探针验收，不新建应用主题或单独视觉基线；暖粉日间仍服从现役帧回归合同。
+运行中开关或更换系统配色立即更新既有界面（主题画刷整枚替换，见 §13.1），保留业务行、焦点、草稿与选区；后续打开的窗口也使用当前系统状态。关闭后恢复本文定义的暮蓝金霞原色、用户已有标签底色和装饰显示。此能力以运行态行为探针验收，不新建应用主题或单独视觉基线。
 
-本节只定义语义角色与用途，不记录色值：现值以 `src/MinminCountdown/ApplicationTheme.cs` 的 `Tokens` 配色表为唯一真源，承载文字、图形或焦点的现值与对比度门槛见 §13.4，允许的同值 alias 见 §13.1。色板方向来自 5 张 AI 优化稿的像素采样（采样口径见 §11），采样值不是像素门禁的期望值。
+本节定义暮蓝金霞核心色板、海岸结构层与七大表面组件语义映射：现值以 `src/MinminCountdown/ApplicationTheme.cs` 的 `Tokens` 配色表为唯一真源，承载文字、图形或焦点的现值与对比度门槛见 §13.4，允许的同值 alias 见 §13.1。38 张静态方向稿仅用于视觉方向对齐，不作为像素门禁的期望值。
+
+### 核心暮蓝金霞色板与海岸结构层
+
+| 角色族 | 核心色值与 token | 跨七大表面职责 |
+| --- | --- | --- |
+| 核心主色 | 暮蓝墨 `#313456`（`DuskInk` / `Ink`）、站台靛 `#484371`（`PlatformIndigo` / `Body` / `MainActionFocus`）、珐琅玫红 `#AD304B`（`EnamelRose` / `PrimaryCountdownNumber`）、霞金 `#FFE2A4`（`SunsetGold`） | 主标题、正文、秒位与关键数字、单层键盘焦点、到站与晚霞点缀 |
+| 核心表面与危险 | 薄雾紫 `#EEEAF9`（`LavenderMist` / `Canvas` / `Background` / `ReminderPage` / `StatusBar`）、珍珠白 `#FFFEFD`（`Pearl` / `Card` / `Panel` / `OverlaySurface` / `ReminderCard` / `MainActionText`）、危险深红 `#992E3D`（`DuskDanger` / `Danger` / `InlineActionDanger`） | 窗口画布、卡片与弹层/菜单纸面、主按钮浅白文字、删除与校验错误独立语义 |
+| 海岸结构层 | 冷紫边 `#D2CCE2`（`MainCoastEdge` / `PeachLine` / `WhisperBorder` / `OverlayBorder`）、柔字 `#595675`（`MainCoastMuted` / `Muted`）、过期底 `#F6F4FA`（`MainCoastExpired` / `Expired`）、输入槽边 `#807B96`（`MainCoastField` / `ControlBorder` / `InputSlotBorder`）、轻瓷 `#F9F8FE`（`MainCoastCeramic` / `CardAlt` / `SecondaryCapsule`）、悬停雾紫 `#E0DAF1`（`MainCoastTint` / `OverlayHover` / `SegmentSelected`）、釉面顶/底 `#585383` / `#403969`（`EnamelTop` / `EnamelBase` / `MainAction`）、釉面足 `#2C254E`（`MainEnamelFoot`） | 卡片/弹层/菜单分隔边、辅助文字、到期弱化底、输入与次级胶囊边界、下拉/菜单/日历悬停、主按钮微渐变与底座 |
+
+### 七大表面组件映射（#407 跨窗核对）
+
+| 表面 | 画布与卡片 | 文字与结构边 | 主次操作与危险反馈 | 弹层/菜单与滚动条 |
+| --- | --- | --- | --- | --- |
+| `FloatingWindow` | 分层暮色海湾 + `FloatingVectorCardBrush`（`#EBFFFEFD` 12 DIP） | `DuskInk` / `PlatformIndigo` / `EnamelRose` 秒位 / `MainCoastMuted` | 釉面靛主行动与激活页签、轻瓷次按钮（含筛选空态「清除筛选」）、居中 319 DIP `FloatingNoteEntry` | 原生 `MotionContextMenu` 便签「…」菜单、共享标签选择器与局部 4 DIP 滚动条 |
+| `MainWindow` | 顶部暮色海岸页头 + `Pearl` 画布/便签卡、`Expired` 过期底 | `DuskInk` / `PlatformIndigo` / `MainCoastEdge` 1 DIP 结构线 | 釉面靛主行动、轻瓷次胶囊、双幽灵行内编辑/删除、海岸轻瓷筛选未选芯片 | 筛选/标签管理/显示设置三大业务弹层（珍珠白 + 冷紫边 + `#1E313456` 阴影）、4→10 DIP 共享滚动条 |
+| `ReminderWindow` | `LavenderMist` 页底 + `Pearl` 12 DIP 单层卡片（外 12 / 内 8 同心圆角） | `DuskInk` 标题 / `MainCoastMuted` 计划时间 / `WarningTint`+`WarningAccent` 相对时间 | 釉面靛「知道了」、轻瓷「稍后提醒」、透明幽灵第二行「完成便签 / 打开来源」 | 稍后提醒 `MotionContextMenu`（珍珠白 + 冷紫边 + 雾紫高亮）、外置窄轨 4→10 DIP 滚动条 |
+| `ReminderRulesEditorWindow` | 顶部海岸裁剪景 + `LavenderMist` 页底 + `Pearl` / `MainCoastCeramic` 卡片 | `DuskInk` / `PlatformIndigo` / `MainCoastField` 输入边 | 仅窗口级「完成」釉面靛主行动，表单提交与取消均为轻瓷次按钮 | 共享主题下拉与单框 8 DIP 日期选择器、共享 4→10 DIP 滚动条 |
+| `ConfirmationDialog` | `LavenderMist` 底 + `Pearl` 取消钮（`SizeToContent.Height`，144 DPI 2–4 行零滚动条） | `DuskInk` 标题 + `PlatformIndigo` 24 DIP 行高正文 + 语义圆标 | 安全默认「取消」轻瓷/珍珠白；危险删除/退出 `#992E3D` 配 `#FFFEFD` 白字，完成确认 `#403969` 配 `#FFFEFD` 白字；单层 `MainActionFocus` 焦点环 | 超长正文启用共享暮蓝 `ScrollBar` 样式，支持系统高对比度往返 |
+| `SettingsRecoveryWindow` / `InstanceActivationFailureWindow` | `LavenderMist` 底 + `FloatingCoastRule` 原生 1 DIP 边（回退 8 DIP 圆角单框） | `DuskInk` / 错态 `DuskDanger` 标题 + `PlatformIndigo` 25 DIP 正文 | 釉面靛主按钮与珍珠白次按钮，统一 `RadiusControl` 8 DIP 圆角与 2 DIP `EnamelBase` 焦点环 | 无弹层；恢复结果状态行用 `DuskInk` 在浮窗首行礼貌播报 |
+| `TrayIconHost` 托盘菜单 | 珍珠白 `OverlaySurface` + 1 DIP 冷紫 `OverlayBorder` + `#1E313456` 阴影 | `DuskInk` 常规项 + 1 DIP 冷紫分隔线 + `DuskDanger`「退出」 | 普通项悬停/键盘高亮为雾紫 `#E0DAF1` + 暮蓝墨 `#313456`（8.81:1）；危险「退出」为深红 `#992E3D` + 珍珠白 `#FFFEFD`（7.41:1） | `SharedMenuStyles` 全局统一；高对比下切至系统 `Highlight` / `HighlightText` |
 
 ### 画布与表面
 
 | 角色 token | 用途 |
 | --- | --- |
-| `CanvasBrush` | 主窗口页面画布暖奶油底；页面下缘由装饰 raster 渐深到 `CanvasDeepBrush` |
-| `CanvasDeepBrush` | 画布底部渐深端点 |
-| `BackgroundBrush` | 悬浮窗外壳奶油底；主窗口倒计时编辑区与设置区的不透明底层（§4「倒计时紧凑输入」） |
-| `CardBrush` | 主窗口区块卡表面（新增倒计时、新增便签、显示设置、状态区） |
-| `PanelBrush` | 内嵌输入面、白纸便签卡 |
-| `CardAltBrush` | 次级区块表面与普通静态浅槽底（含提醒中心第一行「稍后提醒」常态清透浅暖瓷面）；次级按钮改用独立 `SecondaryCapsule*` 角色 |
-| `OverlaySurfaceBrush` / `OverlayBorderBrush` / `OverlayShadowBrush` | 四大业务弹层、下拉、日历与共享菜单的纯暖瓷表面、1 DIP 暖瓷细边及弥散暖阴影；透明安全槽为左右 10、上 6、下 14 DIP |
-| `OverlayHoverBrush` | 下拉选项、日历天/月/年未选中悬停，以及提醒中心第二行幽灵延伸动作悬停/聚焦的暖蜜桃浅底 |
-| `FloatingVectorCardBrush` | 悬浮倒计时次项与便签卡的半透明暖白矢量衬底，12 DIP 圆角配 1 DIP `WhisperBorderBrush` |
-| `MainPrimaryCountdownTopBrush` / `MainPrimaryCountdownBottomBrush` / `MainPrimaryCountdownAccentBrush` | 首条未到期倒计时主角卡的樱花渐变端点与 3.5 DIP 珊瑚强调轨；已到期项不套用 |
-| `EmptyStateHaloBrush` / `CompletedNoteStrikeBrush` | 双工作区空态 136 DIP 奶油光晕、已完成便签 1 DIP 半透明细删除线 |
-| `CharacterPanelBrush` | 倒计时页面板底（便签页同位置用 `NoteBrush`） |
-| `StatusBarBrush` | 窗口底部状态条 |
+| `CanvasBrush` | 主窗口/次级窗口页面画布薄雾紫底（`#EEEAF9`）；管理窗口内容区局部映射 `PearlBrush`（`#FFFEFD`） |
+| `BackgroundBrush` | 悬浮窗底与确认框/启动窗薄雾紫画布底（`#EEEAF9`） |
+| `CardBrush` | 主窗口区块卡、确认框浅按钮与规则预览表面（珍珠白 `#FFFEFD`） |
+| `PanelBrush` | 内嵌输入面、白纸便签卡、规则编辑器引导与表单卡（珍珠白 `#FFFEFD`） |
+| `CardAltBrush` | 次级区块表面、筛选未选芯片与普通静态浅槽底（海岸轻瓷 `#F9F8FE`） |
+| `OverlaySurfaceBrush` / `OverlayBorderBrush` / `OverlayShadowBrush` | 四大业务弹层、下拉、日历与共享菜单的珍珠白表面（`#FFFEFD`）、1 DIP 冷紫细边（`#D2CCE2`）及暮蓝弥散阴影（`#1E313456`）；透明安全槽为左右 10、上 6、下 14 DIP |
+| `OverlayHoverBrush` | 下拉选项、日历天/月/年未选中悬停、托盘/共享菜单普通高亮及提醒中心幽灵延伸动作悬停/聚焦的雾紫浅底（`#E0DAF1`） |
+| `FloatingVectorCardBrush` | 悬浮倒计时次项与便签卡的半透明珍珠白矢量衬底（`#EBFFFEFD`），12 DIP 圆角配 1 DIP `WhisperBorderBrush` |
+| `MainPrimaryCountdownTopBrush` / `MainPrimaryCountdownMiddleBrush` / `MainPrimaryCountdownBottomBrush` | 首条未到期倒计时主角卡的暮色霞光三段水平渐变端点（`#E4DEFB → #F6E6ED → #FFE4D4`）；已到期项不套用 |
+| `EmptyStateHaloBrush` / `CompletedNoteStrikeBrush` | 双工作区空态 136 DIP 珍珠白光晕、已完成便签 1 DIP 半透明柔紫灰细删除线（`#80595675`） |
+| `CharacterPanelBrush` | 兼容保留的已折叠容器语义（`#EEEAF9`） |
+| `StatusBarBrush` | 窗口底部状态条薄雾紫底（`#EEEAF9`） |
 
 ### 文字与结构线
 
 | 角色 token | 用途 |
 | --- | --- |
-| `InkBrush` | 主文字、区块标题、列表标题、提醒中心标题与来源标签 |
-| `BodyBrush` | 正文、卡片副标题、字段标签 |
-| `MutedBrush` | 辅助文字、占位文、单位字、时间戳、数量；#198 调深以满足暖色背景上的文字对比 |
-| `PeachLineBrush` | 1px 结构边界、区块分隔线 |
-| `ControlBorderBrush` | 既存复选框、单选圈、筛选芯片与滚动条的高辨识边界角色（系统对比度下映射 `WindowText`）；不再作为次级按钮、文本输入槽或业务弹层的统一深泥棕边墙 |
-| `WhisperBorderBrush` | 三级边界第一级：静态轻卡、分段槽、共享矢量卡、提醒中心条目卡外框及中部水平分隔线的容器柔边 |
-| `SecondaryCapsuleBrush` / `SecondaryCapsuleBorderBrush` | 三级边界第二级：次级软胶囊常态填充与轻柔暖边 |
-| `SecondaryCapsuleHoverBrush` / `SecondaryCapsuleHoverBorderBrush` | 次级软胶囊悬停升亮填充与温润陶土边；`SecondaryCapsulePressedBrush` 为按压填充 |
-| `InputSlotBrush` / `InputSlotBorderBrush` / `InputSlotInsetBrush` | 三级边界第三级：纯白输入内槽、玫瑰陶土细边与顶缘 1 DIP 微内凹层 |
-| `InputSlotHoverBorderBrush` | 输入槽悬停边；有效键盘焦点由 `MainActionFocusBrush` 承担 |
-| `ActiveBrush` | 悬停与按压反馈、非输入控件的键盘焦点边界、复选与单选的选中图形 |
-| `ActiveHoverBrush` | 未选中页签、已激活的筛选命令等悬停时的深暖边；输入槽悬停用 `InputSlotHoverBorderBrush` |
-| `SelectionBrush` | 文本选区高亮（独立语义色，#151）：按 `0.4` SelectionOpacity 合成在白纸输入面上肉眼可辨；不得复用 1px 结构线色 |
-| `WorkspacePanelBrush` | 主窗口装饰带以外的透明面板底（不遮挡装饰图） |
-| `WorkspacePanelLineBrush` | 同上，透明面板边界 |
+| `InkBrush` / `DuskInkBrush` | 主文字、区块标题、列表标题、提醒中心标题与来源标签（暮蓝墨 `#313456`） |
+| `BodyBrush` / `PlatformIndigoBrush` | 正文、卡片副标题、字段标签、确认框正文（站台靛 `#484371`） |
+| `MutedBrush` / `MainCoastMutedBrush` | 辅助文字、占位文、单位字、时间戳、数量（柔紫灰 `#595675`） |
+| `PeachLineBrush` / `MainCoastEdgeBrush` | 1px 结构边界、区块分隔线与原生 DWM 边色（冷紫边 `#D2CCE2`） |
+| `ControlBorderBrush` / `MainCoastFieldBrush` | 复选框、单选圈、筛选芯片、输入槽与滚动条的高辨识边界角色（`#807B96`，系统对比度下映射 `WindowText`） |
+| `WhisperBorderBrush` | 三级边界第一级：静态轻卡、分段槽、共享矢量卡、提醒中心条目卡外框及中部水平分隔线的容器柔边（`#D2CCE2`） |
+| `SecondaryCapsuleBrush` / `SecondaryCapsuleBorderBrush` | 三级边界第二级：次级软胶囊常态轻瓷填充（`#F9F8FE`）与冷紫细边（`#807B96`） |
+| `SecondaryCapsuleHoverBrush` / `SecondaryCapsuleHoverBorderBrush` | 次级软胶囊悬停升亮珍珠白填充（`#FFFEFD`）与站台靛边（`#484371`）；`SecondaryCapsulePressedBrush` 为雾紫按压填充（`#E0DAF1`） |
+| `InputSlotBrush` / `InputSlotBorderBrush` / `InputSlotInsetBrush` | 三级边界第三级：纯白输入内槽（`#FFFFFF`）、海岸输入槽边（`#807B96`）与顶缘 1 DIP 雾紫微内凹层（`#E0DAF1`） |
+| `InputSlotHoverBorderBrush` | 输入槽悬停边（釉面顶 `#585383`）；有效键盘焦点由 `MainActionFocusBrush`（`#484371`）承担 |
+| `ActiveBrush` / `EnamelBaseBrush` | 悬停与按压反馈、非输入控件的键盘焦点边界、复选与单选的选中图形（釉面底 `#403969`） |
+| `ActiveHoverBrush` | 未选中页签、已激活的筛选命令等悬停时的深暮蓝边（`#313456`）；输入槽悬停用 `InputSlotHoverBorderBrush` |
+| `SelectionBrush` | 文本选区高亮（独立语义色，#151，暮紫 `#635495`）：按 `0.4` SelectionOpacity 合成在白纸输入面上肉眼可辨；不得复用 1px 结构线色 |
+| `WorkspacePanelBrush` / `WorkspacePanelLineBrush` | 主窗口装饰带以外的透明面板底与边界（`#00FFFEFD` / `#00D2CCE2`） |
 
 ### 强调与控件
 
 | 角色 token | 用途 |
 | --- | --- |
-| `MainActionBrush` / `MainActionTopBrush` | 主行动纯色语义底端与顶端；菜单、勾选、日历继续消费冻结纯色画刷 |
-| `MainActionGradientBrush` | 主按钮实际表面的冻结纵向微渐变：顶部 `#BD405C` 至底部 `#C33957`，圆角内顶缘叠 1 DIP `MainActionInnerHighlightBrush` |
-| `MainActionHoverBrush` / `MainActionHoverTopBrush` | 主行动纯色悬停底端与顶端；按钮表面使用 `MainActionHoverGradientBrush`（`#C23A58 → #B82E4C`） |
-| `MainActionPressedBrush` | 主行动按压 `#A62642` |
-| `MainActionTextBrush` | 主行动按钮浅白文字与图标 `#FFFDFB`；常态最亮端对比度 5.1078、底端 5.1184，hover 最亮端 5.1225，均不低于 5.1:1 |
-| `MainActionFocusBrush` | 文本框、下拉框、日期框的暖珊瑚键盘焦点边，以及主操作按钮、浮窗选中胶囊与已勾选置顶焦点环 |
-| `CoralActionBrush` | 历史兼容 token；现役次级按钮使用 `SecondaryCapsule*`，不再回退到 `CardAltBrush + ControlBorderBrush` |
-| `PinkAccentStrongBrush` | 悬浮窗珊瑚实心主按钮（“＋ 添加便签”）与悬浮窗激活分段胶囊；与 `MainActionBrush` 共用当前主行动底 |
-| `IconAccentBrush` | 区块标题图标、粉色圆形加号、日历/标签/时钟等字段图标（装饰类，§13.5） |
-| `PinkBadgeBrush` | “超期待！”徽章底、粉色小胶囊徽章底 |
-| `PinkTintBrush` | 主窗口顶部激活页签胶囊底 |
-| `PinkTintSoftBrush` | 悬浮窗主项卡片底、粉色淡底 |
-| `PinkBlockBrush` | 主项数字色块底 |
-| `SecondaryBlockBrush` | 次项数字色块底（暖米色空槽） |
-| `PrimaryCountdownNumberBrush` | 主项数字色块内的数值 |
-| `FloatingDayPrimaryCountdownAccentBrush` | 悬浮窗主项左强调轨；不得复用玩偶阴影资源 |
-| `PeachTintBrush` | 便签页激活分段胶囊底 |
-| `SegmentSelectedBrush` | 分段选中底；#217 筛选选项使用 PeachTint 与矢量勾号 |
-| `SegmentSelectedForegroundBrush` | 分段选中文字 |
-| `PeachRailBrush` | 激活分段胶囊左强调轨、已激活的筛选命令边框、选中筛选芯片的描边与勾号、日期分组标题圆点 |
-| `PeachBadgeBrush` | 激活分段数量徽章底（文字 `InkBrush`） |
-| `PeachBadgeMutedBrush` | 未激活分段数量徽章底（文字 `BodyBrush`） |
+| `MainActionBrush` / `MainActionTopBrush` | 主行动纯色语义底端（`#403969`）与顶端（`#585383`）；勾选、日历等继续消费冻结纯色画刷 |
+| `MainActionGradientBrush` | 主按钮实际表面的冻结纵向微渐变：顶部 `#585383` 至底部 `#403969`，圆角内顶缘叠 1 DIP `MainActionInnerHighlightBrush`（`#14FFFFFF`） |
+| `MainActionHoverBrush` / `MainActionHoverTopBrush` | 主行动悬停底端（`#484371`）与顶端（`#585383`）；按钮表面使用 `MainActionHoverGradientBrush`（`#585383 → #484371`），叠加 `#1EFFFFFF` 悬停高光后实测最亮端仍 ≥ 5.2:1 |
+| `MainActionPressedBrush` / `MainEnamelFootBrush` | 主行动按压暮蓝墨（`#313456`）与管理窗釉面按钮底足（`#2C254E`） |
+| `MainActionTextBrush` | 主行动按钮珍珠白文字与图标（`#FFFEFD`）；常态最亮端对比度 `6.9957`、底端 `10.3860`，悬停最亮端 `6.9957`（叠加高光后 ≥ 5.2），均远超 5.1:1 |
+| `MainActionFocusBrush` | 文本框、下拉框、日期框、主操作按钮、确认框按钮与浮窗选中胶囊的单层 2 DIP 站台靛键盘焦点边（`#484371`） |
+| `PinkAccentStrongBrush` | 悬浮窗实心主按钮（「＋ 添加便签」）与悬浮窗激活分段胶囊；与 `MainActionBrush` 共用站台靛釉面底（`#403969`） |
+| `PinkTintBrush` | 主窗口顶部激活页签滑动胶囊底（雾紫 `#E0DAF1`） |
+| `PinkTintSoftBrush` | 提醒中心倒计时来源图标霞玫薄底与幽灵删除悬停柔底（`#F6E6ED`；管理窗与规则编辑器局部映射 `MainCoastCeramicBrush`） |
+| `PinkBlockBrush` | 主项数字色块雾紫底（`#E0DAF1`） |
+| `SecondaryBlockBrush` | 次项数字色块轻瓷底（`#F9F8FE`） |
+| `PrimaryCountdownNumberBrush` / `EnamelRoseBrush` | 悬浮窗秒位与主项分格数值的珐琅玫红强调色（`#AD304B`） |
+| `FloatingDayPrimaryCountdownAccentBrush` | 悬浮窗主项左强调轨（`#AD304B`）；不得复用玩偶阴影资源 |
+| `PeachTintBrush` | 便签页激活分段滑动胶囊与选中筛选芯片的淡薰衣草底（`#E5DFFD`） |
+| `SegmentSelectedBrush` / `SegmentSelectedForegroundBrush` | 分段选中底（`#E0DAF1`）与暮蓝墨文字（`#313456`） |
+| `PeachRailBrush` | 激活分段胶囊左强调轨、已激活的筛选命令边框、选中筛选芯片的描边与勾号、日期分组标题圆点（暮紫 `#635495`） |
+| `PeachBadgeBrush` / `PeachBadgeMutedBrush` | 激活分段数量徽章底（`#D5CCF3`，文字 `InkBrush`）与未激活分段数量徽章底（`#EEEAF9`，文字 `BodyBrush`） |
 
 ### 便签与提醒
 
 | 角色 token | 用途 |
 | --- | --- |
-| `NoteBrush` | 便签黄卡片（活跃/未完成条目）、分组标题卡暖黄底 |
-| `NoteLineBrush` | 便签黄卡 1px 边界、复选框暖黄描边 |
-| `NoteWhiteBrush` | 白纸便签卡（无需强调的条目），边界用 `PeachLineBrush` |
-| `NoteTimelineBrush` | 便签日期轨道的 1px 暖色线 |
-| `NoteActiveRailBrush` / `NoteCompletedRailBrush` | 日期轨道上未完成 / 已完成便签的轨道标记 |
-| `DangerBrush` | 删除文字与图标、字段错误文字与出错字段边框（#303）；砖红仅保留给危险操作与错误提示，与玫粉主行动和暖珊瑚焦点区分 |
-| `SuccessBrush` | 完成/成功语义 |
-| `StatusSuccessBrush` | 管理窗口真实操作成功的温润森绿文字；停留 3 秒后经 200ms 淡出，悬停/焦点暂停，错误常驻 |
-| `InlineActionEditBrush` / `InlineActionDangerBrush` | 管理行「编辑 / 删除」双幽灵动作及提醒中心第二行「完成便签 / 打开来源」幽灵延伸动作的常态暖灰棕与危险砖红图文；常态透明零外框，hover/focus 才浮现各自胶囊 |
-| `ExpiredBrush` | 已到期倒计时弱化底 |
-| `TagBrush` | 默认标签芯片底（无持久化颜色时） |
-| `TagChipTextBrush` / `TagChipBorderBrush` | 记录上的共享标签芯片文字与 1 DIP 暖边，系统对比度下均映射 `WindowText` |
-| `WarningAccentBrush` | 提醒中心发生项相对时间文字与矢量时钟图标（#223） |
-| `WarningTintBrush` | 提醒中心发生项相对时间徽章底（#223） |
-| `ReminderCardBrush` | 提醒中心条目卡清透暖瓷白底（`#FFFFFDFA`），配 1 DIP `WhisperBorderBrush` 容器柔边（#372） |
-| `ReminderPageBrush` | 提醒中心页面温润暖奶油底（`#FFFDF6EF`），无边框原生窗铬外缘继续请求 1 DIP `PeachLineColor` / `PeachLineBrush` 暖边（#372） |
-| `SourceNoteIconBrush` | 提醒中心便签来源图标底；倒计时来源图标用 `PinkTintSoftBrush` 底加粉边 |
-| `DecoTextBrush` | 主窗口手写体装饰文案、角落文案（装饰类，§13.5） |
-| `DecoTextSoftBrush` | 悬浮窗手写体装饰文案（装饰类，§13.5） |
+| `NoteBrush` / `NoteWhiteBrush` | 便签卡片珍珠白底（`#FFFEFD`），边界用 `NoteLineBrush` / `PeachLineBrush`（`#D2CCE2`） |
+| `NoteTimelineBrush` | 便签日期轨道的 1px 冷紫线（`#D2CCE2`） |
+| `NoteActiveRailBrush` / `NoteCompletedRailBrush` | 日期轨道上未完成（`#635495`）/ 已完成（`#595675`）便签的轨道标记 |
+| `DangerBrush` / `DuskDangerBrush` | 删除文字与图标、确认框危险主钮、字段错误文字与出错字段边框（危险深红 `#992E3D`），与站台靛主行动和焦点明确区分 |
+| `SuccessBrush` | 完成/成功语义（`#484371`） |
+| `StatusSuccessBrush` | 管理窗口真实操作成功的温润森绿文字（`#2F6B4F`）；停留 3 秒后经 200ms 淡出，悬停/焦点暂停，错误常驻 |
+| `InlineActionEditBrush` / `InlineActionDangerBrush` | 管理行「编辑 / 删除」双幽灵动作及提醒中心第二行「完成便签 / 打开来源」幽灵延伸动作的常态站台靛（`#484371`）与危险深红（`#992E3D`）图文；常态透明零外框，hover/focus 浮现雾紫/柔底胶囊 |
+| `ExpiredBrush` / `MainCoastExpiredBrush` | 已到期倒计时弱化冷紫浅底（`#F6F4FA`） |
+| `TagBrush` / `TagPalettePeachBrush` / `TagPaletteNoteYellowBrush` / `TagPaletteCoralBrush` | **用户已有四色标签创建色板（绝不改写）**：暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB`，以及持久化磁盘 `Tags[].Color` 完整保留 |
+| `TagChipTextBrush` / `TagChipBorderBrush` | 记录上的共享标签芯片暮蓝墨文字（`#313456`）与 1 DIP 冷紫细边（`#D2CCE2`），系统对比度下均映射 `WindowText` |
+| `WarningAccentBrush` / `WarningTintBrush` | 提醒中心发生项相对时间徽章琥珀文字/图标（`#AD4A10`）与浅底（`#FDEDD8`，对比度 4.86:1） |
+| `ReminderCardBrush` / `ReminderPageBrush` | 提醒中心条目卡珍珠白底（`#FFFEFD`）配 1 DIP `WhisperBorderBrush` 冷紫柔边，页面薄雾紫底（`#EEEAF9`），原生窗铬外缘请求 1 DIP `MainCoastEdge` 冷紫边 |
+| `SourceNoteIconBrush` | 提醒中心便签来源图标雾紫底（`#E0DAF1`）；倒计时来源图标用 `PinkTintSoftBrush` 底加 `EnamelRoseBrush` 玫红边 |
+| `DecoTextBrush` / `DecoTextSoftBrush` | 主窗口与悬浮窗手写体装饰文案（`#807B96` / `#595675`，装饰类，§13.5） |
 
 ### 日期印记 pastel 轮换
 
 | 角色 token | 用途 |
 | --- | --- |
-| `StampPinkBrush` / `StampPinkTextBrush` | 粉色印记底 / 当日数字 |
-| `StampBlueBrush` / `StampBlueTextBrush` | 蓝色印记底 / 当日数字 |
-| `StampGreenBrush` / `StampGreenTextBrush` | 绿色印记底 / 当日数字 |
+| `StampPinkBrush` / `StampPinkTextBrush` | 粉色印记底（`#FEEFF1`）/ 当日数字（`#D41F57`） |
+| `StampBlueBrush` / `StampBlueTextBrush` | 蓝色印记底（`#EEF5FE`）/ 当日数字（`#1D6BB0`） |
+| `StampGreenBrush` / `StampGreenTextBrush` | 绿色印记底（`#EDF6E8`）/ 当日数字（`#26732D`） |
 
-装饰带与玩偶层的像素不受以上 token 约束；它们是随包版本化的 raster 资产。现役净化合同只覆盖四张目标图：悬浮外壳中央两条烘焙白槽（含 x=380..445 残框）填回 `#FDF3EB`，空白标题栏左侧暗斑修净为 `#FFF6DF → #FDECC8` 水平柔光，管理双场景左右 1–2 px 残线清除、底部耳尖补全并以 16 px alpha 羽化消除拼缝；毛绒云朵边、三只角色像素和锚点不变。四图都纳入视觉基线 `sourceBinding`，完整性只由官方 Build/Deployer 派生清单证明，不恢复 `IntegrityHashes`。
+分层海湾与三只玩偶（`assets/floating-plush/dusk-{bay,tram,cinnamoroll,mymelody,kuromi,petals}.png`）是随包版本化的 raster 资产，来源与合成契约见[素材说明](assets/floating-plush/SOURCES.md)。#407 起旧暖粉 6 张单层贴图（`component-day-*.png` ×4 与 `main-*-scene-day.png` ×2）已退出运行时加载与发布载荷（Git 工作树内旧文件暂留供现役 v101 manifest 源码绑定直至 #410 统一换版）。
 
-标签颜色规则：新标签名称下方依次列出暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB` 四个单选圆点。每色有中文可访问名，可点击或用方向键切换，选中标记与键盘焦点分别可辨。新建时保存所选颜色；打开管理弹层、新建或删除成功后按现有标签数重算默认色，不改写历史颜色。
+标签颜色规则（#407 显式保留）：新标签名称下方依次列出暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB` 四个单选圆点（由独立 `TagBrush` / `TagPalette*Brush` 令牌提供，不随暮蓝金霞换肤而改写）。每色有中文可访问名，可点击或用方向键切换，选中标记与键盘焦点分别可辨。新建时保存所选颜色；打开管理弹层、新建或删除成功后按现有标签数重算默认色，**绝不改写磁盘已有 `Tags[].Color`**。
 
 标签管理行、筛选中的具体标签和三处标签选择器（倒计时、便签、悬浮快速新增）在名称前显示 `10 × 10 DIP` 色块，圆角 3 DIP、`ControlBorderBrush` 细边 1 DIP。色块按已保存颜色填充，缺失或无法解析时回退 `TagBrush`；筛选的「无标签」没有色块，具体标签的帮助文本说明颜色。系统对比度下，色块和单选圆点统一用系统控件底、窗口文字边，选中轮廓用系统高亮。
 
@@ -174,7 +182,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 管理窗口有两处同构控件：命令栏的「倒计时 / 便签」工作区页签，以及便签列表工具条的「未完成 / 已完成」状态分段。两者统一采用**对称暖边容器槽 + 底层滑动全圆角胶囊**，不再在胶囊外绘制底部指示条。
 
-- 容器槽：两处都使用 `CardAltBrush` 浅槽底、`1 DIP` `PeachLineBrush` 暖边与 `RadiusControl`（9 DIP）圆角，上下内边距对称。命令栏最小高度 `51 DIP`，页签槽 `216 × 50 DIP`，`Padding="3,2,2,2"`；槽内倒计时段宽 112 DIP、间隔 2 DIP、便签段宽 95 DIP。两段各用 `14 × 14 DIP` 共享时钟或便签描边图标，跟随文字前景，图文相隔 6 DIP。便签状态槽四边为 `Padding="2"`，所在工具条总高 `42 DIP`。槽内图文与胶囊垂直居中，不挤压右侧命令。
+- 容器槽：两处都使用 `CardAltBrush` 浅槽底、`1 DIP` `PeachLineBrush` 冷紫边与 `RadiusControl`（8 DIP）圆角，上下内边距对称。命令栏最小高度 `51 DIP`，页签槽 `216 × 50 DIP`，`Padding="3,2,2,2"`；槽内倒计时段宽 112 DIP、间隔 2 DIP、便签段宽 95 DIP。两段各用 `14 × 14 DIP` 共享时钟或便签描边图标，跟随文字前景，图文相隔 6 DIP。便签状态槽四边为 `Padding="2"`，所在工具条总高 `42 DIP`。槽内图文与胶囊垂直居中，不挤压右侧命令。
 - 滑动胶囊：独立的底层视觉胶囊与当前激活段模板 `Surface` 的真实布局矩形重合，不可命中、退出自动化树，不参与兄弟排版。工作区页签使用 `PinkTintBrush`，便签状态分段使用 `PeachTintBrush`；按钮自身选中态 `Surface` 的底与边保持透明，不在滑动过程中提前闪出静态选中底。胶囊圆角取自身短边一半，位置与宽度按 §9 过渡，不再使用横向缩放，也不存在 `3 DIP` 直角底条。
 - 状态与焦点：未激活段透明无底无边，文字 `InkBrush`，仅悬停时由按钮自身表面浮现 `CardAltBrush` 与 `ActiveHoverBrush` 暖边；选中段不叠第二层悬停底或边。按压缩放与单层常驻 `2 DIP` 键盘焦点环保留，鼠标点击后不残留焦点环。日间滑动胶囊边框为 0；系统对比度主题下为 `2 DIP` `ActiveBrush`（映射 `Highlight`）轮廓，关闭后恢复暖粉/暖蜜桃无边框填充。
 - 页签几何：页签模板 Surface 高 `38 DIP`、圆角 `19 DIP`（外环 `44 DIP`、圆角 `22 DIP`）。页签右侧稳定显示设置齿轮、`筛选`、`标签` 命令按钮与一个数量文字（`N 个倒计时` / `N 个待办`），数量不换行。#304：齿轮（`41 × 41`）、`筛选`（`99 × 41`）与 `标签`（`98 × 41`）三枚命令按钮统一 `41 DIP` 高度并在命令栏内垂直居中（按钮间 8 DIP、距数量 12 DIP），数量文字与它们共用同一垂直中线；命令栏右缘对齐当前工作区内容区右缘（倒计时页 `835` / 便签页 `829`），命中区不低于既有下限。
@@ -278,7 +286,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 - 收起时居中排列实心胶囊「＋ 添加便签」、搜索与设置。点击主按钮原地展开表单，它变为次级「收起」（可访问名「收起快速新增便签表单」），此时只有表单内的「添加」用实心主行动。点击「收起」或添加成功后收起；高度揭示可中断，外壳完全折叠后才恢复居中命令。
 - 「搜索便签」和「设置」在两态都可用。搜索的三态与焦点路径见 §10。设置齿轮为 `15 × 15 DIP` 框内的 1.1 DIP 描边六齿轮廓，外轮廓与孔同心（`FloatingSettingsGearConcentric`）。收起时齿轮与「设置」左右并排，展开时在 38 DIP 宽按钮内上下排列，点击打开管理窗口的显示设置弹层。
-- 展开时，`FloatingNoteEntry` 左距 9 DIP、宽 319 DIP，暖白底、四边 1 DIP 暖边闭合、圆角 6 DIP。顶槽通常高 24 DIP，内含 `18 × 3 DIP` 珊瑚短标。撤销提示在短标右方；显示 28 DIP 高的撤销按钮时，顶槽增至 29 DIP，字段尾部留白从 6 DIP 减至 1 DIP，日期和提醒入口仍完整可见。按钮消失后恢复常态尺寸。
+- 展开时，`FloatingNoteEntry` 宽 `319 DIP` 且严格水平居中于悬浮窗中轴 `x = 260`（`x = 100.5..419.5`，#407 `4A` 与 272 DIP 便签纸面 `x = 124..396` 及顶栏分段胶囊对称同轴，且不遮挡左右玩偶脸部与滚动条），珍珠白底、四边 1 DIP 冷紫边闭合、圆角 6 DIP。顶槽通常高 24 DIP，内含 `18 × 3 DIP` 靛紫短标。撤销提示在短标右方；显示 28 DIP 高的撤销按钮时，顶槽增至 29 DIP，字段尾部留白从 6 DIP 减至 1 DIP，日期和提醒入口仍完整可见。按钮消失后恢复常态尺寸。
 - 底部 1 DIP 分隔线下，**选择标签、添加、收起、搜索、设置**共用一行。顶槽和分隔线之间的字段区 `FloatingNotesCommandScroller` 独立滚动，接入共享边缘渐隐。滚到底或出现校验错误时，顶边、短标和操作行均固定，操作互不遮挡。
 - 每次展开先将字段区滚回顶部，不重置便签列表的滚动位置。常态零规则首次展开时，正文框、日期框和提醒入口完整可见，正文框至少显示两行。日期与带铃铛的「提醒规则」同行；有规则时按钮显示「提醒规则 N」，下方显示「已配置 N 条提醒规则」，清零后摘要折叠、按钮不带数字。校验错误在对应字段旁单独显示。`FloatingQuickAddActionPinnedInErrorState` 核对实际可见区域与命中，`QuickAddReopensAtTop` 覆盖手动收起和提交后重开。
 
@@ -306,9 +314,9 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 `ConfirmationDialog` 以 `Wpf.Ui.Controls.MessageBox` 承载确认框，但 WPF-UI 只在确认框窗口级 `Window.Resources` 中合并 `ThemesDictionary`（固定 `Light`）和 `ControlsDictionary`。该局部资源字典在进程内只构建一次并由各确认框实例共享，配色变化（含运行中切换系统对比度主题）时通过既有的 `ApplicationTheme.PaletteChanged` 通知刷新映射；WPF-UI 的 `Application.Current.Resources` 不得被修改，也不得把其隐式样式提升到主窗口、悬浮窗或其他次级窗口。
 
-确认框在窗口资源作用域内把 WPF-UI 的 MessageBox、按钮和危险色资源键映射回本设计系统的暖粉 token（`BackgroundBrush`、`InkBrush`、`CardBrush`、`PeachLineBrush`、`MainAction*`、`DangerColor` 等），因此不会引入默认 WPF 蓝色或独立色板。标题栏不再重复显示标题文字，正文里的 `ConfirmationHeading` 是可见树里唯一的标题，而窗口 `Title` 与窗口可访问名保持原标题；WPF-UI 的 Primary 按钮承载「取消」，并在真实模板加载后设置 `IsDefault` + `IsCancel`；Secondary 按钮承载参数化的确认文案。`ConfirmationCancelButton`、`ConfirmationConfirmButton`、正文和滚动容器的自动化 ID 保持既有契约，调用方继续使用同步 `Show` / `ShowDialog` / `Close` seam。
+确认框在窗口资源作用域内把 WPF-UI 的 MessageBox、按钮和危险色资源键映射回本设计系统的暮蓝金霞 token（`BackgroundBrush` 薄雾紫、`InkBrush` 暮蓝墨、`BodyBrush` 站台靛、`CardBrush` 珍珠白、`PeachLineBrush` 冷紫边、`ControlBorderBrush`、`MainAction*` 站台靛釉面、`DangerColor` 危险深红 `#992E3D`、`RadiusControl` 8 DIP 圆角等），绝不引入默认 WPF 蓝色或旧暖粉色板。标题栏不再重复显示标题文字，正文里的 `ConfirmationHeading` 是可见树里唯一的标题，而窗口 `Title` 与窗口可访问名保持原标题；WPF-UI 的 Primary 按钮承载「取消」，并在真实模板加载后设置 `IsDefault` + `IsCancel`；Secondary 按钮承载参数化的确认文案（危险删除/退出用 `Danger` 深红底配 `#FFFEFD` 浅白字，完成确认用 `Primary` 站台靛底配 `#FFFEFD` 浅白字），配单层 `MainActionFocusBrush` 键盘焦点环。窗口以 `SizeToContent.Height`（`MinHeight=230`、`MaxHeight ≤ 420`）随内容自然取高，使 144 DPI 下标准 2–4 行确认文案（稿 27/28/31）正文零滚动条，超长文案仍由共享暮蓝 `ScrollBar` 滚到底。`ConfirmationCancelButton`、`ConfirmationConfirmButton`、正文和滚动容器的自动化 ID 保持既有契约，调用方继续使用同步 `Show` / `ShowDialog` / `Close` seam。
 
-确认框 HWND 初始化后请求原生圆角、投影和 1 DIP 暖边。系统接管边框时内容根为直角、无边框、内留 1 DIP；不支持时仅由内容根绘制 1 DIP 暖边、圆角 8 DIP，不嵌第二层外框。标题左侧的 22 DIP 装饰圆标不可命中、不进入自动化树，危险删除和退出用砖红警示，普通完成用暖珊瑚对勾，系统对比度下隐藏。正文行高 24 DIP，引用的对象名称统一使用中文直角引号「」。Enter/Esc 安全默认与焦点归还契约不变。
+确认框 HWND 初始化后请求原生圆角、投影和 1 DIP 冷紫边（`PeachLineColor`）。系统接管边框时内容根为直角、无边框、内留 1 DIP；不支持时仅由内容根绘制 1 DIP 冷紫边、圆角 8 DIP，不嵌第二层外框。标题左侧的 22 DIP 装饰圆标不可命中、不进入自动化树，危险删除和退出用危险深红警示，普通完成用站台靛对勾，系统对比度下隐藏。正文行高 24 DIP，引用的对象名称统一使用中文直角引号「」。Enter/Esc 安全默认与焦点归还契约不变。
 
 ### 辅助技术与快捷键（#156）
 
@@ -336,7 +344,7 @@ intent: 固化单一日间暖粉方向的视觉、组件和主题契约，作为
 
 设置恢复窗与单实例激活失败提示窗（#406）先加载配色资源，再创建不透明无边框窗口（`WindowStyle.None`、`AllowsTransparency=false`）。`DwmWindowChrome` 请求原生圆角、投影和 `FloatingCoastRuleColor` 边框。系统接管时内容根留出 1 DIP 内边距。系统不支持或边框请求失败时，内容根改用 8 DIP 圆角和单层 1 DIP `FloatingCoastRuleBrush` 边框。标题空白可拖动，按钮不触发拖动。
 
-两窗用 `LavenderMistBrush` 作底，正文用 `PlatformIndigoBrush`，行高 25 DIP，对比度至少 4.5:1。按钮复用 `PrimaryButton` 与 `SecondaryButton`，高度 44 DIP，圆角 9 DIP。靛蓝主按钮的文字对比度至少 5.1:1，次按钮用 `PearlBrush` 填充和 `FloatingCoastRuleBrush` 描边。字号取 `SecondaryWindow*FontSize`。已打开的窗口随系统对比度切换表面、边框、文字与按钮配色，关闭系统对比度后恢复。
+两窗用 `LavenderMistBrush` 作底，正文用 `PlatformIndigoBrush`，行高 25 DIP，对比度至少 4.5:1。按钮复用 `PrimaryButton` 与 `SecondaryButton`，高度 44 DIP，圆角 8 DIP（统一消费 `RadiusControl`，#407）。靛蓝主按钮的文字对比度至少 5.1:1，次按钮用 `PearlBrush` 填充和 `FloatingCoastRuleBrush` 描边。字号取 `SecondaryWindow*FontSize`。已打开的窗口随系统对比度切换表面、边框、文字与按钮配色，关闭系统对比度后恢复。
 
 #228 文案合同要求规则编辑器类型与行摘要使用“提醒一次 / 每隔一段时间 / 截止前提醒 / 按日历重复”，保留具体日期、时刻、间隔和提前量。便签不暴露“截止前提醒”，类型化领域记录、稳定 rule ID 与持久化 JSON 不随文案变化。
 
@@ -502,7 +510,7 @@ App.xaml 控件模板段对基础 WPF 控件提供统一状态语言，全部引
 - 每个日期独立收放，并在刷新后保持其状态。
 - 用数字色块分格和数量徽章帮助扫描，而不是装饰。
 - 让手写体文案只出现在固定装饰层，永不可点击、永不遮挡控件。
-- 只在单一日间色板内选色；粉色与 pastel 只做强调、分格与小型芯片，不做大面积背景。
+- 只在单一日间暮蓝金霞色板内选色（并完整保留用户已有四色标签创建色板与历史 `Tags[].Color`）；玫红、霞金与 pastel 只做强调、分格与小型芯片，不做大面积背景。
 
 ### Don't
 
@@ -691,11 +699,24 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 提醒中心：窗口标题 `提醒中心（N 条）`（显示在任务栏，#215）与头部 `提醒中心` 标题、`N 条` 暖粉圆角计数胶囊（`ReminderCenterCountBadge`）；紧凑次级胶囊 `全部知道了` 与轻量幽灵 `收起` 按钮；暖奶油窗底与外置窄轨纵向滚动列表内的 `12 DIP` 清透暖瓷条目卡（`8 DIP` 来源图标块、来源标签 `便签` 或 `倒计时`、H2 来源正文或名称及超两行展开入口、无前导重复时钟图标的 `计划：YYYY 年 M 月 d 日 HH:mm（北京时间）`、四档向下取整相对时间胶囊徽章、`1 DIP` 容器柔边分隔线、`34 DIP` 主处置行与 `30 DIP` 轻量幽灵延伸行，#370）。
 
-### 方向参考图身份
+### 方向参考图身份与稿 01–38 实拍映射（#407）
 
-5 张 AI 优化稿是本文件的**视觉构图目标图**：留在 `assets/ui-references/` 根级（`main-window-ai-optimized-20260910.png`、`main-window-notes-ai-optimized-20260910.png`、`floating-window-countdowns-ai-optimized-20260910.png`、`floating-window-notes-ai-optimized-20260910.png`、`reminder-center-ai-optimized-20260910.png`），**不进入任何 manifest、不作为像素验收基线、不参与哈希或像素门禁**。AI 图决定第一眼识别所需的可见几何和视觉关系；真实应用截图负责验证实现没有回退。
+- **静态方向参考稿与真实 WPF 渲染的区分口径**：PRD #377 的 38 张静态方向稿（稿 01–38，含原 `assets/ui-references/` 根级 5 张历史 AI 稿）只表达目标构图、视觉层级与色温方向，**不进入任何 manifest、不作为逐像素门禁、不替代真实 WPF 渲染验收**；所有窗口外形、字体回退、DPI 排版、对比度、键盘焦点、高对比度与业务事务均以隔离桌面真实 WPF 渲染实拍及独立窗口验证事实（当前 78 条）为准。
+- **旧暖粉与旧图退役范围（#407）**：
+  - 共享语义令牌（`ApplicationTheme.cs` / `App.xaml`）、`ConfirmationDialog`、`TrayIconHost` 托盘菜单、`MainWindow` 筛选弹层未选芯片、`FloatingWindow` 筛选空态「清除筛选」按钮与居中 319 DIP `FloatingNoteEntry`（`x=100.5..419.5`）全部切换为暮蓝金霞体系；`RadiusControl` 与下拉/日期框箭头圆角统一为 `8 DIP`（`0,8,8,0`）。
+  - 退役零消费者死键（`WorkdayCompletionGlowTop/Bottom`、`WorkdayCompletionTitle/TimeFontSize`、`CanvasDeep*`、`CoralAction*`、`PinkBadge*`、`MainEnamelDisabled*`、`MainPrimaryCountdownAccent*`、`IconAccent*`、`MainEnamelGlint*`、`Character*Dock*`、`FloatingDay*DockBrush`）与旧暖粉壳层分支；6 张零运行时消费旧暖粉 PNG（`component-day-{outer-shell,header,mascots,card-frame}.png`、`main-{countdown,notes}-scene-day.png`）已移出 `MinminCountdown.csproj` 与 `Countdown.ReleaseContract.psm1` 发布载荷，暂留 Git 工作树内直至 #410 随 v101 统一删除。
+  - **用户标签色完整保留**：新建标签四色色板（`#FFF7E8` / `#FBAE90` / `#FEF5DC` / `#F9DFDB`）与磁盘已有 `Tags[].Color` 原样保留，不迁移、不改写。
+- **稿 01–38 对应实测证据与验证场景映射**：
 
-本文件色板取自这 5 张图的像素采样：对目标区域在去除文本与描边后取众数色，抗锯齿边缘像素不参与取值。采样值用于选定方向，不作为像素门禁的期望值。
+| 稿件范围 | 覆盖表面与核心交互 | 对应验证场景 / 独立检查器 |
+| --- | --- | --- |
+| 稿 01–04、08–09 | 悬浮窗暮蓝金霞工作日/普通倒计时、四档精度、列车工时行程、到站仪式、收尾与收入遮罩、四季/晴雨/高对比 | `FloatingDuskScenario`（`logs/ui-captures/*-issue382`、`*-issue385`）、`check_journey.py` / `check_arrival.py` / `check_native.py` / `check_personal.py` |
+| 稿 05–07、33 | 悬浮窗便签纸面、粘性日期条、搜索、居中快速新增（`x=260`）与原生「…」菜单 | `FloatingQuickAddErrorLayoutScenario`（`*-issue399`）、`FloatingNoteOverflowMenuScenario`、`CrossWindowVisualParityScenario`（`*-issue407`） |
+| 稿 10–23 | 管理窗口海岸页头、倒计时/便签双页、最近目标、新增/编辑/日历/时刻输入、标签管理/筛选、多选批量、显示设置与跨窗撤销 | `MainCoastScenario` 及其子场景（`*-main-coast`、`*-main-calendar-time-input`、`*-main-tag-lifecycle-394`、`*-main-preferences-396`、`*-cross-window-undo-404`）、`check_coast.py` / `check_handoff.py` |
+| 稿 24–26、36–38 | 提醒中心暮色页头与卡片层级、稍后菜单、提醒规则编辑器、400/560 窄窗与高对比 | `ReminderCenterCreamPolishAndRightAxisScenario`、`ReminderCenterSnoozeMenuScenario`、`ReminderRulesEditorScenario`（`*-rules-editor-398`）、`CrossWindowVisualParityScenario`（`*-issue407`） |
+| 稿 27–32、34–35 | 确认框（删除/退出/完成，144 DPI 标准 2–4 行零滚动条）、设置恢复与单实例激活窗、托盘菜单与高对比度 | `StartupSafetyScenario`（`*-issue406`）、`DesktopIconTrayResetAndSafeExitScenario`（`*-issue405`）、`Test-CountdownTrayMenu.ps1`、`CrossWindowVisualParityScenario`（`*-issue407`）、`check_dialogs.py` |
+
+- **尚待 #410 统一换版的现役 v101 视觉基线遗留项**：本票不改动 `assets/ui-references/**/2026-12-12-v101/` 现役旧视觉基线文件，因此在 #410 统一重拍前，预期仅保留两处与旧 v101 暖粉基线直接绑定的延后项——① `CSharp` 阶段退出码 `75`（仅 3 项旧 v101 视觉基线参考对比延后，其余全部 78 条独立窗口事实与完整报告行为门禁全过）；② `Test-CountdownTooling.ps1` 中的旧 v101 `docs:local-links` / `sourceBinding` 延后项（除旧 v101 绑定外其余检查全过，零新增断链）。
 
 ### 视觉基线演进口径
 
@@ -833,34 +854,34 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 ## 13. Token 分层与可读性基线
 
-本节是暖粉日间 token 的实现基线（issue #132）：三层资源模型、排版/间距/圆角/焦点 token、对比度门槛与装饰限制。色值与系统对比度角色只在 `src/MinminCountdown/ApplicationTheme.cs` 的 `Tokens` 配色表声明；字体、排版、间距、圆角、焦点、动效 token 与控件样式在 `src/MinminCountdown/App.xaml`。§2 只定义语义角色，色值以配色表为准。
+本节是暮蓝金霞日间 token 的实现基线（issue #132 / #407）：三层资源模型、排版/间距/圆角/焦点 token、对比度门槛与装饰限制。色值与系统对比度角色只在 `src/MinminCountdown/ApplicationTheme.cs` 的 `Tokens` 配色表声明；字体、排版、间距、圆角、焦点、动效 token 与控件样式在 `src/MinminCountdown/App.xaml`。§2 定义语义角色与七大表面映射，色值以配色表为唯一真源。
 
 ### 13.1 三层 token 模型
 
 | 层 | 资源形态 | 位置 | 规则 |
 | --- | --- | --- | --- |
 | Primitive 原色 | `*Color`（`Color` 资源） | `ApplicationTheme.Tokens` 配色表 | 全部色值的唯一来源；每行写原色键、画刷键、日间色值和系统对比度角色，新增颜色只加一行 |
-| Semantic 语义角色 | `*Brush`（冻结的 `SolidColorBrush`） | 由配色表同一行生成 | 每支画刷对应一个原色、只承载一个语义角色；主按钮和下班卡另由相同 token 端点生成冻结 `LinearGradientBrush`，同样整枚替换，不就地改色 |
+| Semantic 语义角色 | `*Brush`（冻结的 `SolidColorBrush`） | 由配色表同一行生成 | 每支画刷对应一个原色、只承载一个语义角色；主按钮和主角倒计时另由相同 token 端点生成冻结 `LinearGradientBrush`，同样整枚替换，不就地改色 |
 | Component 组件 | 悬浮窗组件画刷（`ApplicationTheme.ComponentAliases`）、控件样式、排版/间距/圆角/焦点 token | 组件画刷由别名表生成；样式与尺寸 token 在 App.xaml | 组件画刷一律指向配色表的原色；App.xaml 不写任何色值 |
 
 - 控件不得新增同义色值：新视觉需求先找既有 Semantic 角色；确需新角色时在配色表加一行（同时得到原色与语义画刷，并写明系统对比度角色）。
-- 允许存在的值级重复只有以下 alias（同一原色值挂多个语义角色），不得扩充：`#3B190D` → `Ink` / `TagChipText` / `SegmentSelectedForeground`；`#C33957` → `MainAction` / `MainActionFocus` / `PinkAccentStrong`；`#CD623E` → `NoteActiveRail` / `PeachRail`；`#F6DFD3` → `NoteTimeline` / `PeachLine`；`#FEEFE1` → `SegmentSelected` / `PeachTint`；`#FFF7E8` → `Tag` / `CharacterPanel`。Tooling 的 design-token 漂移检查双向核对本清单与配色表；旧 `#C23E68` 与 `#FFFDFC → Panel / MainActionText` 记录废止，当前主行动文字是独立 `#FFFDFB`。
-- 配色表允许 6 位与 8 位十六进制写法并存（如 `#FEE0E4` 与 `#FFFEE0E4`），漂移检查按解析后 ARGB 相等判断，不强制统一记法。
+- 允许存在的值级重复只有以下 alias（同一原色值挂多个语义角色），不得扩充：`#313456` → `ActiveHover` / `DuskInk` / `Ink` / `MainActionPressed` / `SegmentSelectedForeground` / `TagChipText`；`#403969` → `Active` / `EnamelBase` / `MainAction` / `PinkAccentStrong`；`#484371` → `Body` / `FloatingDayPlushGlow` / `InlineActionEdit` / `MainActionFocus` / `MainActionHover` / `PlatformIndigo` / `SecondaryCapsuleHoverBorder` / `Success`；`#585383` → `EnamelTop` / `InputSlotHoverBorder` / `MainActionHoverTop` / `MainActionTop`；`#595675` → `DecoTextSoft` / `MainCoastMuted` / `Muted` / `NoteCompletedRail`；`#635495` → `NoteActiveRail` / `PeachRail` / `Selection`；`#807B96` → `ControlBorder` / `DecoText` / `InputSlotBorder` / `MainCoastField` / `SecondaryCapsuleBorder`；`#992E3D` → `Danger` / `DuskDanger` / `InlineActionDanger`；`#AD304B` → `EnamelRose` / `FloatingDayPrimaryCountdownAccent` / `PrimaryCountdownNumber`；`#D2CCE2` → `CharacterLine` / `MainCoastEdge` / `NoteLine` / `NoteTimeline` / `OverlayBorder` / `PeachLine` / `TagChipBorder` / `WhisperBorder`；`#E0DAF1` → `InputSlotInset` / `MainCoastTint` / `OverlayHover` / `PinkBlock` / `PinkTint` / `SecondaryCapsulePressed` / `SegmentSelected` / `SourceNoteIcon`；`#EEEAF9` → `Background` / `Canvas` / `CharacterPanel` / `LavenderMist` / `PeachBadgeMuted` / `ReminderPage` / `StatusBar`；`#F6E6ED` → `MainPrimaryCountdownMiddle` / `PinkTintSoft`；`#F6F4FA` → `Expired` / `MainCoastExpired`；`#F9F8FE` → `CardAlt` / `MainCoastCeramic` / `SecondaryBlock` / `SecondaryCapsule`；`#FFFEFD` → `Card` / `EmptyStateHalo` / `MainActionText` / `Note` / `NoteWhite` / `OverlaySurface` / `Panel` / `Pearl` / `ReminderCard` / `SecondaryCapsuleHover`。Tooling 的 design-token 漂移检查双向核对本清单与配色表。
+- 配色表允许 6 位与 8 位十六进制写法并存（如 `#EEEAF9` 与 `#FFEEEAF9`），漂移检查按解析后 ARGB 相等判断，不强制统一记法。
 - 启动入口在任何窗口之前用配色表写入日间色板（等同原先 App.xaml 声明的默认值），随后 `ApplicationTheme.Apply` 按系统对比度开关写入原色、冻结的 `SolidColorBrush` 与组件别名。配色变化（含系统对比度开关与换色）时整枚替换资源条目，不就地改色：就地改色会让渲染线程遍历共享画刷的监听者，曾以 0xC0000409 崩溃。代码引用主题画刷一律用 `DynamicResource` / `SetResourceReference`，不缓存画刷实例；复制了画刷实例的局部字典（悬浮窗、确认框）与窗口树外的托盘菜单，由各自登记的 `PaletteChanged` 处理按应用资源重取：主窗口、悬浮窗与确认框在构造时登记、关闭时注销；原生菜单由 `SharedMenuStyles.Apply` 在打开期间登记、关闭时注销，主题 module 不枚举具体窗口。
 
 ### 13.2 排版层级 token
 
 | token | 值（设计坐标 px） | 规格 band | 对应现状 |
 | --- | --- | --- | --- |
-| `TypeDisplayFontSize` | 32 | 30–34 | 管理窗口页面主标题层（#237 由 44 降至 32） |
-| `TypeH1FontSize` | 26 | 24–28 | 区块/章节标题层；管理窗口降档后暂无界面节点消费 |
-| `TypeH2FontSize` | 20 | 18–22 | 管理窗口区块标题；紧凑标题层 |
-| `TypeBodyFontSize` | 16 | 15–17 | 管理窗口列表条目、输入内容与便签日期组头；悬浮窗顶栏北京时间月日标题与工作区分段文字 |
+| `TypeDisplayFontSize` | 32 | 30–34 | 管理窗口展示级标题阶梯（管理窗口现役海岸页头主标题直接消费 29 DIP） |
+| `TypeH1FontSize` | 26 | 24–28 | 次级窗口（提醒中心、规则编辑器、确认框、启动窗）主标题 |
+| `TypeH2FontSize` | 20 | 18–22 | 管理窗口区块标题；提醒中心条目正文标题 |
+| `TypeBodyFontSize` | 16 | 15–17 | 管理窗口列表条目（16–18 DIP）、输入内容与便签日期组头；悬浮窗顶栏北京时间月日标题与工作区分段文字 |
 | `TypeCaptionFontSize` | 13 | 12–14 | 管理窗口字段标签（SemiBold）、便签正文、「下次提醒」摘要、倒计时截止辅助行、便签批量操作栏、错误行与装饰；悬浮窗紧凑正文、徽章和日期辅助信息 |
 
-- 阶梯值由 #197 固定（display 由 #237 随管理窗口等比收缩由 44 调为 32），主窗口和悬浮窗都按 1:1 DIP 消费；三类窗口都只能从这五个 token 取常态字号，长数值只允许在既有可读下限内收缩。#208 移除了主窗口的整窗 Viewbox，字号和命中区不再乘缩放系数。
-- `12px` 以下不得承载关键状态；caption 只承担紧凑正文、徽章和辅助摘要，不单独承载唯一关键状态。
-- 字族：`UiFontFamily` 与 `NumeralFontFamily` 统一由 App.xaml 资源提供；数字保持 `Typography.NumeralAlignment=Tabular`；字重只用 Regular/SemiBold（§3）。
+- 阶梯值由 #197 固定，主窗口和悬浮窗都按 1:1 DIP 消费；三类窗口都只能从这套阶梯取常态字号，长数值只允许在既有可读下限内收缩。#208 移除了主窗口的整窗 Viewbox，字号和命中区不再乘缩放系数。
+- `13px` 是关键紧凑信息底线；caption 只承担紧凑正文、徽章和辅助摘要，不单独承载唯一关键状态。
+- 字族：`UiFontFamily`（`Microsoft YaHei UI` 回退链）与 `NumeralFontFamily`（`Bahnschrift` 回退链）统一由 App.xaml 资源提供；数字保持 `Typography.NumeralAlignment=Tabular`；字重只用 Regular/SemiBold（§3）。
 
 ### 13.3 间距、圆角与焦点 token
 
@@ -872,7 +893,7 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 | `SpacingCardPadding` | 14 | Level 2 条目卡片内边距（§4/§6：管理窗便签卡、提醒中心条目卡） |
 | `RadiusPill` | 19 | 38 DIP 底部主命令胶囊与 `SharedTagChip` 全圆角标签芯片 |
 | `RadiusOverlay` | 12 | 管理窗口编辑区、列表区与状态栏，提醒中心条目卡、规则编辑器引导卡与表单卡，业务弹层、下拉、日历和原生菜单外框 |
-| `RadiusControl` | 9 | 按钮及其焦点环、输入框、分段控件、页签与状态分段容器、单选焦点环 |
+| `RadiusControl` | 8 | 按钮及其焦点环、输入框、单框日期选择器、分段控件、页签与状态分段容器、单选焦点环（#407 统一为 8 DIP） |
 | `RadiusCard` | 8 | 管理窗口倒计时与便签条目卡、悬浮倒计时主行底、提醒中心 40 × 40 来源图标方块、规则行 |
 | `RadiusChip` | 5 | 复选框（含置顶开关与便签完成勾选）、悬浮便签上缘日期条、日历日、小芯片、ToolTip |
 | `RadiusThumb` | 4 | 滚动条 thumb |
@@ -882,81 +903,74 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 圆角按上表语义取用，不增设近义 token。`SharedSurfaceRadiiFollowTokens`（`GeometryPreflight` 的 `SharedSurfaceRadii`）在管理窗口、悬浮窗、提醒中心与规则编辑器的真实模板上按区块、卡片、次级窗口外壳、控件与芯片核对，偏离时报告元素名与实际值。以下几何单独约定：
 
-- 滑动胶囊、激活胶囊与圆形帮助按钮按短边一半取圆角（含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块取短边约 1/4。提醒中心顶栏计数与相对时间徽章 9 DIP、悬浮行数徽章 8 DIP、下班收尾的蜜桃徽章 10 DIP；状态短轨 1.5 DIP、次级倒计时导轨 1.25 DIP、标签色块 3 DIP。
-- `ComboBoxItem` 7 DIP，下拉与日期框箭头区 `0,9,9,0`；悬浮窗外壳 28 / 24 / 16 DIP、快速新增区 6 DIP。悬浮次级倒计时与便签矢量卡日间为 12 DIP，系统对比度下改为直角。管理窗口装饰带 `22,22,0,0`、玩偶托座 13 DIP、焦点装饰层 `MainKeyboardFocusVisual` 6 DIP、悬浮收入焦点环 8 DIP。
+- 滑动胶囊、激活胶囊与圆形帮助按钮按短边一半取圆角（含悬浮工作区分段 18/16、帮助按钮焦点环 14）；数字色块取短边约 1/4。提醒中心顶栏计数与相对时间徽章 9 DIP（18 DIP 半高胶囊）、悬浮行数徽章 8 DIP、状态短轨 1.5 DIP、次级倒计时导轨 1.25 DIP、标签色块 3 DIP。
+- `ComboBoxItem` 7 DIP，下拉与日期框箭头区 `0,8,8,0`（#407 随 `RadiusControl=8` 同步收正）；悬浮窗外壳 28 / 24 / 16 DIP、快速新增区 6 DIP。悬浮次级倒计时与便签矢量卡日间为 12 DIP，系统对比度下改为直角。管理窗口装饰带 `22,22,0,0`、焦点装饰层 `MainKeyboardFocusVisual` 6 DIP、悬浮收入焦点环 8 DIP。
 - 原生窗铬接管边框时内容根保持直角、无边。回退为单层内容边框时，提醒中心与规则编辑器保持直角，确认框、设置恢复窗和单实例激活失败窗取 8 DIP 圆角（§4）。
 
-原生菜单的 `ContextMenu` / `MenuItem` 样式由 `SharedMenuStyles.Apply` 统一接入，托盘、稍后提醒与悬浮便签菜单共用 `RadiusOverlay` 暖瓷外框和 `RadiusControl` 高亮圆角。菜单项常态透明、零边框，上下外距各 1 DIP、内距 `12,8`。有图标时前导槽为 `14 × 14 DIP`，与文字相隔 8 DIP；无图标时整槽折叠。指针悬停与键盘聚焦共用原生高亮，不另叠焦点框：普通项用珊瑚底，悬浮「删除」与托盘「退出」由砖红图文切到砖红实底，浅白图文对比度至少 4.5:1。系统对比度下两类均切到高亮底和高亮文字，打开期间实时响应配色变化。
+原生菜单的 `ContextMenu` / `MenuItem` 样式由 `SharedMenuStyles.Apply` 统一接入，托盘、稍后提醒与悬浮便签菜单共用 `RadiusOverlay` 珍珠白外框（`#FFFEFD` + `1 DIP` `#D2CCE2` + `#1E313456` 弥散阴影）和 `RadiusControl`（8 DIP）高亮圆角。菜单项常态透明、零边框，上下外距各 1 DIP、内距 `12,8`。有图标时前导槽为 `14 × 14 DIP`，与文字相隔 8 DIP；无图标时整槽折叠。指针悬停与键盘聚焦共用原生高亮，不另叠焦点框：普通项用雾紫 `OverlayHoverBrush`（`#E0DAF1`）配暮蓝墨 `InkBrush`（`#313456`，对比度 `8.81:1`），悬浮「删除」与托盘「退出」由危险深红图文切到危险深红实底 `DangerBrush`（`#992E3D`）配珍珠白 `MainActionTextBrush`（`#FFFEFD`，对比度 `7.41:1`）。系统对比度下两类均切到系统 `Highlight` / `HighlightText`，打开期间实时响应配色变化。
 
-「明天 09:00」与「自定义」之间、托盘「复位窗口位置」与「退出」之间各留一条 1 DIP `PeachLineBrush` 分隔线，系统对比度下为窗口文字色，上下各留 4 DIP。分隔线不可聚焦，方向键跳过，不计入菜单命令数；托盘四项的顺序、文案与单击恢复行为不变。
+「明天 09:00」与「自定义」之间、托盘「复位窗口位置」与「退出」之间各留一条 1 DIP `PeachLineBrush`（`#D2CCE2`）分隔线，系统对比度下为窗口文字色，上下各留 4 DIP。分隔线不可聚焦，方向键跳过，不计入菜单命令数；托盘四项的顺序、文案与单击恢复行为不变。
 
 ### 13.3.1 动效 token 与系统开关
 
-动效 token 与控件状态共享应用级资源字典。`ApplicationTheme.Apply` 在系统 `SystemParameters.ClientAreaAnimation` 开启时写入 §9 的九类、11 个时长；关闭时全部写入 `0ms` 并保持相同目标状态。hover、press、popup 透明度/位移/锚定缩放、indicator、reveal、workspace、check tick、完成离场和成功淡出都经统一控制器执行。按压缩放、滚动条与弹层位移只改 `RenderTransform`；独立画布滑动胶囊保留唯一 `Width` 例外，`HeightRevealMotion` 只驱动受控高度、裁剪和不透明度且收起完成才折叠，不改兄弟排版语义。每次状态变化都取消旧时钟、读取当前呈现值再续接；键盘、初始化、绑定刷新、取消勾选与系统关闭动画均即时到达终态。
+动效 token 与控件状态共享应用级资源字典。`ApplicationTheme.Apply` 在系统 `SystemParameters.ClientAreaAnimation` 开启时写入 §9 的九类、11 个时长（弹层进入 140ms / 退出 90ms、悬停 120ms、按压 100ms、分段指示 160ms、工作区进入 110ms、展开 180ms / 收起 130ms、勾选 100ms、完成离场补位 160ms、成功淡出 200ms）；关闭时全部写入 `0ms` 并保持相同目标状态。hover、press、popup 透明度/位移/锚定缩放、indicator、reveal、workspace、check tick、完成离场和成功淡出都经统一控制器执行。按压缩放、滚动条与弹层位移只改 `RenderTransform`；独立画布滑动胶囊保留唯一 `Width` 例外，`HeightRevealMotion` 只驱动受控高度、裁剪和不透明度且收起完成才折叠，不改兄弟排版语义。每次状态变化都取消旧时钟、读取当前呈现值再续接；键盘、初始化、绑定刷新、取消勾选与系统关闭动画均即时到达终态且不阻塞输入。
 
 ### 13.4 对比度基线
 
 口径：WCAG 2.x 相对亮度（sRGB 线性化，`0.2126/0.7152/0.0722` 加权），对比度 `(L1+0.05)/(L2+0.05)`，与 `ApplicationTheme.MeetsContrast` 同一公式。门槛：
 
-- 信息性文本（正常字号）≥ `4.5:1`；
-- 重要小字号（正文、便签正文等高频阅读文本）目标 ≥ `7:1`（目标，非门禁）；
-- 非文本图形（焦点边、强调轨、复选图形）≥ `3:1`；
+- 主行动按钮浅白文字（常态与悬停最亮端，含悬停高光叠层）≥ `5.1:1`；
+- 信息性文本（正文与关键读数）≥ `4.5:1`（高频正文目标 ≥ `7:1`）；
+- 非文本图形（焦点边、强调轨、复选与输入边界）≥ `3:1`；
 - 装饰（13.5）豁免，只记录实测值。
 
-可复核计算：#132 用 `python <run-evidence>\clock-countdown-issue-132-contrast\compute_contrast.py` 按当时 App.xaml 的资源值输出下表（证据：`run-evidence\clock-countdown-issue-132-contrast\baseline-after.md`，修改前审计 `audit-before.md`）；色值迁入配色表后，表中前景值由 Tooling 漂移检查逐行对准配色表，比值按同一公式复算。
+下表前景值由 Tooling `design-token:drift` 逐行双向对准 `ApplicationTheme.Tokens` 配色表，对比度按上述公式逐项复算（#407 暮蓝金霞现行值）：
 
 | 前景 token | 前景值 | 背景 | 对比度 | 门槛 | 类别 | 结论 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `InkColor` | `#3B190D` | 全浅色表面最差（`PinkTintBrush`） | 12.48 | 4.5 / 7.0 | text | PASS | 主文字；7:1 目标同样满足 |
-| `BodyColor` | `#6B4A3C` | 全浅色表面最差（`PinkTintBrush`） | 6.22 | 4.5 | text | PASS | 正文 |
-| `BodyColor` | `#6B4A3C` | `CanvasBrush` | 7.19 | 7.0 | text-7.0 | PASS | 正文 7:1 目标（对 `NoteBrush` 7.23） |
-| `MutedColor` | `#82665F` | `CanvasBrush` | 4.78 | 4.5 | text | PASS | 辅助文字（对 `NoteBrush` 4.81） |
-| `ControlBorderColor` | `#A87866` | 五种浅色表面最差（`BackgroundBrush`） | 3.38 | 3.0 | graphic | PASS | 仅保留给既存复选框、单选圈、筛选芯片和滚动条的高辨识边界；次级按钮、输入槽和业务弹层已分别改用分层柔边/暖瓷材质，不再消费统一深泥棕边墙 |
-| `DangerColor` | `#B74C39` | `BackgroundBrush` | 4.57 | 4.5 | text | PASS | #217/#372 删除/错误多底复核：Canvas 4.68、Card 5.00、Note 4.70、StatusBar 4.92、ReminderPage（`#FDF6EF`）4.77、ReminderCard（`#FFFDFA`）5.04 |
-| `InlineActionEditColor` | `#7A4B3A` | `OverlayHoverBrush` | 6.22 | 4.5 | text | PASS | #374 提醒中心第二行幽灵延伸动作悬停/聚焦胶囊文字与图标（常态对 `ReminderCardBrush` 7.14、对 `ReminderPageBrush` 6.77） |
-| `SuccessColor` | `#266B5E` | `CanvasBrush` | 5.74 | 4.5 | text | PASS | #132 由 `#529F8C`（2.87）调深 |
-| `WarningAccentColor` | `#AD4A10` | `WarningTintBrush` | 4.86 | 4.5 | text | PASS | #132 由 `#DC6922`（3.00）调深 |
-| `MainActionTextColor` | `#FFFDFB` | `MainActionGradientBrush` 最亮端 | 5.1078 | 5.1 | text | PASS | 常态 `#BD405C → #C33957` 两端为 5.1078 / 5.1184；hover `#C23A58 → #B82E4C` 为 5.1225 / 5.8573，pressed 使用 `#A62642` |
-| `PrimaryCountdownNumberColor` | `#C0102F` | `PinkBlockBrush` | 5.06 | 4.5 | text | PASS | 主项分格数字 |
-| `InkColor` | `#3B190D` | `SecondaryBlockBrush` | 14.06 | 4.5 | text | PASS | 次项分格数字 |
+| `InkColor` | `#313456` | 全浅色表面最差（`OverlayHoverBrush`） | 8.81 | 4.5 / 7.0 | text | PASS | 主文字与托盘/菜单高亮文字（对 `CanvasBrush` 10.12、对 `CardBrush` 11.87） |
+| `BodyColor` | `#484371` | 全浅色表面最差（`OverlayHoverBrush`） | 6.68 | 4.5 | text | PASS | 正文、标签与确认框/启动窗正文 |
+| `BodyColor` | `#484371` | `CanvasBrush` | 7.67 | 7.0 | text-7.0 | PASS | 正文 7:1 目标（对 `CardBrush` 9.00） |
+| `MutedColor` | `#595675` | `CanvasBrush` | 5.90 | 4.5 | text | PASS | 辅助文字、时间戳与单位字（对 `CardBrush` 6.92） |
+| `ControlBorderColor` | `#807B96` | `CanvasBrush` | 3.42 | 3.0 | graphic | PASS | 复选框、单选圈、筛选芯片、输入槽与滚动条边界（对 `CardAltBrush` 3.83、对 `CardBrush` 4.02） |
+| `DangerColor` | `#992E3D` | `CanvasBrush` | 6.32 | 4.5 | text | PASS | 删除、错误与危险语义（对 `CardBrush`/`ReminderCardBrush` 7.41、对 `CardAltBrush` 7.07） |
+| `InlineActionEditColor` | `#484371` | `OverlayHoverBrush` | 6.68 | 4.5 | text | PASS | 管理行与提醒中心第二行幽灵编辑/延伸动作（常态对 `ReminderCardBrush` 9.00） |
+| `SuccessColor` | `#484371` | `CanvasBrush` | 7.67 | 4.5 | text | PASS | 成功/完成语义 |
+| `StatusSuccessColor` | `#2F6B4F` | `CanvasBrush` | 5.33 | 4.5 | text | PASS | 管理窗口底栏操作成功温润森绿文字 |
+| `WarningAccentColor` | `#AD4A10` | `WarningTintBrush` | 4.86 | 4.5 | text | PASS | 提醒中心相对时间徽章琥珀文字与时钟图标 |
+| `MainActionTextColor` | `#FFFEFD` | `MainActionGradientBrush` 最亮端 | 7.00 | 5.1 | text | PASS | 常态 `#585383 → #403969` 为 7.00 / 10.39；悬停 `#585383 → #484371` 叠加 `#1EFFFFFF` 高光实测 ≥ 5.22；按压 `#313456` 为 11.87；危险实底 `#992E3D` 为 7.41 |
+| `PrimaryCountdownNumberColor` | `#AD304B` | `PinkBlockBrush` | 4.69 | 4.5 | text | PASS | 悬浮秒位与主项分格数字（对 `ExpiredBrush` 5.83、工作日最不利底色实测 4.56） |
+| `InkColor` | `#313456` | `SecondaryBlockBrush` | 11.32 | 4.5 | text | PASS | 次项分格数字 |
 | `StampPinkTextColor` | `#D41F57` | `StampPinkBrush` | 4.56 | 4.5 | text | PASS | 粉印记 |
-| `StampBlueTextColor` | `#1D6BB0` | `StampBlueBrush` | 5.06 | 4.5 | text | PASS | #132 由 `#2F86DB`（3.44）调深 |
-| `StampGreenTextColor` | `#26732D` | `StampGreenBrush` | 5.30 | 4.5 | text | PASS | #132 由 `#318939`（3.97）调深 |
-| `FloatingDayPrimaryCountdownAccentColor` | `#EE2B46` | `PinkTintSoftBrush` | 3.74 | 3.0 | graphic | PASS | 主项强调轨（非文本）；分格文字由 `PrimaryCountdownNumberColor` 承担（5.06） |
-| `InkColor` | `#3B190D` | `PinkBadgeBrush` | 7.60 | 4.5 | text | PASS | “超期待！”徽章文字（#148 换绑，替代白字 2.05） |
-| `InkColor` | `#3B190D` | `PeachBadgeBrush` | 8.69 | 4.5 | text | PASS | 激活数量徽章文字（#148 换绑，替代白字 1.79） |
-| `BodyColor` | `#6B4A3C` | `PeachBadgeMutedBrush` | 6.09 | 4.5 | text | PASS | 未激活数量徽章文字（#148 换绑，替代 Muted 4.05） |
-| `BodyColor` | `#6B4A3C` | `ExpiredBrush` | 6.22 | 4.5 | text | PASS | 到期剩余/辅助文字（#148 换绑，替代删除红 3.97） |
-| `PrimaryCountdownNumberColor` | `#C0102F` | `ExpiredBrush` | 4.95 | 4.5 | text | PASS | 到期主项剩余文字（#148） |
-| `InkColor` | `#3B190D` | `CoralActionBrush` | 5.62 | 4.5 | text | PASS | 历史兼容珊瑚 token；现役保存设置使用主行动渐变，次级按钮使用 `SecondaryCapsule*` |
-| `DangerColor` | `#B74C39` | `StatusBarBrush` | 4.92 | 4.5 | text | PASS | #217 调深砖红；含旧画布奶油底在内的六种表面全部达标 |
-| `ActiveColor` | `#E05A4A` | `PanelBrush` | 3.61 | 3.0 | graphic | PASS | 焦点边/复选图形；`PrimaryButton` 底已改绑 `MainActionBrush`（3.61→4.95） |
-| `ActiveColor` | `#E05A4A` | `BackgroundBrush` | 3.27 | 3.0 | graphic | PASS | 提醒规则选中圆点/描边（#151 换绑；`IconAccentBrush` 2.13 属装饰不承载选中态） |
-| `ActiveColor` | `#E05A4A` | `CardAltBrush` | 3.50 | 3.0 | graphic | PASS | 选中粉底页签焦点环实际邻色（#152；环与粉底间常驻 1px 间隙，`PinkTintBrush` 直贴 2.90 不达标被间隙规避） |
-| `MainActionFocusColor` | `#C33957` | 输入与浅色表面 | ≥4.5 | 3.0 | graphic | PASS | 当前暖珊瑚焦点与主行动底端同色，在输入槽及邻近浅色表面上高于 3:1；系统对比度映射 `Highlight`，与 `DangerBrush` / `InkBrush` 的 `WindowText` 区分 |
-| `PeachRailColor` | `#CD623E` | `PeachTintBrush` | 3.44 | 3.0 | graphic | PASS | #217 筛选芯片选中矢量勾号；常态无勾号，选中后以形状及描边双重标记 |
-| `DecoTextColor` | `#D9B7B1` | `CanvasBrush` | 1.69 | 豁免 | decorative | 记录 | 手写装饰 |
-| `DecoTextSoftColor` | `#E5AE9C` | `BackgroundBrush` | 1.73 | 豁免 | decorative | 记录 | 悬浮手写装饰 |
-| `IconAccentColor` | `#F28995` | `CardBrush` | 2.34 | 豁免 | decorative | 记录 | 伴随 labeled 字段的装饰图标 |
+| `StampBlueTextColor` | `#1D6BB0` | `StampBlueBrush` | 5.06 | 4.5 | text | PASS | 蓝印记 |
+| `StampGreenTextColor` | `#26732D` | `StampGreenBrush` | 5.30 | 4.5 | text | PASS | 绿印记 |
+| `FloatingDayPrimaryCountdownAccentColor` | `#AD304B` | `PinkTintSoftBrush` | 5.29 | 3.0 | graphic | PASS | 悬浮主项强调轨与提醒中心倒计时图标边框 |
+| `InkColor` | `#313456` | `PeachBadgeBrush` | 7.84 | 4.5 | text | PASS | 激活分段数量徽章文字 |
+| `BodyColor` | `#484371` | `PeachBadgeMutedBrush` | 7.67 | 4.5 | text | PASS | 未激活分段数量徽章文字 |
+| `BodyColor` | `#484371` | `ExpiredBrush` | 8.30 | 4.5 | text | PASS | 到期剩余与辅助文字 |
+| `PrimaryCountdownNumberColor` | `#AD304B` | `ExpiredBrush` | 5.83 | 4.5 | text | PASS | 到期主项剩余文字 |
+| `DangerColor` | `#992E3D` | `StatusBarBrush` | 6.32 | 4.5 | text | PASS | 底部状态栏错误文字 |
+| `ActiveColor` | `#403969` | `PanelBrush` | 10.39 | 3.0 | graphic | PASS | 非输入焦点环、复选与单选选中图形（对 `BackgroundBrush` 8.85、对 `CardAltBrush` 9.91） |
+| `MainActionFocusColor` | `#484371` | `CanvasBrush` | 7.67 | 3.0 | graphic | PASS | 输入框、主按钮、确认框按钮单层键盘焦点环（对 `CardBrush` 9.00；系统对比度映射 `Highlight`） |
+| `PeachRailColor` | `#635495` | `PeachTintBrush` | 5.04 | 3.0 | graphic | PASS | 筛选芯片选中矢量勾号、分段短轨与日期圆点 |
+| `DecoTextColor` | `#807B96` | `CanvasBrush` | 3.42 | 豁免 | decorative | 记录 | 管理窗口手写装饰 |
+| `DecoTextSoftColor` | `#595675` | `BackgroundBrush` | 5.90 | 豁免 | decorative | 记录 | 悬浮手写装饰 |
 
-#370/#372–#374 提醒中心暖奶油与清透暖瓷表面对比度实测复算（全部满足 ≥ `4.5:1` 文本门槛）：对 `ReminderPageBrush`（`#FFFDF6EF`），`InkColor` `14.73`、`BodyColor` `7.34`、`MutedColor` `4.88`、`DangerColor` `4.77`、`InlineActionEditColor` `6.77`；对 `ReminderCardBrush`（`#FFFFFDFA`），`InkColor` `15.54`、`BodyColor` `7.75`、`MutedColor` `5.15`、`DangerColor` `5.04`、`InlineActionEditColor` `7.14`；顶栏计数胶囊 `PinkTintSoftBrush`（`#FEF0F1`）上 `InkColor` `14.24`，顶栏幽灵「收起」悬停/聚焦面 `SecondaryCapsuleHoverBrush`（`#FCEEE7`）上 `BodyColor` `6.94`，第一行「稍后提醒」常态面 `CardAltBrush`（`#FEF9F5`）上 `InkColor` `15.09`，第二行幽灵延伸动作悬停/聚焦面 `OverlayHoverBrush`（`#FCEAE3`）上 `InlineActionEditColor` `6.22`。
+#382/#407 暮蓝金霞跨窗实测说明：悬浮窗工作日首屏（16:31:24）玫红秒位 `#AD304B` 对最不利合成底色实测 4.56:1；霞金 `#FFE2A4` 对珍珠白仅 1.25:1，不承担焦点或正文。管理窗口釉面主行动按钮（#389/#407）常态叠加 `#14FFFFFF` 顶光实测 5.80:1、悬停叠加 `#1EFFFFFF` 顶光实测 ≥ 5.22:1。确认框、设置恢复窗与单实例激活窗全部满足标题/正文 ≥ 4.5:1、单层焦点环 ≥ 3:1、危险/主按钮浅白文字 ≥ 5.1:1。
 
-#382 工作日首屏的标题、读数、下一目标和底栏均按 4.5:1 验收。用原布局黑字、白字两帧生成独立字形遮罩，逐点读取隐去文字后实际合成的底色，另查字形裁切。16:31:24 的玫红秒位 `#AD304B` 对最不利底色 `#EFD2E9` 实测 4.5636:1。霞金 `#FFE2A4` 对珍珠白 `#FFFEFD` 仅 1.251:1，不承担焦点。选中工作日页签的 `EnamelBaseBrush`（`#403969`）对实际外邻最低 5.442:1，系统对比度下同样实测。未迁移页保留原主按钮焦点色。
-
-历次调值与消费侧换绑（#132、#133、#148、#152）的原因记录见 [视觉基线与 token 收口演进史](docs/视觉基线演进史.md)；仍在生效的规则已写在 §4 对应组件条款和上表中。
+历次调值与消费侧换绑（#132、#133、#148、#152）的原因记录见 [视觉基线与 token 收口演进史](docs/视觉基线演进史.md)；现行生效规则以本文与 `ApplicationTheme.Tokens` 为准。
 
 ### 13.5 装饰文字的非信息性限制
 
-- `DecoTextBrush`（1.69:1）、`DecoTextSoftBrush`（1.73:1）、`IconAccentBrush`（2.34:1）是装饰类 token：只能用于非信息性内容（手写体文案、情绪价值、伴随带标签字段的图标），不得承载状态、数值、操作指示或任何"不看别处就读不懂"的信息。
+- `DecoTextBrush`、`DecoTextSoftBrush` 是装饰类 token：只能用于非信息性内容（手写体文案、情绪价值），不得承载状态、数值、操作指示或任何「不看别处就读不懂」的信息。
 - 装饰层必须固定落点、`IsHitTestVisible=False`、不参与布局测量、不遮挡控件（§4）。
 - 装饰类 token 不参与 13.4 对比度门禁；一旦某处装饰文字开始承载信息，必须改用满足 4.5:1 的语义 token。
-- 审计事实：弱装饰文字实测约 1.65–1.73:1，只能以非信息性装饰保留。
 
 ### 13.6 同步与验证接线
 
-- `ApplicationTheme.Tokens` 配色表是色值与系统对比度角色的唯一来源，新增或修改颜色只改这一行；App.xaml 不写色值，而是作为 `Spacing*` 间距 token 的唯一来源。Tooling `design-token:drift` 让 §13.4 前景值与 §13.1 alias 清单对准配色表（按解析后 ARGB 比较），双向核对 §13.3 间距 token 表与 `App.xaml` 的 `Spacing*` 资源（#311），并拒绝 App.xaml 重新出现 `<Color>` 资源或字面色值。
-- 修改 `App.xaml` / `ApplicationTheme.cs` 会使现役视觉基线 `sourceBinding` 失配：按 §11 口径在新版本目录重拍并生成双 manifest 后基线门禁才恢复。本节 token 变更应与后续界面节点的消费面修正（13.4 例外表）在同一次重拍中收口。
+- `ApplicationTheme.Tokens` 配色表是色值与系统对比度角色的唯一来源，新增或修改颜色只改这一行；App.xaml 不写色值，而是作为 `Spacing*`、`Radius*` 与动效 token 的唯一来源。Tooling `design-token:drift` 让 §13.4 前景值与 §13.1 alias 清单对准配色表（按解析后 ARGB 比较），双向核对 §13.3 间距 token 表与 `App.xaml` 的 `Spacing*` 资源（#311），并拒绝 App.xaml 重新出现 `<Color>` 资源或字面色值。
+- 修改 `App.xaml` / `ApplicationTheme.cs` 会使现役视觉基线 `sourceBinding` 失配：#407 保持旧 v101 文件原位，由 #410 经官方 `BaselineGenerate` 隔离阶段统一重拍并换版。
 
 ## Agent Prompt Guide
 
-继续修改界面时，先读取本文件。保留暖粉日间的固定分段控件、数字色块分格、徽章、手写体装饰层和单一日间 token；优先使用 §2 的既有角色，不要创建夜间替代品或新的粉紫色板。token 分层、排版/间距/圆角/焦点与对比度基线以 §13 为准：新增颜色先落 Primitive 再挂 Semantic 角色，控件不得自持字面色值或新增同义色值。行为改动必须落到对应的 PowerShell / C# 验证入口并按 §11 的现役版本口径更新视觉基线。视觉改动完成后在新版本目录保存实拍帧，并检查空态、长文本、日期分组、搜索展开态、`＋ 添加便签` 展开态、`…` 菜单、提醒中心两行按钮和底部已赚/鼓励文案切换。
+继续修改界面时，先读取本文件。全应用七大表面统一遵循单一日间「暮蓝金霞」色板与海岸结构层，完整保留用户已有四色标签创建色板与历史 `Tags[].Color`，不得回退旧暖粉、不得创建夜间替代品或第二套主题。token 分层、排版/间距/圆角（`RadiusControl=8`、`RadiusOverlay=12`）/焦点与对比度基线以 §13 为准：新增颜色先落 Primitive 再挂 Semantic 角色，控件不得自持字面色值或新增同义色值。行为与跨窗视觉改动必须落到对应的 PowerShell / C# 独立验证事实并核查 144 DPI 实拍证据。

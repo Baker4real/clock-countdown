@@ -43,7 +43,6 @@ public sealed partial class FloatingWindow : Window
     private bool _bottomIncomeHovered;
     private IReadOnlyList<ReminderRule> _floatingReminderRules = Array.Empty<ReminderRule>();
     private FloatingThemePalette? _activeTheme;
-    private BitmapImage? _dayCardRaster;
     private bool _isApplyingBottomAnchor;
     private bool _trackManualWindowPlacement;
     private bool _hasManualWindowPlacement;
@@ -143,15 +142,18 @@ public sealed partial class FloatingWindow : Window
 
     internal IReadOnlyList<string> DayRasterComponentAssetNames =>
     [
-        AssetName(DayOuterShellImage.Source),
-        AssetName(DayHeaderImage.Source),
-        AssetName(_dayCardRaster),
-        AssetName(DayMascotsImage.Source)
+        AssetName(DuskBay.Source),
+        AssetName(DuskTram.Source),
+        AssetName(DuskCloud.Source),
+        AssetName(DuskFlowers.Source),
+        AssetName(DuskStation.Source),
+        AssetName(DuskPetals.Source)
     ];
 
     internal bool DayRasterShellAndHeaderLoaded =>
-        DayOuterShellImage.Source is not null &&
-        DayHeaderImage.Source is not null;
+        _coastLoaded &&
+        DuskBay.Source is not null &&
+        DuskCloud.Source is not null;
 
     internal bool DayRasterDecorationsAreNonInteractive =>
         !FloatingDayRasterScene.IsHitTestVisible &&
@@ -2658,16 +2660,9 @@ public sealed partial class FloatingWindow : Window
 
     private void LoadAssets(string assetRoot)
     {
+        // #407（3B）：旧暖粉四件套 component-day-*.png 已退役且不再随包分发；
+        // 暮蓝海湾图层由 ApplyCoastScene -> LoadCoast 按当前 DPI 按需加载。
         _assetsLoaded = true;
-        var plushRoot = Path.Combine(assetRoot, "assets", "floating-plush");
-        DayOuterShellImage.Source = MainWindow.LoadImage(
-            Path.Combine(plushRoot, "component-day-outer-shell.png"));
-        DayHeaderImage.Source = MainWindow.LoadImage(
-            Path.Combine(plushRoot, "component-day-header-blank.png"));
-        _dayCardRaster = MainWindow.LoadImage(
-            Path.Combine(plushRoot, "component-day-card-blank.png"));
-        DayMascotsImage.Source = MainWindow.LoadImage(
-            Path.Combine(plushRoot, "component-day-mascots.png"));
     }
 
     private static string AssetName(ImageSource? source) =>

@@ -606,7 +606,7 @@
                   MaxHeight="{Binding MaxHeight, ElementName=FloatingNotesCommandArea}"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Bottom"
-                  Margin="42,0,0,0"
+                  Margin="65.5,0,0,0"
                   Background="{DynamicResource PanelBrush}"
                   BorderBrush="{DynamicResource FloatingDayBorderBrush}"
                   BorderThickness="1"

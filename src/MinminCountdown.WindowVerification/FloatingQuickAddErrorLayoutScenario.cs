@@ -136,8 +136,8 @@ internal static class FloatingQuickAddErrorLayoutScenario
                 var label = AutomationProperties.GetName(button);
                 RequireCompletelyVisibleAndClickable(button, root, taskCard, label);
                 var bounds = Bounds(button, root);
-                Require(bounds.Width >= 37.5 && bounds.Left >= previousRight - 0.5 && bounds.Right <= 396.5,
-                    $"快速新增底栏按钮须完整分列且位于角色安全区内：{label}={bounds}，previousRight={previousRight:0.##}。");
+                Require(bounds.Width >= 37.5 && bounds.Left >= previousRight - 0.5 && bounds.Right <= 421.5,
+                    $"快速新增底栏按钮须完整分列且位于居中卡片安全区内：{label}={bounds}，previousRight={previousRight:0.##}。");
                 previousRight = bounds.Right;
             }
 
@@ -377,13 +377,13 @@ internal static class FloatingQuickAddErrorLayoutScenario
             var message = Bounds(floating.FloatingDeleteUndoText, root);
             var marker = Bounds(floating.FloatingQuickAddShortMarker, root);
             Require(floating.FloatingDeleteUndoText.IsVisible && message.Width > 0 && message.Left >= marker.Right &&
-                    message.Bottom <= viewport.Top && message.Right <= (offered ? action.Left : 396.5),
+                    message.Bottom <= viewport.Top && message.Right <= (offered ? action.Left : 421.5),
                 $"{state}提示文字与短标、操作或字段重叠：message={message}, marker={marker}, undo={action}。");
             var fields = new FrameworkElement[] { floating.FloatingNoteText, floating.FloatingNoteDate, floating.FloatingManageReminderRules };
             if (floating.FloatingNotesCommandArea.ActualHeight > 170.5 || !floating.FloatingNoteText.IsKeyboardFocusWithin ||
                 fields.Any(field => !field.IsVisible || Bounds(field, root).Top < viewport.Top - 0.5 ||
                     Bounds(field, root).Bottom > viewport.Bottom + 0.5) || undo.IsVisible != offered ||
-                offered && (action.Height < 27.5 || action.Right > 396.5 || action.Bottom > viewport.Top + 0.5 ||
+                offered && (action.Height < 27.5 || action.Right > 421.5 || action.Bottom > viewport.Top + 0.5 ||
                     root.InputHitTest(new Point(action.Left + action.Width / 2, action.Top + action.Height / 2))
                         is not DependencyObject hit || !IsSameOrDescendant(hit, undo)))
             {

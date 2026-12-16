@@ -2508,20 +2508,75 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         {
             ApplyThemeAliases(_sharedWpfUiResources);
         }
-        if (CancelButton is null || ConfirmButton is null || _systemContrastApplied == ApplicationTheme.HighContrastEnabled) return;
+        if (CancelButton is null || ConfirmButton is null)
+        {
+            return;
+        }
+
+        if (_systemContrastApplied != ApplicationTheme.HighContrastEnabled)
+        {
+            if (ApplicationTheme.HighContrastEnabled)
+            {
+                _dayCancelStyle = CancelButton.Style;
+                _dayConfirmStyle = ConfirmButton.Style;
+                CancelButton.Style = (Style)Application.Current.FindResource("SecondaryButton");
+                ConfirmButton.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            }
+            else
+            {
+                CancelButton.Style = _dayCancelStyle;
+                ConfirmButton.Style = _dayConfirmStyle;
+            }
+            _systemContrastApplied = ApplicationTheme.HighContrastEnabled;
+        }
+
+        ApplyDayButtonPresentation();
+    }
+
+    private void ApplyDayButtonPresentation()
+    {
+        if (CancelButton is null || ConfirmButton is null)
+        {
+            return;
+        }
+
         if (ApplicationTheme.HighContrastEnabled)
         {
-            _dayCancelStyle = CancelButton.Style;
-            _dayConfirmStyle = ConfirmButton.Style;
-            CancelButton.Style = (Style)Application.Current.FindResource("SecondaryButton");
-            ConfirmButton.Style = (Style)Application.Current.FindResource("PrimaryButton");
+            CancelButton.ClearValue(Control.ForegroundProperty);
+            ConfirmButton.ClearValue(Control.ForegroundProperty);
+            CancelButton.ClearValue(Control.BorderBrushProperty);
+            ConfirmButton.ClearValue(Control.BorderBrushProperty);
+            CancelButton.ClearValue(FrameworkElement.FocusVisualStyleProperty);
+            ConfirmButton.ClearValue(FrameworkElement.FocusVisualStyleProperty);
+            return;
         }
-        else
-        {
-            CancelButton.Style = _dayCancelStyle;
-            ConfirmButton.Style = _dayConfirmStyle;
-        }
-        _systemContrastApplied = ApplicationTheme.HighContrastEnabled;
+
+        var focusVisual = CreateDayButtonFocusVisualStyle();
+        CancelButton.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+        CancelButton.SetResourceReference(Control.BorderBrushProperty, "ControlBorderBrush");
+        CancelButton.FocusVisualStyle = focusVisual;
+
+        ConfirmButton.SetResourceReference(Control.ForegroundProperty, "MainActionTextBrush");
+        ConfirmButton.SetResourceReference(
+            Control.BorderBrushProperty,
+            _dangerConfirmation ? "DangerBrush" : "MainActionBrush");
+        ConfirmButton.FocusVisualStyle = focusVisual;
+    }
+
+    private static Style CreateDayButtonFocusVisualStyle()
+    {
+        var template = new ControlTemplate();
+        var ring = new FrameworkElementFactory(typeof(Border));
+        ring.SetValue(FrameworkElement.MarginProperty, new Thickness(-3));
+        ring.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        ring.SetResourceReference(Border.BorderBrushProperty, "MainActionFocusBrush");
+        ring.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
+        ring.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        template.VisualTree = ring;
+        var style = new Style();
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        return style;
     }
     internal Button CancelButton { get; private set; } = null!;
     internal Button ConfirmButton { get; private set; } = null!;
@@ -2557,9 +2612,13 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         Owner = owner;
         Title = title;
         Width = 390;
-        Height = Math.Min(360, Math.Max(240, MonitorWorkAreaResolver.ResolveForWindow(owner).WorkAreaDip.Height - 48));
+        var availableHeight = MonitorWorkAreaResolver.ResolveForWindow(owner).WorkAreaDip.Height - 48;
+        var maxDialogHeight = Math.Min(420, Math.Max(260, availableHeight));
+        MinHeight = 230;
         MaxWidth = 390;
-        MaxHeight = Height;
+        MaxHeight = maxDialogHeight;
+        Height = double.NaN;
+        SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         WindowWorkAreaGeometry.TrackChanges(this, () => WindowWorkAreaGeometry.Fit(this,
             MonitorWorkAreaResolver.ResolveForWindow(this).WorkAreaDip, 18));
@@ -2579,12 +2638,12 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         SecondaryButtonText = confirmText;
         SecondaryButtonAppearance = _dangerConfirmation
             ? Wpf.Ui.Controls.ControlAppearance.Danger
-            : Wpf.Ui.Controls.ControlAppearance.Secondary;
+            : Wpf.Ui.Controls.ControlAppearance.Primary;
         IsSecondaryButtonEnabled = true;
         CloseButtonText = string.Empty;
         IsCloseButtonEnabled = false;
 
-        var layout = new Grid { Margin = new Thickness(24) };
+        var layout = new Grid { Margin = new Thickness(24, 20, 24, 16) };
         layout.SetResourceReference(TextElement.FontSizeProperty, "SecondaryWindowBodyFontSize");
         AutomationProperties.SetAutomationId(layout, "ConfirmationContentRoot");
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2609,7 +2668,8 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 0),
+            Margin = new Thickness(0),
+            Padding = new Thickness(0, 0, 0, 2),
             LineHeight = 24,
             VerticalAlignment = VerticalAlignment.Top
         };
@@ -2619,10 +2679,15 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         var bodyScroller = new ScrollViewer
         {
             Content = body,
-            Margin = new Thickness(0, 14, 0, 18),
+            Margin = new Thickness(0, 14, 0, 12),
+            MaxHeight = Math.Max(144, maxDialogHeight - 216),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+        if (Application.Current?.TryFindResource(typeof(ScrollBar)) is Style sharedScrollBarStyle)
+        {
+            bodyScroller.Resources[typeof(ScrollBar)] = sharedScrollBarStyle;
+        }
         BodyScroller = bodyScroller;
         AutomationProperties.SetAutomationId(bodyScroller, "ConfirmationBodyScroller");
         Grid.SetRow(bodyScroller, 1);
@@ -2739,8 +2804,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
     protected override void OnLoaded()
     {
         base.OnLoaded();
-        WindowWorkAreaGeometry.Fit(this,
-            MonitorWorkAreaResolver.ResolveForWindow(Owner).WorkAreaDip, 18, centerOnOwner: true);
+        FitToOwnerWorkArea();
 
         // MessageBox's Loaded handler runs before all TemplateBinding values are
         // observable on the generated button elements. Defer one dispatcher
@@ -2749,6 +2813,19 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         Dispatcher.BeginInvoke(
             DispatcherPriority.Loaded,
             new Action(ConfigureTemplateButtons));
+    }
+
+    private void FitToOwnerWorkArea()
+    {
+        if (Owner is null)
+        {
+            return;
+        }
+
+        var workArea = MonitorWorkAreaResolver.ResolveForWindow(Owner).WorkAreaDip;
+        WindowWorkAreaGeometry.Fit(this, workArea, 18, centerOnOwner: true);
+        MaxWidth = Math.Min(390, Math.Max(MinWidth, workArea.Width - 36));
+        MaxHeight = Math.Min(420, Math.Max(MinHeight, workArea.Height - 36));
     }
 
     private void ConfigureTemplateButtons()
@@ -2780,6 +2857,8 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         AutomationProperties.SetAutomationId(CancelButton, "ConfirmationCancelButton");
         AutomationProperties.SetAutomationId(ConfirmButton, "ConfirmationConfirmButton");
         ApplyTheme();
+        UpdateLayout();
+        FitToOwnerWorkArea();
         FocusManager.SetFocusedElement(this, CancelButton);
         if (IsActive)
         {
@@ -2836,7 +2915,7 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         }
     }
 
-    // WPF-UI resource keys are local aliases of existing warm-pink semantic
+    // WPF-UI resource keys are local aliases of Dusk Blue & Gold semantic
     // tokens. These aliases are intentionally scoped to this dialog Window.
     private static readonly (string WpfUiKey, string ThemeKey)[] ThemeAliases =
     [
@@ -2846,16 +2925,22 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         ("MessageBoxSeparatorBorderBrush", "PeachLineBrush"),
         ("ButtonBackground", "CardBrush"),
         ("ButtonBackgroundPointerOver", "CardAltBrush"),
-        ("ButtonBackgroundPressed", "PeachTintBrush"),
+        ("ButtonBackgroundPressed", "OverlayHoverBrush"),
+        ("ButtonBorderBrush", "ControlBorderBrush"),
+        ("ButtonBorderBrushPointerOver", "BodyBrush"),
+        ("ButtonBorderBrushPressed", "ActiveBrush"),
         ("ButtonForeground", "InkBrush"),
         ("ButtonForegroundPointerOver", "InkBrush"),
         ("ButtonForegroundPressed", "InkBrush"),
         ("AccentButtonBackground", "MainActionBrush"),
         ("AccentButtonBackgroundPointerOver", "MainActionHoverBrush"),
-        ("AccentButtonBackgroundPressed", "MainActionPressedBrush"),
+        ("AccentButtonBackgroundPressed", "MainEnamelFootBrush"),
         ("AccentButtonForeground", "MainActionTextBrush"),
         ("AccentButtonForegroundPointerOver", "MainActionTextBrush"),
         ("AccentButtonForegroundPressed", "MainActionTextBrush"),
+        ("TextOnAccentFillColorPrimaryBrush", "MainActionTextBrush"),
+        ("TextOnAccentFillColorSecondaryBrush", "MainActionTextBrush"),
+        ("ControlCornerRadius", "RadiusControl"),
         ("PaletteRedColor", "DangerColor")
     ];
 

@@ -7,10 +7,6 @@ $expectedBuildAssets = @(
     'sanrio-official-mymelody.png=>app\assets\sanrio-official-mymelody.png',
     'sanrio-official-cinnamoroll.png=>app\assets\sanrio-official-cinnamoroll.png',
     'sanrio-official-kuromi.png=>app\assets\sanrio-official-kuromi.png',
-    'assets\floating-plush\component-day-outer-shell.png=>app\assets\floating-plush\component-day-outer-shell.png',
-    'assets\floating-plush\component-day-header-blank.png=>app\assets\floating-plush\component-day-header-blank.png',
-    'assets\floating-plush\component-day-card-blank.png=>app\assets\floating-plush\component-day-card-blank.png',
-    'assets\floating-plush\component-day-mascots.png=>app\assets\floating-plush\component-day-mascots.png',
     'assets\floating-plush\dusk-bay.png=>app\assets\floating-plush\dusk-bay.png',
     'assets\floating-plush\dusk-tram.png=>app\assets\floating-plush\dusk-tram.png',
     'assets\floating-plush\dusk-cinnamoroll.png=>app\assets\floating-plush\dusk-cinnamoroll.png',
@@ -20,8 +16,6 @@ $expectedBuildAssets = @(
     'assets\floating-plush\dusk-spring.png=>app\assets\floating-plush\dusk-spring.png',
     'assets\floating-plush\dusk-autumn.png=>app\assets\floating-plush\dusk-autumn.png',
     'assets\floating-plush\dusk-winter.png=>app\assets\floating-plush\dusk-winter.png',
-    'assets\main-decorations\main-countdown-scene-day.png=>app\assets\main-decorations\main-countdown-scene-day.png',
-    'assets\main-decorations\main-notes-scene-day.png=>app\assets\main-decorations\main-notes-scene-day.png',
     'holiday-data\2026.json=>app\holiday-data\2026.json',
     'holiday-data\2027.json=>app\holiday-data\2027.json',
     'holiday-data\README.md=>app\holiday-data\README.md',
@@ -59,7 +53,7 @@ Assert-Equal $false ('assets\floating-plush\SOURCES.md' -in @($releaseContract.I
 Assert-Equal $false ('tools\Countdown.BuildPreflight.psm1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight helper stays out of the office package'
 Assert-Equal $false ('tools\Test-CountdownBuildPreflight.ps1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight entry point stays out of the office package'
 Assert-Equal $false ('DESIGN.md' -in @($releaseContract.PackageFiles)) 'Design contract stays in the repository, outside the office package'
-Assert-Equal 23 @($releaseContract.BuildAssets).Count 'Release contract declares twenty-three explicit application asset mappings'
+Assert-Equal 17 @($releaseContract.BuildAssets).Count 'Release contract declares seventeen explicit application asset mappings'
 Assert-Equal 0 @($releaseContract.BuildAssets | Where-Object { $_.PSObject.Properties.Name -contains 'SHA256' }).Count 'Build asset mappings carry no static SHA-256 pins'
 foreach ($removedProperty in @('IntegrityHashes', 'PackageTrustRoots', 'BuildInputFiles', 'SourceBuildFiles')) {
     Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains $removedProperty) "Release contract exposes no retired manual list: $removedProperty"
@@ -200,11 +194,17 @@ $packagedHolidayYears = @($releaseContract.OfflineHolidayDataFiles | ForEach-Obj
     })
 $actualDecemberCoverage = Test-CountdownHolidayYearCoverage -BeijingNow ([DateTimeOffset]'2026-12-01T00:00:00+08:00') -PackagedYears $packagedHolidayYears
 Assert-Equal $true ([bool] $actualDecemberCoverage.Covered) 'Actual packaged years pass the December 2026 coverage guard'
-Assert-Equal 24 @($releaseContract.RetiredRuntimeFiles).Count 'Release contract preserves the retired runtime cleanup set'
+Assert-Equal 30 @($releaseContract.RetiredRuntimeFiles).Count 'Release contract preserves the retired runtime cleanup set'
 foreach ($verificationOnlyReference in @(
         'assets\floating-plush\floating-plush-mymelody-reference.png',
         'assets\floating-plush\floating-plush-cinnamoroll-reference.png',
-        'assets\floating-plush\floating-plush-kuromi-reference.png'
+        'assets\floating-plush\floating-plush-kuromi-reference.png',
+        'assets\floating-plush\component-day-outer-shell.png',
+        'assets\floating-plush\component-day-header-blank.png',
+        'assets\floating-plush\component-day-card-blank.png',
+        'assets\floating-plush\component-day-mascots.png',
+        'assets\main-decorations\main-countdown-scene-day.png',
+        'assets\main-decorations\main-notes-scene-day.png'
     )) {
     $installedReference = $verificationOnlyReference -replace '^assets\\', 'app\assets\'
     Assert-Equal $false ($verificationOnlyReference -in @($releaseContract.PackageFiles)) "Plush reference stays in the repository, outside the office package: $verificationOnlyReference"

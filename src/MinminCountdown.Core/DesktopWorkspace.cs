@@ -111,12 +111,14 @@ public sealed partial class DesktopWorkspace
             TryRestoreCountdown(
                 restoreCountdown.Record,
                 restoreCountdown.ReminderStates,
+                restoreCountdown.Index,
                 out var restoreCountdownError),
             restoreCountdownError),
         RestoreDeletedNoteChange restoreNote => Result(
             TryRestoreNote(
                 restoreNote.Record,
                 restoreNote.ReminderStates,
+                restoreNote.Index,
                 out var restoreNoteError),
             restoreNoteError),
         SaveNoteChange saveNote => ApplySaveNote(saveNote),
@@ -386,16 +388,17 @@ public sealed partial class DesktopWorkspace
 
     private WorkspaceUndo? CaptureUndo(DesktopWorkspaceChange change) => change switch
     {
-        DeleteCountdownChange delete => _current.Countdowns.FirstOrDefault(record =>
-                string.Equals(record.Id, delete.Id, StringComparison.OrdinalIgnoreCase)) is { } countdown
+        DeleteCountdownChange delete => FindCountdownWithIndex(delete.Id) is { } countdown
             ? DeletedRecordUndo.ForCountdown(
-                FreezeCountdown(countdown),
-                DeletedRecordUndo.CaptureReminderStates(_current.ReminderStates, countdown.ReminderRules))
+                FreezeCountdown(countdown.Record),
+                DeletedRecordUndo.CaptureReminderStates(_current.ReminderStates, countdown.Record.ReminderRules),
+                countdown.Index)
             : null,
-        DeleteNoteChange delete => FindNote(delete.Id) is { } note
+        DeleteNoteChange delete => FindNoteWithIndex(delete.Id) is { } note
             ? DeletedRecordUndo.ForNote(
-                FreezeNote(note),
-                DeletedRecordUndo.CaptureReminderStates(_current.ReminderStates, note.ReminderRules))
+                FreezeNote(note.Record),
+                DeletedRecordUndo.CaptureReminderStates(_current.ReminderStates, note.Record.ReminderRules),
+                note.Index)
             : null,
         DeleteNotesChange delete => CaptureDeletedNotes(delete.Ids),
         SetNoteCompletionChange { Completed: true } completion => FindNote(completion.Id) is { } note
@@ -405,6 +408,32 @@ public sealed partial class DesktopWorkspace
             new CompletedNotesUndo(FreezeStrings(completion.Ids.Distinct(StringComparer.OrdinalIgnoreCase))),
         _ => throw new ArgumentException("该变更不提供撤销。", nameof(change))
     };
+
+    private (CountdownRecord Record, int Index)? FindCountdownWithIndex(string id)
+    {
+        for (var index = 0; index < _current.Countdowns.Count; index++)
+        {
+            if (string.Equals(_current.Countdowns[index].Id, id, StringComparison.OrdinalIgnoreCase))
+            {
+                return (_current.Countdowns[index], index);
+            }
+        }
+
+        return null;
+    }
+
+    private (NoteRecord Record, int Index)? FindNoteWithIndex(string id)
+    {
+        for (var index = 0; index < _current.Notes.Count; index++)
+        {
+            if (string.Equals(_current.Notes[index].Id, id, StringComparison.OrdinalIgnoreCase))
+            {
+                return (_current.Notes[index], index);
+            }
+        }
+
+        return null;
+    }
 
     private NoteRecord? FindNote(string id) =>
         _current.Notes.FirstOrDefault(note => string.Equals(note.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -832,11 +861,13 @@ public sealed record DeletedNotesUndo(IReadOnlyList<DeletedNoteEntry> Records,
 // 不引入通用撤销栈。撤销载荷只保留最近一次删除，由发起删除的窗口呈现。
 public sealed record RestoreDeletedCountdownChange(
     CountdownRecord Record,
-    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates) : DesktopWorkspaceChange;
+    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates,
+    int? Index = null) : DesktopWorkspaceChange;
 
 public sealed record RestoreDeletedNoteChange(
     NoteRecord Record,
-    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates) : DesktopWorkspaceChange;
+    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates,
+    int? Index = null) : DesktopWorkspaceChange;
 
 // #214/#233：唯一最近操作槽的载荷与反馈。Description 为来源名称或便签正文。
 public abstract record WorkspaceUndo(string Description)
@@ -891,7 +922,8 @@ public sealed record DeletedRecordUndo(
     CountdownRecord? Countdown,
     NoteRecord? Note,
     IReadOnlyDictionary<string, ReminderRuleState> ReminderStates,
-    string Description) : WorkspaceUndo(Description)
+    string Description,
+    int? OriginalIndex = null) : WorkspaceUndo(Description)
 {
     public string KindName => Countdown is not null ? "倒计时" : "便签";
 
@@ -900,18 +932,20 @@ public sealed record DeletedRecordUndo(
     public override string RestoredMessage => $"已撤销删除{KindName}「{Description}」。";
 
     public override DesktopWorkspaceChange ToChange() => Countdown is { } countdown
-        ? new RestoreDeletedCountdownChange(countdown, ReminderStates)
-        : new RestoreDeletedNoteChange(Note!, ReminderStates);
+        ? new RestoreDeletedCountdownChange(countdown, ReminderStates, OriginalIndex)
+        : new RestoreDeletedNoteChange(Note!, ReminderStates, OriginalIndex);
 
     public static DeletedRecordUndo ForCountdown(
         CountdownRecord record,
-        IReadOnlyDictionary<string, ReminderRuleState> reminderStates) =>
-        new(record, null, reminderStates, record.Name);
+        IReadOnlyDictionary<string, ReminderRuleState> reminderStates,
+        int? originalIndex = null) =>
+        new(record, null, reminderStates, record.Name, originalIndex);
 
     public static DeletedRecordUndo ForNote(
         NoteRecord note,
-        IReadOnlyDictionary<string, ReminderRuleState> reminderStates) =>
-        new(null, note, reminderStates, note.Text);
+        IReadOnlyDictionary<string, ReminderRuleState> reminderStates,
+        int? originalIndex = null) =>
+        new(null, note, reminderStates, note.Text, originalIndex);
 
     // 删除前从当前设置快照捕获该记录各规则已有的提醒状态；没有状态的规则跳过。
     public static IReadOnlyDictionary<string, ReminderRuleState> CaptureReminderStates(

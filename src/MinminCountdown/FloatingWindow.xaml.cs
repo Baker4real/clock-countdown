@@ -55,6 +55,9 @@ public sealed partial class FloatingWindow : Window
     private bool _assetsLoaded;
     private string _floatingTagCreateError = string.Empty;
     private NoteCompletionExit? _noteCompletionExit;
+    private bool _committingFloatingUndo;
+    private bool _committingNoteDelete;
+    private bool _committingNoteCompletion;
     private WeakReference<FrameworkElement>? _lastFocusedControl;
     private WeakReference<FrameworkElement>? _focusBeforeHide;
 
@@ -896,11 +899,26 @@ public sealed partial class FloatingWindow : Window
         };
         FloatingOpenSettings.Click += (_, _) => _manager.RevealPreferences(_workspace);
         FloatingSearchNotes.Click += (_, _) => ToggleNoteSearch();
+        FloatingDeleteUndoButton.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
+            {
+                args.Handled = true;
+            }
+        };
         FloatingDeleteUndoButton.Click += (_, _) => CommitFloatingUndo();
         FloatingDeleteUndoButton.MouseEnter += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, true);
         FloatingDeleteUndoButton.MouseLeave += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, false);
         FloatingDeleteUndoButton.GotKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Floating, true);
         FloatingDeleteUndoButton.LostKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Floating, false);
+        FloatingDeleteUndoButton.IsVisibleChanged += (_, args) =>
+        {
+            if (args.NewValue is false)
+            {
+                _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, false);
+                _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Floating, false);
+            }
+        };
         _desktopWorkspace.UndoChanged += OnFloatingUndoChanged;
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) =>
@@ -1753,6 +1771,7 @@ public sealed partial class FloatingWindow : Window
         if (change.Current is { Surface: WorkspaceUndoSurface.Floating } offer)
         {
             FloatingDeleteUndoText.Text = offer.Payload.OfferedMessage;
+            FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
             AutomationProperties.SetName(
                 FloatingDeleteUndoButton,
                 offer.Payload.AccessibleName);
@@ -1772,27 +1791,43 @@ public sealed partial class FloatingWindow : Window
 
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoText.Text = string.Empty;
+        FloatingDeleteUndoText.ToolTip = null;
         ArrangeNotesCommandAreaLayout();
     }
 
     private void CommitFloatingUndo()
     {
+        if (_committingFloatingUndo)
+        {
+            return;
+        }
+
         if (_desktopWorkspace.UndoOffer is not { Surface: WorkspaceUndoSurface.Floating } offer)
         {
             return;
         }
 
-        var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Floating);
-        if (!result.Succeeded)
+        _committingFloatingUndo = true;
+        try
         {
-            FloatingDeleteUndoText.Text = $"撤销失败：{result.Error}";
-            FloatingDeleteUndoLine.Visibility = Visibility.Visible;
-            ArrangeNotesCommandAreaLayout();
-            return;
-        }
+            var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Floating);
+            if (!result.Succeeded)
+            {
+                FloatingDeleteUndoText.Text = $"撤销失败：{result.Error}";
+                FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
+                FloatingDeleteUndoLine.Visibility = Visibility.Visible;
+                ArrangeNotesCommandAreaLayout();
+                return;
+            }
 
-        FloatingDeleteUndoText.Text = offer.Payload.RestoredMessage;
-        ArrangeNotesCommandAreaLayout();
+            FloatingDeleteUndoText.Text = offer.Payload.RestoredMessage;
+            FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
+            ArrangeNotesCommandAreaLayout();
+        }
+        finally
+        {
+            _committingFloatingUndo = false;
+        }
     }
 
     internal DeletedRecordUndo? DeleteUndoForValidation =>
@@ -1806,7 +1841,29 @@ public sealed partial class FloatingWindow : Window
         FloatingDeleteUndoButton.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoText.Text = string.Empty;
+        FloatingDeleteUndoText.ToolTip = null;
         ArrangeNotesCommandAreaLayout();
+    }
+
+    private static bool IsFloatingTextEntryFocus(IInputElement? focused)
+    {
+        if (focused is ComboBoxItem or DatePickerTextBox or System.Windows.Controls.Calendar or CalendarDayButton)
+        {
+            return true;
+        }
+
+        for (var node = focused as DependencyObject; node is not null;)
+        {
+            if (node is TextBoxBase or DatePicker or ComboBox)
+            {
+                return true;
+            }
+
+            var visualParent = node is Visual ? VisualTreeHelper.GetParent(node) : null;
+            node = visualParent ?? LogicalTreeHelper.GetParent(node);
+        }
+
+        return false;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
@@ -1826,11 +1883,15 @@ public sealed partial class FloatingWindow : Window
         if (modifiers == ModifierKeys.Control &&
             args.Key == Key.Z &&
             IsEnabled && !FloatingTags.IsPopupOpen && !FloatingNoteDate.IsDropDownOpen && !IsNoteOverflowMenuOpen &&
-            Keyboard.FocusedElement is not TextBoxBase &&
+            !IsFloatingTextEntryFocus(Keyboard.FocusedElement) &&
             _desktopWorkspace.UndoOffer?.Surface == WorkspaceUndoSurface.Floating)
         {
-            CommitFloatingUndo();
             args.Handled = true;
+            if (!args.IsRepeat)
+            {
+                CommitFloatingUndo();
+            }
+
             return;
         }
 

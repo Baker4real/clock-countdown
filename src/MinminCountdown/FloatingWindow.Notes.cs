@@ -114,35 +114,84 @@ public sealed partial class FloatingWindow
             SetNoteCardError(noteError, completion, savedError);
         }
 
+        var keyboardInitiated = false;
+        completion.PreviewMouseLeftButtonDown += (_, _) => keyboardInitiated = false;
+        completion.LostKeyboardFocus += (_, _) => keyboardInitiated = false;
+        completion.Unloaded += (_, _) => keyboardInitiated = false;
+        completion.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key is not (Key.Space or Key.Enter) ||
+                MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)
+            {
+                return;
+            }
+
+            if (args.IsRepeat)
+            {
+                args.Handled = true;
+                return;
+            }
+
+            keyboardInitiated = true;
+            if (args.Key == Key.Enter)
+            {
+                args.Handled = true;
+                completion.IsChecked = !(completion.IsChecked == true);
+            }
+        };
         completion.Checked += (_, _) =>
         {
-            var card = _noteDateStampStickyEntries.Select(entry => entry.Card)
-                .FirstOrDefault(candidate => candidate.Child is Grid grid && grid.Children.Contains(completion));
-            var exit = NoteCompletionExit.Capture(card, FloatingBodyScroller, completion);
-            var result = _desktopWorkspace.ApplyWithUndo(
-                new SetNoteCompletionChange(note.Id, true),
-                WorkspaceUndoSurface.Floating);
-            if (!result.Succeeded)
+            var immediateKeyboard = keyboardInitiated;
+            keyboardInitiated = false;
+            if (_committingNoteCompletion)
             {
-                exit?.Dispose();
-                completion.IsChecked = false;
-                const string error = "保存失败，便签仍在。请重试。";
-                _noteCardErrors[note.Id] = error;
-                SetNoteCardError(noteError, completion, error);
-                SetNoteMessage(error);
-                completion.Focus();
+                return;
             }
-            else
+
+            var current = _desktopWorkspace.Snapshot.Settings.Notes.FirstOrDefault(item =>
+                string.Equals(item.Id, note.Id, StringComparison.OrdinalIgnoreCase));
+            if (current is null || current.IsCompleted)
             {
-                _noteCompletionExit = exit;
-                exit?.Start();
-                var previousError = noteError.Text;
-                _noteCardErrors.Remove(note.Id);
-                SetNoteCardError(noteError, completion, string.Empty);
-                if (string.Equals(FloatingNoteMessage.Text, previousError, StringComparison.Ordinal))
+                return;
+            }
+
+            _committingNoteCompletion = true;
+            try
+            {
+                var card = _noteDateStampStickyEntries.Select(entry => entry.Card)
+                    .FirstOrDefault(candidate => candidate.Child is Grid grid && grid.Children.Contains(completion));
+                var exit = !immediateKeyboard
+                    ? NoteCompletionExit.Capture(card, FloatingBodyScroller, completion)
+                    : null;
+                var result = _desktopWorkspace.ApplyWithUndo(
+                    new SetNoteCompletionChange(note.Id, true),
+                    WorkspaceUndoSurface.Floating);
+                if (!result.Succeeded)
                 {
-                    SetNoteMessage(string.Empty);
+                    exit?.Dispose();
+                    completion.IsChecked = false;
+                    const string error = "保存失败，便签仍在。请重试。";
+                    _noteCardErrors[note.Id] = error;
+                    SetNoteCardError(noteError, completion, error);
+                    SetNoteMessage(error);
+                    completion.Focus();
                 }
+                else
+                {
+                    _noteCompletionExit = exit;
+                    exit?.Start();
+                    var previousError = noteError.Text;
+                    _noteCardErrors.Remove(note.Id);
+                    SetNoteCardError(noteError, completion, string.Empty);
+                    if (string.Equals(FloatingNoteMessage.Text, previousError, StringComparison.Ordinal))
+                    {
+                        SetNoteMessage(string.Empty);
+                    }
+                }
+            }
+            finally
+            {
+                _committingNoteCompletion = false;
             }
         };
 
@@ -254,6 +303,7 @@ public sealed partial class FloatingWindow
                 !IsEnabled || FloatingTags.IsPopupOpen || FloatingNoteDate.IsDropDownOpen ||
                 IsNoteOverflowMenuOpen) return;
             args.Handled = true;
+            if (args.IsRepeat) return;
             RequestNoteDelete(note);
         };
 
@@ -585,10 +635,11 @@ public sealed partial class FloatingWindow
         deleteItem.Click += (_, _) =>
         {
             var note = _activeOverflowNote;
+            var trigger = _activeOverflowTrigger;
             CloseNoteOverflowMenu(immediate: true);
             if (note is not null)
             {
-                RequestNoteDelete(note);
+                RequestNoteDelete(note, trigger);
             }
         };
 
@@ -820,21 +871,59 @@ public sealed partial class FloatingWindow
         ManagerWindowLifecycle.RevealNoteEditor(_manager, _desktopWorkspace, note.Id);
     }
 
-    private void RequestNoteDelete(NoteRecord note)
+    private void RequestNoteDelete(NoteRecord note, UIElement? focusReturnTarget = null)
     {
-        if (new ConfirmationDialog(
-                this,
-                "删除便签",
-                DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
+        if (_committingNoteDelete)
         {
             return;
         }
 
-        // #214：撤销留在发起删除的悬浮窗，不转交管理窗口。
-        var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(note.Id), WorkspaceUndoSurface.Floating);
-        if (!result.Succeeded)
+        var current = _desktopWorkspace.Snapshot.Settings.Notes.FirstOrDefault(
+            item => string.Equals(item.Id, note.Id, StringComparison.OrdinalIgnoreCase));
+        if (current is null)
         {
-            SetNoteMessage($"删除失败：{result.Error}");
+            return;
+        }
+
+        var focus = focusReturnTarget ?? Keyboard.FocusedElement as UIElement;
+        _committingNoteDelete = true;
+        try
+        {
+            if (new ConfirmationDialog(
+                    this,
+                    "删除便签",
+                    DeleteConfirmationCopy.For(current.Text)).ShowDialog() != true)
+            {
+                RestoreNoteDeleteFocusIfReachable(focus, current.Id);
+                return;
+            }
+
+            // #214：撤销留在发起删除的悬浮窗，不转交管理窗口。
+            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(current.Id), WorkspaceUndoSurface.Floating);
+            if (!result.Succeeded)
+            {
+                SetNoteMessage($"删除失败：{result.Error}");
+                RestoreNoteDeleteFocusIfReachable(focus, current.Id);
+            }
+        }
+        finally
+        {
+            _committingNoteDelete = false;
+        }
+    }
+
+    private void RestoreNoteDeleteFocusIfReachable(UIElement? originalFocus, string noteId)
+    {
+        var target = originalFocus is FrameworkElement { IsLoaded: true, IsVisible: true, IsEnabled: true, Focusable: true }
+            ? originalFocus
+            : _noteDateStampStickyEntries
+                .Select(entry => entry.More)
+                .FirstOrDefault(button => string.Equals(button.Tag as string, noteId, StringComparison.OrdinalIgnoreCase));
+        if (target is { IsVisible: true, IsEnabled: true, Focusable: true })
+        {
+            FocusManager.SetFocusedElement(this, target);
+            target.Focus();
+            Keyboard.Focus(target);
         }
     }
 

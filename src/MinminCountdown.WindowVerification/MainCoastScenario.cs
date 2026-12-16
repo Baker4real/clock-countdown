@@ -59,7 +59,8 @@ internal static class MainCoastScenario
         var notesBatch = MainNotesBatchMultiSelectAndUndoScenario.Run(theme, assetRoot);
         var preferencesRecalc = MainPreferencesAndWorkHoursRecalcScenario.Run(theme, assetRoot);
         var filterSync = MainAndFloatingFilterSyncScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed && filterSync.Passed)
+        var crossWindowUndo = CrossWindowDeleteCompleteAndUndoScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed && filterSync.Passed && crossWindowUndo.Passed)
         {
             return (true, string.Empty);
         }
@@ -74,6 +75,7 @@ internal static class MainCoastScenario
         if (!notesBatch.Passed) parts.Add($"notes-batch-multiselect-undo: {notesBatch.Explanation}");
         if (!preferencesRecalc.Passed) parts.Add($"preferences-workhours-recalc: {preferencesRecalc.Explanation}");
         if (!filterSync.Passed) parts.Add($"main-floating-filter-sync: {filterSync.Explanation}");
+        if (!crossWindowUndo.Passed) parts.Add($"cross-window-delete-complete-undo: {crossWindowUndo.Explanation}");
         return (false, string.Join(" | ", parts));
     }
 

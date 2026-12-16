@@ -551,6 +551,9 @@ public sealed partial class FloatingWindow
             FloatingNotesDecoRow.Visibility = _coast || contrast ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        FloatingDeleteUndoText.Padding = !_quickAddExpanded && _notes && !contrast && !_recovery
+            ? new Thickness(8, 0, 0, 0)
+            : new Thickness(0);
         FloatingDeleteUndoText.SetResourceReference(
             TextBlock.ForegroundProperty,
             _notes && !contrast ? "DuskInkBrush" : "FloatingMutedBrush");

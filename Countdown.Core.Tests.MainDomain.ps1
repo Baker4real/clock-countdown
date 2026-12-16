@@ -607,6 +607,140 @@ public sealed class __CLASS__
               futureDue403.Any(o => o.Source.Kind == ReminderSourceKind.Note && o.Source.Id == snoozeNote403.Id),
               "#403 Complete must stop future reminders while Acknowledge and Snooze continue scheduling");
 
+        // --- #404: single delete order preservation, commit-time snapshot race, write failure preserves offer, alternating cross-surface undo ---
+        var t404 = ws.Apply(new CreateTagChange("404标签", "#E0DAF1")).CreatedTag!;
+        var base404 = new DateTimeOffset(2026, 8, 1, 2, 0, 0, TimeSpan.Zero); // 10:00 +08:00
+        clock.UtcNow = base404;
+        var singleDelRepeatRule = new FixedIntervalReminderRule("r404-del-repeat", base404.AddMinutes(5), new ReminderInterval(20));
+        var singleCompleteRepeatRule = new FixedIntervalReminderRule("r404-comp-repeat", base404.AddMinutes(5), new ReminderInterval(15));
+        var singleCompleteCalRule = new CalendarReminderRule(
+            "r404-comp-cal",
+            CalendarFrequency.Daily,
+            1,
+            new DateOnly(2026, 8, 1),
+            new TimeOnly(10, 10),
+            new DailyCalendarSelector());
+        var singleCompleteFutureRule = new AbsoluteOnceReminderRule("r404-comp-once", base404.AddHours(4));
+        var noteDate404 = new DateTime(2026, 8, 1);
+        Check(ws.Apply(new SaveNoteChange(null, "404-同日甲", noteDate404, false, new[] { t404.Id }, new ReminderRule[] { singleDelRepeatRule })).Succeeded &&
+              ws.Apply(new SaveNoteChange(null, "404-同日乙", noteDate404, false, new[] { t404.Id }, new ReminderRule[] { singleCompleteRepeatRule, singleCompleteCalRule, singleCompleteFutureRule })).Succeeded &&
+              ws.Apply(new SaveNoteChange(null, "404-同日丙", noteDate404, false, Array.Empty<string>(), Array.Empty<ReminderRule>())).Succeeded,
+              "#404 seed 3 same-date notes");
+        var id404A = IdOf("404-同日甲");
+        var id404B = IdOf("404-同日乙");
+        var id404C = IdOf("404-同日丙");
+
+        // 1. Single delete of first/middle same-date note + commit-time reminder change -> undo restores exact index, display order, tags, and commit-time ReminderRuleState
+        var noteOrderBeforeSingleDel = ws.Snapshot.Settings.Notes.Select(n => n.Id).ToArray();
+        var visibleOrderBeforeSingleDel = ws.Snapshot.AllNotes.Select(n => n.Id).ToArray();
+        // Simulate reminder delivered & snoozed DURING confirmation dialog open (after dialog opened, before commit)
+        clock.UtcNow = base404.AddMinutes(5); // 10:05
+        Check(ws.ConfirmReminderDisplayed(ReminderSourceKind.Note, id404A, singleDelRepeatRule.Id, singleDelRepeatRule.FirstDueUtc).Succeeded &&
+              ws.SnoozeReminder(ReminderSourceKind.Note, id404A, singleDelRepeatRule.Id, singleDelRepeatRule.FirstDueUtc, ReminderSnoozeOption.TenMinutes, null).Succeeded,
+              "#404 deliver & snooze during confirmation");
+        var commitTimeState404 = ws.Snapshot.Settings.ReminderStates[singleDelRepeatRule.Id];
+        Check(ws.ApplyWithUndo(new DeleteNoteChange(id404A), WorkspaceUndoSurface.Floating).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating } &&
+              !ws.Snapshot.Settings.ReminderStates.ContainsKey(singleDelRepeatRule.Id),
+              "#404 single delete must succeed and offer undo on Floating");
+
+        // Write failure on another completion MUST NOT overwrite or clear existing active Floating undo offer
+        files.FailNextWrite = true;
+        var failedComp404 = ws.ApplyWithUndo(new SetNoteCompletionChange(id404B, true), WorkspaceUndoSurface.Main);
+        files.FailNextWrite = false;
+        Check(!failedComp404.Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating, Payload: DeletedRecordUndo { Note.Id: var keptId } } &&
+              keptId == id404A,
+              "#404 failed completion write must not overwrite or clear existing active undo offer");
+
+        // External delete of already-missing note during confirmation -> fails cleanly, does not resurrect or overwrite active undo
+        var missingSingleDel404 = ws.ApplyWithUndo(new DeleteNoteChange("non-existent-404"), WorkspaceUndoSurface.Main);
+        Check(!missingSingleDel404.Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating, Payload: DeletedRecordUndo { Note.Id: var stillKeptId } } &&
+              stillKeptId == id404A,
+              "#404 deleting already-missing note must fail without producing invalid undo or overwriting active undo");
+
+        // Write failure on Undo MUST preserve payload and exact remaining time, then retry succeeds with exact original list order & state
+        clock.UtcNow = base404.AddMinutes(5).AddSeconds(4); // 4s elapsed, 6s remaining
+        ws.SetUndoHovered(WorkspaceUndoSurface.Floating, true); // paused with 6s left
+        clock.UtcNow = base404.AddMinutes(5).AddSeconds(20); // 16s while hovered -> still paused
+        ws.ExpireUndoIfDue();
+        Check(ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating }, "#404 hover must pause expiry");
+        files.FailNextWrite = true;
+        var failedUndo404 = ws.Undo(WorkspaceUndoSurface.Floating);
+        files.FailNextWrite = false;
+        Check(!failedUndo404.Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating } &&
+              !ws.Snapshot.Settings.Notes.Any(n => n.Id == id404A),
+              "#404 failed undo must retain payload without consuming it");
+        ws.SetUndoHovered(WorkspaceUndoSurface.Floating, false); // resume with 6s left
+        clock.UtcNow = base404.AddMinutes(5).AddSeconds(25); // 5s of remaining 6s -> still alive
+        ws.ExpireUndoIfDue();
+        Check(ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating }, "#404 undo must remain alive during exact remaining 6s after failed retry");
+        var retryUndo404 = ws.Undo(WorkspaceUndoSurface.Floating);
+        var restoredNote404 = ws.Snapshot.Settings.Notes.FirstOrDefault(n => n.Id == id404A);
+        Check(retryUndo404.Succeeded &&
+              restoredNote404 is not null &&
+              restoredNote404.TagIds.SequenceEqual(new[] { t404.Id }) &&
+              ws.Snapshot.Settings.Notes.Select(n => n.Id).SequenceEqual(noteOrderBeforeSingleDel) &&
+              ws.Snapshot.AllNotes.Select(n => n.Id).SequenceEqual(visibleOrderBeforeSingleDel) &&
+              ws.Snapshot.Settings.ReminderStates[singleDelRepeatRule.Id] == commitTimeState404 &&
+              ws.UndoOffer is null,
+              $"#404 single note delete undo must restore exact insertion/display order, tags, and commit-time reminder state: rawMatch={ws.Snapshot.Settings.Notes.Select(n => n.Id).SequenceEqual(noteOrderBeforeSingleDel)} displayMatch={ws.Snapshot.AllNotes.Select(n => n.Id).SequenceEqual(visibleOrderBeforeSingleDel)}");
+
+        // 2. Single countdown delete undo restores exact order even among equal-TargetUtc countdowns
+        var sameTarget404 = base404.AddDays(10);
+        Check(ws.Apply(new SaveCountdownChange(null, "404-同刻倒计时甲", sameTarget404, new[] { t404.Id })).Succeeded &&
+              ws.Apply(new SaveCountdownChange(null, "404-同刻倒计时乙", sameTarget404, Array.Empty<string>())).Succeeded,
+              "#404 seed equal-target countdowns");
+        var cdOrderBefore404 = ws.Snapshot.Settings.Countdowns.Select(c => c.Id).ToArray();
+        var cdFirst404 = ws.Snapshot.Settings.Countdowns.Single(c => c.Name == "404-同刻倒计时甲").Id;
+        Check(ws.ApplyWithUndo(new DeleteCountdownChange(cdFirst404), WorkspaceUndoSurface.Main).Succeeded &&
+              ws.Undo(WorkspaceUndoSurface.Main).Succeeded &&
+              ws.Snapshot.Settings.Countdowns.Select(c => c.Id).SequenceEqual(cdOrderBefore404),
+              "#404 single countdown delete undo must restore exact original list order");
+
+        // 3. Single completion undo reopens note and advances cursors without backfilling missed occurrences
+        clock.UtcNow = base404.AddMinutes(6); // 10:06
+        Check(ws.ApplyWithUndo(new SetNoteCompletionChange(id404B, true), WorkspaceUndoSurface.Floating).Succeeded, "#404 complete single note B");
+        ws.SetUndoFocused(WorkspaceUndoSurface.Floating, true);
+        clock.UtcNow = base404.AddMinutes(37); // 10:37 (missed 10:10 cal, 10:20 & 10:35 repeat)
+        ws.ExpireUndoIfDue();
+        Check(ws.Undo(WorkspaceUndoSurface.Floating).Succeeded, "#404 undo single note B completion");
+        ws.SetUndoFocused(WorkspaceUndoSurface.Floating, false);
+        var dueNow404 = ws.GetDueReminderOccurrences(clock.UtcNow)
+            .Where(o => o.Rule.Id is "r404-comp-repeat" or "r404-comp-cal" or "r404-comp-once")
+            .ToArray();
+        Check(!ws.Snapshot.Settings.Notes.Single(n => n.Id == id404B).IsCompleted &&
+              dueNow404.Length == 0 &&
+              ws.Snapshot.Settings.ReminderStates[singleCompleteRepeatRule.Id].HandledThroughUtc == base404.AddMinutes(35) &&
+              ws.Snapshot.Settings.ReminderStates[singleCompleteCalRule.Id].HandledThroughUtc == base404.AddMinutes(10) &&
+              ws.GetDueReminderOccurrences(base404.AddMinutes(50)).Any(o => o.Rule.Id == singleCompleteRepeatRule.Id) &&
+              ws.GetDueReminderOccurrences(singleCompleteFutureRule.ScheduledUtc).Any(o => o.Rule.Id == singleCompleteFutureRule.Id),
+              $"#404 single completion undo must reopen without backfilling missed occurrences while preserving future ones: dueNow={dueNow404.Length}");
+
+        // 4. Alternating single <-> batch <-> Main <-> Floating sequence: old offer immediately superseded
+        Check(ws.ApplyWithUndo(new SetNoteCompletionChange(id404C, true), WorkspaceUndoSurface.Floating).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating, Payload: CompletedNoteUndo },
+              "#404 step1 floating single complete");
+        Check(ws.ApplyWithUndo(new DeleteCountdownChange(cdFirst404), WorkspaceUndoSurface.Main).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Main, Payload: DeletedRecordUndo } &&
+              !ws.Undo(WorkspaceUndoSurface.Floating).Succeeded,
+              "#404 step2 main single delete supersedes floating single complete");
+        Check(ws.ApplyWithUndo(new SetNotesCompletionChange(new[] { id404A, id404B }, true), WorkspaceUndoSurface.Main).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Main, Payload: CompletedNotesUndo },
+              "#404 step3 main batch complete supersedes main single delete");
+        Check(ws.ApplyWithUndo(new DeleteNotesChange(new[] { id404A, id404B }), WorkspaceUndoSurface.Main).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Main, Payload: DeletedNotesUndo },
+              "#404 step4 main batch delete supersedes main batch complete");
+        // Undo batch delete restores A & B, then floating completes A -> supersedes
+        Check(ws.Undo(WorkspaceUndoSurface.Main).Succeeded && ws.UndoOffer is null, "#404 undo batch delete");
+        Check(ws.Apply(new SetNoteCompletionChange(id404A, false)).Succeeded &&
+              ws.ApplyWithUndo(new SetNoteCompletionChange(id404A, true), WorkspaceUndoSurface.Floating).Succeeded &&
+              ws.UndoOffer is { Surface: WorkspaceUndoSurface.Floating, Payload: CompletedNoteUndo } &&
+              !ws.Undo(WorkspaceUndoSurface.Main).Succeeded,
+              "#404 step5 floating single complete exclusively active on Floating");
+
         return failures.ToArray();
     }
 }

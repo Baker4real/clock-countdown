@@ -26,6 +26,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _displayedCompletedNotes;
     private bool _committingNoteBatch;
     private bool _committingMainUndo;
+    private bool _committingDelete;
+    private bool _committingNoteCompletion;
+    private CheckBox? _keyboardCompletionCheckBox;
 
     private Border[] VisibleNoteSelectionRows() =>
         _noteSourceRows.Values.OfType<Border>().Where(row =>
@@ -734,7 +737,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private bool IsCommitShortcut(ModifierKeys modifiers, Key key) =>
         MainShortcutScopeIsSafe && (
-            (modifiers == ModifierKeys.Control && key is Key.S or Key.Z) ||
+            (modifiers == ModifierKeys.Control && key == Key.S) ||
+            (modifiers == ModifierKeys.Control && key == Key.Z && !IsTextEntryFocus(Keyboard.FocusedElement)) ||
             (modifiers == ModifierKeys.Control && key == Key.Enter && _workspace == WorkspaceKind.Notes && NoteText.IsKeyboardFocusWithin) ||
             (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S));
 
@@ -1544,7 +1548,19 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
                 !MainShortcutScopeIsSafe || IsTextEntryFocus(Keyboard.FocusedElement)) return;
             args.Handled = true;
+            if (args.IsRepeat) return;
             delete.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        };
+    }
+
+    private static void SuppressRepeatActivation(Button button)
+    {
+        button.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+            {
+                args.Handled = true;
+            }
         };
     }
 
@@ -1750,6 +1766,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         MainStatusUndoButton.MouseLeave += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
         MainStatusUndoButton.GotKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, true);
         MainStatusUndoButton.LostKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
+        MainStatusUndoButton.IsVisibleChanged += (_, args) =>
+        {
+            if (args.NewValue is false)
+            {
+                _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
+                _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
+            }
+        };
         StatusText.MouseEnter += (_, _) => SetStatusPointerInside(true);
         StatusText.MouseLeave += (_, _) => SetStatusPointerInside(false);
         StatusText.GotKeyboardFocus += (_, _) => OnStatusInteractionChanged();
@@ -1792,16 +1816,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearSelectedNotesButton.PreviewKeyDown += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.LostKeyboardFocus += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.Unloaded += (_, _) => _clearNoteSelectionPointerInitiated = false;
-        void SuppressRepeatActivation(Button button)
-        {
-            button.PreviewKeyDown += (_, args) =>
-            {
-                if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-                {
-                    args.Handled = true;
-                }
-            };
-        }
         SuppressRepeatActivation(CompleteSelectedNotesButton);
         SuppressRepeatActivation(DeleteSelectedNotesButton);
         SuppressRepeatActivation(ClearSelectedNotesButton);
@@ -2266,6 +2280,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             edit.Click += OnEditCountdown;
             var delete = InlineActionButton.Create(
                 this, InlineActionSurface.MainRow, InlineActionIntent.Delete, record.Id, $"删除倒计时 {record.Name}", "倒计时");
+            SuppressRepeatActivation(delete);
             delete.Click += OnDeleteCountdown;
             AlignRowCommands(edit, delete);
             // #247：主阅读轴与辅助带之间按 8px 基准间距分开；辅助带与动作取同一上边距，两者中线保持一致。
@@ -3052,6 +3067,48 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 Style = (Style)MainContentProjection.FindResource("MainNoteCompletionCheck")
             },
             note.IsCompleted ? $"恢复便签 {note.Text}" : $"完成便签 {note.Text}");
+        completion.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (ReferenceEquals(_keyboardCompletionCheckBox, completion))
+            {
+                _keyboardCompletionCheckBox = null;
+            }
+        };
+        completion.LostKeyboardFocus += (_, _) =>
+        {
+            if (ReferenceEquals(_keyboardCompletionCheckBox, completion))
+            {
+                _keyboardCompletionCheckBox = null;
+            }
+        };
+        completion.Unloaded += (_, _) =>
+        {
+            if (ReferenceEquals(_keyboardCompletionCheckBox, completion))
+            {
+                _keyboardCompletionCheckBox = null;
+            }
+        };
+        completion.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key is not (Key.Space or Key.Enter) ||
+                MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None)
+            {
+                return;
+            }
+
+            if (args.IsRepeat)
+            {
+                args.Handled = true;
+                return;
+            }
+
+            _keyboardCompletionCheckBox = completion;
+            if (args.Key == Key.Enter)
+            {
+                args.Handled = true;
+                completion.IsChecked = !(completion.IsChecked == true);
+            }
+        };
         completion.Checked += OnNoteCompletionChanged;
         completion.Unchecked += OnNoteCompletionChanged;
         _noteCompletionBoxes[note.Id] = completion;
@@ -3062,6 +3119,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         edit.Click += OnEditNote;
         var delete = InlineActionButton.Create(
             this, InlineActionSurface.MainRow, InlineActionIntent.Delete, note.Id, $"删除便签 {note.Text}", "便签");
+        SuppressRepeatActivation(delete);
         delete.Click += OnDeleteNote;
         AlignRowCommands(edit, delete);
         var actions = new StackPanel
@@ -3995,24 +4053,41 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnDeleteCountdown(object sender, RoutedEventArgs eventArgs)
     {
-        if (sender is not Button { Tag: string id })
+        if (_committingDelete || sender is not Button { Tag: string id })
         {
             return;
         }
 
-        var record = _desktopWorkspace.Snapshot.Settings.Countdowns.First(item => item.Id == id);
-        if (new ConfirmationDialog(
-                this,
-                "删除倒计时",
-                DeleteConfirmationCopy.For(record.Name)).ShowDialog() != true)
+        var record = _desktopWorkspace.Snapshot.Settings.Countdowns.FirstOrDefault(item =>
+            string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (record is null)
         {
             return;
         }
 
-        var result = _desktopWorkspace.ApplyWithUndo(new DeleteCountdownChange(id), WorkspaceUndoSurface.Main);
-        if (!result.Succeeded)
+        var focus = Keyboard.FocusedElement as UIElement ?? sender as UIElement;
+        _committingDelete = true;
+        try
         {
-            SetMessage(StatusText, $"删除失败：{result.Error}", true);
+            if (new ConfirmationDialog(
+                    this,
+                    "删除倒计时",
+                    DeleteConfirmationCopy.For(record.Name)).ShowDialog() != true)
+            {
+                RestoreDeleteFocusIfReachable(focus, isNote: false, id);
+                return;
+            }
+
+            var result = _desktopWorkspace.ApplyWithUndo(new DeleteCountdownChange(id), WorkspaceUndoSurface.Main);
+            if (!result.Succeeded)
+            {
+                SetMessage(StatusText, $"删除失败：{result.Error}", true);
+                RestoreDeleteFocusIfReachable(focus, isNote: false, id);
+            }
+        }
+        finally
+        {
+            _committingDelete = false;
         }
     }
 
@@ -4125,24 +4200,91 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnDeleteNote(object sender, RoutedEventArgs eventArgs)
     {
-        if (sender is not Button { Tag: string id })
+        if (_committingDelete || sender is not Button { Tag: string id })
         {
             return;
         }
 
-        var note = _desktopWorkspace.Snapshot.Settings.Notes.First(item => item.Id == id);
-        if (new ConfirmationDialog(
-                this,
-                "删除便签",
-                DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
+        var note = _desktopWorkspace.Snapshot.Settings.Notes.FirstOrDefault(item =>
+            string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (note is null)
         {
             return;
         }
 
-        var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(id), WorkspaceUndoSurface.Main);
-        if (!result.Succeeded)
+        var focus = Keyboard.FocusedElement as UIElement ?? sender as UIElement;
+        _committingDelete = true;
+        try
         {
-            SetMessage(StatusText, $"删除失败：{result.Error}", true);
+            if (new ConfirmationDialog(
+                    this,
+                    "删除便签",
+                    DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
+            {
+                RestoreDeleteFocusIfReachable(focus, isNote: true, id);
+                return;
+            }
+
+            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(id), WorkspaceUndoSurface.Main);
+            if (!result.Succeeded)
+            {
+                SetMessage(StatusText, $"删除失败：{result.Error}", true);
+                RestoreDeleteFocusIfReachable(focus, isNote: true, id);
+            }
+        }
+        finally
+        {
+            _committingDelete = false;
+        }
+    }
+
+    private void RestoreDeleteFocusIfReachable(UIElement? originalFocus, bool isNote, string recordId)
+    {
+        var target = originalFocus is FrameworkElement { IsLoaded: true, IsVisible: true, IsEnabled: true, Focusable: true }
+            ? originalFocus
+            : FindDeleteButtonForRecord(isNote, recordId) ??
+              (isNote
+                  ? (_noteSourceFocusTargets.TryGetValue(recordId, out var noteEdit) ? noteEdit : null)
+                  : (_countdownSourceFocusTargets.TryGetValue(recordId, out var cdEdit) ? cdEdit : null));
+        if (target is { IsVisible: true, IsEnabled: true, Focusable: true })
+        {
+            FocusManager.SetFocusedElement(this, target);
+            target.Focus();
+            Keyboard.Focus(target);
+        }
+    }
+
+    private Button? FindDeleteButtonForRecord(bool isNote, string recordId)
+    {
+        var rows = isNote ? _noteSourceRows : _countdownSourceRows;
+        if (!rows.TryGetValue(recordId, out var row))
+        {
+            return null;
+        }
+
+        return FindVisualDeleteButton(row, recordId);
+
+        static Button? FindVisualDeleteButton(DependencyObject root, string id)
+        {
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (var index = 0; index < count; index++)
+            {
+                var child = VisualTreeHelper.GetChild(root, index);
+                if (child is Button button &&
+                    string.Equals(button.Content?.ToString(), "删除", StringComparison.Ordinal) &&
+                    string.Equals(button.Tag as string, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return button;
+                }
+
+                var nested = FindVisualDeleteButton(child, id);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
         }
     }
 
@@ -4224,9 +4366,15 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnNoteCompletionChanged(object sender, RoutedEventArgs eventArgs)
     {
-        if (sender is not CheckBox { Tag: string id } checkBox)
+        if (_committingNoteCompletion || sender is not CheckBox { Tag: string id } checkBox)
         {
             return;
+        }
+
+        var immediateKeyboard = ReferenceEquals(_keyboardCompletionCheckBox, checkBox);
+        if (immediateKeyboard)
+        {
+            _keyboardCompletionCheckBox = null;
         }
 
         var desired = checkBox.IsChecked == true;
@@ -4236,22 +4384,30 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
-        var exit = desired && _noteSourceRows.TryGetValue(id, out var card)
-            ? NoteCompletionExit.Capture(card, NotesListRegion, checkBox) : null;
-        var change = new SetNoteCompletionChange(id, desired);
-        var result = desired
-            ? _desktopWorkspace.ApplyWithUndo(change, WorkspaceUndoSurface.Main)
-            : _desktopWorkspace.Apply(change);
-        if (!result.Succeeded)
+        _committingNoteCompletion = true;
+        try
         {
-            exit?.Dispose();
-            SetMessage(StatusText, $"便签状态保存失败：{result.Error}", true);
-            checkBox.IsChecked = current.IsCompleted;
+            var exit = desired && !immediateKeyboard && _noteSourceRows.TryGetValue(id, out var card)
+                ? NoteCompletionExit.Capture(card, NotesListRegion, checkBox) : null;
+            var change = new SetNoteCompletionChange(id, desired);
+            var result = desired
+                ? _desktopWorkspace.ApplyWithUndo(change, WorkspaceUndoSurface.Main)
+                : _desktopWorkspace.Apply(change);
+            if (!result.Succeeded)
+            {
+                exit?.Dispose();
+                SetMessage(StatusText, $"便签状态保存失败：{result.Error}", true);
+                checkBox.IsChecked = current.IsCompleted;
+            }
+            else if (desired)
+            {
+                _noteCompletionExit = exit;
+                exit?.Start();
+            }
         }
-        else if (desired)
+        finally
         {
-            _noteCompletionExit = exit;
-            exit?.Start();
+            _committingNoteCompletion = false;
         }
     }
 

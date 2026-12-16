@@ -569,6 +569,7 @@ public sealed partial class DesktopWorkspace
     private bool TryRestoreCountdown(
         CountdownRecord record,
         IReadOnlyDictionary<string, ReminderRuleState> reminderStates,
+        int? index,
         out string error)
     {
         if (_current.Countdowns.Any(item =>
@@ -578,15 +579,26 @@ public sealed partial class DesktopWorkspace
             return false;
         }
 
+        var restored = _current.Countdowns.ToList();
+        if (index is int targetIndex)
+        {
+            restored.Insert(Math.Clamp(targetIndex, 0, restored.Count), record);
+        }
+        else
+        {
+            restored.Add(record);
+        }
+
         var states = MergeRestoredReminderStates(_current.ReminderStates, reminderStates);
         return TryCommit(
-            _current with { Countdowns = _current.Countdowns.Append(record).ToArray(), ReminderStates = states },
+            _current with { Countdowns = restored.ToArray(), ReminderStates = states },
             out error);
     }
 
     private bool TryRestoreNote(
         NoteRecord record,
         IReadOnlyDictionary<string, ReminderRuleState> reminderStates,
+        int? index,
         out string error)
     {
         if (_current.Notes.Any(item =>
@@ -596,9 +608,19 @@ public sealed partial class DesktopWorkspace
             return false;
         }
 
+        var restored = _current.Notes.ToList();
+        if (index is int targetIndex)
+        {
+            restored.Insert(Math.Clamp(targetIndex, 0, restored.Count), record);
+        }
+        else
+        {
+            restored.Add(record);
+        }
+
         var states = MergeRestoredReminderStates(_current.ReminderStates, reminderStates);
         return TryCommit(
-            _current with { Notes = _current.Notes.Append(record).ToArray(), ReminderStates = states },
+            _current with { Notes = restored.ToArray(), ReminderStates = states },
             out error);
     }
 

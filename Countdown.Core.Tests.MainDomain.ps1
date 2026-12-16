@@ -394,6 +394,64 @@ public sealed class __CLASS__
               ws.UndoOffer is null,
               $"batch delete undo must restore exact order and reminder states in 1 write: ok={undoDelOk.Succeeded} writes={files.CommitCount - writesBefore}");
 
+        // 8. #396 display precision invariance & invalid/write-fault preferences atomicity
+        var prefsNowUtc = baseUtc.AddSeconds(84); // 16:31:24 +08:00
+        clock.UtcNow = prefsNowUtc;
+        Check(ws.Apply(new SavePreferencesChange("Second", 4600.00m, new TimeSpan(9, 0, 0), new TimeSpan(18, 0, 0))).Succeeded, "seed prefs 396");
+        var cNearUtc = prefsNowUtc.AddSeconds(30);
+        var cFarUtc = prefsNowUtc.AddDays(3).AddHours(3).AddMinutes(13).AddSeconds(46);
+        var cExpiredUtc = prefsNowUtc.AddSeconds(-1);
+        Check(ws.Apply(new SaveCountdownChange(null, "396-近目标", cNearUtc, Array.Empty<string>())).Succeeded, "seed cNear");
+        Check(ws.Apply(new SaveCountdownChange(null, "396-远目标", cFarUtc, Array.Empty<string>())).Succeeded, "seed cFar");
+        Check(ws.Apply(new SaveCountdownChange(null, "396-已过期", cExpiredUtc, Array.Empty<string>())).Succeeded, "seed cExp");
+
+        var expectedOrder396 = ws.Snapshot.VisibleCountdowns.Select(c => c.Name + "@" + c.TargetUtc.UtcTicks).ToArray();
+        var workEndUtc = CountdownFormatting.ToUtc(new DateTime(2026, 7, 17), 18, 0, 0);
+        foreach (var pair in new[] {
+            ("Day", "0 天", "0 天", "3 天"),
+            ("Hour", "0 天 01 小时", "0 天 00 小时", "3 天 03 小时"),
+            ("Minute", "0 天 01 小时 28 分钟", "0 天 00 小时 00 分钟", "3 天 03 小时 13 分钟"),
+            ("Second", "0 天 01 小时 28 分钟 36 秒", "0 天 00 小时 00 分钟 30 秒", "3 天 03 小时 13 分钟 46 秒")
+        })
+        {
+            Check(ws.Apply(new SavePreferencesChange(pair.Item1, 4600.00m, new TimeSpan(9, 0, 0), new TimeSpan(18, 0, 0))).Succeeded, "save precision " + pair.Item1);
+            var afterOrder = ws.Snapshot.VisibleCountdowns.Select(c => c.Name + "@" + c.TargetUtc.UtcTicks).ToArray();
+            var view = FloatingCountdownProjection.Project(ws.Snapshot, prefsNowUtc, workEndUtc, workdayComplete: false);
+            Check(afterOrder.SequenceEqual(expectedOrder396) &&
+                  view.Rows.Count == 3 &&
+                  view.Rows[0].Name == FloatingCountdownProjection.WorkdayEndName && view.Rows[0].Remaining == pair.Item2 &&
+                  view.Rows[1].Name == "396-近目标" && view.Rows[1].TargetUtc == cNearUtc && view.Rows[1].Remaining == pair.Item3 &&
+                  view.Rows[2].Name == "396-远目标" && view.Rows[2].TargetUtc == cFarUtc && view.Rows[2].Remaining == pair.Item4 &&
+                  view.UserRemainingTexts.Count == 2,
+                  $"precision {pair.Item1} must only change remaining text format while keeping deadline/expiry/order invariant");
+        }
+
+        // Invalid preferences & disk write fault must never pollute persisted or in-memory preferences
+        var persistedPrefs396 = ws.Snapshot.Settings.Preferences;
+        var persistedBytes396 = File.ReadAllBytes(path);
+        writesBefore = files.CommitCount;
+        foreach (var badChange in new[] {
+            new SavePreferencesChange("Second", -1m, new TimeSpan(9, 0, 0), new TimeSpan(18, 0, 0)),
+            new SavePreferencesChange("Second", 4600m, new TimeSpan(18, 0, 0), new TimeSpan(18, 0, 0)),
+            new SavePreferencesChange("Second", 4600m, new TimeSpan(19, 0, 0), new TimeSpan(18, 0, 0)),
+            new SavePreferencesChange("InvalidUnit", 4600m, new TimeSpan(9, 0, 0), new TimeSpan(18, 0, 0))
+        })
+        {
+            var badRes = ws.Apply(badChange);
+            Check(!badRes.Succeeded && files.CommitCount == writesBefore &&
+                  ws.Snapshot.Settings.Preferences == persistedPrefs396 &&
+                  File.ReadAllBytes(path).SequenceEqual(persistedBytes396),
+                  $"invalid preference change must reject with 0 commits: {badChange}");
+        }
+
+        files.FailNextWrite = true;
+        var diskFailPref = ws.Apply(new SavePreferencesChange("Minute", 5520m, new TimeSpan(9, 30, 0), new TimeSpan(18, 30, 0)));
+        files.FailNextWrite = false;
+        Check(!diskFailPref.Succeeded && files.CommitCount == writesBefore &&
+              ws.Snapshot.Settings.Preferences == persistedPrefs396 &&
+              File.ReadAllBytes(path).SequenceEqual(persistedBytes396),
+              "disk write failure on preferences must not pollute memory or disk");
+
         return failures.ToArray();
     }
 }

@@ -2692,6 +2692,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                           </Grid.RowDefinitions>
                           <TextBlock x:Name="CountdownPreferencesTitle" Grid.ColumnSpan="2" Text="显示设置"
                                      FontSize="{StaticResource TypeH2FontSize}" FontWeight="SemiBold"
@@ -2766,7 +2767,10 @@
                             <TextBlock x:Name="WorkEndError" Margin="{local:SpacingThickness Top=SpacingUnit}" FontSize="{StaticResource TypeCaptionFontSize}"
                                        Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                           </StackPanel>
-                          <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,18,0,0"
+                          <TextBlock x:Name="PreferencesSaveError" Grid.Row="3" Grid.ColumnSpan="2"
+                                     Margin="{local:SpacingThickness Top=SpacingUnit}" FontSize="{StaticResource TypeCaptionFontSize}"
+                                     Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                          <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,18,0,0"
                                       Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button x:Name="CancelPreferencesButton" Width="76" Height="41" MinHeight="41"
                                     Margin="{local:SpacingThickness Right=SpacingUnit}" Content="取消"

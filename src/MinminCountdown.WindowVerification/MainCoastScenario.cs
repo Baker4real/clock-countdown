@@ -57,7 +57,8 @@ internal static class MainCoastScenario
         var calendarTimeInput = MainCalendarAndTimeInputScenario.Run(theme, assetRoot);
         var tagLifecycle = MainTagLifecycleAndPickerScenario.Run(theme, assetRoot);
         var notesBatch = MainNotesBatchMultiSelectAndUndoScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed)
+        var preferencesRecalc = MainPreferencesAndWorkHoursRecalcScenario.Run(theme, assetRoot);
+        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed)
         {
             return (true, string.Empty);
         }
@@ -70,6 +71,7 @@ internal static class MainCoastScenario
         if (!calendarTimeInput.Passed) parts.Add($"calendar-time-input: {calendarTimeInput.Explanation}");
         if (!tagLifecycle.Passed) parts.Add($"tag-lifecycle-picker: {tagLifecycle.Explanation}");
         if (!notesBatch.Passed) parts.Add($"notes-batch-multiselect-undo: {notesBatch.Explanation}");
+        if (!preferencesRecalc.Passed) parts.Add($"preferences-workhours-recalc: {preferencesRecalc.Explanation}");
         return (false, string.Join(" | ", parts));
     }
 

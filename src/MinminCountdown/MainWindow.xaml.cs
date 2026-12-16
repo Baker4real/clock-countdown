@@ -523,7 +523,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.Attach(PreferencesPopup, PreferencesButton, () => DisplayPrecision);
         PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainWindowScrollHost, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost);
+        PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(NoteTags.Popup, MainLayoutSurface);
         PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
         LoadCharacterAssets(assetRoot);
@@ -1468,6 +1468,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         AutomationProperties.SetAutomationId(WorkStartError, "WorkStartError");
         UiAccessibility.MarkLive(WorkEndError);
         AutomationProperties.SetAutomationId(WorkEndError, "WorkEndError");
+        UiAccessibility.MarkLive(PreferencesSaveError);
+        AutomationProperties.SetAutomationId(PreferencesSaveError, "PreferencesSaveError");
         UiAccessibility.MarkLive(NoteMessage);
         UiAccessibility.MarkLive(TagManagerMessage);
         AutomationProperties.SetAutomationId(TagManagerMessage, "TagManagerMessage");
@@ -1611,6 +1613,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             SetCountdownEditorExpanded(!_countdownEditorExpanded, animate));
         CancelCountdownEdit.Click += (_, _) => CancelCountdownEditAndRestoreFocus();
         AddEmptyCountdownButton.Click += (_, _) => FocusCountdownNameFromEmptyState();
+        SavePreferencesButton.PreviewKeyDown += (_, args) =>
+        {
+            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+            {
+                args.Handled = true;
+            }
+        };
         SavePreferencesButton.Click += (_, _) => SavePreferences();
         CancelPreferencesButton.Click += (_, _) => CancelPreferences();
         foreach (var field in new[] { MonthlySalary, WorkStart, WorkEnd })
@@ -3715,7 +3724,16 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             workEnd));
         if (!result.Succeeded)
         {
-            SetMessage(StatusText, $"设置保存失败：{result.Error}", true);
+            var saveError = $"设置保存失败：{result.Error}";
+            SetFieldError(PreferencesSaveError, saveError);
+            SetMessage(StatusText, saveError, true);
+            if (PreferencesPopup.IsOpen && !PreferencesPopup.IsKeyboardFocusWithin &&
+                (IsActive || IsKeyboardFocusWithin))
+            {
+                SavePreferencesButton.Focus();
+                Keyboard.Focus(SavePreferencesButton);
+            }
+
             return;
         }
 
@@ -4317,6 +4335,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         if (!_loadingPreferences)
         {
             _settingsDraftDirty = true;
+            ClearPreferencesSaveError();
         }
     }
 
@@ -6192,6 +6211,20 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearPreferenceFieldError(MonthlySalaryError);
         ClearPreferenceFieldError(WorkStartError);
         ClearPreferenceFieldError(WorkEndError);
+        ClearPreferencesSaveError();
+    }
+
+    private void ClearPreferencesSaveError()
+    {
+        var previousMessage = PreferencesSaveError.Text;
+        SetFieldError(PreferencesSaveError, string.Empty);
+        if (!string.IsNullOrWhiteSpace(previousMessage) &&
+            string.Equals(StatusText.Text, previousMessage, StringComparison.Ordinal))
+        {
+            CancelStatusSuccess();
+            _statusErrorActive = false;
+            RenderStatusFilterSummary();
+        }
     }
 
     private void ClearCountdownFieldError(TextBlock field)

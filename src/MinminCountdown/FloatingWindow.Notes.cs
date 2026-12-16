@@ -871,8 +871,18 @@ public sealed partial class FloatingWindow
         ManagerWindowLifecycle.RevealNoteEditor(_manager, _desktopWorkspace, note.Id);
     }
 
-    private void RequestNoteDelete(NoteRecord note, UIElement? focusReturnTarget = null)
+    private UIElement? _pendingNoteDeleteFocusReturn;
+
+    private void RequestNoteDelete(NoteRecord note, UIElement? focusReturnTarget)
     {
+        _pendingNoteDeleteFocusReturn = focusReturnTarget;
+        RequestNoteDelete(note);
+    }
+
+    private void RequestNoteDelete(NoteRecord note)
+    {
+        var focusReturnTarget = _pendingNoteDeleteFocusReturn;
+        _pendingNoteDeleteFocusReturn = null;
         if (_committingNoteDelete)
         {
             return;
@@ -885,6 +895,7 @@ public sealed partial class FloatingWindow
             return;
         }
 
+        note = current;
         var focus = focusReturnTarget ?? Keyboard.FocusedElement as UIElement;
         _committingNoteDelete = true;
         try
@@ -892,18 +903,18 @@ public sealed partial class FloatingWindow
             if (new ConfirmationDialog(
                     this,
                     "删除便签",
-                    DeleteConfirmationCopy.For(current.Text)).ShowDialog() != true)
+                    DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
             {
-                RestoreNoteDeleteFocusIfReachable(focus, current.Id);
+                RestoreNoteDeleteFocusIfReachable(focus, note.Id);
                 return;
             }
 
             // #214：撤销留在发起删除的悬浮窗，不转交管理窗口。
-            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(current.Id), WorkspaceUndoSurface.Floating);
+            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNoteChange(note.Id), WorkspaceUndoSurface.Floating);
             if (!result.Succeeded)
             {
                 SetNoteMessage($"删除失败：{result.Error}");
-                RestoreNoteDeleteFocusIfReachable(focus, current.Id);
+                RestoreNoteDeleteFocusIfReachable(focus, note.Id);
             }
         }
         finally

@@ -1151,6 +1151,12 @@ internal static class ThemeLayeredControlSurfaceScenario
             RequireSameBrush(surface?.BorderBrush, ExpectedBrush(expectedBorderKey, expectedBorderColor),
                 $"关闭系统高对比后 {input.Name} 状态边（hover={input.IsMouseOver}，focus={input.IsKeyboardFocusWithin}）", failures);
         }
+
+        if (main.PreferencesPopup.IsOpen)
+        {
+            PopupMotionBehavior.Close(main.PreferencesPopup, immediate: true);
+            SettleLayout(main);
+        }
     }
 
     private static MainWindow CreateMainWindow(string settingsPath, string diagnosticPath)

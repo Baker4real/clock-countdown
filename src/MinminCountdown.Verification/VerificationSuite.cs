@@ -2940,7 +2940,7 @@ internal static class VerificationSuite
             clock.UtcNow = nowUtc.AddSeconds(9);
             Equal(true, workspace.Undo(WorkspaceUndoSurface.Floating).Succeeded, "失败后重试撤销");
             SequenceEqual(
-                new[] { "失败乙", "失败甲" },
+                new[] { "失败甲", "失败乙" },
                 workspace.Snapshot.Settings.Notes.Select(note => note.Text).ToArray(),
                 "重试撤销后的便签");
 

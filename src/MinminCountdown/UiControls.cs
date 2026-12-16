@@ -260,6 +260,10 @@ internal static class InlineActionButton
                 button.MinWidth = 53;
                 button.MinHeight = MainRowMinHeight;
                 button.Margin = new Thickness(4, 0, 0, 0);
+                // #408：主行由 AlignRowCommands 固定为 64×34；继承默认 Button Padding="13,0" 会使
+                // FocusCapsule 内宽仅剩 38/36 DIP，裁切 43 DIP 的「图标+编辑/删除」；改为 8,0 后
+                // 外框尺寸与右轴不变，且编辑(48 DIP)/删除(46 DIP)全字形无裁切。
+                button.Padding = new Thickness(8, 0, 8, 0);
                 button.FontSize = (double)scope.FindResource("TypeCaptionFontSize");
                 // #364：主行双幽灵常态透明零框；其余表面仍使用原共享按钮样式。
                 button.Background = Brushes.Transparent;
@@ -417,6 +421,15 @@ internal static class InlineActionButton
 /// 渲染与 <see cref="TextBlock"/> 完全一致，只影响自动化树。
 /// </summary>
 internal sealed class SilentTextBlock : TextBlock
+{
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
+}
+
+/// <summary>
+/// #408：退出控件朗读的装饰插画（空态玩偶等纯视觉插图不产生 ImageAutomationPeer，
+/// 避免讲述人在 UIA 内容视图中读出无意义的空图片节点）。
+/// </summary>
+public sealed class SilentDecorativeImage : System.Windows.Controls.Image
 {
     protected override AutomationPeer? OnCreateAutomationPeer() => null;
 }

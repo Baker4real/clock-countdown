@@ -2650,6 +2650,7 @@ exit 23
         FloatingDuskWorkdayReadingAndContrast = '夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）'
         FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings = '下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）'
         CrossWindowVisualParityAndWarmPinkRetirement = '跨七大表面统一暮蓝金霞色板与海岸结构层、全量退役旧暖粉分支与零消费者死键、保留用户已有标签色、统一排版/间距/8与12 DIP圆角/十项动效时长，确认框 144 DPI 标准 2-4 行正文无垂直滚动条且超长可滚，托盘菜单、筛选芯片、清除筛选与居中悬浮快速新增（x=260）均通过 144 DPI 实拍核验（#407）'
+        CrossDpiScreenReaderAndHighContrastParity = '在全应用暮蓝金霞样式下验证四档窗口与次级表面 100%/125%/150% 及真实 WM_DPICHANGED 跨屏缩放零裁切零装饰命中与草稿选区保留，六大已开表面实时深色/浅色自定义系统对比度换色与恢复（含装饰占位隐藏、零标签色回写及最不利合成底色 4.5/5.1/3.0 对比度），以及纯键盘闭环、单层焦点环无鼠标残留、UIA 金额隐私/零装饰/零重复计数与五项独立失败反例（#408）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

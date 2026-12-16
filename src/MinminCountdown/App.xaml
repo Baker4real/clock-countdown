@@ -614,6 +614,9 @@
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
                 <Setter TargetName="Surface" Property="BorderThickness" Value="{DynamicResource FocusBorderThickness}" />
               </MultiTrigger>
+              <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                <Setter TargetName="InputSlotTopInset" Property="Visibility" Value="Collapsed" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -943,6 +946,9 @@
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
                 <Setter TargetName="Surface" Property="BorderThickness" Value="{DynamicResource FocusBorderThickness}" />
               </MultiTrigger>
+              <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                <Setter TargetName="InputSlotTopInset" Property="Visibility" Value="Collapsed" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -1117,6 +1123,9 @@
                 <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
                 <Setter TargetName="Surface" Property="BorderThickness" Value="{DynamicResource FocusBorderThickness}" />
               </MultiTrigger>
+              <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                <Setter TargetName="InputSlotTopInset" Property="Visibility" Value="Collapsed" />
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

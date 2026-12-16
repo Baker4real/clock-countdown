@@ -1869,7 +1869,7 @@
                                 Visibility="{Binding Visibility, ElementName=CountdownEmptyMascot}">
                             <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
                                      IsHitTestVisible="False" />
-                            <Image x:Name="CountdownEmptyMascot"
+                            <local:SilentDecorativeImage x:Name="CountdownEmptyMascot"
                                    Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                    Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />
@@ -2584,7 +2584,7 @@
                                   Visibility="{Binding Visibility, ElementName=NotesEmptyMascot}">
                               <Ellipse Width="136" Height="136" Fill="{DynamicResource EmptyStateHaloBrush}"
                                        IsHitTestVisible="False" />
-                              <Image x:Name="NotesEmptyMascot"
+                              <local:SilentDecorativeImage x:Name="NotesEmptyMascot"
                                      Width="120" Height="84" MinWidth="120" MaxWidth="120" MinHeight="84" MaxHeight="84"
                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                      Stretch="Uniform" IsHitTestVisible="False" Focusable="False" />

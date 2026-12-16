@@ -394,7 +394,8 @@ internal static class Program
             [Issue365ScrollContextFactName] = false,
             [Issue366CountdownClosureFactName] = false,
             [DuskFactName] = false,
-            [CrossWindowVisualParityScenario.FactName] = false
+            [CrossWindowVisualParityScenario.FactName] = false,
+            [CrossDpiScreenReaderAndHighContrastScenario.FactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -828,6 +829,10 @@ internal static class Program
                 CrossWindowVisualParityScenario.FactName,
                 CrossWindowVisualParityScenario.FactMeaning,
                 () => CrossWindowVisualParityScenario.Run(theme));
+            RunFact(
+                CrossDpiScreenReaderAndHighContrastScenario.FactName,
+                CrossDpiScreenReaderAndHighContrastScenario.FactMeaning,
+                () => CrossDpiScreenReaderAndHighContrastScenario.Run(theme));
         }
         catch (Exception exception)
         {

@@ -978,34 +978,41 @@ internal static class SharedWindowIcon
                 return _cachedIcon;
             }
 
-            var bytes = File.ReadAllBytes(path);
-            var stream = new MemoryStream(bytes, writable: false);
-            var decoder = new IconBitmapDecoder(
-                stream,
-                BitmapCreateOptions.PreservePixelFormat,
-                BitmapCacheOption.OnLoad);
-            if (decoder.Frames.Count == 0)
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                using var stream = new MemoryStream(bytes, writable: false);
+                var decoder = new IconBitmapDecoder(
+                    stream,
+                    BitmapCreateOptions.PreservePixelFormat,
+                    BitmapCacheOption.OnLoad);
+                if (decoder.Frames.Count == 0)
+                {
+                    return null;
+                }
+
+                BitmapFrame? selected = null;
+                foreach (var frame in decoder.Frames)
+                {
+                    if (frame.CanFreeze && !frame.IsFrozen)
+                    {
+                        frame.Freeze();
+                    }
+
+                    if (selected is null || frame.PixelWidth > selected.PixelWidth)
+                    {
+                        selected = frame;
+                    }
+                }
+
+                _cachedPath = path;
+                _cachedIcon = selected;
+                return _cachedIcon;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or InvalidOperationException)
             {
                 return null;
             }
-
-            BitmapFrame? selected = null;
-            foreach (var frame in decoder.Frames)
-            {
-                if (frame.CanFreeze && !frame.IsFrozen)
-                {
-                    frame.Freeze();
-                }
-
-                if (selected is null || frame.PixelWidth > selected.PixelWidth)
-                {
-                    selected = frame;
-                }
-            }
-
-            _cachedPath = path;
-            _cachedIcon = selected;
-            return _cachedIcon;
         }
     }
 

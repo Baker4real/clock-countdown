@@ -1871,6 +1871,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 detach();
             }
             _tagSelectorSummaryDetachers.Clear();
+            _lastNotesFocus = null;
+            _focusBeforeHide = null;
         };
         NoteSearch.TextChanged += (_, _) => OnNoteSearchTextChanged();
         ClearNoteSearchButton.Click += (_, _) => ClearNoteSearchFromToolbar();

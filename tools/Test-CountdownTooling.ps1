@@ -221,6 +221,41 @@ Add-ToolingCheck -Name 'ci:local-parity' -Passed ($ciParityProblems.Count -eq 0)
 $idleChildArtifactIncluded = [IO.File]::ReadAllText((Join-Path $repoRoot '.github/workflows/ci.yml')).Contains('logs/idle-processor-selftest-child.json', [StringComparison]::Ordinal)
 Add-ToolingCheck -Name 'ci:idle-child-report-artifact' -Passed $idleChildArtifactIncluded -Detail 'suite-evidence 必须包含 logs/idle-processor-selftest-child.json'
 
+# CI 的 GeometryPreflight / ValidationHarness / ExternalClose 在虚拟 1920x1032 工作区里校验原生 Win32 Popup 右轴；
+# Set-DisplayResolution 1920x1080 必须先于这些窗口阶段执行，否则 windows-latest 默认 1024x720 桌面会裁切 Popup（2026-12-17 run 50048780983）。
+function Test-CiDisplayBeforeWindowStages {
+    param([Parameter(Mandatory)] [string] $WorkflowText)
+    $displayMatch = [regex]::Match($WorkflowText, 'Set-DisplayResolution\b[^\r\n]*-Width\s+1920\b[^\r\n]*-Height\s+1080\b')
+    if (-not $displayMatch.Success) {
+        return @('ci.yml 缺少 Set-DisplayResolution -Width 1920 -Height 1080 步骤')
+    }
+    $problems = [System.Collections.Generic.List[string]]::new()
+    foreach ($stageName in @('GeometryPreflight', 'ValidationHarness', 'ExternalClose')) {
+        $stageMatch = [regex]::Match($WorkflowText, "-Stage\s+[^\r\n]*\b$stageName\b")
+        if (-not $stageMatch.Success) {
+            $problems.Add("ci.yml 缺少 $stageName 阶段")
+            continue
+        }
+        if ($displayMatch.Index -gt $stageMatch.Index) {
+            $problems.Add("Set-DisplayResolution 1920x1080 必须排在 $stageName 之前")
+        }
+    }
+    return @($problems)
+}
+$ciDisplaySelfTestOk = (
+    @(Test-CiDisplayBeforeWindowStages -WorkflowText "Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 0 -and
+    @(Test-CiDisplayBeforeWindowStages -WorkflowText "-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`nSet-DisplayResolution -Width 1920 -Height 1080`n-Stage ExternalClose").Count -eq 2
+)
+$ciDisplayProblems = @(Test-CiDisplayBeforeWindowStages -WorkflowText ([System.IO.File]::ReadAllText((Join-Path $repoRoot '.github/workflows/ci.yml'))))
+$ciDisplayDetail = if (-not $ciDisplaySelfTestOk) {
+    '自测失配：未能区分 Set-DisplayResolution 前置与后置顺序'
+} elseif ($ciDisplayProblems.Count -eq 0) {
+    'ci.yml 的 Set-DisplayResolution 1920x1080 位于 GeometryPreflight / ValidationHarness / ExternalClose 之前（含正反例自测）'
+} else {
+    $ciDisplayProblems -join ' | '
+}
+Add-ToolingCheck -Name 'ci:display-before-geometry' -Passed ($ciDisplaySelfTestOk -and $ciDisplayProblems.Count -eq 0) -Detail $ciDisplayDetail
+
 $parseErrors = [System.Collections.Generic.List[string]]::new()
 $scriptPaths = @(@(
     Get-ChildItem -LiteralPath $repoRoot -Filter '*.ps1' -File
@@ -559,6 +594,51 @@ $reminderFinallyDetail = if (-not $reminderFinallySelfTestOk) {
     $reminderFinallyCloseLeaks -join ' | '
 }
 Add-ToolingCheck -Name 'validation:reminder-center-finally-force-close' -Passed $reminderFinallyPassed -Detail $reminderFinallyDetail
+
+# WPF 的 UIElementAutomationPeer.GetLabeledByCore() 内部调 FromElement 而非 CreatePeerForElement：
+# 无外挂 UIA 客户端的 CI 机上，若未先对可见标签调用 CreatePeerForElement(label)，peer.GetLabeledBy() 返回 null（2026-12-17 CI run 50048780983）。
+function Get-UnmaterializedLabeledByLeaks {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CSharpByName)
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $getLabeledByPattern = [regex]::new('(?<![A-Za-z0-9_])(?<!AutomationProperties\.)GetLabeledBy\s*\(\s*\)')
+    $createPeerPattern = [regex]::new('(?:FrameworkElement|UIElement)AutomationPeer\.CreatePeerForElement\s*\(([^()]+)\)')
+    foreach ($entry in $CSharpByName.GetEnumerator()) {
+        $raw = [string]$entry.Value
+        if (-not $raw.Contains('GetLabeledBy')) { continue }
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+        foreach ($call in $getLabeledByPattern.Matches($masked)) {
+            $windowStart = [Math]::Max(0, $call.Index - 900)
+            $prefix = $masked.Substring($windowStart, $call.Index - $windowStart)
+            $peerArgs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($pm in $createPeerPattern.Matches($prefix)) {
+                [void]$peerArgs.Add(($pm.Groups[1].Value -replace '\s+', ''))
+            }
+            if ($peerArgs.Count -lt 2) {
+                $lineNumber = ($masked.Substring(0, $call.Index) -split "`n").Count
+                $leaks.Add("$($entry.Key):$lineNumber 调用 AutomationPeer.GetLabeledBy() 前未先对标签与目标分别调用 CreatePeerForElement（仅找到 $($peerArgs.Count) 个不同目标）")
+            }
+        }
+    }
+    return @($leaks | Select-Object -Unique)
+}
+$labeledByLeaks = @(Get-UnmaterializedLabeledByLeaks -CSharpByName $windowVerificationCSharp)
+$labeledByBad = @(Get-UnmaterializedLabeledByLeaks -CSharpByName ([ordered]@{
+    'SyntheticBad.cs' = 'class C { void M() { var p = UIElementAutomationPeer.CreatePeerForElement(target)?.GetLabeledBy(); } }'
+}))
+$labeledByGood = @(Get-UnmaterializedLabeledByLeaks -CSharpByName ([ordered]@{
+    'SyntheticGood.cs' = 'class C { void M() { var lp = FrameworkElementAutomationPeer.CreatePeerForElement(label); var p = FrameworkElementAutomationPeer.CreatePeerForElement(target)?.GetLabeledBy(); } }'
+}))
+$labeledBySelfTestOk = ($labeledByBad.Count -eq 1 -and $labeledByGood.Count -eq 0)
+$labeledByPassed = ($labeledBySelfTestOk -and $labeledByLeaks.Count -eq 0)
+$labeledByDetail = if (-not $labeledBySelfTestOk) {
+    "自测失配：bad=$($labeledByBad.Count), good=$($labeledByGood.Count)"
+} elseif ($labeledByLeaks.Count -eq 0) {
+    "扫描 $($windowVerificationCSharp.Count) 个窗口验证源码文件，所有 AutomationPeer.GetLabeledBy() 前均已分别构建标签与目标 peer（含正反例自测）"
+} else {
+    $labeledByLeaks -join ' | '
+}
+Add-ToolingCheck -Name 'validation:labeled-by-peer-materialized' -Passed $labeledByPassed -Detail $labeledByDetail
 
 # 模板自己画焦点的样式要在样式里清掉 FocusVisualStyle，否则键盘获焦时 WPF 另画一层系统默认虚线框（DESIGN.md §4 常驻焦点环）。
 # 运行时判定只在本机窗口套件里跑，这里静态拦漏写的 setter：Template 里有 FocusRing、或按 FocusVisualState.IsKeyboardFocusVisible

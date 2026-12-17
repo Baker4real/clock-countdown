@@ -44,6 +44,7 @@ WPF 把 `FocusVisualStyle` 装饰层画在实际拿到键盘焦点的元素上�
 - 探针内同时覆写多个进程级验证作用域（如 `OverrideSystemContrastForValidation` 与 `OverrideAnimationPreferenceForValidation`）时，严格使用嵌套 `using` 按后进先出（LIFO）顺序释放，禁止交错手工 `Dispose()` 破坏前序主题或动画状态快照。
 - `OverrideAnimationPreferenceForValidation(true)` 仅覆写 `ApplicationTheme.ClientAreaAnimationEnabled` 标志，不会自动改写 `Application.Resources` 中已落盘的 `Motion*Duration`（Windows Server 与 GitHub Actions `windows-latest` 默认 `SystemParameters.ClientAreaAnimation == false`，前序 `theme.Apply()` 会把各时长 token 写成 `00:00:00`）；进入该作用域并测试读取 `Motion*Duration` 的动效前须调用 `theme.Apply()`，退出作用域后在 `finally` 再次 `theme.Apply()` 还原宿主实况。
 - 非空 `ReminderCenterWindow` 的 `OnClosing` 会拦截普通 `Close()`，验证夹具的 `finally` 收尾统一调用 `ForceClose()`（由 Tooling 的 `validation:reminder-center-finally-force-close` 静态守住），必要时一并核对窗口 `IsLoaded == false` 与 `ApplicationTheme.PaletteChanged` 订阅基线零增长。
+- 探针内打开的 `Popup`（如 `PreferencesPopup`、`FilterPopup`）必须在返回前或 `finally` 中对称关闭，避免在前景锁环境下滞留并拉高 `PaletteChanged` 订阅基线；向 `Popup` 注入原生鼠标悬停前，须先对 `Popup` 自身内容根（独立 `HwndSource`）与目标控件执行 `UpdateLayout()`，仅刷新宿主 `Window` 不能保证弹层坐标就绪（反例：#403 `MainTagLifecycleAndPickerScenario.WithPopupPointerHover` 与 #404 `ThemeLayeredControlSurfaceScenario.VerifyHighContrastAndRestore`）。
 - 探针收尾漏掉的状态记为缺陷，即使按当前顺序后面的探针碰巧通过。
 
 反例：悬浮窗 `ProbeKeyboardFocusScenarios` 在展开的快速新增表单里沿 Tab 走一圈，命令区 `FloatingNotesCommandScroller` 被带着滚下约 78 DIP，收尾只调了 `SetQuickAddExpanded(false)`。下一个探针 `ProbeBottomCommandScenarios` 点开表单时，命令区回到旧偏移，表单顶部卷出视口，`ToggleExpandsWithFilterTags` 报错；v68 基线因此连败两次，最后在收尾先调 `ScrollToHome()` 才修好。#370 首轮 `BaselineGenerate` 亦因探针内动画偏好作用域晚于高对比度作用域释放而在严格自检失败。
@@ -83,6 +84,11 @@ WPF 在 `ScrollViewer` 的 `PART_ScrollContentPresenter`（或其父容器）上
 - diff 实现子树内 `TranslateTransform` 粘性置顶时，核对是否配有同宽度、同卡片/画布不透明底色且同步位移的顶缘护板遮住内顶沿与圆角缝隙，防止正文半行残字穿透。
 
 反例：`FloatingWindow.ScrollContext.cs` 在 `PART_ScrollContentPresenter` 上挂了顶缘 `18` DIP（`40% → 100%` Alpha）渐隐遮罩，而 `FloatingWindow.Notes.cs` 的 `UpdateNoteDateStampStickyOffsets` 把 `18` DIP 高、带 `9` DIP 顶距的绿色日期条用 `TranslateTransform` 钉在视口顶缘；结果长便签滚到底部时（`v87` `long-notes-day-bottom.png`），置顶日期条整体被洗白发虚，且上方 `9` DIP 缝隙漏出半截汉字残影（#365）。
+
+## 面板子项原位重锚定保持幂等，装饰图退出读屏树
+
+- diff 在 `Panel.Children` 中重排已有子项相对锚点的位置时，禁止先取 `IndexOf(anchor)` 再 `Remove(child)` 后直接用旧索引 `Insert`：当 `child` 原先位于 `anchor` 之前时，移除会使 `anchor` 索引前移 1 位，导致同一调用每次刷新奇偶互换视觉树与键盘 Tab 顺序。须先移除再重新计算 `IndexOf(anchor)`（如幂等辅助 `MoveChildBefore`），已紧邻锚点前则直接跳过（反例：#410 首轮基线暴露 `MainWindow.xaml.cs` 的 `MoveChild` 致 `CrossInterfaceKeyboardOrder` 奇偶翻转，由 `24299e4` 修复）。
+- 纯装饰性角色插画或空态贴图禁止直接用普通 `<Image>` 落入 UIA 树，统一使用 `SilentDecorativeImage`（`OnCreateAutomationPeer()` 返回 `null`）避免屏幕阅读器误朗读装饰节点（反例：#408 `CountdownEmptyMascot`/`NotesEmptyMascot` 曾进入 UIA 树，由 `b99679a` 修复）。
 
 ## 进程入口迁移保留完整异常与收尾边界
 

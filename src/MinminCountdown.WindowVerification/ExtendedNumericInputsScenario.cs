@@ -1297,9 +1297,13 @@ internal static class ExtendedNumericInputsScenario
             failures.Add($"{fieldLabel}可访问名变更：{AutomationProperties.GetName(input)}");
         }
 
+        var labelPeer = labeledBy is UIElement labelElement
+            ? FrameworkElementAutomationPeer.CreatePeerForElement(labelElement)
+            : null;
         var peer = UIElementAutomationPeer.CreatePeerForElement(input);
         var peerLabel = peer?.GetLabeledBy();
-        if (peerLabel is null || !string.Equals(peerLabel.GetName(), expectedLabelText, StringComparison.Ordinal))
+        if (labelPeer is null || peerLabel is null || !ReferenceEquals(peerLabel, labelPeer) ||
+            !string.Equals(peerLabel.GetName(), expectedLabelText, StringComparison.Ordinal))
         {
             failures.Add($"{fieldLabel} 的 AutomationPeer.GetLabeledBy 未解析到「{expectedLabelText}」（actual={peerLabel?.GetName() ?? "null"}）");
         }

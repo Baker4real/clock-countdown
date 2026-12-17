@@ -13,7 +13,7 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 
 - 悬浮窗可选择精确到天、小时、分钟或秒，统一显示“天 / 小时 / 分钟 / 秒”单位
 - 截止时间统一按 `China Standard Time` 处理
-- 应用固定为单一日间暖色主题，不再提供主题切换入口；旧设置中的任何主题值（Auto / Day / Night / 未知值）启动时一律按日间解释，不报错、不丢数据
+- 应用固定为「暮蓝金霞」单一日间主题，不再提供主题切换入口；旧设置中的任何主题值（Auto / Day / Night / 未知值）启动时一律按日间解释，不报错、不丢数据
 - 同时保存和展示多个具名倒计时
 - 倒计时与便签共用同一管理窗口和桌面悬浮入口；便签可新增、编辑正文、年月日日期和标签、勾选完成、删除。完整管理窗口用并排的“未完成 / 已完成”分段切换控件选择显示哪个状态列表：两段同屏可点、各带数量徽章，两个状态列表不同时显示，默认选中未完成；列表内按较新日期和同日较新添加项优先显示，每个日期分组都可独立收起、展开
 - 每条便签和用户倒计时可在共享次级编辑器中管理最多 8 条绝对一次、固定间隔或类型化日/周/月/年日历规则；用户倒计时还支持到点或提前 `0..5,256,000` 分钟的相对目标规则。日历规则按北京时间解释、以规范 UTC occurrence 持久化，不存在日期跳过，显式“最后一天”按月长和闰年计算；冷启动和长时间延迟只补发每条规则最新的错过 occurrence。编辑倒计时目标会用相同 rule ID 安全重算未送达相对 occurrence，派生时刻已过去时整笔倒计时编辑不提交
@@ -35,14 +35,14 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - 到期项目保留在管理列表并显示“已到期”；悬浮窗仅显示进行中的项目，按截止时间排序
 - 可输入月薪和上下班时间，实时计算“今日已赚”
 - 工资按当月实际工作日计算，并同步法定带薪休假和调休补班日历；日历按本地缓存、联网结果、随包年度数据的顺序取值，日历未就绪时不会显示估算金额，悬浮窗底部状态会说明影响范围与恢复方式（「节假日安排未就绪：距离下班和今日已赚暂不可用，联网后自动恢复」）。随包数据的来源、覆盖年份、许可证和更新方式见 [holiday-data/README.md](holiday-data/README.md)；北京时间进入 12 月后若随包数据尚未覆盖下一年，打包、真实安装和部署入口会明确失败并提示补数据；发布契约导入、构建、测试和安装验证不执行该守卫（#218、#261）
-- 节假日日历已就绪时，悬浮窗会在实际工作日、下班前把“距离下班”倒计时固定显示为首行唯一主项，使用主项的粉色底、红色强调、字体和数字色块分格的剩余时间效果，并显示“超期待！”徽章；它不是用户记录，没有规则集合、编辑入口或提醒 occurrence。没有“距离下班”时，第一个普通倒计时仍是主项
+- 节假日日历已就绪时，悬浮窗会在实际工作日、下班前把「距离下班」倒计时固定显示为首行唯一主项，列车随工时推进、大读数采用暮蓝金霞 62 DIP 表格数字与珐琅玫红秒位强调，到点一次性呈现「下班啦」原位收尾；它不是用户记录，没有规则集合、编辑入口或提醒 occurrence。没有「距离下班」与下班收尾时，第一个普通倒计时仍是主项
 - 登录 Windows 后自动启动，默认以小型悬浮框显示所有进行中的倒计时
 - 悬浮框除按钮、输入框和滚动区等交互控件外，整个背景区域都可拖动；手动位置在内容刷新后保留，并按当前工作区边界收紧，点击“管理”打开完整编辑窗口，关闭管理窗口不会停止悬浮显示
 - 点击悬浮框标题栏的“缩小”按钮会隐藏悬浮窗；应用运行期间系统托盘图标常驻，单击图标或选择“打开悬浮窗”可恢复悬浮窗。托盘菜单为“打开管理窗口 / 打开悬浮窗 / 复位窗口位置 / 退出”；“打开管理窗口”会恢复管理窗口并保留草稿与筛选。管理窗口的“最小化”和 Ctrl+M 只收起管理窗口，悬浮窗保持可见
 - 悬浮框固定为 `520 x 390`；首次显示自动贴齐工作区右下方并保留任务栏安全间距；手动移动后会继续保持可见，内容较多时列表滚动显示。现役双工作区的精确布局、安全区和排版合同见 [DESIGN.md](DESIGN.md)
 - 多显示器与每显示器 DPI（#219）：悬浮窗保持当前屏上的手动位置，越界、`Ctrl+R` 或托盘复位只夹回当前屏；提醒中心首次放在悬浮窗所在屏右上，手动移动后保持。规则编辑器和确认框在所有者所在屏居中并夹取；规则编辑器高度为 `min(790 DIP, 工作区高度 - 36 DIP)`，底部按钮和缩放手柄保持可达。应用 EXE 清单声明 `PerMonitorV2`，显示器、工作区或 DPI 变化后已打开窗口重新夹回可见区域。
 - 普通交互模式按当前用户、应用根和设置路径单实例运行；第二次普通启动通过有界命名管道请求恢复并聚焦现有悬浮窗，只有收到匹配协议、scope 和 request identity 的确认才成功退出。托盘、隐藏或最小化状态都会恢复，已可见时只聚焦；该动作不显示管理窗口、不改变筛选或草稿，也不写设置
-- 主窗口和悬浮窗沿用暖色日间主题；装饰 raster 与真实 WPF 动态控件保持分层，具体视觉和命中测试合同以 [DESIGN.md](DESIGN.md) 为准
+- 主窗口和悬浮窗采用「暮蓝金霞」单一日间主题；分层海岸与玩偶 raster 和真实 WPF 动态控件保持分层，具体视觉和命中测试合同以 [DESIGN.md](DESIGN.md) 为准
 - 主窗口立绘的来源与私人使用边界见 [三丽鸥官方背景素材](docs/三丽鸥官方背景素材.md)；悬浮窗玩偶的来源与非生成式处理说明见 [悬浮窗玩偶素材来源](assets/floating-plush/SOURCES.md)
 - 本机滚动诊断日志记录启动、正常退出、窗口就绪、单实例激活结果、节假日日历状态和致命异常；激活诊断只保存非内容身份与窗口状态，不记录筛选值、草稿、便签正文、倒计时名称或设置 JSON
 
@@ -51,8 +51,8 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `src/MinminCountdown`：C# WPF 应用宿主源码
 - `src/MinminCountdown.Core`：设置 schema、校验、原子写入、跨进程 mutex、部署设置等价规则，以及基于固定 `Ical.Net 5.2.3` 的类型化日历 occurrence 计算
 - `src/MinminCountdown.Verification`：C# 设置契约、独立固定的部署等价快照与无窗口验证程序；只引用 Core，保持无窗口
-- `src/MinminCountdown.WindowVerification`：独立 WPF 窗口验证项目，引用产品程序集，终态承接全部 75 条独立窗口事实、完整 `ValidationReport`、exercise、视觉基线与窗口预检；仅由低影响 CSharp 等官方阶段在隔离桌面启动，不并入纯 C# runner，也不进入办公室载荷。产品 `app/MinminCountdown.exe` 不再接受 `--validate-only`，只保留正常启动、最小安装/测试启动支持和两个设置 CLI
-- `Build-CountdownApplication.ps1`：生成 self-contained 的应用、纯 C# 验证与独立窗口验证 EXE，并复制、校验发布契约声明的 14 个程序目录随包资源：9 个现役图片资产，以及 #275 起的随包节假日数据 `app\holiday-data\` 与图标 `app\countdown-icon.ico`（#231 起三张 floating-plush 派生姿态参考图只留在仓库作视觉基线 sourceBinding 输入，不再装进 `app`）。`-Clean` 以单批跨根受管 `BatchPurge -AllowMultipleCapabilityRoots` 清理全部现存构建目录，先完成共享 `win-x64` 编译再并行执行 `SourceDllBuild`、`ApplicationPublish`、`VerificationPublish` 与 `WindowVerificationPublish`；`-Incremental` 关闭 R2R 并启用源码/资产输入指纹 + 全量产物磁盘 SHA-256 秒级复验缓存与还原状态复用
+- `src/MinminCountdown.WindowVerification`：独立 WPF 窗口验证项目，引用产品程序集，终态承接全部 80 条独立窗口事实、完整 `ValidationReport`、exercise、视觉基线与窗口预检；仅由低影响 CSharp 等官方阶段在隔离桌面启动，不并入纯 C# runner，也不进入办公室载荷。产品 `app/MinminCountdown.exe` 不再接受 `--validate-only`，只保留正常启动、最小安装/测试启动支持和两个设置 CLI
+- `Build-CountdownApplication.ps1`：生成 self-contained 的应用、纯 C# 验证与独立窗口验证 EXE，并复制、校验发布契约声明的 17 个程序目录随包资源：12 个现役图片资产（3 张官方透明立绘 + 9 张暮蓝金霞悬浮窗分层与四季图），以及 #275 起的随包节假日数据 `app\holiday-data\`（4 个文件）与图标 `app\countdown-icon.ico`（#231 起三张 floating-plush 派生姿态参考图与 #407/#410 退役的 6 张旧暖粉单层图仅留在仓库不装进 `app`）。`-Clean` 以单批跨根受管 `BatchPurge -AllowMultipleCapabilityRoots` 清理全部现存构建目录，先完成共享 `win-x64` 编译再并行执行 `SourceDllBuild`、`ApplicationPublish`、`VerificationPublish` 与 `WindowVerificationPublish`；`-Incremental` 关闭 R2R 并启用源码/资产输入指纹 + 全量产物磁盘 SHA-256 秒级复验缓存与还原状态复用
 - `app/MinminCountdown.exe`：生成的 C# WPF 应用
 - `verification/MinminCountdown.Verification.exe`：生成的设置契约验证程序
 - `window-verification/MinminCountdown.WindowVerification.exe`：生成的独立窗口验证程序；不是生产入口，不提供直跑方式。官方 CSharp 经 `MINMIN_WINDOW_VERIFICATION_PROGRESS` 让 runner 在事实边界写入有界 `START/END/ERROR` 进度，保存 `window-verification-progress.log`，并在 CSharp err 日志打印实际路径；runner 停滞时可从最后一个 `START` 定位场景，未设置该环境变量时不产生进度文件
@@ -62,9 +62,9 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `countdown-icon.ico`：窗口、托盘和桌面启动器图标；构建另复制一份进程序目录 `app\`，应用托盘从那里读取（#275）
 - `sanrio-official-mymelody.png`、`sanrio-official-cinnamoroll.png`、`sanrio-official-kuromi.png`：主窗口兼容回退与来源校验使用的三张官方透明角色立绘
 - `assets/floating-plush/*.png`：悬浮窗现役视觉资产；#231 起 `floating-plush-*-reference.png` 三张派生姿态参考图仅作视觉基线 sourceBinding 输入留在仓库，不再安装到 `app`；来源、处理边界、哈希和用途见 [悬浮窗玩偶素材来源](assets/floating-plush/SOURCES.md)
-- `assets/main-decorations/*.png`：主窗口暖色日间装饰资产；现役用法见 [DESIGN.md](DESIGN.md)
-- `assets/ui-references/`：用户生成的页面与悬浮窗参考图及机器可读 `manifest.json` 的固定位置，作为视觉复刻比对依据随仓库版本化；不会进入 `app` 的运行时资产清单
-- [DESIGN.md](DESIGN.md)：主窗口两页、悬浮窗两工作区与提醒中心的「暖粉日间」现役视觉、交互和单一日间主题合同
+- `assets/main-decorations/*.png`：旧暖粉主窗口装饰资产（#407/#410 已退出运行时加载、发布载荷与现役视觉基线 `sourceBinding`，仅作为未打包的历史对照文件留在仓库磁盘供既有静态脚本核查）
+- `assets/ui-references/`：官方隔离桌面生成的页面与悬浮窗参考图及机器可读 `manifest.json` 的固定位置，作为视觉复刻比对依据随仓库版本化；不会进入 `app` 的运行时资产清单
+- [DESIGN.md](DESIGN.md)：主窗口两页、悬浮窗两工作区与提醒中心的「暮蓝金霞」现役视觉、交互和单一日间主题合同
 - `Get-CountdownInstallStatus.ps1`：只读状态命令，默认读 `D:\敏敏子倒计时` 与登录任务 `Minmin Countdown`，输出一份 ASCII JSON：载荷清单状态（`present`/`missing`/`invalid`）、清单记录的提交与聚合哈希（清单缺失或没记提交时为 `null`，即未知；构建时工作树有改动则提交带 `-dirty`）、已安装 EXE 是否与清单一致、映像路径是已安装 EXE 的进程（路径、会话、启动时间）、登录任务与期望定义不符的项、设置文件的长度/修改时间/SHA-256，以及安装根下是否留有未完成安装的事务标记 `install-transaction.json`、此刻是否有安装正在运行（`installInProgress`：只打开已有的全机安装锁看它在不在，不取锁、不等待）。不写文件、不启停进程，输出不含设置内容、凭据、主机名或账号；脚本自包含，可交给远端执行入口直接运行，`-Port`、`-LockName` 只供测试
 - `Install-CountdownProgram.ps1`：唯一安装入口。`-CheckOnly` 只检查包与环境、不做改动，失败时输出结构化 JSON 并非零退出；真实安装先做节假日年度覆盖检查，再走候选校验、设置迁移演练、程序目录替换、直接 EXE 登录任务、桌面快捷方式和启动就绪提交。
 - `Countdown.Installer.psm1`：安装事务实现与可替换 Windows port；只动程序目录、事务状态、登录任务和桌面快捷方式，不运行测试、不配置 Windows 时间服务，也不清理旧布局。
@@ -77,7 +77,7 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `docs/agents/issue-acceptance.md`、`docs/agents/issue-acceptance.json`：按 docs / behavior / visual / release / office / gate 区分检查、证据和明确的 N/A 理由；`tools/Invoke-IssueWriteback.ps1` 默认只生成可回读的评论计划，只有显式 `-Apply` 才写 GitHub
 
 设置格式、迁移和持久化事务见 [设置与持久化](docs/设置与持久化.md)；产品 EXE 的 `--settings-equivalence` 只读判定、`--settings-migration` 无界面迁移，以及两者的 JSON 原因类别和退出码见同文「办公室部署边界」。
-当前迁移决策、WPF module/seam 划分和 Tauri 闸门边界见 [架构与语言迁移](docs/架构与语言迁移.md)；验证程序集终态、初始 59 条事实去向与同 fixture 对照（当前已演进至 75 条，以 CONTEXT.md 为准）见 [US34–US41 窗口验证终态抽取](docs/specs/validation-extraction-us34-us41.md)；父级 PRD 为 [GitHub #189](https://github.com/Baker4real/clock-countdown/issues/189)。
+当前迁移决策、WPF module/seam 划分和 Tauri 闸门边界见 [架构与语言迁移](docs/架构与语言迁移.md)；验证程序集终态、初始 59 条事实去向与同 fixture 对照（当前已演进至 80 条，以 CONTEXT.md 为准）见 [US34–US41 窗口验证终态抽取](docs/specs/validation-extraction-us34-us41.md)；父级 PRD 为 [GitHub #189](https://github.com/Baker4real/clock-countdown/issues/189)。
 WPF 渐进升级批次、完成门和后置切片方案见 [现代化重构方案](docs/现代化重构方案.md)；现行栈状态与候选闸门范围见 [技术栈决策](docs/stack.md)。Tauri/React/Rust 文档只描述可回滚的候选切片，不代表已批准的目标栈。
 倒计时、便签与共享标签的产品证据、现役边界和后续候选见 [倒计时、便签与标签协同调研](docs/标签与倒计时应用调研.md)。
 悬浮窗参考图复刻的 GitHub 候选、采用路线、数值边界和明确不采用项见 [悬浮窗视觉复刻 GitHub 方案调研](docs/悬浮窗视觉复刻%20GitHub%20方案调研.md)。

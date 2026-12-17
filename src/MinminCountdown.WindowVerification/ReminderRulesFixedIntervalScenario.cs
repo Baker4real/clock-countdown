@@ -488,9 +488,13 @@ internal static class ReminderRulesFixedIntervalScenario
                 failures.Add($"自定义固定间隔可访问名变更：{AutomationProperties.GetName(customInterval)}");
             }
 
+            var customLabelPeer = AutomationProperties.GetLabeledBy(customInterval) is UIElement customLabelElement
+                ? FrameworkElementAutomationPeer.CreatePeerForElement(customLabelElement)
+                : null;
             var customPeer = UIElementAutomationPeer.CreatePeerForElement(customInterval);
             var peerLabel = customPeer?.GetLabeledBy();
-            if (peerLabel is null || !string.Equals(peerLabel.GetName(), "固定间隔", StringComparison.Ordinal))
+            if (customLabelPeer is null || peerLabel is null || !ReferenceEquals(peerLabel, customLabelPeer) ||
+                !string.Equals(peerLabel.GetName(), "固定间隔", StringComparison.Ordinal))
             {
                 failures.Add($"AutomationPeer.GetLabeledBy 未解析到「固定间隔」（actual={peerLabel?.GetName() ?? "null"}）");
             }

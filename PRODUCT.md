@@ -24,7 +24,7 @@
 
 ## Evidence on Hand
 
-[现役设计契约](DESIGN.md) 与原生实拍说明当前实现。[暮蓝金霞提案](https://github.com/Baker4real/clock-countdown/issues/377) 描述下一版方向，静态稿不证明功能已经交付。
+[现役设计契约](DESIGN.md) 与原生实拍说明当前实现；已完成 [暮蓝金霞规格 #377](https://github.com/Baker4real/clock-countdown/issues/377) 的全应用落地交付，静态方向稿仅作构图参考，不替代原生实拍与行为验证。
 
 ## Product Principles
 

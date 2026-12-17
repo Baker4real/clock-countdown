@@ -100,6 +100,20 @@ jobs:
           $buildExit = $LASTEXITCODE
           if ($buildExit -ne 0) { exit $buildExit }
 
+      - name: Prepare display for work-area geometry tests
+        shell: pwsh
+        run: |
+          # The geometry fixtures cover a 1920x1032 work area. WPF also applies
+          # the real desktop's native maximum tracking size to shown windows,
+          # and Win32 Popup placement clamps to the live desktop monitor bounds.
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Write-Output "CI display: $($bounds.Width)x$($bounds.Height)"
+          if ($bounds.Width -lt 1920 -or $bounds.Height -lt 1080) {
+            throw 'The display cannot host the required work-area geometry fixtures.'
+          }
+
       - name: Check candidate windows before full regression
         shell: pwsh
         run: |
@@ -125,19 +139,6 @@ jobs:
             logs/idle-processor-selftest-child.json
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Prepare display for work-area geometry tests
-        shell: pwsh
-        run: |
-          # The geometry fixtures cover a 1920x1032 work area. WPF also applies
-          # the real desktop's native maximum tracking size to shown windows.
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          Add-Type -AssemblyName System.Windows.Forms
-          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          Write-Output "CI display: $($bounds.Width)x$($bounds.Height)"
-          if ($bounds.Width -lt 1920 -or $bounds.Height -lt 1080) {
-            throw 'The display cannot host the required work-area geometry fixtures.'
-          }
 
       - name: Test external-close lifecycle
         shell: pwsh

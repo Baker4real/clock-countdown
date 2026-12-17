@@ -323,10 +323,13 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         };
         foreach (var (label, target, expectedText) in expectedLabels)
         {
-            var peerLabel = UIElementAutomationPeer.CreatePeerForElement(target)?.GetLabeledBy();
+            var labelPeer = FrameworkElementAutomationPeer.CreatePeerForElement(label);
+            var peerLabel = FrameworkElementAutomationPeer.CreatePeerForElement(target)?.GetLabeledBy();
             check(label.IsVisible &&
                   string.Equals(label.Text, expectedText, StringComparison.Ordinal) &&
                   ReferenceEquals(AutomationProperties.GetLabeledBy(target), label) &&
+                  labelPeer is not null &&
+                  ReferenceEquals(peerLabel, labelPeer) &&
                   string.Equals(peerLabel?.GetName(), expectedText, StringComparison.Ordinal),
                 $"AC1: 字段 {target.Name} 必须有可见字段名「{expectedText}」且 LabeledBy 对齐（actual={label.Text}/{peerLabel?.GetName()}）");
         }

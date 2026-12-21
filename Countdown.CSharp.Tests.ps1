@@ -2652,6 +2652,7 @@ exit 23
         CrossWindowVisualParityAndWarmPinkRetirement = '跨七大表面统一暮蓝金霞色板与海岸结构层、全量退役旧暖粉分支与零消费者死键、保留用户已有标签色、统一排版/间距/8与12 DIP圆角/十项动效时长，确认框 144 DPI 标准 2-4 行正文无垂直滚动条且超长可滚，托盘菜单、筛选芯片、清除筛选与居中悬浮快速新增（x=260）均通过 144 DPI 实拍核验（#407）'
         CrossDpiScreenReaderAndHighContrastParity = '在全应用暮蓝金霞样式下验证四档窗口与次级表面 100%/125%/150% 及真实 WM_DPICHANGED 跨屏缩放零裁切零装饰命中与草稿选区保留，六大已开表面实时深色/浅色自定义系统对比度换色与恢复（含装饰占位隐藏、零标签色回写及最不利合成底色 4.5/5.1/3.0 对比度），以及纯键盘闭环、单层焦点环无鼠标残留、UIA 金额隐私/零装饰/零重复计数与五项独立失败反例（#408）'
         MotionInterruptionReducedMotionAndIdleGateParity = '在全应用暮蓝金霞候选上实测连续切页(160/110ms)、按钮悬停按压(120/100ms)、菜单与弹层(140/90ms)、悬浮窗快速新增(180/130ms)与单项勾选邻项补位(100/160ms)的原生中间帧连续反向续接与最终命中，核对全部场景在键盘触发与减弱动画模式及中途切换减弱动画下的首帧到位与零残余动画时钟，并验证秒位跳动/批量操作/稳定刷新零演出、工作日下班到站(180ms)唯一一次点亮与全反例不重播，以及 WPF/Win32 隐藏与最小化停止视觉更新、恢复首帧直出当前准确时间且零补播（#409）'
+        ColorEmojiRenderingAcrossInputsAndDisplays = 'DirectWrite/Direct2D 彩色字体管线把 🌸/🎉/❤️/⭐/👨‍👩‍👧‍👦/1️⃣/🖤/♠️/✈️ 等彩色非文字字符按原色渲染，同时保持 ♡/✓/✕/→/普通中文与 U+FE0E 文本变体单色及零 Emoji 快路径；真实管理窗 TextBox（含 🌸hua、选区与高对比）、渐变倒计时标题、便签正文、标签芯片、悬浮窗与确认框均实测彩色像素，截断省略号隐藏溢出 Emoji 且保留完整可访问名'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

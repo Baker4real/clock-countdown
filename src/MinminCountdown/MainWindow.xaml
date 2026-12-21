@@ -733,9 +733,13 @@
                  UiAccessibility.Announce 改 Text，触发器跟着文本走，直播区照常播报。 -->
             <Style x:Key="MainEditorMessage" TargetType="{x:Type TextBlock}">
               <Style.Triggers>
-                <Trigger Property="Text" Value="">
+                <MultiTrigger>
+                  <MultiTrigger.Conditions>
+                    <Condition Property="Text" Value="" />
+                    <Condition Property="focus:ColorEmojiText.HasColorEmoji" Value="False" />
+                  </MultiTrigger.Conditions>
                   <Setter Property="Visibility" Value="Collapsed" />
-                </Trigger>
+                </MultiTrigger>
               </Style.Triggers>
             </Style>
             <Style x:Key="MainCompactTextInput"
@@ -831,7 +835,7 @@
             <DataTemplate x:Key="FilterTagContentTemplate">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <ContentPresenter Content="{DynamicResource FilterTagColorSwatch}" Margin="0,0,6,0" />
-                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                <TextBlock focus:ColorEmojiText.Text="{Binding}" VerticalAlignment="Center" />
               </StackPanel>
             </DataTemplate>
             <Style x:Key="MainNewTagColorRadio" TargetType="{x:Type RadioButton}">

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-12-17-v105",
+  "baselineVersion": "2026-12-18-v106",
   "captureKind": "actual-wpf-main-window",
   "canvas": {
     "width": 864,
@@ -17,7 +17,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "C3843D3AAC31747FC3B28863264E95E4F4B54003D1B1BDFFB9AEEDD08FCB0C39",
+    "aggregateSha256": "28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84",
     "files": [
       {
         "path": "assets/floating-plush/dusk-bay.png",
@@ -77,11 +77,15 @@
       },
       {
         "path": "src/MinminCountdown/App.xaml",
-        "sha256": "4BC7EF0A18832A5B4ABC7A57157996625B6440A4144ECB28A0DA7DCC814CF1E5"
+        "sha256": "AA82F13C096B396FA87A463D28EBEDD1469A9D83E354C959AAC051655D6D84E5"
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
         "sha256": "B3DFD39A8548356FFABFA97F774B7809E1A67A12D6D3CCF92852886CC4F37373"
+      },
+      {
+        "path": "src/MinminCountdown/ColorEmojiRendering.cs",
+        "sha256": "28725EC51B44FB171410D90A232E954D0DA10E595B5F22EAE9B3E37E120E6B36"
       },
       {
         "path": "src/MinminCountdown/DeleteUndoOffer.cs",
@@ -89,11 +93,11 @@
       },
       {
         "path": "src/MinminCountdown/MainWindow.xaml",
-        "sha256": "11B531BCEC0AC8E922C8FDEDBD8A6922F16D490D4DC1BEC9C775B630D264ABA7"
+        "sha256": "8FFD0ED2AB7B85C28DA910658D4FD9A69BDDBCB7DDC7FE8B88DFCFFED8158F1C"
       },
       {
         "path": "src/MinminCountdown/MainWindow.xaml.cs",
-        "sha256": "D86FF411DEA68DF600A96D372A0CED6CD45426D3D21A874B9BCD82BF39314768"
+        "sha256": "2CE713F24B7DE4691A8F874AFA5C768781F7B0ACC91B32C72E63AEF683C69E9C"
       },
       {
         "path": "src/MinminCountdown/MainCountdownBlockRenderer.cs",
@@ -133,13 +137,13 @@
       },
       {
         "path": "src/MinminCountdown/UiControls.cs",
-        "sha256": "4669E1C7E5DB8C54808D273171E84EF32FE8A53B0AB1D80FDC80C0A8769B5572"
+        "sha256": "B649CC68CC2B46C898E1C0294FDF69FE70BD3F7A8D5494B653039F2A8EFEC009"
       }
     ]
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "DC5DD7B3197AFE4AB619C9E5C36FA1184EEFF9BBD01937D745A7C0CDBC067DB2",
+    "sha256": "06CD06C13038F1EEFD1F5CB7CC97AACB852FFBACAF43A1A5948FFF5281A234D7",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -155,7 +159,7 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Empty",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-countdowns-empty.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-countdowns-empty.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -200,7 +204,7 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Representative",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-countdowns-representative.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-countdowns-representative.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -245,7 +249,7 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Stress",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-countdowns-stress.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-countdowns-stress.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -290,7 +294,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Empty",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-empty.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-empty.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -335,7 +339,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Representative",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-representative.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-representative.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -380,7 +384,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Stress",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-stress.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-stress.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -425,7 +429,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Edit",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-edit.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-edit.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -470,7 +474,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "FilterOpen",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-filter-open.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-filter-open.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
@@ -515,7 +519,7 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Selected",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-17-v105/main-day-notes-selected.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-18-v106/main-day-notes-selected.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,

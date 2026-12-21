@@ -2442,13 +2442,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var name = new TextBlock
             {
                 Uid = "CountdownRowTitleText",
-                Text = record.Name,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.None,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = isHero ? 24 : 18,
                 FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal
             };
+            ColorEmojiText.SetText(name, record.Name);
             name.SetResourceReference(TextBlock.ForegroundProperty, active ? "InkBrush" : "MutedBrush");
             // #148：「超期待！」徽章只挂距离下班主项；管理窗口不渲染距离下班条目。
             // #364：「最近期待」直接跟在标题文本后；横向标题宿主不挤压固定剩余时间列。
@@ -3253,7 +3253,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             Uid = "NoteRowBodyText",
             FontSize = NoteCardBodyFontSize,
-            Text = note.Text,
             TextWrapping = TextWrapping.Wrap,
             // #391：主阅读正文 16 DIP / 23 行高，与 34 DIP 行内命令共用首行中线。
             LineHeight = NoteCardBodyLineHeight,
@@ -3263,6 +3262,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             SnapsToDevicePixels = true,
             UseLayoutRounding = true
         };
+        ColorEmojiText.SetText(noteText, note.Text);
         if (note.IsCompleted)
         {
             noteText.SetResourceReference(TextBlock.TextDecorationsProperty, "CompletedNoteStrikeDecoration");
@@ -4083,7 +4083,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _settingsDraftDirty = false;
         LoadPreferences();
         ClearPreferenceFieldErrors();
-        if (StatusText.Text.StartsWith("设置保存失败：", StringComparison.Ordinal))
+        if (ColorEmojiText.GetSourceText(StatusText).StartsWith("设置保存失败：", StringComparison.Ordinal))
         {
             SetMessage(StatusText, string.Empty, isError: false);
         }
@@ -4593,8 +4593,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 var insertAt = CountdownRows.Children.IndexOf(editedRow) + 1;
                 MoveChild(CountdownEditorSurface, CountdownRows, insertAt);
                 CountdownEditorSurface.Margin = new Thickness(0, 0, 0, 12);
-                CountdownInlineEditingBannerText.Text =
-                    $"正在编辑「{_editingCountdownOriginalName ?? CountdownName.Text}」";
+                ColorEmojiText.SetText(
+                    CountdownInlineEditingBannerText,
+                    $"正在编辑「{_editingCountdownOriginalName ?? CountdownName.Text}」");
                 CountdownInlineEditingBanner.Visibility = Visibility.Visible;
             }
             else
@@ -4771,7 +4772,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var insertAt = sectionRows.Children.IndexOf(editedRow) + 1;
             MoveChild(NoteEditorCard, sectionRows, insertAt);
             NoteEditorCard.Margin = new Thickness(0, 0, 0, (double)FindResource("SpacingUnit"));
-            NoteInlineEditingBannerText.Text = FormatInlineNoteBannerText(_editingNoteOriginalPreview ?? NoteText.Text);
+            ColorEmojiText.SetText(
+                NoteInlineEditingBannerText,
+                FormatInlineNoteBannerText(_editingNoteOriginalPreview ?? NoteText.Text));
             NoteInlineEditingBanner.Visibility = Visibility.Visible;
         }
         else
@@ -4792,7 +4795,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             raw.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (singleLine.Length > 28)
         {
-            singleLine = singleLine[..28] + "…";
+            singleLine = ColorEmojiText.TruncateSafe(singleLine, 29);
         }
 
         return string.IsNullOrEmpty(singleLine) ? "正在编辑便签" : $"正在编辑「{singleLine}」";
@@ -5898,7 +5901,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 return "…";
             }
 
-            return value.Length <= limit ? value : value[..(limit - 1)] + "…";
+            return value.Length <= limit ? value : ColorEmojiText.TruncateSafe(value, limit);
         }
 
         string FitSingle(string value)
@@ -5911,14 +5914,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             var upper = Math.Min(value.Length, maxChars);
             for (var length = upper; length >= 2; length--)
             {
-                var candidate = value[..(length - 1)] + "…";
+                var candidate = ColorEmojiText.TruncateSafe(value, length);
                 if (Fits(candidate))
                 {
                     return candidate;
                 }
             }
 
-            return value.Length > 0 ? value[..1] + "…" : "…";
+            return value.Length > 0 ? ColorEmojiText.FirstTextElement(value) + "…" : "…";
         }
 
         if (selectedNames.Count == 1)
@@ -5979,7 +5982,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var headUpper = Math.Min(firstName.Length, maxHeadChars);
         for (var length = headUpper; length >= 2; length--)
         {
-            var head = length < firstName.Length ? firstName[..(length - 1)] + "…" : firstName;
+            var head = length < firstName.Length ? ColorEmojiText.TruncateSafe(firstName, length) : firstName;
             var candidate = head + suffix;
             if (Fits(candidate))
             {
@@ -5987,7 +5990,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
         }
 
-        return (firstName.Length > 0 ? firstName[..1] + "…" : "…") + suffix;
+        return (firstName.Length > 0 ? ColorEmojiText.FirstTextElement(firstName) + "…" : "…") + suffix;
     }
 
     private void AttachMainTagSelectorSummaryFormatting(TagSelector selector)
@@ -6000,6 +6003,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
             TextBlock.TextProperty,
+            typeof(TextBlock));
+        var sourceDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
+            ColorEmojiText.SourceTextProperty,
             typeof(TextBlock));
         void OnSummarySourceChanged(object? _, EventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
         void OnSizeChanged(object _, SizeChangedEventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
@@ -6014,6 +6020,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         void OnPopupOpenedPlacement(object? _, EventArgs __) => UpdateMainTagSelectorPopupPlacement(selector);
 
         descriptor?.AddValueChanged(triggerText, OnSummarySourceChanged);
+        sourceDescriptor?.AddValueChanged(triggerText, OnSummarySourceChanged);
         selector.SizeChanged += OnSizeChanged;
         selector.PopupTrigger.PreviewMouseLeftButtonDown += OnTriggerPreparePlacement;
         selector.PopupTrigger.PreviewKeyDown += OnTriggerKeyPreparePlacement;
@@ -6021,6 +6028,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _tagSelectorSummaryDetachers.Add(() =>
         {
             descriptor?.RemoveValueChanged(triggerText, OnSummarySourceChanged);
+            sourceDescriptor?.RemoveValueChanged(triggerText, OnSummarySourceChanged);
             selector.SizeChanged -= OnSizeChanged;
             selector.PopupTrigger.PreviewMouseLeftButtonDown -= OnTriggerPreparePlacement;
             selector.PopupTrigger.PreviewKeyDown -= OnTriggerKeyPreparePlacement;
@@ -6126,7 +6134,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             dpi).WidthIncludingTrailingWhitespace;
 
         var formatted = FormatTagSelectorSummary(selectedNames, availableWidth, Measure);
-        if (string.Equals(triggerText.Text, formatted, StringComparison.Ordinal))
+        if (string.Equals(ColorEmojiText.GetSourceText(triggerText), formatted, StringComparison.Ordinal))
         {
             return;
         }
@@ -6134,7 +6142,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _syncingMainTagSelectorSummary = true;
         try
         {
-            triggerText.Text = formatted;
+            ColorEmojiText.SetText(triggerText, formatted);
         }
         finally
         {
@@ -6742,7 +6750,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var previousMessage = PreferencesSaveError.Text;
         SetFieldError(PreferencesSaveError, string.Empty);
         if (!string.IsNullOrWhiteSpace(previousMessage) &&
-            string.Equals(StatusText.Text, previousMessage, StringComparison.Ordinal))
+            string.Equals(ColorEmojiText.GetSourceText(StatusText), previousMessage, StringComparison.Ordinal))
         {
             CancelStatusSuccess();
             _statusErrorActive = false;
@@ -6793,7 +6801,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
 
         if (!string.IsNullOrWhiteSpace(previousMessage) &&
-            string.Equals(StatusText.Text, previousMessage, StringComparison.Ordinal))
+            string.Equals(ColorEmojiText.GetSourceText(StatusText), previousMessage, StringComparison.Ordinal))
         {
             CancelStatusSuccess();
             _statusErrorActive = false;

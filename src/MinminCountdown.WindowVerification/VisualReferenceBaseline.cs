@@ -13,7 +13,7 @@ namespace MinminCountdown;
 internal static class VisualReferenceBaseline
 {
     // 主窗与悬浮窗共用一个版本号；编号跨分支全局分配，换号用 tools/Set-CountdownBaselineVersion.ps1。
-    public const string Version = "2026-12-17-v105";
+    public const string Version = "2026-12-18-v106";
 
     private const string SourceRootVariable = "MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT";
     private const string SourceAggregateAlgorithm =
@@ -69,6 +69,7 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown.Core/SettingsModels.cs",
             "src/MinminCountdown/App.xaml",
             "src/MinminCountdown/ApplicationTheme.cs",
+            "src/MinminCountdown/ColorEmojiRendering.cs",
             "src/MinminCountdown/DeleteUndoOffer.cs",
             "src/MinminCountdown/MainWindow.xaml",
             "src/MinminCountdown/MainWindow.xaml.cs",
@@ -933,6 +934,7 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown.Core/NoteOrdering.cs",
             "src/MinminCountdown/App.xaml",
             "src/MinminCountdown/ApplicationTheme.cs",
+            "src/MinminCountdown/ColorEmojiRendering.cs",
             "src/MinminCountdown/DeleteUndoOffer.cs",
             "src/MinminCountdown/FloatingBottomStatus.cs",
             "src/MinminCountdown/FloatingCoastLight.cs",

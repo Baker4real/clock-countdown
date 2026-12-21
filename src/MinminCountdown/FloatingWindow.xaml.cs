@@ -1724,7 +1724,7 @@ public sealed partial class FloatingWindow : Window
         var shouldShow = !string.IsNullOrEmpty(summary);
         var nextText = shouldShow ? summary! : string.Empty;
         if (wasVisible == shouldShow &&
-            string.Equals(FloatingFilterSummaryText.Text, nextText, StringComparison.Ordinal))
+            string.Equals(ColorEmojiText.GetSourceText(FloatingFilterSummaryText), nextText, StringComparison.Ordinal))
         {
             if (forceArrangeFooter)
             {
@@ -1736,7 +1736,7 @@ public sealed partial class FloatingWindow : Window
 
         if (shouldShow)
         {
-            FloatingFilterSummaryText.Text = summary!;
+            ColorEmojiText.SetText(FloatingFilterSummaryText, summary!);
             FloatingFilterSummaryClearButton.ToolTip = $"当前筛选：{summary}（点击清除当前页筛选）";
             AutomationProperties.SetName(
                 FloatingFilterSummaryClearButton,
@@ -1748,7 +1748,7 @@ public sealed partial class FloatingWindow : Window
         }
         else
         {
-            FloatingFilterSummaryText.Text = string.Empty;
+            ColorEmojiText.SetText(FloatingFilterSummaryText, string.Empty);
             FloatingFilterSummaryClearButton.ToolTip = null;
             AutomationProperties.SetName(FloatingFilterSummaryClearButton, string.Empty);
             FloatingFilterSummaryClearButton.Visibility = Visibility.Collapsed;
@@ -1890,8 +1890,8 @@ public sealed partial class FloatingWindow : Window
     {
         if (change.Current is { Surface: WorkspaceUndoSurface.Floating } offer)
         {
-            FloatingDeleteUndoText.Text = offer.Payload.OfferedMessage;
-            FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
+            ColorEmojiText.SetText(FloatingDeleteUndoText, offer.Payload.OfferedMessage);
+            FloatingDeleteUndoText.ToolTip = offer.Payload.OfferedMessage;
             AutomationProperties.SetName(
                 FloatingDeleteUndoButton,
                 offer.Payload.AccessibleName);
@@ -1910,7 +1910,7 @@ public sealed partial class FloatingWindow : Window
         }
 
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
-        FloatingDeleteUndoText.Text = string.Empty;
+        ColorEmojiText.SetText(FloatingDeleteUndoText, string.Empty);
         FloatingDeleteUndoText.ToolTip = null;
         ArrangeNotesCommandAreaLayout();
     }
@@ -1933,15 +1933,16 @@ public sealed partial class FloatingWindow : Window
             var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Floating);
             if (!result.Succeeded)
             {
-                FloatingDeleteUndoText.Text = $"撤销失败：{result.Error}";
-                FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
+                var errorMessage = $"撤销失败：{result.Error}";
+                ColorEmojiText.SetText(FloatingDeleteUndoText, errorMessage);
+                FloatingDeleteUndoText.ToolTip = errorMessage;
                 FloatingDeleteUndoLine.Visibility = Visibility.Visible;
                 ArrangeNotesCommandAreaLayout();
                 return;
             }
 
-            FloatingDeleteUndoText.Text = offer.Payload.RestoredMessage;
-            FloatingDeleteUndoText.ToolTip = FloatingDeleteUndoText.Text;
+            ColorEmojiText.SetText(FloatingDeleteUndoText, offer.Payload.RestoredMessage);
+            FloatingDeleteUndoText.ToolTip = offer.Payload.RestoredMessage;
             ArrangeNotesCommandAreaLayout();
         }
         finally
@@ -1960,7 +1961,7 @@ public sealed partial class FloatingWindow : Window
         _desktopWorkspace.DismissUndo(WorkspaceUndoSurface.Floating);
         FloatingDeleteUndoButton.Visibility = Visibility.Collapsed;
         FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
-        FloatingDeleteUndoText.Text = string.Empty;
+        ColorEmojiText.SetText(FloatingDeleteUndoText, string.Empty);
         FloatingDeleteUndoText.ToolTip = null;
         ArrangeNotesCommandAreaLayout();
     }

@@ -140,7 +140,7 @@ intent: 固化单一日间「暮蓝金霞」方向的视觉、组件、跨窗映
 
 ## 3. 排版规则
 
-- 中文 UI 使用 `UiFontFamily`，按序 fallback：`Microsoft YaHei UI` → `Microsoft YaHei` → `DengXian` → `Segoe UI` → `Arial` → `sans-serif`。手写体装饰文案使用 `HandwrittenDecoFontFamily`，在手写字族之后复用同一尾部回退链；渲染不得依赖 webfont 或联网字体。
+- 中文 UI 使用 `UiFontFamily`，按序 fallback：`Microsoft YaHei UI` → `Microsoft YaHei` → `DengXian` → `Segoe UI` → `Arial` → `sans-serif`。手写体装饰文案使用 `HandwrittenDecoFontFamily`，在手写字族之后复用同一尾部回退链；渲染不得依赖 webfont 或联网字体。用户输入与展示的彩色 Emoji 与彩色符号（如 `🌸`、`🎉`、`❤️`、`⭐`、`1️⃣`、ZWJ 与肤色变体等）经 Windows 原生 DirectWrite / Direct2D 彩色字体管线按原色呈现（输入槽保留原生 `TextBox` 与输入法合成，展示面保持透明/渐变底与完整可访问名），UI 装饰/图标与 `♡`、`✓`、`✕`、`→` 或显式 `U+FE0E` 文本变体保持暮蓝金霞单色。
 - 数字使用表格数字（`Typography.NumeralAlignment=Tabular`）并保持半角；中西文与数字之间留自然空格。剩余时间、北京时间、截止时刻、月薪、今日已赚与数量文字均表格对齐；月薪与今日已赚使用同一套本地数字格式（N2，当前区域千位分隔 + 两位小数）。
 - 表格数字专用字族例外（#148/#197）：数字色块数值和日期印记的数字统一使用 `NumeralFontFamily`（`Bahnschrift SemiCondensed` → `Bahnschrift` → `Microsoft YaHei UI` → `Microsoft YaHei` → `DengXian` → `Segoe UI` → `Arial` → `sans-serif`）并保持表格对齐；其余界面文字继续使用 `UiFontFamily`，单位字不使用该例外。
 - 中文截止与日期在数字与「月」「日」之间留空格（如 `7 月 15 日 18:00`），两窗同一格式；本合同由倒计时截止行先行消费，便签日期由便签列表票消费同一格式（#153：日期选择器选中日期文本 `yyyy 年 M 月 d 日` 与便签列表组头、提醒摘要同套空格）。
@@ -672,7 +672,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 多文件发布下 `executable.sha256` 只绑定实际生成基线的 apphost `window-verification/MinminCountdown.WindowVerification.exe`，钉不住 runner 内嵌的 `MinminCountdown.dll`；GeometryPreflight 另行显式绑定并证明候选 `$AppPath` 产品 DLL。像素语义以本版 PNG 为准，不改该弱绑定算法，也不把 runner 哈希混入产品 payload aggregate。主窗口与本节共用这一条口径，不再各写一套。
 
-现役五帧与场景对应（v105 基线 `assets/ui-references/floating-window/520x390/2026-12-17-v105/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
+现役五帧与场景对应（v106 基线 `assets/ui-references/floating-window/520x390/2026-12-18-v106/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
 
 | 帧 | 证明的场景 |
 | --- | --- |
@@ -827,16 +827,18 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 历史状态（2026-12-16，PRD #377 双轴代码审查修复重拍 / #410，**2026-12-16-v103**，提交 `ca9420aa`）：在 `v102` 基础上落地独立双轴代码审查修复（`App.xaml.cs` `SharedWindowIcon.TryLoad` 图标读取/解码异常降级与流释放、`MainWindow.xaml.cs` `Closed` 清空 `_lastNotesFocus`/`_focusBeforeHide`、`DESIGN.md` 清理旧暖粉描述并修正 01–38 稿号分组表），CleanR2R Build `20261216T213454986-bc276151` 与 BaselineGenerate `20261216T213642524-776f1486` 退出 0，主窗聚合 `C3843D3AAC31747FC3B28863264E95E4F4B54003D1B1BDFFB9AEEDD08FCB0C39`、悬浮窗聚合 `D7CE52149E9580EC966D8EC94CFB1871736B5C225988D1D30AAF0AC7674C1FFE`、验证程序 `F447AA951C9B04859C8C11ADE33293F93B87733DDBE015D3CFB8D16EF9B249E3`，与 `v102` 14/14 帧逐字节一致。
 
-当前状态（2026-12-17，`/retro` 全量无头 UIA `GetLabeledBy()` 标签 peer 物化与静态防线零像素差重拍，**2026-12-17-v105**）：在 `v104` 基础上补齐 `ExtendedNumericInputsScenario.cs` 与 `ReminderRulesFixedIntervalScenario.cs` 两处潜在无头 `GetLabeledBy()` 前的 `FrameworkElementAutomationPeer.CreatePeerForElement(...)` 显式物化，并在 `tools/Test-CountdownTooling.ps1` 增加 `validation:labeled-by-peer-materialized` 与 `ci:display-before-geometry` 静态守卫；于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261217T210736440-ff540c32` 与 BaselineGenerate `20261217T210923936-28697148` 生成 `2026-12-17-v105` 并自动移除工作树中的上一版 `2026-12-17-v104`。
+历史状态（2026-12-17，`/retro` 全量无头 UIA `GetLabeledBy()` 标签 peer 物化与静态防线零像素差重拍，**2026-12-17-v105**，提交 `69da406`）：在 `v104` 基础上补齐 `ExtendedNumericInputsScenario.cs` 与 `ReminderRulesFixedIntervalScenario.cs` 两处潜在无头 `GetLabeledBy()` 前的 `FrameworkElementAutomationPeer.CreatePeerForElement(...)` 显式物化，并在 `tools/Test-CountdownTooling.ps1` 增加 `validation:labeled-by-peer-materialized` 与 `ci:display-before-geometry` 静态守卫；CleanR2R Build `20261217T210736440-ff540c32` 与 BaselineGenerate `20261217T210923936-28697148` 退出 0，主窗聚合 `C3843D3AAC31747FC3B28863264E95E4F4B54003D1B1BDFFB9AEEDD08FCB0C39`、悬浮窗聚合 `D7CE52149E9580EC966D8EC94CFB1871736B5C225988D1D30AAF0AC7674C1FFE`、验证程序 `DC5DD7B3197AFE4AB619C9E5C36FA1184EEFF9BBD01937D745A7C0CDBC067DB2`，与 `v104` 14/14 帧逐字节一致。
 
-- 管理窗口 29 项 `sourceBinding.aggregateSha256` 为 `C3843D3AAC31747FC3B28863264E95E4F4B54003D1B1BDFFB9AEEDD08FCB0C39`（`manifest.json` SHA-256 `33AB0B57530F4CFFCFD74A220D1EDD38660F68E3681AD759700298FBD0CD422A`），悬浮窗 39 项为 `D7CE52149E9580EC966D8EC94CFB1871736B5C225988D1D30AAF0AC7674C1FFE`（`manifest.json` SHA-256 `3B5F8BBAAADF53D31D8D592AE47695AD45F80BC40421AF0DAD68C0263B2B7E45`）。两份清单均绑定同一实际验证程序 `DC5DD7B3197AFE4AB619C9E5C36FA1184EEFF9BBD01937D745A7C0CDBC067DB2`，候选产品 DLL SHA-256 保持 `C03BA6CEB28A0505098A0BF46DD56750FCA416301018C08D2605522DAB357988` 不变（发布载荷 `app/published-payload.json` 聚合哈希保持 `C6ED8E15C30A6340A1339A89DA958C9EE1AAA2FBB9E5FC0BB09E682923561F25` 不变）。
-- 用 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-17-v104 -To 2026-12-17-v105` 逐帧比对：双窗源码绑定聚合与全部 14 帧 PNG（主窗 9/9 + 悬浮窗 5/5）及状态指纹 100% 逐字节完全一致，仅更新验证 runner `executable.sha256`。旧 `v101` 留存于 `0351b9e`，`v102` 留存于 `24299e4b`，`v103` 留存于 `ca9420aa`，`v104` 留存于 `9313f81` / `eeabba4`。
+当前状态（2026-12-18，全应用 DirectWrite / Direct2D 彩色 Emoji 原色渲染与零像素差重拍，**2026-12-18-v106**）：新增 `src/MinminCountdown/ColorEmojiRendering.cs` 并在全应用 `TextBox`（原生输入法/选区/高对比度）、倒计时/便签/标签/筛选/悬浮窗/提醒中心/确认框/ToolTip 与 `UiAccessibility.Announce` 接入 Windows 原生 DirectWrite / Direct2D 彩色字体管线（含 COLRv1 渐变、ZWJ、肤色、键帽、`U+FE0F` 变体与安全截断，无彩色 Emoji 时走零开销快路径且保持 `♡` / `✓` / `✕` / `→` / `U+FE0E` 单色），同时新增独立窗口验收事实 `ColorEmojiRenderingAcrossInputsAndDisplays`；于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261218T221801100-681bc67e` 与 BaselineGenerate `20261218T222012056-d6135bf8` 生成 `2026-12-18-v106` 并自动移除工作树中的上一版 `2026-12-17-v105`。
 
-1. #189 的 WPF 改版使用纯日间 **v105** 真实渲染系列，版本目录为 `2026-12-17-v105`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+- 管理窗口 30 项 `sourceBinding.aggregateSha256` 为 `28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84`（`manifest.json` SHA-256 `285F55B4F64E4FF4647FB6B896097BB0AAB8A4BB4A3BF704B01BF3B4C663DD4F`），悬浮窗 40 项为 `9ADFD5C4D669A11E2C159B1D738500D57DB3DF12B2D13D8119AC39EC09CD14E2`（`manifest.json` SHA-256 `6856104686898AA282083090B915A000585AE92DF5DEAAE271BDA4F7EF0783EB`）。两份清单均绑定同一实际验证程序 `06CD06C13038F1EEFD1F5CB7CC97AACB852FFBACAF43A1A5948FFF5281A234D7`，候选产品 DLL SHA-256 为 `4D06231FD2087D85E56755DF5C5A3CA2CE56CD7AD9072DAB949991610CC124DA`，发布载荷 `app/published-payload.json` 聚合哈希为 `255198A6AF49F0CC556ADEB24BDC3E4ACFB26A1AFA08CB5DF2327AAC7052FCA5`。
+- 用 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-17-v105 -To 2026-12-18-v106` 逐帧比对：全部 14 帧 PNG（主窗 9/9 + 悬浮窗 5/5）及状态指纹 100% 逐字节完全一致（零像素回归），仅更新双窗源码绑定聚合与验证 runner `executable.sha256`。旧 `v101` 留存于 `0351b9e`，`v102` 留存于 `24299e4b`，`v103` 留存于 `ca9420aa`，`v104` 留存于 `9313f81` / `eeabba4`，`v105` 留存于 `69da406`。
 
-2. v105 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-17-v105/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
-3. v105 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
-4. #268 起工作树只保留现役版本（当前 v105）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v105，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
+1. #189 的 WPF 改版使用纯日间 **v106** 真实渲染系列，版本目录为 `2026-12-18-v106`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+
+2. v106 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-18-v106/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
+3. v106 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
+4. #268 起工作树只保留现役版本（当前 v106）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v106，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
 5. 旧设置中的 `Auto` / `Night` 偏好一律按日间解释，不报错、不丢数据、不回写强制修改。
 
 ## 12. 假设与已裁决项

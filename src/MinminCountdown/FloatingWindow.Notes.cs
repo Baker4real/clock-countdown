@@ -1004,52 +1004,14 @@ public sealed partial class FloatingWindow
     private static void PopulateNoteBodyInlines(TextBlock target, string text, string? searchTerm)
     {
         // #388：仅标出忽略大小写命中的正文片段（淡金底/高对比系统高亮），不改变整条卡片底色与边框；
-        // 可访问名称始终保持完整原文。
+        // 可访问名称始终保持完整原文，同时在正文与命中片段中保留彩色 Emoji 原色渲染。
         AutomationProperties.SetName(target, text);
-        var needle = searchTerm?.Trim() ?? string.Empty;
-        if (needle.Length == 0 || text.Length == 0)
-        {
-            target.Text = text;
-            return;
-        }
-
-        var compareInfo = CultureInfo.CurrentCulture.CompareInfo;
-        var needleSpan = needle.AsSpan();
-        var cursor = 0;
-        var relativeMatch = compareInfo.IndexOf(text.AsSpan(), needleSpan, CompareOptions.IgnoreCase, out var matchLength);
-        if (relativeMatch < 0 || matchLength <= 0)
-        {
-            target.Text = text;
-            return;
-        }
-
-        target.Inlines.Clear();
-        while (relativeMatch >= 0 && matchLength > 0)
-        {
-            var matchIndex = cursor + relativeMatch;
-            if (matchIndex > cursor)
-            {
-                target.Inlines.Add(new Run(text.Substring(cursor, matchIndex - cursor)));
-            }
-
-            var hit = new Run(text.Substring(matchIndex, matchLength));
-            hit.SetResourceReference(TextElement.BackgroundProperty, "FloatingNoteMatchBackgroundBrush");
-            hit.SetResourceReference(TextElement.ForegroundProperty, "FloatingNoteMatchForegroundBrush");
-            target.Inlines.Add(hit);
-
-            cursor = matchIndex + matchLength;
-            if (cursor >= text.Length)
-            {
-                break;
-            }
-
-            relativeMatch = compareInfo.IndexOf(text.AsSpan(cursor), needleSpan, CompareOptions.IgnoreCase, out matchLength);
-        }
-
-        if (cursor < text.Length)
-        {
-            target.Inlines.Add(new Run(text.Substring(cursor)));
-        }
+        ColorEmojiText.SetHighlightedText(
+            target,
+            text,
+            searchTerm,
+            "FloatingNoteMatchBackgroundBrush",
+            "FloatingNoteMatchForegroundBrush");
     }
 
     private static DateTime? CalendarIndexDate(NoteRecord note)

@@ -82,7 +82,7 @@ internal static class UiAccessibility
     public static void Announce(TextBlock target, string text, Action<TextBlock>? afterText = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (string.Equals(target.Text, text, StringComparison.Ordinal))
+        if (string.Equals(ColorEmojiText.GetSourceText(target), text, StringComparison.Ordinal))
         {
             if (!string.Equals(AutomationProperties.GetName(target), text, StringComparison.Ordinal))
             {
@@ -97,7 +97,15 @@ internal static class UiAccessibility
             return;
         }
 
-        target.Text = text;
+        if (ColorEmojiEngine.MayContainColorEmoji(text))
+        {
+            ColorEmojiText.SetText(target, text);
+        }
+        else
+        {
+            ColorEmojiText.ResetToPlainText(target, text);
+            target.Text = text;
+        }
         AutomationProperties.SetName(target, text);
         afterText?.Invoke(target);
         RaiseLiveRegionChanged(target);
@@ -981,11 +989,11 @@ internal static class SharedTagChip
             // 单枚仍不折字，长标签省略并保留全文 ToolTip；集合由 WrapPanel 折行。
             var text = new TextBlock
             {
-                Text = $"# {tag.Name}",
                 FontSize = (double)scope.FindResource("TypeCaptionFontSize"),
                 TextWrapping = TextWrapping.NoWrap,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
+            ColorEmojiText.SetText(text, $"# {tag.Name}");
             text.SetResourceReference(TextBlock.ForegroundProperty, "TagChipTextBrush");
             var chip = new Border
             {
@@ -1309,11 +1317,12 @@ internal sealed class TagSelector : Grid
                 var swatch = TagColorSwatch.Create(this, tag, "TagSelectorColorSwatch");
                 swatch.Margin = new Thickness(0, 0, 6, 0);
                 content.Children.Add(swatch);
-                content.Children.Add(new TextBlock
+                var tagNameText = new TextBlock
                 {
-                    Text = tag.Name,
                     VerticalAlignment = VerticalAlignment.Center
-                });
+                };
+                ColorEmojiText.SetText(tagNameText, tag.Name);
+                content.Children.Add(tagNameText);
                 var checkBox = UiAccessibility.Name(
                     new CheckBox
                     {
@@ -1376,11 +1385,11 @@ internal sealed class TagSelector : Grid
         };
         if (text.Length > 18)
         {
-            text = text[..15] + "…";
+            text = ColorEmojiText.TruncateSafe(text, 16);
         }
 
         var fullSelection = string.Join("、", names);
-        _triggerText.Text = text;
+        ColorEmojiText.SetText(_triggerText, text);
         _trigger.ToolTip = names.Length == 0 ? "选择标签" : $"已选标签：{fullSelection}";
         UiAccessibility.Name(_trigger, names.Length == 0 ? "选择标签" : $"已选标签：{fullSelection}");
     }
@@ -2688,11 +2697,11 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new TextBlock
         {
-            Text = title,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
         heading.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowTitleFontSize");
+        ColorEmojiText.SetText(heading, title);
         AutomationProperties.SetAutomationId(heading, "ConfirmationHeading");
         _semanticIcon = CreateSemanticIcon(_dangerConfirmation);
         var headingRow = new Grid();
@@ -2703,13 +2712,13 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
         headingRow.Children.Add(heading);
         var body = new TextBlock
         {
-            Text = message,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0),
             Padding = new Thickness(0, 0, 0, 2),
             LineHeight = 24,
             VerticalAlignment = VerticalAlignment.Top
         };
+        ColorEmojiText.SetText(body, message);
         body.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush");
         BodyText = body;
         AutomationProperties.SetAutomationId(body, "ConfirmationBody");

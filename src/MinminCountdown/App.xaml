@@ -563,6 +563,7 @@
       <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}" />
       <Setter Property="CaretBrush" Value="{DynamicResource ActiveBrush}" />
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="focus:ColorEmojiTextBoxBehavior.IsEnabled" Value="True" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="{x:Type TextBox}">
@@ -1576,7 +1577,7 @@
                     Padding="{TemplateBinding Padding}"
                     CornerRadius="{DynamicResource RadiusChip}">
               <TextBlock x:Name="Content"
-                         Text="{TemplateBinding Content}"
+                         focus:ColorEmojiText.Content="{TemplateBinding Content}"
                          Foreground="{TemplateBinding Foreground}"
                          TextWrapping="Wrap" />
             </Border>

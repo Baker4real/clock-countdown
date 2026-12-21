@@ -244,12 +244,12 @@ public sealed partial class FloatingWindow
 
         var name = new TextBlock
         {
-            Text = row.Name,
             Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Center,
             FontSize = (double)FindResource("TypeCaptionFontSize"),
             TextTrimming = TextTrimming.CharacterEllipsis
         };
+        ColorEmojiText.SetText(name, row.Name);
         name.SetResourceReference(TextBlock.ForegroundProperty, ActiveTheme.TextBrushKey);
         var remainingBlocks = BuildRemainingBlocks(
             row.Remaining,

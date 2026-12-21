@@ -396,7 +396,8 @@ internal static class Program
             [DuskFactName] = false,
             [CrossWindowVisualParityScenario.FactName] = false,
             [CrossDpiScreenReaderAndHighContrastScenario.FactName] = false,
-            [MotionInterruptionReducedMotionAndIdleGateScenario.FactName] = false
+            [MotionInterruptionReducedMotionAndIdleGateScenario.FactName] = false,
+            [ColorEmojiRenderingScenario.FactName] = false
         };
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
@@ -838,6 +839,10 @@ internal static class Program
                 MotionInterruptionReducedMotionAndIdleGateScenario.FactName,
                 MotionInterruptionReducedMotionAndIdleGateScenario.FactMeaning,
                 () => MotionInterruptionReducedMotionAndIdleGateScenario.Run(theme));
+            RunFact(
+                ColorEmojiRenderingScenario.FactName,
+                ColorEmojiRenderingScenario.FactMeaning,
+                () => ColorEmojiRenderingScenario.Run(theme));
         }
         catch (Exception exception)
         {

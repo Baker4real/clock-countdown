@@ -574,10 +574,11 @@ public sealed partial class FloatingWindow
         map.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "PlatformIndigoBrush");
         var name = new TextBlock
         {
-            Text = row.Name, Margin = new Thickness(31, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(31, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center,
             FontSize = (double)FindResource("TypeBodyFontSize"), FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = row.Name
         };
+        ColorEmojiText.SetText(name, row.Name);
         name.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
         var remaining = BuildRemainingBlocks(row.Remaining, isPrimary: false, coast: true);
         _countdownRemainingBlocks[row.Key] = remaining;
@@ -629,14 +630,22 @@ public sealed partial class FloatingWindow
         var deadline = CountdownRowDeadline(row);
         foreach (var part in new[] { row.Name, " · ", deadline })
         {
+            var isTitlePart = heading.Children.Count == 0;
             var label = new TextBlock
             {
-                Text = part,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = (double)FindResource("TypeBodyFontSize"),
                 FontWeight = FontWeights.SemiBold
             };
-            if (_personal && heading.Children.Count == 0)
+            if (isTitlePart)
+            {
+                ColorEmojiText.SetText(label, part);
+            }
+            else
+            {
+                label.Text = part;
+            }
+            if (_personal && isTitlePart)
             {
                 label.MaxWidth = 210;
                 label.TextTrimming = TextTrimming.CharacterEllipsis;

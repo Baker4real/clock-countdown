@@ -535,7 +535,6 @@ internal sealed class ReminderCenterWindow : Window
         sourceRow.Children.Add(pendingBadge);
         var body = new TextBlock
         {
-            Text = item.Source.DisplayText,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 5, 0, 0),
             LineHeight = CollapsedTitleLineHeight,
@@ -546,6 +545,7 @@ internal sealed class ReminderCenterWindow : Window
         };
         body.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowSectionFontSize");
         body.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+        ColorEmojiText.SetText(body, item.Source.DisplayText);
         // #321：超过两行的标题以两行省略号收起，并仅在真实溢出时挂载可键盘到达的展开/收起按钮。
         var titleDisclosure = new Button
         {
@@ -2337,7 +2337,6 @@ internal sealed class ReminderCenterWindow : Window
     {
         var probe = new TextBlock
         {
-            Text = body.Text,
             FontFamily = body.FontFamily,
             FontSize = body.FontSize,
             FontWeight = body.FontWeight,
@@ -2349,6 +2348,7 @@ internal sealed class ReminderCenterWindow : Window
             TextTrimming = TextTrimming.None,
             FlowDirection = body.FlowDirection
         };
+        ColorEmojiText.SetText(probe, ColorEmojiText.GetSourceText(body));
         TextOptions.SetTextFormattingMode(probe, TextOptions.GetTextFormattingMode(body));
         TextOptions.SetTextRenderingMode(probe, TextOptions.GetTextRenderingMode(body));
         probe.Measure(new Size(width, double.PositiveInfinity));

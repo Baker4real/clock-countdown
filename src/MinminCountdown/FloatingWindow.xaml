@@ -364,7 +364,7 @@
                     Style="{DynamicResource SecondaryButton}">
               <Button.ContentTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding}"
+                  <TextBlock local:ColorEmojiText.Text="{Binding}"
                              FontSize="{DynamicResource TypeCaptionFontSize}"
                              TextTrimming="CharacterEllipsis" />
                 </DataTemplate>

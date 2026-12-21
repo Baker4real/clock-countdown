@@ -541,10 +541,10 @@ $currentRestoreFingerprint = Get-CountdownRestoreFingerprint -RepositoryRoot $PS
 $allAssetsRestored = $Incremental -and
     (Test-Path -LiteralPath $restoreStatePath -PathType Leaf) -and
     ([System.IO.File]::ReadAllText($restoreStatePath, [System.Text.Encoding]::UTF8).Trim() -ceq $currentRestoreFingerprint) -and
-    (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown.Core\obj\project.assets.json') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\obj\project.assets.json') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown.Verification\obj\project.assets.json') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification\obj\project.assets.json') -PathType Leaf)
+    (Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path $PSScriptRoot 'src\MinminCountdown.Core\obj\project.assets.json')) -and
+    (Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path $PSScriptRoot 'src\MinminCountdown\obj\project.assets.json')) -and
+    (Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path $PSScriptRoot 'src\MinminCountdown.Verification\obj\project.assets.json')) -and
+    (Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification\obj\project.assets.json'))
 
 if (-not $allAssetsRestored) {
     & $dotnet restore $applicationProject -r win-x64 -p:SelfContained=true -p:PublishSingleFile=false -p:PublishReadyToRun=true -nologo -v quiet

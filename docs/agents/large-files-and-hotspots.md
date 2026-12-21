@@ -21,6 +21,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/MainWindow.xaml.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/MainWindow.xaml.cs` |
 | `src/MinminCountdown/App.xaml` | `rg -n 'x:Key="|TargetType=' src/MinminCountdown/App.xaml` |
 | `src/MinminCountdown/ApplicationTheme.cs` | `rg -n 'Token\(|ComponentAliases|WriteMainActionGradients' src/MinminCountdown/ApplicationTheme.cs` |
+| `src/MinminCountdown/ColorEmojiRendering.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+|readonly\s+)?(class|record|struct)\s+|^\s*(public|internal)\s+' src/MinminCountdown/ColorEmojiRendering.cs` |
 | `src/MinminCountdown/UiControls.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+|readonly\s+)?(class|enum|struct)\s+|^\s*(public|internal)\s+' src/MinminCountdown/UiControls.cs`（同文件末尾合放 `IconGeometries` 与 `SpacingTokens`，无独立 `IconGeometries.cs`） |
 | `src/MinminCountdown/ReminderWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderWindow.cs` |
 | `src/MinminCountdown/ReminderRulesEditorWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderRulesEditorWindow.cs` |
@@ -74,11 +75,11 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 规划或修改任一窗口（含提醒中心、规则编辑器、确认框等次级窗口）的配色、圆角、间距或共享控件前，先核对以下四处跨文件耦合契约：
 
-- **双窗基线源码绑定（`src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs`）**：`Main.CanonicalSourcePaths` 与 `Floating.CanonicalSourcePaths` 同时绑定 `src/MinminCountdown/App.xaml`、`src/MinminCountdown/ApplicationTheme.cs` 与 `src/MinminCountdown/UiControls.cs`。即使改动仅面向次级窗口，触及上述任一共享文件都会使双窗 14 帧基线 `sourceBinding` 失配（`CSharp` 阶段返回退出码 `75`），拆票与收尾须包含官方 `BaselineGenerate` 换版步骤。
+- **双窗基线源码绑定（`src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs`）**：`Main.CanonicalSourcePaths` 与 `Floating.CanonicalSourcePaths` 同时绑定 `src/MinminCountdown/App.xaml`、`src/MinminCountdown/ApplicationTheme.cs`、`src/MinminCountdown/ColorEmojiRendering.cs` 与 `src/MinminCountdown/UiControls.cs`。即使改动仅面向次级窗口，触及上述任一共享文件都会使双窗 14 帧基线 `sourceBinding` 失配（`CSharp` 阶段返回退出码 `75`），拆票与收尾须包含官方 `BaselineGenerate` 换版步骤及 `docs/evidence/` 现役源绑定同步（由 Tooling `visual-baseline:evidence-bindings` 校验）。
 - **动态间距覆写探针（`src/MinminCountdown.WindowVerification/SpacingTokenWiringScenario.cs`）**：`SpacingTokensWiredAcrossWindows` 在运行态临时覆写 `SpacingUnit`、`SpacingFieldRow`、`SpacingBlockGap`、`SpacingCardPadding`，断言管理窗口、悬浮窗、提醒中心、规则编辑器与 `TagSelector` 的绑定边距同步变化，并显式校验不随 token 变化的排除字面量（如提醒中心根与顶栏 `14` DIP）。调整既有间距前先核对该探针列表，保持共享 token 绑定不断裂。
 - **共享表面圆角探针（`src/MinminCountdown.WindowVerification/ValidationExercises.LayoutProbes.cs`）**：`SharedSurfaceRadii` 按 `Section`（`RadiusOverlay` `12`）、`Card`（`RadiusCard` `8`）、`WindowShell`（`0`）、`Control`（`RadiusControl` `9`）、`Chip`（`RadiusChip` `5`）对管理窗口、悬浮窗、提醒中心与规则编辑器取样；升级卡片或区块圆角等级时同步更新对应取样角色。
 - **配色表同值与漂移门禁（`tools/Test-DesignTokenDrift.ps1`）**：`ApplicationTheme.Tokens` 新增或改色须采用独立 ARGB 色值（不扩充 `DESIGN.md` §13.1 同值 alias 白名单）并同步 §13.4 对比度表，`src/MinminCountdown/App.xaml` 不写入 `<Color>` 或字面色值。
-- **验证类按名取控件上限冻结（`tools/Countdown.SuiteStages.psm1` 与 `tools/Test-CountdownTooling.ps1`）**：`ValidationExercises.*.cs`（上限 `204`）与 `ValidationReport.*.cs`（上限 `340`）中的 `.FindName("...")` / `Required<T>(..., "...")` 存量只减不增，已在套件启动毫秒级预检与 `Tooling` 双重拦截；新增窗口或模板部件断言一律写入对应窗口的 `*Scenario*.cs` 分部文件。
+- **验证类按名取控件上限冻结（`tools/Countdown.SuiteStages.psm1` 与 `tools/Test-CountdownTooling.ps1`）**：`ValidationExercises.*.cs`（上限 `204`）与 `ValidationReport.*.cs`（上限 `334`）中的 `.FindName("...")` / `Required<T>(..., "...")` 存量只减不增，已在套件启动毫秒级预检与 `Tooling` 双重拦截；新增窗口或模板部件断言一律写入对应窗口的 `*Scenario*.cs` 分部文件。
 
 ## 4. 大 diff 按文件与符号有界评审
 

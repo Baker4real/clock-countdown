@@ -228,4 +228,51 @@ function Get-CountdownSafeDeleteCheck {
     return [pscustomobject]$result
 }
 
-Export-ModuleMember -Function Resolve-CountdownBuildDotnet,Get-CountdownBuildSdkRequirement,Get-CountdownDotnetSdkVersion,Test-CountdownSdkVersionMatch,Get-CountdownBuildPaths,Get-CountdownBuildSourceCommit,Read-CountdownSafeDeletePolicy,Get-CountdownSafeDeleteCheck
+function Test-CountdownProjectAssetsJsonHasRid {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$JsonText,
+        [string]$RuntimeIdentifier = 'win-x64'
+    )
+
+    if ([string]::IsNullOrWhiteSpace($JsonText)) {
+        return $false
+    }
+    try {
+        $document = $JsonText | ConvertFrom-Json -Depth 12
+        if ($null -eq $document -or $null -eq $document.targets) {
+            return $false
+        }
+        $suffix = '/' + $RuntimeIdentifier
+        foreach ($prop in $document.targets.PSObject.Properties) {
+            if ($prop.Name.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                return $true
+            }
+        }
+        return $false
+    }
+    catch {
+        return $false
+    }
+}
+
+function Test-CountdownProjectAssetsHasRid {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$AssetsPath,
+        [string]$RuntimeIdentifier = 'win-x64'
+    )
+
+    if (-not (Test-Path -LiteralPath $AssetsPath -PathType Leaf)) {
+        return $false
+    }
+    try {
+        $jsonText = [System.IO.File]::ReadAllText($AssetsPath, [System.Text.Encoding]::UTF8)
+        return Test-CountdownProjectAssetsJsonHasRid -JsonText $jsonText -RuntimeIdentifier $RuntimeIdentifier
+    }
+    catch {
+        return $false
+    }
+}
+
+Export-ModuleMember -Function Resolve-CountdownBuildDotnet,Get-CountdownBuildSdkRequirement,Get-CountdownDotnetSdkVersion,Test-CountdownSdkVersionMatch,Get-CountdownBuildPaths,Get-CountdownBuildSourceCommit,Read-CountdownSafeDeletePolicy,Get-CountdownSafeDeleteCheck,Test-CountdownProjectAssetsJsonHasRid,Test-CountdownProjectAssetsHasRid

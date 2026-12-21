@@ -492,6 +492,210 @@ foreach ($anchor in $designAnchors.GetEnumerator()) {
 $designAnchorDetail = if ($designAnchorFailures.Count -eq 0) { "DESIGN.md $($designAnchors.Count) 处锚点指向 $($visualBaseline.Version)，留存规则不依赖旧目录" } else { $designAnchorFailures -join ' | ' }
 Add-ToolingCheck -Name 'visual-baseline:design-anchors' -Passed ($designAnchorFailures.Count -eq 0) -Detail $designAnchorDetail
 
+# 换正式视觉基线删旧版 vNN 目录时，docs:local-links 默认按 Git Index 检查，未暂存前会放过工作树中仍指向旧基线的
+# docs/evidence 现役源绑定（2026-12-02 v96 与 2026-12-21 v106 均在推送后 CI Step 5 才报 MissingEvidence）。
+# 此处直接按工作树校验 publication-evidence.json 登记根及其 source_binding 指向的 current_source_bindings，在 git add 前拦截漂移。
+function Get-CountdownLfUtf8Sha256 {
+    param([Parameter(Mandatory)] [string] $Text)
+    $normalized = $Text.TrimStart([char]0xFEFF) -replace "`r`n", "`n"
+    return [System.Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData(
+            [System.Text.Encoding]::UTF8.GetBytes($normalized)))
+}
+
+function Get-VisualBaselineEvidenceBindingProblems {
+    param(
+        [Parameter(Mandatory)] [string] $ExpectedVersion,
+        [Parameter(Mandatory)] [string] $MainManifestPath,
+        [Parameter(Mandatory)] [string] $MainManifestSha256,
+        [Parameter(Mandatory)] [string] $MainAggregateSha256,
+        [Parameter(Mandatory)] [string] $FloatingManifestPath,
+        [Parameter(Mandatory)] [string] $FloatingManifestSha256,
+        [Parameter(Mandatory)] [string] $FloatingAggregateSha256,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $Documents
+    )
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $bindingDocCount = 0
+    $expectedSurfaces = [ordered]@{
+        'main-window' = @{ Manifest = $MainManifestPath; ManifestSha = $MainManifestSha256.ToUpperInvariant(); AggregateSha = $MainAggregateSha256.ToUpperInvariant() }
+        'floating-window' = @{ Manifest = $FloatingManifestPath; ManifestSha = $FloatingManifestSha256.ToUpperInvariant(); AggregateSha = $FloatingAggregateSha256.ToUpperInvariant() }
+    }
+    foreach ($entry in $Documents.GetEnumerator()) {
+        $docPath = ([string]$entry.Key).Replace('\', '/')
+        $docText = [string]$entry.Value
+        $doc = $null
+        try { $doc = $docText | ConvertFrom-Json -AsHashtable -Depth 100 }
+        catch { $problems.Add("${docPath} JSON 解析失败：$($_.Exception.Message)"); continue }
+        if ($doc -isnot [System.Collections.IDictionary]) { continue }
+        if ($doc.Contains('current_source_bindings') -and $doc['current_source_bindings'] -is [System.Collections.IDictionary]) {
+            $bindingDocCount++
+            $bindings = $doc['current_source_bindings']
+            foreach ($surface in $expectedSurfaces.GetEnumerator()) {
+                if (-not $bindings.Contains($surface.Key) -or $bindings[$surface.Key] -isnot [System.Collections.IDictionary]) {
+                    $problems.Add("${docPath} 缺少 current_source_bindings.$($surface.Key)")
+                    continue
+                }
+                $actual = $bindings[$surface.Key]
+                if ([string]$actual['manifest'] -cne $surface.Value.Manifest) {
+                    $problems.Add("${docPath} current_source_bindings.$($surface.Key).manifest=$($actual['manifest'])，应为 $($surface.Value.Manifest)")
+                }
+                if (([string]$actual['manifest_sha256']).ToUpperInvariant() -cne $surface.Value.ManifestSha) {
+                    $problems.Add("${docPath} current_source_bindings.$($surface.Key).manifest_sha256 失配")
+                }
+                if (([string]$actual['aggregate_sha256']).ToUpperInvariant() -cne $surface.Value.AggregateSha) {
+                    $problems.Add("${docPath} current_source_bindings.$($surface.Key).aggregate_sha256 失配")
+                }
+            }
+            if ($doc.Contains('current_baseline_version') -and [string]$doc['current_baseline_version'] -cne $ExpectedVersion) {
+                $problems.Add("${docPath} current_baseline_version=$($doc['current_baseline_version'])，应为 $ExpectedVersion")
+            }
+        }
+        if ($doc.Contains('source_binding') -and $doc['source_binding'] -is [System.Collections.IDictionary]) {
+            $sb = $doc['source_binding']
+            if ($sb.Contains('path') -and $sb.Contains('sha256')) {
+                $docDir = [System.IO.Path]::GetDirectoryName($docPath)
+                $targetRel = if ([string]::IsNullOrEmpty($docDir)) { [string]$sb['path'] } else { "$($docDir.Replace('\','/'))/$($sb['path'])" }
+                if ($Documents.Contains($targetRel)) {
+                    $actualChildSha = Get-CountdownLfUtf8Sha256 -Text ([string]$Documents[$targetRel])
+                    if (([string]$sb['sha256']).ToUpperInvariant() -cne $actualChildSha) {
+                        $problems.Add("${docPath} source_binding.sha256 与工作树 $targetRel 不一致（actual=$actualChildSha）")
+                    }
+                }
+            }
+        }
+    }
+    if ($bindingDocCount -eq 0) {
+        $problems.Add('未在已登记发布证据根中发现任何 current_source_bindings 文档')
+    }
+    return @($problems)
+}
+
+$evidenceBindingSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+$synthMainPath = 'assets/ui-references/main-window/864x1000/2026-12-18-v106/manifest.json'
+$synthFloatPath = 'assets/ui-references/floating-window/520x390/2026-12-18-v106/manifest.json'
+$synthMainSha = 'A' * 64
+$synthMainAgg = 'B' * 64
+$synthFloatSha = 'C' * 64
+$synthFloatAgg = 'D' * 64
+$synthGoodBinding = (@{
+    current_baseline_version = '2026-12-18-v106'
+    current_source_bindings = @{
+        'main-window' = @{ manifest = $synthMainPath; manifest_sha256 = $synthMainSha; aggregate_sha256 = $synthMainAgg }
+        'floating-window' = @{ manifest = $synthFloatPath; manifest_sha256 = $synthFloatSha; aggregate_sha256 = $synthFloatAgg }
+    }
+} | ConvertTo-Json -Depth 6)
+$synthGoodBindingSha = Get-CountdownLfUtf8Sha256 -Text $synthGoodBinding
+$synthGoodParent = (@{ source_binding = @{ path = 'final-source-binding.json'; sha256 = $synthGoodBindingSha } } | ConvertTo-Json -Depth 4)
+$synthStaleVersion = $synthGoodBinding.Replace('2026-12-18-v106', '2026-12-17-v105')
+$synthStaleManifestSha = $synthGoodBinding.Replace($synthFloatSha, ('E' * 64))
+$synthStaleParent = (@{ source_binding = @{ path = 'final-source-binding.json'; sha256 = ('F' * 64) } } | ConvertTo-Json -Depth 4)
+foreach ($case in @(
+        @{ Name = 'valid'; ExpectFail = $false; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthGoodBinding; 'docs/evidence/a/acceptance-status.json' = $synthGoodParent } },
+        @{ Name = 'stale-version'; ExpectFail = $true; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthStaleVersion } },
+        @{ Name = 'stale-manifest-sha'; ExpectFail = $true; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthStaleManifestSha } },
+        @{ Name = 'stale-parent-hash'; ExpectFail = $true; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthGoodBinding; 'docs/evidence/a/acceptance-status.json' = $synthStaleParent } }
+    )) {
+    $caseProblems = @(Get-VisualBaselineEvidenceBindingProblems -ExpectedVersion '2026-12-18-v106' `
+        -MainManifestPath $synthMainPath -MainManifestSha256 $synthMainSha -MainAggregateSha256 $synthMainAgg `
+        -FloatingManifestPath $synthFloatPath -FloatingManifestSha256 $synthFloatSha -FloatingAggregateSha256 $synthFloatAgg `
+        -Documents $case.Docs)
+    if (($caseProblems.Count -gt 0) -ne $case.ExpectFail) {
+        $evidenceBindingSelfTestFailures.Add("self-test $($case.Name): expectedFail=$($case.ExpectFail), problems=$($caseProblems.Count)")
+    }
+}
+
+$evidenceBindingProblems = [System.Collections.Generic.List[string]]::new()
+$pubEvidenceIndexPath = Join-Path $repoRoot 'docs/agents/publication-evidence.json'
+if (-not (Test-Path -LiteralPath $pubEvidenceIndexPath -PathType Leaf)) {
+    $evidenceBindingProblems.Add('缺少 docs/agents/publication-evidence.json')
+}
+elseif (-not (Test-Path -LiteralPath $visualBaseline.Main.ManifestPath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $visualBaseline.Floating.ManifestPath -PathType Leaf)) {
+    $evidenceBindingProblems.Add("工作树缺少现役基线 manifest（$($visualBaseline.Version)）")
+}
+else {
+    $mainManifestText = [System.IO.File]::ReadAllText($visualBaseline.Main.ManifestPath, [System.Text.Encoding]::UTF8)
+    $floatManifestText = [System.IO.File]::ReadAllText($visualBaseline.Floating.ManifestPath, [System.Text.Encoding]::UTF8)
+    $mainManifestObj = $mainManifestText | ConvertFrom-Json -Depth 100
+    $floatManifestObj = $floatManifestText | ConvertFrom-Json -Depth 100
+    $evidenceDocs = [ordered]@{}
+    $pubIndex = [System.IO.File]::ReadAllText($pubEvidenceIndexPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -Depth 20
+    foreach ($rootRel in @($pubIndex.roots)) {
+        $normRel = ([string]$rootRel).Replace('\', '/')
+        $fullPath = Join-Path $repoRoot $normRel
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+            $evidenceBindingProblems.Add("缺少登记的发布证据根：$normRel")
+            continue
+        }
+        $rootText = [System.IO.File]::ReadAllText($fullPath, [System.Text.Encoding]::UTF8)
+        $evidenceDocs[$normRel] = $rootText
+        try {
+            $rootObj = $rootText | ConvertFrom-Json -AsHashtable -Depth 50
+            if ($rootObj -is [System.Collections.IDictionary] -and $rootObj.Contains('source_binding') -and
+                $rootObj['source_binding'] -is [System.Collections.IDictionary] -and $rootObj['source_binding'].Contains('path')) {
+                $parentDir = [System.IO.Path]::GetDirectoryName($normRel).Replace('\', '/')
+                $childRel = "$parentDir/$($rootObj['source_binding']['path'])"
+                $childFull = Join-Path $repoRoot $childRel
+                if (Test-Path -LiteralPath $childFull -PathType Leaf) {
+                    $evidenceDocs[$childRel] = [System.IO.File]::ReadAllText($childFull, [System.Text.Encoding]::UTF8)
+                }
+                else {
+                    $evidenceBindingProblems.Add("$normRel 引用的 source_binding 缺失：$childRel")
+                }
+            }
+        }
+        catch {
+            $evidenceBindingProblems.Add("$normRel 解析失败：$($_.Exception.Message)")
+        }
+    }
+    foreach ($p in @(Get-VisualBaselineEvidenceBindingProblems `
+            -ExpectedVersion $visualBaseline.Version `
+            -MainManifestPath "$($visualBaseline.Main.RelativeDirectory)/manifest.json" `
+            -MainManifestSha256 (Get-CountdownLfUtf8Sha256 -Text $mainManifestText) `
+            -MainAggregateSha256 ([string]$mainManifestObj.sourceBinding.aggregateSha256) `
+            -FloatingManifestPath "$($visualBaseline.Floating.RelativeDirectory)/manifest.json" `
+            -FloatingManifestSha256 (Get-CountdownLfUtf8Sha256 -Text $floatManifestText) `
+            -FloatingAggregateSha256 ([string]$floatManifestObj.sourceBinding.aggregateSha256) `
+            -Documents $evidenceDocs)) {
+        $evidenceBindingProblems.Add($p)
+    }
+}
+$evidenceBindingAllProblems = @($evidenceBindingSelfTestFailures) + @($evidenceBindingProblems)
+$evidenceBindingDetail = if ($evidenceBindingAllProblems.Count -eq 0) {
+    "工作树已登记证据根 current_source_bindings 与父清单哈希均绑定现役 $($visualBaseline.Version)（含 4 例自测）"
+} else {
+    $evidenceBindingAllProblems -join ' | '
+}
+Add-ToolingCheck -Name 'visual-baseline:evidence-bindings' -Passed ($evidenceBindingAllProblems.Count -eq 0) -Detail $evidenceBindingDetail
+
+# 增量构建跳过 restore 前必须校验各 project.assets.json 仍含 /win-x64 目标（外部探针无 RID restore 会覆盖资产文件致 NETSDK1047）。
+Import-Module (Join-Path $PSScriptRoot 'Countdown.BuildPreflight.psm1') -Force
+$assetsRidProblems = [System.Collections.Generic.List[string]]::new()
+$ridValidJson = '{"targets":{"net10.0-windows":{},"net10.0-windows/win-x64":{}}}'
+$ridMissingJson = '{"targets":{"net10.0-windows":{}}}'
+if (-not (Test-CountdownProjectAssetsJsonHasRid -JsonText $ridValidJson -RuntimeIdentifier 'win-x64')) {
+    $assetsRidProblems.Add('自测失配：含 net10.0-windows/win-x64 的 assets 应通过')
+}
+if (Test-CountdownProjectAssetsJsonHasRid -JsonText $ridMissingJson -RuntimeIdentifier 'win-x64') {
+    $assetsRidProblems.Add('自测失配：缺少 /win-x64 的 RID-less assets 应被拒绝')
+}
+if (Test-CountdownProjectAssetsJsonHasRid -JsonText '{invalid' -RuntimeIdentifier 'win-x64') {
+    $assetsRidProblems.Add('自测失配：损坏 JSON 应被拒绝')
+}
+$buildScriptText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'Build-CountdownApplication.ps1'), [System.Text.Encoding]::UTF8)
+foreach ($proj in @('MinminCountdown.Core', 'MinminCountdown', 'MinminCountdown.Verification', 'MinminCountdown.WindowVerification')) {
+    $expectedCall = "Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path `$PSScriptRoot 'src\$proj\obj\project.assets.json')"
+    if (-not $buildScriptText.Contains($expectedCall)) {
+        $assetsRidProblems.Add("Build-CountdownApplication.ps1 缺少对 $proj project.assets.json 的 RID 校验")
+    }
+}
+$assetsRidDetail = if ($assetsRidProblems.Count -eq 0) {
+    'Build-CountdownApplication.ps1 -Incremental 已校验 4 个项目 project.assets.json 含 /win-x64 目标（含正反例自测）'
+} else {
+    $assetsRidProblems -join ' | '
+}
+Add-ToolingCheck -Name 'build:incremental-assets-rid-guard' -Passed ($assetsRidProblems.Count -eq 0) -Detail $assetsRidDetail
+
 # 全部验证代码归独立 runner；按名取控件的存量继续只减不增，不能因文件迁出产品而清零漏检。
 # 每个类按它的全部 partial 文件合计。
 $controlNameLookupPattern = [regex]'Required<[^>]+>\(\s*[A-Za-z_][\w\.]*\s*,\s*"|\.FindName\(\s*"'

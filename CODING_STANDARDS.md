@@ -99,3 +99,11 @@ WPF 在 `ScrollViewer` 的 `PART_ScrollContentPresenter`（或其父容器）上
 
 - diff 改变包内文件、清单或安装前置条件时，先列出全部包生成入口、安装/验证消费者和文档命令，逐项证明它们使用同一新格式；真实安装探针、本机安装说明和 CheckOnly 都属于验收面，漏项记为缺陷。
 - 至少用真实打包→解包→CheckOnly 行为覆盖改动、多出、缺少文件；已有真实安装 Prepare 入口时还要跑 Prepare→DryRun。不能只验证部署主路径，也不能通过绕过新完整性门让旧消费者继续通过。
+
+## 用户文本彩色 Emoji 展示、安全截断与 TextBox 叠层保活
+
+WPF 内置文本引擎会把 `Segoe UI Emoji` 的彩色字体层退化成前景色单色轮廓；`ColorEmojiText` 在命中彩色字符时改用 `InlineUIContainer` 填充 `Inlines`，这会清空 `TextBlock.Text` 并在 `CharacterEllipsis` 截断或 UTF-16 代理对切片时引入隐蔽边界。静态代码检查无法区分 UI 装饰铬与用户输入的倒计时标题、便签正文或标签名，评审时逐项核对：
+
+- diff 新增或修改展示用户输入文本的 `TextBlock`（标题、便签正文、标签芯片、筛选/搜索摘要、撤销条、提示语、确认框或提醒标题）时，确认走 `ColorEmojiText.SetText` / `ColorEmojiText.Content` 与 `ColorEmojiText.TruncateSafe`，不用裸 `TextBlock.Text` 赋值或按 UTF-16 `char` 下标 `Substring` 拆裂代理对；纯 UI 装饰符号（`♡`、`✓`、`✕`、`→`）与 `U+FE0E` 文本变体保持单色。
+- 对已接入 `ColorEmojiText` 的 `TextBlock` 做空态隐藏、文本比较或屏幕阅读器播报时，读取 `ColorEmojiText.GetSourceText` 或同时在 XAML 触发器检查 `ColorEmojiText.HasColorEmoji == False`（不能只看 `TextBlock.Text == ""`）；`UiAccessibility.Announce` 的纯文本路径须保留字面 `target.Text = text` 以满足 `#216` 合同。
+- 在 `TextBox` 上叠加 `Adorner`（如 `ColorEmojiTextBoxBehavior`）时，直接装饰 `PART_ScrollContentPresenter` 内的 `TextBoxView`，并在 `ApplicationTheme.PaletteChanged` 后核对装饰器存活状态（`AdornerLayer.GetAdorners`）加 `DispatcherPriority.Render` 延迟重同步，防止高对比度切换静默丢层（反例：2026-12-18 `ColorEmojiRenderingScenario` 高对比度实拍初版装饰 `ScrollContentPresenter` 致 `pinkPixels=0`）。

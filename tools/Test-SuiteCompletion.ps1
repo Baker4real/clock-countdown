@@ -23,6 +23,83 @@ $uiRejection=@(& pwsh -NoLogo -NoProfile -NonInteractive -File $launcherPath -St
 $uiRejectionCode=$LASTEXITCODE
 $PSNativeCommandUseErrorActionPreference=$priorNativePreference
 Check ($uiRejectionCode -ne 0 -and ($uiRejection -join ' ') -match '无效 Stage：Ui') 'ui-stage-is-rejected-before-any-test-execution'
+function Get-UninitializedFinallyVariables {
+    param([Parameter(Mandatory)] [System.Management.Automation.Language.ScriptBlockAst] $Ast)
+    $uninitialized = [System.Collections.Generic.List[string]]::new()
+    $tryWithFinallyCount = 0
+    if ($null -eq $Ast.EndBlock) { return [pscustomobject]@{ TryCount = 0; Uninitialized = @() } }
+    $declaredBefore = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if ($null -ne $Ast.ParamBlock) {
+        foreach ($paramAst in $Ast.ParamBlock.Parameters) {
+            if ($null -ne $paramAst.Name -and $null -ne $paramAst.Name.VariablePath) {
+                [void]$declaredBefore.Add($paramAst.Name.VariablePath.UserPath)
+            }
+        }
+    }
+    $autoVars = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@('null', 'true', 'false', '_', 'psitem', 'lastexitcode', 'error', 'pid', 'psscriptroot', 'pscommandpath', 'psboundparameters', 'args', 'input', 'matches', 'foreach', 'switch', 'this', 'myinvocation', 'host', 'executioncontext', 'erroractionpreference', 'psnativecommanduseerroractionpreference'),
+        [StringComparer]::OrdinalIgnoreCase)
+    foreach ($stmt in $Ast.EndBlock.Statements) {
+        if ($stmt -is [System.Management.Automation.Language.AssignmentStatementAst]) {
+            $lhs = $stmt.Left
+            while ($lhs -is [System.Management.Automation.Language.ConvertExpressionAst]) { $lhs = $lhs.Child }
+            if ($lhs -is [System.Management.Automation.Language.VariableExpressionAst] -and -not $lhs.VariablePath.IsDriveQualified) {
+                [void]$declaredBefore.Add($lhs.VariablePath.UserPath)
+            }
+            continue
+        }
+        if ($stmt -isnot [System.Management.Automation.Language.TryStatementAst] -or $null -eq $stmt.Finally) { continue }
+        $tryWithFinallyCount++
+        $finallyAssigned = @{}
+        foreach ($assign in $stmt.Finally.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $false)) {
+            $lhs = $assign.Left
+            while ($lhs -is [System.Management.Automation.Language.ConvertExpressionAst]) { $lhs = $lhs.Child }
+            if ($lhs -is [System.Management.Automation.Language.VariableExpressionAst] -and -not $lhs.VariablePath.IsDriveQualified) {
+                $k = $lhs.VariablePath.UserPath.ToLowerInvariant()
+                if (-not $finallyAssigned.ContainsKey($k) -or $assign.Extent.EndOffset -lt $finallyAssigned[$k]) {
+                    $finallyAssigned[$k] = $assign.Extent.EndOffset
+                }
+            }
+        }
+        foreach ($varNode in $stmt.Finally.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $false)) {
+            if ($varNode.VariablePath.IsDriveQualified -or $varNode.VariablePath.IsGlobal) { continue }
+            $name = $varNode.VariablePath.UserPath
+            if ($autoVars.Contains($name)) { continue }
+            $p = $varNode.Parent
+            while ($p -is [System.Management.Automation.Language.ConvertExpressionAst]) { $p = $p.Parent }
+            if ($p -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $varNode.Extent.StartOffset -ge $p.Left.Extent.StartOffset -and
+                $varNode.Extent.EndOffset -le $p.Left.Extent.EndOffset) { continue }
+            $isLoopVar = $false
+            $cursor = $varNode.Parent
+            while ($null -ne $cursor -and $cursor -ne $stmt.Finally) {
+                if ($cursor -is [System.Management.Automation.Language.ForEachStatementAst] -and
+                    $null -ne $cursor.Variable -and
+                    $cursor.Variable.VariablePath.UserPath -ieq $name -and
+                    ($varNode -eq $cursor.Variable -or $varNode.Extent.StartOffset -ge $cursor.Body.Extent.StartOffset)) {
+                    $isLoopVar = $true
+                    break
+                }
+                $cursor = $cursor.Parent
+            }
+            if ($isLoopVar) { continue }
+            if ($declaredBefore.Contains($name)) { continue }
+            $lowerName = $name.ToLowerInvariant()
+            if ($finallyAssigned.ContainsKey($lowerName) -and $finallyAssigned[$lowerName] -le $varNode.Extent.StartOffset) { continue }
+            if (-not $uninitialized.Contains($name)) { $uninitialized.Add($name) }
+        }
+    }
+    [pscustomobject]@{ TryCount = $tryWithFinallyCount; Uninitialized = @($uninitialized) }
+}
+$finallyTokens = $null
+$finallyErrors = $null
+$badFinallyAst = [System.Management.Automation.Language.Parser]::ParseInput("Set-StrictMode -Version Latest`n`$mutexHeld = `$false`ntry { throw 'preflight'; `$lateFlag = `$false } finally { if (`$lateFlag) { 'cleanup' }; if (`$mutexHeld) { 'release' } }", [ref]$finallyTokens, [ref]$finallyErrors)
+$badFinallyCheck = Get-UninitializedFinallyVariables -Ast $badFinallyAst
+$goodFinallyAst = [System.Management.Automation.Language.Parser]::ParseInput("param([string]`$Name)`n`$mutexHeld = `$false`n`$lateFlag = `$false`ntry { `$lateFlag = `$true } finally { if (`$lateFlag) { foreach (`$p in @(`$Name)) { `$env:FOO = `$p } }; if (`$mutexHeld) { 'release' } }", [ref]$finallyTokens, [ref]$finallyErrors)
+$goodFinallyCheck = Get-UninitializedFinallyVariables -Ast $goodFinallyAst
+$launcherFinallyAst = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$finallyTokens, [ref]$finallyErrors)
+$launcherFinallyCheck = Get-UninitializedFinallyVariables -Ast $launcherFinallyAst
+Check ($badFinallyCheck.Uninitialized.Count -eq 1 -and $badFinallyCheck.Uninitialized[0] -eq 'lateFlag' -and $goodFinallyCheck.Uninitialized.Count -eq 0 -and $launcherFinallyCheck.TryCount -ge 1 -and $launcherFinallyCheck.Uninitialized.Count -eq 0) 'launcher-finally-variables-initialized-before-try'
 $stages[0].BuildReceipt=[pscustomobject]@{SchemaVersion=1;Mode='Incremental';Clean=$false;ReadyToRun=$true}
 Check (-not (Test-CountdownSuiteCompletion -Run $run).Valid) 'incremental-build-zero-cannot-complete-closeout'
 $stages[0].BuildReceipt=[pscustomobject]@{SchemaVersion=1;Mode='Incremental';Clean=$false;ReadyToRun=$false}

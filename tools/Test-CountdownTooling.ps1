@@ -1727,6 +1727,159 @@ $mixedSelectProblems = @($mixedSelectSelfTestFailures) + @($mixedSelectFailures)
 $mixedSelectDetail = if ($mixedSelectProblems.Count -eq 0) { "扫描 $($externalInvocationPaths.Count) 个脚本无同流异构 Select-Object/对象混排；自检 $($mixedSelectSelfTestCases.Count) 例通过" } else { $mixedSelectProblems -join ' | ' }
 Add-ToolingCheck -Name 'powershell:mixed-select-object-stream' -Passed ($mixedSelectProblems.Count -eq 0) -Detail $mixedSelectDetail
 
+# CI 可移植临时目录与 NTFS 硬链接禁令：
+# 1) 禁止硬编码本机 D:\Codex\temp 缓存路径（GitHub Actions windows-latest 无 D:\ 盘，应改用 [System.IO.Path]::GetTempPath() 或 $env:TEMP）；
+# 2) 禁止对文件创建 NTFS 硬链接（New-Item -ItemType HardLink / CreateHardLink），否则 Build -Clean 的 safe-tree-delete 会因链接计数/占用语义受阻，应改用 %TEMP% Directory Junction 或复制。
+function Get-CiPortableTempAndHardlinkIssues {
+    param([Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast)
+    $hostTempPattern = '(?i)D:[\\/]' + 'Codex[\\/]' + 'temp(?:[\\/]|$)'
+    $createHardLinkPattern = '\bCreateHard' + 'Link[AW]?\b'
+    $forbiddenItemType = 'Hard' + 'Link'
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($strNode in $Ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $node -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+            }, $true)) {
+        if ($strNode.Value -match $hostTempPattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行硬编码本机临时目录（CI 无 D:\ 盘，应改用 [System.IO.Path]::GetTempPath() 或 `$env:TEMP）")
+        }
+        if ($strNode.Value -match $createHardLinkPattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行引用 Win32 硬链接 API（NTFS 硬链接会破坏 Build -Clean 的 safe-tree-delete，应改用 %TEMP% Directory Junction 或复制）")
+        }
+    }
+    foreach ($cmd in $Ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst] -and
+                $node.GetCommandName() -in @('New-Item', 'ni')
+            }, $true)) {
+        $elements = $cmd.CommandElements
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            $el = $elements[$i]
+            if ($el -is [System.Management.Automation.Language.CommandParameterAst] -and
+                $el.ParameterName -in @('ItemType', 'Type')) {
+                $arg = if ($null -ne $el.Argument) { $el.Argument } elseif ($i + 1 -lt $elements.Count) { $elements[$i + 1] } else { $null }
+                if (($arg -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                        $arg -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+                    $arg.Value.Trim() -ieq $forbiddenItemType) {
+                    $issues.Add("第 $($cmd.Extent.StartLineNumber) 行使用 $($cmd.GetCommandName()) -ItemType $forbiddenItemType（NTFS 硬链接会破坏 safe-tree-delete，应改用 -ItemType Junction 或复制）")
+                }
+            }
+        }
+    }
+    @($issues)
+}
+
+$hostTempBackslashSample = 'D:\Codex' + '\temp\minmin-addtype-cache'
+$hostTempSlashSample = 'D:/Codex' + '/temp/cache'
+$hardLinkTypeSample = 'Hard' + 'Link'
+$createHardLinkSample = 'CreateHard' + 'LinkW'
+$ciTempHardlinkSelfTestCases = @(
+    @{ Name = 'hardcoded-codex-temp-backslash'; Issues = 1; Source = "`$cacheDir = '$hostTempBackslashSample'" },
+    @{ Name = 'hardcoded-codex-temp-slash'; Issues = 1; Source = "`$cacheDir = '$hostTempSlashSample'" },
+    @{ Name = 'new-item-hardlink'; Issues = 1; Source = "New-Item -ItemType $hardLinkTypeSample -Path `$dst -Target `$src" },
+    @{ Name = 'create-hardlink-pinvoke'; Issues = 1; Source = "`$cs = 'extern bool $createHardLinkSample(string a, string b, IntPtr c);'" },
+    @{ Name = 'get-temp-path-allowed'; Issues = 0; Source = "`$cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'" },
+    @{ Name = 'managed-tools-path-allowed'; Issues = 0; Source = "`$dotnet = 'D:\Codex\tools\dotnet\10.0\dotnet.exe'" },
+    @{ Name = 'junction-allowed'; Issues = 0; Source = "New-Item -ItemType Junction -Path `$dst -Target `$src" }
+)
+$ciTempHardlinkSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($case in $ciTempHardlinkSelfTestCases) {
+    $tokens = $null
+    $errors = $null
+    $caseIssues = @(Get-CiPortableTempAndHardlinkIssues -Ast ([System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors))).Count
+    if ($caseIssues -ne $case.Issues) { $ciTempHardlinkSelfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $caseIssues") }
+}
+$ciTempHardlinkFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($scriptFile in $externalInvocationPaths) {
+    $tokens = $null
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName, [ref] $tokens, [ref] $errors)
+    foreach ($issue in @(Get-CiPortableTempAndHardlinkIssues -Ast $ast)) {
+        $ciTempHardlinkFailures.Add("$([System.IO.Path]::GetRelativePath($repoRoot, $scriptFile.FullName))：$issue")
+    }
+}
+$ciTempHardlinkProblems = @($ciTempHardlinkSelfTestFailures) + @($ciTempHardlinkFailures)
+$ciTempHardlinkDetail = if ($ciTempHardlinkProblems.Count -eq 0) { "扫描 $($externalInvocationPaths.Count) 个脚本无硬编码 D:\Codex\temp 或 NTFS 硬链接；自检 $($ciTempHardlinkSelfTestCases.Count) 例通过" } else { $ciTempHardlinkProblems -join ' | ' }
+Add-ToolingCheck -Name 'powershell:ci-portable-temp-and-no-hardlink' -Passed ($ciTempHardlinkProblems.Count -eq 0) -Detail $ciTempHardlinkDetail
+
+# 安装器瞬时锁重试预算守卫：Countdown.Core.Tests.Installer.ps1 含 Remaining >= 2 的瞬时占用重试用例（需第 3 次尝试成功），
+# 在 Windows 15.6ms 计时粒度与 BelowNormal 调度抖动下，传入正整数 -FileLockRetryMilliseconds < 250ms 会饿死第 3 次重试。
+function Get-InstallerTransientLockRetryBudgetIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [int] $MinRetryMilliseconds = 250
+    )
+    $maxTransientRemaining = 0
+    foreach ($ht in $Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true)) {
+        foreach ($kv in $ht.KeyValuePairs) {
+            if ($kv.Item1 -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $kv.Item1.Value -ine 'Remaining') { continue }
+            $valExpr = $null
+            if ($kv.Item2 -is [System.Management.Automation.Language.PipelineAst] -and
+                $kv.Item2.PipelineElements.Count -eq 1 -and
+                $kv.Item2.PipelineElements[0] -is [System.Management.Automation.Language.CommandExpressionAst]) {
+                $valExpr = $kv.Item2.PipelineElements[0].Expression
+            }
+            elseif ($kv.Item2 -is [System.Management.Automation.Language.ExpressionAst]) {
+                $valExpr = $kv.Item2
+            }
+            if ($valExpr -is [System.Management.Automation.Language.ConstantExpressionAst] -and
+                ($valExpr.Value -is [int] -or $valExpr.Value -is [long])) {
+                $rem = [int] $valExpr.Value
+                if ($rem -gt $maxTransientRemaining) { $maxTransientRemaining = $rem }
+            }
+        }
+    }
+    if ($maxTransientRemaining -lt 2) { return @() }
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($cmd in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.CommandAst] -and
+                $n.GetCommandName() -eq 'Install-CountdownProgram'
+            }, $true)) {
+        $elements = $cmd.CommandElements
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            $el = $elements[$i]
+            if ($el -is [System.Management.Automation.Language.CommandParameterAst] -and
+                $el.ParameterName -eq 'FileLockRetryMilliseconds') {
+                $arg = if ($null -ne $el.Argument) { $el.Argument } elseif ($i + 1 -lt $elements.Count) { $elements[$i + 1] } else { $null }
+                if ($arg -is [System.Management.Automation.Language.ConstantExpressionAst] -and
+                    ($arg.Value -is [int] -or $arg.Value -is [long] -or $arg.Value -is [double])) {
+                    $ms = [int] $arg.Value
+                    if ($ms -gt 0 -and $ms -lt $MinRetryMilliseconds) {
+                        $issues.Add("第 $($cmd.Extent.StartLineNumber) 行 -FileLockRetryMilliseconds $ms 低于 $MinRetryMilliseconds ms（存在 Remaining=$maxTransientRemaining 的瞬时占用用例，低预算会在 Windows 15.6ms 计时粒度与 BelowNormal 抖动下饿死重试）")
+                    }
+                }
+            }
+        }
+    }
+    @($issues)
+}
+
+$retryBudgetSelfTestCases = @(
+    @{ Name = 'too-small-with-transient-lock'; Issues = 1; Source = '$locks = @([pscustomobject]@{ From = "a"; To = "b"; Remaining = 2 }); Install-CountdownProgram -FileLockRetryMilliseconds 60' },
+    @{ Name = 'adequate-with-transient-lock'; Issues = 0; Source = '$locks = @([pscustomobject]@{ From = "a"; To = "b"; Remaining = 2 }); Install-CountdownProgram -FileLockRetryMilliseconds 500' },
+    @{ Name = 'zero-explicit-allowed'; Issues = 0; Source = '$locks = @([pscustomobject]@{ From = "a"; To = "b"; Remaining = 2 }); Install-CountdownProgram -FileLockRetryMilliseconds 0' },
+    @{ Name = 'omitted-default-allowed'; Issues = 0; Source = '$locks = @([pscustomobject]@{ From = "a"; To = "b"; Remaining = 2 }); Install-CountdownProgram -FileLockRetrySeconds 1' },
+    @{ Name = 'permanent-lock-only-ignored'; Issues = 0; Source = '$locks = @([pscustomobject]@{ From = "a"; To = "b"; Remaining = -1 }); Install-CountdownProgram -FileLockRetryMilliseconds 60' }
+)
+$retryBudgetSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($case in $retryBudgetSelfTestCases) {
+    $tokens = $null
+    $errors = $null
+    $caseIssues = @(Get-InstallerTransientLockRetryBudgetIssues -Ast ([System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors))).Count
+    if ($caseIssues -ne $case.Issues) { $retryBudgetSelfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $caseIssues") }
+}
+$installerTestPath = Join-Path $repoRoot 'Countdown.Core.Tests.Installer.ps1'
+$retryBudgetTokens = $null
+$retryBudgetErrors = $null
+$installerTestAst = [System.Management.Automation.Language.Parser]::ParseFile($installerTestPath, [ref] $retryBudgetTokens, [ref] $retryBudgetErrors)
+$retryBudgetFailures = @(Get-InstallerTransientLockRetryBudgetIssues -Ast $installerTestAst)
+$retryBudgetProblems = @($retryBudgetSelfTestFailures) + @($retryBudgetFailures)
+$retryBudgetDetail = if ($retryBudgetProblems.Count -eq 0) { "Countdown.Core.Tests.Installer.ps1 瞬时占用重试预算 >= 250ms；自检 $($retryBudgetSelfTestCases.Count) 例通过" } else { $retryBudgetProblems -join ' | ' }
+Add-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Passed ($retryBudgetProblems.Count -eq 0) -Detail $retryBudgetDetail
+
 if ([string]::IsNullOrWhiteSpace($BaseCommit)) { $BaseCommit = 'origin/main' }
 if ([string]::IsNullOrWhiteSpace($CandidateCommit)) { $CandidateCommit = 'HEAD' }
 $diffCheck = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.ps1') -RepositoryRoot $repoRoot -BaseCommit $BaseCommit -CandidateCommit $CandidateCommit -Json | ConvertFrom-Json -Depth 10

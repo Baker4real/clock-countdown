@@ -27,10 +27,11 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/ReminderRulesEditorWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderRulesEditorWindow.cs` |
 | `src/MinminCountdown/FloatingWindow.Notes.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.Notes.cs` |
 | `src/MinminCountdown/MotionBehavior.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?class\s+|^\s*(public|internal)\s+' src/MinminCountdown/MotionBehavior.cs` |
+| `src/MinminCountdown.WindowVerification/Program.cs` | `rg -n '^\s*(internal|private)\s+static\s+|FactRegistration|ExecuteFact|^\s*RunFact\(' src/MinminCountdown.WindowVerification/Program.cs`（含 `--fact-shard` 分片桶分配与全量 81 项事实注册） |
 | `src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` | `rg -n '^\s*(private|internal)\s+.*\b(Probe|Run|Observe|Validate)' src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` |
 | `src/MinminCountdown.WindowVerification/ValidationExercises.*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationExercises*.cs'` |
 | `src/MinminCountdown.WindowVerification/ReminderCenterCreamPolishAndRightAxisScenario*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ReminderCenterCreamPolishAndRightAxisScenario*.cs'` |
-| `src/MinminCountdown.WindowVerification/ValidationReport.*.cs` | `rg -n '^\s*private\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationReport*.cs'` |
+| `src/MinminCountdown.WindowVerification/ValidationReport.*.cs` | `rg -n '^\s*private\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationReport*.cs'`（含 `ValidationReport.Create.cs` 与预门闸/后门闸并发批次 `ValidationReport.StandaloneBatch.cs`） |
 | `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` | `rg -n 'public const string Version|CanonicalSourcePaths|CaptureSpecs' src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` |
 | `src/MinminCountdown.Verification/VerificationSuite.cs` | `rg -n '^\s*(private|public|internal)\s+static\s+' src/MinminCountdown.Verification/VerificationSuite.cs` |
 | `src/MinminCountdown.Core/SettingsContract.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class|record|enum|\S+\s+\w+\s*\()' src/MinminCountdown.Core/SettingsContract.cs` |
@@ -43,7 +44,11 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `Countdown.Deployer.psm1` | `rg -n '^function ' Countdown.Deployer.psm1` |
 | `tools/Test-CountdownTooling.ps1` | `rg -n 'Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1` |
 | `tools/PopupValidationContract.cs` | `rg -n '^\s*(public|private|internal)\s+(static\s+)?' tools/PopupValidationContract.cs` |
+| `Countdown.Core.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|^\s*#\s+#\d+' Countdown.Core.Tests.ps1`（核心主入口与 2 路零嵌套并发编排） |
+| `Countdown.Core.Tests.Installer.ps1` | `rg -n '^\s*function |New-CountdownInstallerTestCase' Countdown.Core.Tests.Installer.ps1`（安装器事务/回滚/重试单元测试；瞬时占用测试的 `-FileLockRetryMilliseconds` 须 `>= 250`） |
+| `Countdown.Core.Tests.RealInstallCheck.ps1` | `rg -n '^\s*function |^\s*#\s' Countdown.Core.Tests.RealInstallCheck.ps1` |
 | `Countdown.Core.Tests.ReleaseContract.ps1` | `rg -n '^#\s|Assert-' Countdown.Core.Tests.ReleaseContract.ps1` |
+| `tools/Invoke-CountdownRealInstallCheck.ps1` | `rg -n '^\s*function |^\s*#\s' tools/Invoke-CountdownRealInstallCheck.ps1` |
 | `DESIGN.md` | `rg -n '^#{1,3} ' DESIGN.md`（必读 §2、§7、§9、§13 及目标界面章节）；定位 §11 现役基线用 `rg -n -m 1 -M 180 --max-columns-preview '^1\. #189' DESIGN.md`，不要按「当前状态」展开历次重拍记录。 |
 | 节假日日历 | `rg -n 'class HolidayCalendar|class HolidayCalendarSource' src/MinminCountdown`（加载、缓存与年度切换在桌面应用中，时间语义见 `CONTEXT.md`） |
 
@@ -97,3 +102,4 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 - 长任务编排的小状态文件在每次合并或门禁后都可能已被其他步骤更新。编辑前重新读取；连续出现 `old_string was not found` 时，根据当前 HEAD、运行 job 和 frontier 重写整个小文件，不再叠加过期的局部替换。
 - 大型 policy/门禁 JSON 先保存原始输出，再只投影 `ok`、候选 SHA、失败列表与在途计数。历史 terminal 明细可能很大，不把整份数组重复注入上下文。
 - 放在 `D:\agents\run-evidence\<任务>\<批次>\worktrees\<分支>`（后代深度 `>= 2`）下的隔离 worktree 已由 `Countdown.BuildPreflight.psm1` 与 `Build-CountdownApplication.ps1` 原生支持 `-Stage Build` 与 `-Closeout`；收尾移除多个 worktree 前清理 gitignored 构建/日志目录时，收集全部目标路径按每批 `::` 拼接串 `<= 20,000` 字符（低于 Win32 24 KB 传参上限）分批传给 `invoke-safe-tree-delete.ps1 -Mode BatchPurge -TargetPaths <string> -CapabilityRoot 'D:\agents\run-evidence' -ConfirmApply -ConfirmPurge`，避免逐目录循环串行争抢删除门全局锁或超长命令行被拒，也不要对 `D:\agents` 根做宽泛 `Get-ChildItem -Recurse`。
+- 诊断阶段耗时与跨阶段护航时，不要整份读取含大量 `CS1701` 警告的 `*-Core.out.log`（可达 200+ KB）：优先用 `rg -n '\[test-segment\]|BUILD_SEGMENT_SECONDS|失败|FAIL|Expected'` 从 `*.err.log` / `*.out.log` 投影分段耗时与失败行。多阶段双泳道通过环境变量 `COUNTDOWN_CORE_CONCURRENCY` 与 4 枚临时文件门闸（`MINMIN_SUITE_SV_POPUPS_DONE_FILE`、`MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE`、`MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE`、`MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE`）协调护航窗，常规视觉回归默认跳过次要辅助 PNG 磁盘写入（需要人工查看辅助图时设 `MINMIN_COUNTDOWN_CAPTURE_AUXILIARY_EVIDENCE=1`），脚本 `Add-Type` 助手按内容哈希缓存于 `%TEMP%\minmin-addtype-cache`（CI 可移植，不得写死 `D:\Codex\temp` 或创建指向 `app\` 的 NTFS 硬链接）。

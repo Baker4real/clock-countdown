@@ -16,17 +16,21 @@ function Get-CountdownRequiredSuiteStage {
 function Resolve-CountdownSuiteMaxParallel {
     <#
     .SYNOPSIS
-        解析低影响套件并行度：正式 Closeout 默认串行（1）以免并行重阶段挤占 90–160ms WPF 动效采样窗口，
-        显式传 -MaxParallel 时保留调用方取值。
+        解析低影响套件并行度：含 ValidationHarness（90–160ms 动效采样）默认串行（1）；
+        标准 5 阶段 Closeout 在 Build 门禁后默认 2 路双通道并发（WPF 通道 SourceValidation→CSharp 与非 WPF 通道 Core→InstallValidate，
+        消除高负载下的多余进程竞争，同时非 WPF 通道完全隐藏在 WPF 窗口内）；显式传 -MaxParallel 时保留调用方取值。
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)] [ValidateRange(1, 5)] [int] $RequestedMaxParallel,
         [Parameter(Mandatory)] [bool] $MaxParallelBound,
-        [Parameter(Mandatory)] [bool] $Closeout
+        [Parameter(Mandatory)] [bool] $Closeout,
+        [string[]] $Stage = @()
     )
 
-    if ($Closeout -and -not $MaxParallelBound) { return 1 }
+    if ($MaxParallelBound) { return $RequestedMaxParallel }
+    if ('ValidationHarness' -in $Stage) { return 1 }
+    if ($Closeout) { return 2 }
     return $RequestedMaxParallel
 }
 

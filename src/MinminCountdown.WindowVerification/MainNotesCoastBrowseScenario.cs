@@ -182,6 +182,7 @@ internal static class MainNotesCoastBrowseScenario
 
             void Capture(MainWindow target, string id)
             {
+                if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
                 var targetRoot = (FrameworkElement)target.Content;
                 var shot = new RenderTargetBitmap(
                     (int)Math.Round(targetRoot.ActualWidth),

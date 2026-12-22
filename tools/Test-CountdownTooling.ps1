@@ -571,14 +571,14 @@ function Get-VisualBaselineEvidenceBindingProblems {
 }
 
 $evidenceBindingSelfTestFailures = [System.Collections.Generic.List[string]]::new()
-$synthMainPath = 'assets/ui-references/main-window/864x1000/2026-12-18-v106/manifest.json'
-$synthFloatPath = 'assets/ui-references/floating-window/520x390/2026-12-18-v106/manifest.json'
+$synthMainPath = 'assets/ui-references/main-window/864x1000/2026-12-22-v108/manifest.json'
+$synthFloatPath = 'assets/ui-references/floating-window/520x390/2026-12-22-v108/manifest.json'
 $synthMainSha = 'A' * 64
 $synthMainAgg = 'B' * 64
 $synthFloatSha = 'C' * 64
 $synthFloatAgg = 'D' * 64
 $synthGoodBinding = (@{
-    current_baseline_version = '2026-12-18-v106'
+    current_baseline_version = '2026-12-22-v108'
     current_source_bindings = @{
         'main-window' = @{ manifest = $synthMainPath; manifest_sha256 = $synthMainSha; aggregate_sha256 = $synthMainAgg }
         'floating-window' = @{ manifest = $synthFloatPath; manifest_sha256 = $synthFloatSha; aggregate_sha256 = $synthFloatAgg }
@@ -586,7 +586,7 @@ $synthGoodBinding = (@{
 } | ConvertTo-Json -Depth 6)
 $synthGoodBindingSha = Get-CountdownLfUtf8Sha256 -Text $synthGoodBinding
 $synthGoodParent = (@{ source_binding = @{ path = 'final-source-binding.json'; sha256 = $synthGoodBindingSha } } | ConvertTo-Json -Depth 4)
-$synthStaleVersion = $synthGoodBinding.Replace('2026-12-18-v106', '2026-12-17-v105')
+$synthStaleVersion = $synthGoodBinding.Replace('2026-12-22-v108', '2026-12-17-v105')
 $synthStaleManifestSha = $synthGoodBinding.Replace($synthFloatSha, ('E' * 64))
 $synthStaleParent = (@{ source_binding = @{ path = 'final-source-binding.json'; sha256 = ('F' * 64) } } | ConvertTo-Json -Depth 4)
 foreach ($case in @(
@@ -595,7 +595,7 @@ foreach ($case in @(
         @{ Name = 'stale-manifest-sha'; ExpectFail = $true; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthStaleManifestSha } },
         @{ Name = 'stale-parent-hash'; ExpectFail = $true; Docs = [ordered]@{ 'docs/evidence/a/final-source-binding.json' = $synthGoodBinding; 'docs/evidence/a/acceptance-status.json' = $synthStaleParent } }
     )) {
-    $caseProblems = @(Get-VisualBaselineEvidenceBindingProblems -ExpectedVersion '2026-12-18-v106' `
+    $caseProblems = @(Get-VisualBaselineEvidenceBindingProblems -ExpectedVersion '2026-12-22-v108' `
         -MainManifestPath $synthMainPath -MainManifestSha256 $synthMainSha -MainAggregateSha256 $synthMainAgg `
         -FloatingManifestPath $synthFloatPath -FloatingManifestSha256 $synthFloatSha -FloatingAggregateSha256 $synthFloatAgg `
         -Documents $case.Docs)

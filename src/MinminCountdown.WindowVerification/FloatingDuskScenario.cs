@@ -39,6 +39,7 @@ internal static partial class FloatingDuskScenario
         var root = (FrameworkElement)window.Content;
         var rows = window.FloatingRows;
         var folder = Path.Combine(Environment.CurrentDirectory, "logs", "ui-captures", $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue382");
+        Directory.CreateDirectory(folder);
         var failures = new List<Exception>();
         void Check(Action action)
         {
@@ -49,6 +50,8 @@ internal static partial class FloatingDuskScenario
                 File.AppendAllText(Path.Combine(folder, "failures.txt"), failure + Environment.NewLine);
             }
         }
+        // 到站灯光 200ms 动画脉冲在独立夹具中运行，提前至场景最前执行以独享分片开局低负载帧窗口。
+        Check(() => VerifyArrival(folder, theme));
         window.UpdateTime(Now);
         window.UpdateLayout();
         WindowValidationInput.RaiseKey(window.FloatingIncome, System.Windows.Input.Key.Space);
@@ -81,7 +84,7 @@ internal static partial class FloatingDuskScenario
         Require(rows.Children[0] == first && numbers[2].Text == "35" && numbers.All(t => t.IsVisible && !t.HasAnimatedProperties) &&
             numbers.Select(t => Bounds(t, root)).SequenceEqual(before), "秒位未原位切换");
         VerifySpokenTime("35");
-        Capture(root, folder, "01-next");
+        CaptureEvidence(root, folder, "01-next");
         void VerifySpokenTime(string seconds)
         {
             var group = AutomationProperties.GetName(reading);
@@ -121,7 +124,7 @@ internal static partial class FloatingDuskScenario
                 window.CoastIndicator.IsVisible && window.CoastIndicator.Background.ToString() == "#FFFFFF00", "对比度首帧选中页未即时切换");
         }
         window.UpdateLayout();
-        Capture(root, folder, "34-restored");
+        CaptureEvidence(root, folder, "34-restored");
         Require(window.FloatingIncome.IsKeyboardFocused && new Point(window.Left, window.Top) == position && layers.All(i => i.IsVisible) &&
             numbers.Select(t => Bounds(t, root)).SequenceEqual(before), "关闭对比度未原位恢复");
         Require(VisualDescendants<TextBlock>(rows.Children[1]).Single(t => t.Text == "周末去看海").FontSize == 16 &&
@@ -145,7 +148,6 @@ internal static partial class FloatingDuskScenario
         Check(() => VerifyCoastLight(fixture, folder));
         Check(() => VerifyCalendarJourney(folder));
         Check(() => VerifyCalendarFooter(folder));
-        Check(() => VerifyArrival(folder, theme));
         Check(() => VerifyPrivacyAcrossPresentations(folder));
         Check(() => VerifySeasons(folder, theme, w => w.ArrivalClock is null &&
             !w.ArrivalLights.HasAnimatedProperties && w.ArrivalLights.Opacity == 0));
@@ -168,7 +170,7 @@ internal static partial class FloatingDuskScenario
         KeyboardFocusPolicy.ShowForKeyboardInput(window.FloatingIncome);
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
-        Capture(window.TaskWrap, folder, "34-list-focus");
+        CaptureEvidence(window.TaskWrap, folder, "34-list-focus");
         Require(window.FloatingIncome.IsKeyboardFocused && window.FloatingIncomeFocusRing.BorderBrush.ToString() == "#FFFFFF00" &&
             window.FloatingRows.Children.Count == 3 && window.FloatingBodyScroller.ScrollableHeight == 0 &&
             new[] { "周末去看海", "插画展闭幕" }.All(label => VisualDescendants<TextBlock>(window.FloatingRows).Any(t =>
@@ -210,7 +212,7 @@ internal static partial class FloatingDuskScenario
                 var viewport = state.PresenterBounds;
                 var rail = state.ScrollBarBounds.Right - state.RailWidth;
                 var status = Bounds(window.FloatingStatusLine, root);
-                Capture(root, folder, $"08-workday-{frame}");
+                CaptureEvidence(root, folder, $"08-workday-{frame}");
                 Require(Math.Abs(state.Offset - target) <= .5 && initial == Bounds(rows[0], root) &&
                     status == initialStatus && new Point(window.Left, window.Top) == position,
                     $"工作日紧凑页 {frame} 主项、底栏或窗口位移");
@@ -300,11 +302,11 @@ internal static partial class FloatingDuskScenario
         {
             MotionBehavior.SetInputForValidation(host, true, false);
             WindowValidationInput.Pump(window.Dispatcher);
-            Capture(root, folder, "hover");
+            CaptureEvidence(root, folder, "hover");
             Require(surface.Background.ToString() == "#FFEEEAF9", $"管理悬停缺薄雾紫底 {surface.Background}");
             MotionBehavior.SetInputForValidation(host, true, true);
             WindowValidationInput.Pump(window.Dispatcher);
-            Capture(root, folder, "pressed");
+            CaptureEvidence(root, folder, "pressed");
             Require(Math.Abs(surface.RenderTransform.Value.M11 - 0.97) < .001 && Bounds(button, root) == hitBounds, "按压改变了命中区或缩放未到位");
         }
         finally { MotionBehavior.ClearInputForValidation(host); }
@@ -346,16 +348,27 @@ internal static partial class FloatingDuskScenario
             ApplicationTheme.MeetsContrast(color, ((SolidColorBrush)selected.Foreground).Color, 5.1), $"选中底未显色或反差不足 {color}");
     }
 
+    private static void CaptureEvidence(FrameworkElement root, string folder, string name)
+    {
+        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            _ = Capture(root, folder, name);
+        }
+    }
+
     private static RenderTargetBitmap Capture(FrameworkElement root, string folder, string name)
     {
         var bitmap = new RenderTargetBitmap(520, 390, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);
         bitmap.Freeze();
         Directory.CreateDirectory(folder);
-        using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.CreateNew, FileAccess.Write);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        encoder.Save(file);
+        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.CreateNew, FileAccess.Write);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            encoder.Save(file);
+        }
         return bitmap;
     }
 

@@ -238,7 +238,9 @@ internal static partial class ValidationReport
             .ToArray();
         try
         {
-            _ = CaptureVisualAtFixedSize(visual, width, height);
+            var fixedSize = new Size(width, height);
+            visual.Measure(fixedSize);
+            visual.Arrange(new Rect(new Point(0, 0), fixedSize));
         }
         finally
         {

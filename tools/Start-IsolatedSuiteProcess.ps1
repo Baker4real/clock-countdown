@@ -396,7 +396,31 @@ public static class IsolatedSuiteProcess
 }
 '@
 
-Add-Type -TypeDefinition $source -Language CSharp
+if (-not ('IsolatedSuiteProcess' -as [type])) {
+    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $sourceHash = [System.Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($source))).Substring(0, 16)
+    $cachedDll = Join-Path $cacheDir "IsolatedSuiteProcess-$sourceHash.dll"
+    try {
+        if (-not [System.IO.File]::Exists($cachedDll)) {
+            [void][System.IO.Directory]::CreateDirectory($cacheDir)
+            $tempDll = Join-Path $cacheDir ("IsolatedSuiteProcess-$sourceHash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+            Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $tempDll
+            try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
+            catch {
+                try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
+                try { [System.IO.File]::Delete($tempDll) } catch { }
+            }
+        }
+        if (-not ('IsolatedSuiteProcess' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
+        }
+    }
+    catch { }
+    if (-not ('IsolatedSuiteProcess' -as [type])) {
+        Add-Type -TypeDefinition $source -Language CSharp
+    }
+}
 
 $quoted = @([char] 34 + $FilePath + [char] 34)
 foreach ($argument in $ArgumentList) {

@@ -992,6 +992,10 @@ internal static class ReminderRulesFixedIntervalScenario
 
     private static Action<Window, string>? CreateEvidenceWriter()
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
         var directory = SharedEvidenceDirectory.Value;
         if (directory is null)
         {

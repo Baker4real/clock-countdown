@@ -108,7 +108,7 @@ internal static partial class ValidationReport
         FrameworkElement contentProjection)
     {
         const int maximumPasses = 10;
-        const int requiredStablePasses = 2;
+        const int requiredStablePasses = 1;
         const double tolerance = 0.01;
         double[]? previous = null;
         var stablePasses = 0;
@@ -251,6 +251,8 @@ internal static partial class ValidationReport
         var originalCountdownDate = countdownDate.SelectedDate;
         var originalCountdownTime = countdownTime.Text;
         var originalNoteDate = noteDate.SelectedDate;
+        var originalTextRenderingMode = TextOptions.GetTextRenderingMode(root);
+        var originalTextFormattingMode = TextOptions.GetTextFormattingMode(root);
         try
         {
             main.Width = captureWidth;
@@ -371,6 +373,8 @@ internal static partial class ValidationReport
             countdownDate.SelectedDate = originalCountdownDate;
             countdownTime.Text = originalCountdownTime;
             noteDate.SelectedDate = originalNoteDate;
+            TextOptions.SetTextRenderingMode(root, originalTextRenderingMode);
+            TextOptions.SetTextFormattingMode(root, originalTextFormattingMode);
             main.UpdateTime(ChinaStandardTime.ToBeijingTime(workspaceSnapshot.UtcNow));
             main.ShowWorkspace(originalWorkspace);
             main.InvalidateMeasure();

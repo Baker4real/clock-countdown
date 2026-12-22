@@ -47,7 +47,12 @@ $installerMigrationUtc = '2026-11-14T09:19:30.0000000+00:00'
 $installerSessionSid = 'S-1-5-21-2810000000-2810000001-2810000002-1001'
 $installerOtherSid = 'S-1-5-21-2810000000-2810000001-2810000002-2002'
 # 桌面快捷方式的读写用生产 port（WScript.Shell），只落在每个用例自己的临时桌面目录里；桌面目录本身经假 port 给出（#281）。
-Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force
+$installerTestModulePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.Installer.psm1'))
+$installerTestLoadedModules = @(Get-Module -Name 'Countdown.Installer')
+if (-not ($installerTestLoadedModules.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($installerTestLoadedModules[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($installerTestLoadedModules[0].Path), $installerTestModulePath, [System.StringComparison]::OrdinalIgnoreCase))) {
+    Import-Module $installerTestModulePath -Force
+}
 $installerWindowsPorts = New-CountdownInstallerWindowsPorts
 $installerShortcutName = '敏敏子倒计时.lnk'
 $installerCase = $null
@@ -210,11 +215,24 @@ $installerPorts = [pscustomobject]@{
             }
             return [pscustomobject]@{ ExitCode = if ($succeeded) { 0 } else { 1 }; Output = $report | ConvertTo-Json -Compress }
         }
-        $sameBytes = (Get-FileHash -LiteralPath (& $value '--before-settings')).Hash -eq (Get-FileHash -LiteralPath (& $value '--after-settings')).Hash
+        $sameBytes = (Get-CountdownInstallerTestFileHash -Path (& $value '--before-settings')) -eq (Get-CountdownInstallerTestFileHash -Path (& $value '--after-settings'))
         $category = if ($sameBytes) { 'unchanged' } elseif ((& $value '--migration-utc') -ne $installerMigrationUtc) { 'data-mismatch' } else { [string] $installerCase.Rehearsal.Equivalence }
         $equivalent = $category -in @('unchanged', 'migrated')
         $report = [ordered]@{ schemaVersion = 1; equivalent = $equivalent; reasonCategory = $category; message = 'fake settings equivalence' }
         [pscustomobject]@{ ExitCode = if ($equivalent) { 0 } else { 1 }; Output = $report | ConvertTo-Json -Compress }
+    }
+}
+
+$installerTestWScriptShell = New-Object -ComObject WScript.Shell
+$installerSourceFileHashCache = @{}
+foreach ($installerCachedName in @('Install-CountdownProgram.ps1', 'Countdown.Installer.psm1')) {
+    $cachedFullPath = Join-Path $PSScriptRoot $installerCachedName
+    $cachedStream = [System.IO.File]::Open($cachedFullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        $installerSourceFileHashCache[$installerCachedName] = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($cachedStream))
+    }
+    finally {
+        $cachedStream.Dispose()
     }
 }
 
@@ -228,7 +246,7 @@ function Write-CountdownInstallerTestShortcut {
         [AllowEmptyString()] [string] $IconLocation = ''
     )
 
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+    $link = $installerTestWScriptShell.CreateShortcut($Path)
     $link.TargetPath = $TargetPath
     $link.Arguments = $Arguments
     $link.WorkingDirectory = $WorkingDirectory
@@ -243,7 +261,7 @@ function Write-CountdownInstallerTestShortcut {
 function Read-CountdownInstallerTestShortcut {
     param([Parameter(Mandatory)] [string] $Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '<missing>' }
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+    $link = $installerTestWScriptShell.CreateShortcut($Path)
     "$($link.TargetPath)|$($link.Arguments)|$($link.WorkingDirectory)|$($link.IconLocation)"
 }
 
@@ -324,9 +342,16 @@ function Write-CountdownInstallerTestPackageManifest {
         Get-ChildItem -LiteralPath $PackageRoot -File -Recurse -Force |
             Where-Object { $_.FullName -ne (Join-Path $PackageRoot 'package-manifest.json') } |
             ForEach-Object {
+                $relPath = [System.IO.Path]::GetRelativePath($PackageRoot, $_.FullName)
+                $fileSha = if ($installerSourceFileHashCache.ContainsKey($relPath)) {
+                    $installerSourceFileHashCache[$relPath]
+                }
+                else {
+                    Get-CountdownInstallerTestFileHash -Path $_.FullName
+                }
                 [pscustomobject]@{
-                    Path = [System.IO.Path]::GetRelativePath($PackageRoot, $_.FullName)
-                    Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                    Path = $relPath
+                    Sha256 = $fileSha
                 }
             } |
             Sort-Object -Property Path)
@@ -472,7 +497,7 @@ function Get-CountdownInstallerTestTree {
             $relative = $_.FullName.Substring($prefix.Length)
             if ($relative.Split('\')[0] -in $Exclude) { return }
             if ($_.PSIsContainer) { "$relative\" }
-            elseif ($Detailed) { "$relative|$($_.Length)|$($_.CreationTimeUtc.ToString('o'))|$($_.LastWriteTimeUtc.ToString('o'))|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+            elseif ($Detailed) { "$relative|$($_.Length)|$($_.CreationTimeUtc.ToString('o'))|$($_.LastWriteTimeUtc.ToString('o'))|$(Get-CountdownInstallerTestFileHash -Path $_.FullName)" }
             else { $relative }
         })
     [Array]::Sort($entries, [System.StringComparer]::Ordinal)
@@ -502,7 +527,13 @@ function Invoke-CountdownInstallerStatusRead {
 function Get-CountdownInstallerTestFileHash {
     param([Parameter(Mandatory)] [string] $Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return 'missing' }
-    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
+    }
+    finally {
+        $stream.Dispose()
+    }
 }
 
 # 设置及其两代备份的 SHA-256（不在的记 missing），核对快照与现役设置用。
@@ -512,6 +543,10 @@ function Get-CountdownInstallerTestSettingsFamily {
 }
 
 try {
+    $installerMode = Get-Variable -Name InstallerSegmentMode -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($installerMode)) { $installerMode = 'All' }
+
+    if ($installerMode -in @('All', 'FakePortsOnly')) {
     # 曳光弹：首次安装。安装根还不存在，也没有登录任务；装完后程序目录与包一致，登录任务已创建，应用经任务启动到启动就绪，
     # 事务标记、旧版本目录和候选目录都不在；状态命令读回运行中的已安装 EXE、与期望一致的登录任务和清单记录的提交。
     $installerCase = New-CountdownInstallerTestCase -Name 'first-install'
@@ -880,7 +915,7 @@ try {
         $installerCase = New-CountdownInstallerTestCase -Name $shortWait.Name
         Initialize-CountdownInstallerTestInstalledVersion
         & $shortWait.Arrange
-        $shortWaitResult = Install-CountdownProgram -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root -TaskName $installerCase.TaskName -Ports $installerPorts -LockName $installerLockName -ReadyTimeoutSeconds 1 -StopTimeoutSeconds 1 -FileLockRetrySeconds 1 |
+        $shortWaitResult = Install-CountdownProgram -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root -TaskName $installerCase.TaskName -Ports $installerPorts -LockName $installerLockName -ReadyTimeoutSeconds 1 -StopTimeoutSeconds 1 -FileLockRetrySeconds 1 -ReadyTimeoutMilliseconds 60 -StopTimeoutMilliseconds 60 -FileLockRetryMilliseconds 500 |
             ConvertTo-Json -Depth 6 | ConvertFrom-Json -DateKind String
         Assert-Equal "False|$($shortWait.Stage)|$($shortWait.Reason)" "$($shortWaitResult.succeeded)|$($shortWaitResult.failedStage)|$($shortWaitResult.reason)" "Install does not commit: $($shortWait.Name) $($shortWaitResult.error)"
         Assert-Equal $shortWait.ExitCode ([string] $shortWaitResult.startupExitCode) "Result JSON carries an exit code only when the new version exited before startup readiness: $($shortWait.Name)"
@@ -918,7 +953,7 @@ try {
     # 第一例：新版本起来了却一直没写出回执（启动就绪超时）。它启动时已按正常流程迁移并保存现役设置，安装前没有的 backup 2
     # 因迁移才出现；回滚后程序目录与设置及两代备份都与安装前逐字节相同（backup 2 又不在了），旧版本重新运行。
     function Invoke-CountdownInstallerModuleTest {
-        $moduleResult = Install-CountdownProgram -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root -TaskName $installerCase.TaskName -Ports $installerPorts -LockName $installerLockName -ReadyTimeoutSeconds 1 -StopTimeoutSeconds 1 -FileLockRetrySeconds 1
+        $moduleResult = Install-CountdownProgram -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root -TaskName $installerCase.TaskName -Ports $installerPorts -LockName $installerLockName -ReadyTimeoutSeconds 1 -StopTimeoutSeconds 1 -FileLockRetrySeconds 1 -ReadyTimeoutMilliseconds 60 -StopTimeoutMilliseconds 60 -FileLockRetryMilliseconds 500
         $installerCase.Json = $moduleResult | ConvertTo-Json -Depth 6 -EscapeHandling EscapeNonAscii
         $installerCase.Json | ConvertFrom-Json -DateKind String
     }
@@ -1435,52 +1470,116 @@ if ($PSBoundParameters.ContainsKey('BeijingNow')) { $entryArguments.BeijingNow =
 exit $LASTEXITCODE
 '@
     [System.IO.File]::WriteAllText($installerCliProbe, $installerCliProbeSource, $installerUtf8)
-    $installerCase = New-CountdownInstallerTestCase -Name 'reject-check-only-cli-extra-package-file'
+    $installerCliCase = New-CountdownInstallerTestCase -Name 'reject-check-only-cli-extra-package-file'
+    $installerCase = $installerCliCase
     Initialize-CountdownInstallerTestInstalledVersion
-    [System.IO.File]::WriteAllText((Join-Path $installerCase.PackageRoot 'rogue.txt'), 'check-only must reject a file outside the generated closure', $installerUtf8)
-    $installerCliCaseRoot = Split-Path -Parent $installerCase.Root
+    [System.IO.File]::WriteAllText((Join-Path $installerCliCase.PackageRoot 'rogue.txt'), 'check-only must reject a file outside the generated closure', $installerUtf8)
+    $installerCliCaseRoot = Split-Path -Parent $installerCliCase.Root
     $installerCliTreeBefore = Get-CountdownInstallerTestTree -Root $installerCliCaseRoot -Detailed
     $installerCliRunningBefore = Get-CountdownInstallerTestRunning
     $installerCliTasksBefore = Get-CountdownInstallerTestTasks
-    $installerCliFailureOutput = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $installerCliProbe `
-        -Entry $installerScript -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root `
-        -TaskName $installerCase.TaskName -Desktop $installerCase.Desktop -LockName $installerLockName -CheckOnly $true)
-    $installerCliFailureExit = $LASTEXITCODE
+
+    # 节假日年度覆盖：真实安装在取得锁或调用任何 Windows port 之前拒绝 December 缺下一年的包；CheckOnly 按契约豁免。
+    $installerHolidayCase = New-CountdownInstallerTestCase -Name 'holiday-december-missing-next-year' -HolidayYear 2026
+    $installerHolidayCaseRoot = Split-Path -Parent $installerHolidayCase.Root
+    $installerHolidayTreeBefore = Get-CountdownInstallerTestTree -Root $installerHolidayCaseRoot -Detailed
+
+    # 与 WPF 并发限流（COUNTDOWN_CORE_CONCURRENCY<=2）时逐个执行 3 个只读 CLI 探针避免突发 3 路 pwsh 冲击弹层门禁，其余情况 3 路并发。
+    $installerProbePwsh = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $installerProbeMaxParallel = if ($env:COUNTDOWN_CORE_CONCURRENCY -in @('1', '2')) { 1 } else { 3 }
+    $installerCliProbeRuns = @(
+        @{
+            Name = 'check-only-extra'
+            Args = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $installerCliProbe,
+                '-Entry', $installerScript, '-PackageRoot', $installerCliCase.PackageRoot, '-InstallRoot', $installerCliCase.Root,
+                '-TaskName', $installerCliCase.TaskName, '-Desktop', $installerCliCase.Desktop, '-LockName', $installerLockName, '-CheckOnly', 'true')
+        },
+        @{
+            Name = 'holiday-real'
+            Args = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $installerCliProbe,
+                '-Entry', $installerScript, '-PackageRoot', $installerHolidayCase.PackageRoot, '-InstallRoot', $installerHolidayCase.Root,
+                '-TaskName', $installerHolidayCase.TaskName, '-Desktop', $installerHolidayCase.Desktop, '-LockName', $installerLockName,
+                '-CheckOnly', 'false', '-BeijingNow', '2026-12-01T00:00:00+08:00', '-ForbidPorts')
+        },
+        @{
+            Name = 'holiday-check-only'
+            Args = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $installerCliProbe,
+                '-Entry', $installerScript, '-PackageRoot', $installerHolidayCase.PackageRoot, '-InstallRoot', $installerHolidayCase.Root,
+                '-TaskName', $installerHolidayCase.TaskName, '-Desktop', $installerHolidayCase.Desktop, '-LockName', $installerLockName,
+                '-CheckOnly', 'true', '-BeijingNow', '2026-12-01T00:00:00+08:00')
+        }
+    )
+    $installerProbeResults = [System.Collections.Generic.List[object]]::new()
+    for ($probeOffset = 0; $probeOffset -lt $installerCliProbeRuns.Count; $probeOffset += $installerProbeMaxParallel) {
+        $probeEnd = [Math]::Min($probeOffset + $installerProbeMaxParallel, $installerCliProbeRuns.Count)
+        $installerProbeProcs = [System.Collections.Generic.List[object]]::new()
+        try {
+            for ($probeIdx = $probeOffset; $probeIdx -lt $probeEnd; $probeIdx++) {
+                $probeSpec = $installerCliProbeRuns[$probeIdx]
+                $psi = [System.Diagnostics.ProcessStartInfo]::new($installerProbePwsh)
+                $psi.WorkingDirectory = $PSScriptRoot
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = $installerUtf8
+                $psi.StandardErrorEncoding = $installerUtf8
+                foreach ($a in $probeSpec.Args) { [void] $psi.ArgumentList.Add([string] $a) }
+                $p = [System.Diagnostics.Process]::new()
+                $p.StartInfo = $psi
+                [void] $p.Start()
+                $installerProbeProcs.Add([pscustomobject]@{
+                    Process = $p
+                    Stdout = $p.StandardOutput.ReadToEndAsync()
+                    Stderr = $p.StandardError.ReadToEndAsync()
+                })
+            }
+            foreach ($item in $installerProbeProcs) {
+                $item.Process.WaitForExit()
+                $installerProbeResults.Add([pscustomobject]@{
+                    ExitCode = $item.Process.ExitCode
+                    Stdout = $item.Stdout.GetAwaiter().GetResult()
+                    Stderr = $item.Stderr.GetAwaiter().GetResult()
+                })
+            }
+        }
+        finally {
+            foreach ($item in $installerProbeProcs) {
+                try { if (-not $item.Process.HasExited) { $item.Process.Kill() } } catch { }
+                $item.Process.Dispose()
+            }
+        }
+    }
+
+    $installerCase = $installerCliCase
+    $installerCliFailureExit = $installerProbeResults[0].ExitCode
     Assert-Equal $true ($installerCliFailureExit -ne 0) 'Check-only CLI returns nonzero for a failed validation result'
-    $installerCliFailure = ($installerCliFailureOutput -join "`n") | ConvertFrom-Json -DateKind String
+    $installerCliFailure = $installerProbeResults[0].Stdout | ConvertFrom-Json -DateKind String
     Assert-Equal 1 @($installerCliFailure).Count 'Check-only CLI failure writes exactly one JSON document'
     Assert-Equal 'False|True|preflight|payload-mismatch' "$($installerCliFailure.succeeded)|$($installerCliFailure.checkOnly)|$($installerCliFailure.failedStage)|$($installerCliFailure.reason)" 'Check-only CLI failure preserves the structured rejection'
     Assert-Equal $installerCliTreeBefore (Get-CountdownInstallerTestTree -Root $installerCliCaseRoot -Detailed) 'Failed check-only CLI leaves the package, install root and desktop byte for byte unchanged'
     Assert-Equal $installerCliRunningBefore (Get-CountdownInstallerTestRunning) 'Failed check-only CLI stops no application'
     Assert-Equal $installerCliTasksBefore (Get-CountdownInstallerTestTasks) 'Failed check-only CLI changes no login task'
 
-    # 节假日年度覆盖：真实安装在取得锁或调用任何 Windows port 之前拒绝 December 缺下一年的包；CheckOnly 按契约豁免。
-    $installerCase = New-CountdownInstallerTestCase -Name 'holiday-december-missing-next-year' -HolidayYear 2026
-    $installerHolidayCaseRoot = Split-Path -Parent $installerCase.Root
-    $installerHolidayTreeBefore = Get-CountdownInstallerTestTree -Root $installerHolidayCaseRoot -Detailed
-    $installerHolidayOutput = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $installerCliProbe `
-        -Entry $installerScript -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root `
-        -TaskName $installerCase.TaskName -Desktop $installerCase.Desktop -LockName $installerLockName `
-        -CheckOnly $false -BeijingNow '2026-12-01T00:00:00+08:00' -ForbidPorts)
-    $installerHolidayExit = $LASTEXITCODE
-    $installerHolidayResult = ($installerHolidayOutput -join "`n") | ConvertFrom-Json -DateKind String
+    $installerCase = $installerHolidayCase
+    $installerHolidayExit = $installerProbeResults[1].ExitCode
+    $installerHolidayResult = $installerProbeResults[1].Stdout | ConvertFrom-Json -DateKind String
     Assert-Equal 'False|preflight|holiday-year-coverage-missing' "$($installerHolidayResult.succeeded)|$($installerHolidayResult.failedStage)|$($installerHolidayResult.reason)" 'Real install rejects December package coverage before any Windows action'
     Assert-Equal $true (([string] $installerHolidayResult.error).Contains('2027') -and ([string] $installerHolidayResult.error).Contains('holiday-data/README.md')) 'Real install holiday rejection names the missing year and refresh runbook'
     Assert-Equal $false (([string] $installerHolidayResult.error).Contains('INSTALL_CONTINUED_PAST_HOLIDAY_GUARD')) 'Real install holiday guard runs before any injected Windows port'
     Assert-Equal $installerHolidayTreeBefore (Get-CountdownInstallerTestTree -Root $installerHolidayCaseRoot -Detailed) 'Real install holiday rejection changes no package or install file'
     Assert-Equal 0 $installerHolidayExit 'Real install keeps the existing result-JSON process contract'
 
-    $installerHolidayCheckOutput = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $installerCliProbe `
-        -Entry $installerScript -PackageRoot $installerCase.PackageRoot -InstallRoot $installerCase.Root `
-        -TaskName $installerCase.TaskName -Desktop $installerCase.Desktop -LockName $installerLockName `
-        -CheckOnly $true -BeijingNow '2026-12-01T00:00:00+08:00')
-    $installerHolidayCheckExit = $LASTEXITCODE
-    $installerHolidayCheck = ($installerHolidayCheckOutput -join "`n") | ConvertFrom-Json -DateKind String
+    $installerHolidayCheckExit = $installerProbeResults[2].ExitCode
+    $installerHolidayCheck = $installerProbeResults[2].Stdout | ConvertFrom-Json -DateKind String
     Assert-Equal 'True|True' "$($installerHolidayCheck.succeeded)|$($installerHolidayCheck.checkOnly)" 'Check-only remains exempt from December package coverage'
     Assert-Equal 0 $installerHolidayCheckExit 'Successful check-only under the December fixture exits zero'
-    Assert-Equal $installerCase.PackageAggregate ([string] $installerHolidayCheck.package.aggregateSha256) 'Check-only still validates the package manifest under the holiday exemption'
+    Assert-Equal $installerHolidayCase.PackageAggregate ([string] $installerHolidayCheck.package.aggregateSha256) 'Check-only still validates the package manifest under the holiday exemption'
     Assert-Equal $installerHolidayTreeBefore (Get-CountdownInstallerTestTree -Root $installerHolidayCaseRoot -Detailed) 'Holiday-exempt check-only leaves the package and install tree unchanged'
+    }
 
+    if ($installerMode -in @('All', 'RealExeOnly')) {
+    [void] [System.IO.Directory]::CreateDirectory($installerTestRoot)
     # 用真实的候选 EXE 走通演练与判定（#282）。包是本次构建输出 app\（与下面只读一侧的实测同一份），候选 EXE 的无界面命令经
     # 生产 port 真的运行，在创建窗口之前返回、不开窗口；交互会话、进程、计划任务与目录改名仍是测试 port，新版本不会真的启动。
     # 设置都是夹具：等价的旧版本夹具是 schema v9（循环提醒已经开始，迁移出的 cursor 取决于迁移时刻）带两代备份，安装继续并
@@ -1489,7 +1588,6 @@ exit $LASTEXITCODE
     # 迁移，等价判定严格解码，判为 invalid-settings，安装同样失败。v3-v9 两侧的迁移算法相同（同一迁移时刻），真实演练里走不到
     # data-mismatch。第三例的候选 EXE 不是可执行文件（测试包里的文本），演练没能完成，同样不换程序。各例现役设置与两代备份都与
     # 安装前逐字节相同。
-    Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force
     $installerCommandPorts = $installerPorts.PSObject.Copy()
     $installerCommandPorts.RunHeadlessCommand = (New-CountdownInstallerWindowsPorts).RunHeadlessCommand
     $installerBuiltDllSha256 = Get-CountdownInstallerTestFileHash -Path (Join-Path $PSScriptRoot 'app\MinminCountdown.dll')
@@ -1501,7 +1599,8 @@ exit $LASTEXITCODE
             param($Root, $Commit, $PackagePath)
             $buildOutput = Read-CountdownDeployBuildOutput -RepositoryRoot $Root -Commit $Commit
             New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $buildOutput -PackagePath $PackagePath `
-                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+                -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
         } $PSScriptRoot $installerBuiltCommit $installerBuiltPackageZip)
     [System.IO.Compression.ZipFile]::ExtractToDirectory($installerBuiltPackageZip, $installerBuiltPackageRoot)
     $installerFixtureV9 = '{"schemaVersion":9,"timeZoneId":"China Standard Time","displayPrecision":"Second","monthlySalary":20000.50,"workStart":"09:00","workEnd":"18:30","themePreference":"Night","tags":[],"countdowns":[{"id":"countdown-v9","name":"版本九倒计时","targetUtc":"2031-09-10T11:12:13.0000000+00:00","tagIds":[]}],"notes":[{"id":"note-v9-pending","text":"待送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T01:30:00.0000000+00:00","delivery":"pending"}},{"id":"note-v9-delivered","text":"已送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T02:30:00.0000000+00:00","delivery":"delivered"}},{"id":"note-v9-repeat","text":"已开始循环提醒 settings-sentinel-282","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"repeat","firstDueUtc":"2026-01-01T00:00:00.0000000+00:00","intervalMinutes":30}}]}'
@@ -1588,30 +1687,10 @@ exit $LASTEXITCODE
         Assert-Equal $true ($installerRealTaskXml.Contains('<Task', [System.StringComparison]::Ordinal) -and $installerRealTaskXml.Contains('<Actions', [System.StringComparison]::Ordinal)) 'The task export port exports an existing task as Task Scheduler XML'
     }
     Assert-Equal $true ($null -eq (& $installerWindowsPorts.ExportTask $installerRealTask)) 'The task export port reports a missing task as absent'
+    }
 
-    # #294 review：真实安装探针的 Prepare 必须交付三个完整新格式包，DryRun 的三个 CheckOnly
-    # 都经同一全包闭包门通过。这里不运行 Mode Run，不注册任务、不开窗口。
-    $installerPrepareRun = Join-Path $installerTestRoot ('minmin-288-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    $installerPrepareOutput = Join-Path $installerTestRoot ('real-install-check-output-' + [guid]::NewGuid().ToString('N'))
-    $installerFaultApp = Join-Path $installerPrepareRun 'fault-app'
-    [void] [System.IO.Directory]::CreateDirectory($installerPrepareRun)
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'app') -Destination $installerFaultApp -Recurse
-    [System.IO.File]::AppendAllText((Join-Path $installerFaultApp 'holiday-data\README.md'), "`n# harmless package-closure fault injection`n", $installerUtf8)
-    $installerRealInstallCheck = Join-Path $PSScriptRoot 'tools\Invoke-CountdownRealInstallCheck.ps1'
-    & $installerRealInstallCheck -Mode Prepare -RunDirectory $installerPrepareRun -OutputDirectory $installerPrepareOutput `
-        -PreviousApp (Join-Path $PSScriptRoot 'app') -CurrentApp (Join-Path $PSScriptRoot 'app') -FaultInjectedPublish $installerFaultApp | Out-Null
-    & $installerRealInstallCheck -Mode DryRun -RunDirectory $installerPrepareRun -OutputDirectory $installerPrepareOutput | Out-Null
-    $installerPrepared = [System.IO.File]::ReadAllText((Join-Path $installerPrepareOutput 'prepare.json')) | ConvertFrom-Json -DateKind String
-    $installerDryRun = [System.IO.File]::ReadAllText((Join-Path $installerPrepareOutput 'dryrun.json')) | ConvertFrom-Json -DateKind String
-    Assert-Equal 3 @($installerPrepared.packages.PSObject.Properties).Count 'Real-install Prepare records all three package versions'
-    foreach ($name in @('v1', 'v2', 'v3')) {
-        $packageRoot = Join-Path $installerPrepareRun "packages\$name"
-        Assert-Equal $true (Test-Path -LiteralPath (Join-Path $packageRoot 'Install-CountdownProgram.ps1') -PathType Leaf) "Prepare includes the package installer entry: $name"
-        Assert-Equal $true (Test-Path -LiteralPath (Join-Path $packageRoot 'Countdown.Installer.psm1') -PathType Leaf) "Prepare includes the package installer module: $name"
-        Assert-Equal $true (Test-Path -LiteralPath (Join-Path $packageRoot 'package-manifest.json') -PathType Leaf) "Prepare includes the generated package manifest: $name"
-        $check = $installerDryRun.checkOnly.PSObject.Properties[$name].Value
-        Assert-Equal 'True|preflight-not-rejected' "$([bool] $check.result.succeeded)|$(if ($check.result.failedStage -eq 'preflight') { 'preflight-rejected' } else { 'preflight-not-rejected' })" "Prepare to DryRun CheckOnly accepts the complete package: $name"
-        Assert-Equal 0 ([int] $check.exitCode) "Prepare to DryRun CheckOnly exits zero: $name"
+    if ($installerMode -eq 'All' -and -not (Get-Variable -Name SkipRealInstallCheckInInstaller -Scope Script -ValueOnly -ErrorAction SilentlyContinue)) {
+        . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.RealInstallCheck.ps1')
     }
 }
 finally {

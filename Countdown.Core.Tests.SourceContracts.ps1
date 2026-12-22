@@ -10,8 +10,12 @@ Assert-Equal $true ($managedCleanIndex -ge 0 -and $releaseContractImportIndex -g
 Assert-Equal $true ($buildPreflightSource.Contains("`$env:COUNTDOWN_DOTNET_EXE") -and $buildPreflightSource.Contains("D:\Codex\tools\dotnet\10.0\dotnet.exe") -and $buildPreflightSource.Contains('Get-Command dotnet')) 'Shared preflight preserves parameter, environment, managed and PATH SDK resolution order'
 Assert-Equal $true ($buildPreflightSource.Contains("Join-Path `$RepositoryRoot 'global.json'") -and $buildPreflightSource.Contains('Test-CountdownSdkVersionMatch')) 'Shared preflight resolves and checks the repository global.json SDK contract'
 Assert-Equal $true ($buildPreflightScript.Contains('[switch]$RequireClean') -and $buildPreflightScript.Contains('[switch]$Json') -and $buildPreflightScript.Contains('Failures')) 'Build preflight entry point exposes clean gating and structured failure output'
-Assert-Equal 3 ([regex]::Matches($buildSource, '-p:IncludeSourceRevisionInInformationalVersion=false').Count) 'All three self-contained publish commands exclude the Git revision so committed manifest hashes remain reproducible'
-$windowVerificationPublishStart = $buildSource.IndexOf('& $dotnet publish $windowVerificationProject -c Release -r win-x64 --self-contained true')
+Assert-Equal 3 ([regex]::Matches($buildSource, '-p:IncludeSourceRevisionInInformationalVersion=false').Count) 'All three publish commands exclude the Git revision so committed manifest hashes remain reproducible'
+Assert-Equal $true (
+    $buildSource.Contains("'publish', `$applicationProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true'") -and
+    $buildSource.Contains('"-p:PublishReadyToRun=$readyToRunArg"')) `
+    'Application publish keeps win-x64 self-contained ReadyToRun for the office payload'
+$windowVerificationPublishStart = $buildSource.IndexOf('& $dotnet publish $windowVerificationProject -c Release -r win-x64 --self-contained false')
 $windowVerificationPublishEnd = if ($windowVerificationPublishStart -ge 0) {
     $buildSource.IndexOf('if ($LASTEXITCODE -ne 0)', $windowVerificationPublishStart)
 }
@@ -30,7 +34,7 @@ Assert-Equal $true (
     $buildSource.Contains('src\MinminCountdown.WindowVerification\MinminCountdown.WindowVerification.csproj') -and
     $windowVerificationPublishSource.Contains('-p:PublishSingleFile=true') -and
     $windowVerificationPublishSource.Contains('-p:IncludeSourceRevisionInInformationalVersion=false')) `
-    'Window verification project publish keeps its exact project path, win-x64 self-contained command and reproducible Git revision exclusion together'
+    'Window verification project publish keeps its exact project path, win-x64 single-file command and reproducible Git revision exclusion together'
 Assert-Equal $true ($buildPreflightSource.Contains("Join-Path `$project 'bin'") -and $buildPreflightSource.Contains("Join-Path `$project 'obj'")) 'Shared build path contract includes managed bin and obj directories for each project'
 Assert-Equal $true $buildSource.Contains('$buildPaths = Get-CountdownBuildPaths -RepositoryRoot $PSScriptRoot') 'Clean build derives candidates from the shared build path contract'
 Assert-Equal $true $buildSource.Contains('$managedCleanCandidates = @($buildPaths.CleanCandidates)') 'Clean build passes the shared candidate list to the managed cleanup gate'

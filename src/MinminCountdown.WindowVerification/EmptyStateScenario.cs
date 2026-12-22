@@ -453,6 +453,10 @@ internal static class EmptyStateScenario
 
     private static Action<MainWindow, string>? CreateEvidenceWriter()
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
         var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
         if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot))
         {

@@ -125,7 +125,7 @@ internal static partial class FloatingDuskScenario
             var window = fixture.Floating;
             window.UpdateTime(Now);
             window.UpdateLayout();
-            Capture(window.TaskWrap, folder, "37-missing");
+            CaptureEvidence(window.TaskWrap, folder, "37-missing");
             var income = window.FloatingIncome;
             var box = Bounds(income, window.TaskWrap);
             var bottom = Bounds((Border)window.FloatingRows.Children[1], window.TaskWrap).Bottom;

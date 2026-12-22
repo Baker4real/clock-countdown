@@ -102,7 +102,12 @@ function Get-CountdownStatusTestTreeState {
     @(Get-ChildItem -LiteralPath $Root -Recurse -Force | Sort-Object FullName | ForEach-Object {
             $relative = [System.IO.Path]::GetRelativePath($Root, $_.FullName)
             if ($_.PSIsContainer) { "dir:$relative" }
-            else { "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+            else {
+                $stream = [System.IO.File]::Open($_.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+                try { $sha = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream)) }
+                finally { $stream.Dispose() }
+                "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$sha"
+            }
         }) -join "`n"
 }
 
@@ -313,16 +318,10 @@ try {
     Assert-Equal $true ($null -eq (Get-CountdownBuildSourceCommit -RepositoryRoot (Join-Path $PSScriptRoot 'src'))) 'A build root below the work tree top records no commit'
     New-Item -ItemType Directory -Path $statusGitFixtureRoot -Force | Out-Null
     Assert-Equal $true ($null -eq (Get-CountdownBuildSourceCommit -RepositoryRoot $statusGitFixtureRoot)) 'A build root outside any Git work tree records no commit'
-    foreach ($gitArguments in @(
-            @('init', '--quiet'),
-            @('config', 'user.name', 'Install status fixture'),
-            @('config', 'user.email', 'fixture@example.invalid'),
-            @('config', 'core.autocrlf', 'false'))) {
-        & git -C $statusGitFixtureRoot @gitArguments | Out-Null
-    }
+    & git -C $statusGitFixtureRoot init --quiet | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $statusGitFixtureRoot 'source.txt'), "built`n", $statusUtf8)
     & git -C $statusGitFixtureRoot add source.txt | Out-Null
-    & git -C $statusGitFixtureRoot commit --quiet -m 'fixture build source' | Out-Null
+    & git -C $statusGitFixtureRoot -c user.name='Install status fixture' -c user.email='fixture@example.invalid' -c core.autocrlf=false commit --quiet -m 'fixture build source' | Out-Null
     $fixtureHead = (@(& git -C $statusGitFixtureRoot rev-parse --verify HEAD) -join '').Trim()
     Assert-Equal $fixtureHead (Get-CountdownBuildSourceCommit -RepositoryRoot $statusGitFixtureRoot) 'A clean work tree records the bare commit'
     [System.IO.File]::WriteAllText((Join-Path $statusGitFixtureRoot 'untracked.txt'), "not committed`n", $statusUtf8)

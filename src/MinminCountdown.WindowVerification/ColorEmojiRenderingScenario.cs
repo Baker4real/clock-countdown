@@ -528,10 +528,13 @@ internal static class ColorEmojiRenderingScenario
         var rtb = new RenderTargetBitmap(pixelWidth, pixelHeight, dpi, dpi, PixelFormats.Pbgra32);
         rtb.Render(element);
 
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(rtb));
-        using var stream = File.Create(Path.Combine(folder, $"{name}.png"));
-        encoder.Save(stream);
+        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(rtb));
+            using var stream = File.Create(Path.Combine(folder, $"{name}.png"));
+            encoder.Save(stream);
+        }
         return rtb;
     }
 

@@ -71,8 +71,11 @@ internal static partial class ValidationReport
                 var railBounds = BoundsIn(rail, root);
                 var sizeOk = Math.Abs(root.RenderSize.Width - 520) <= .5 && Math.Abs(root.RenderSize.Height - 390) <= .5;
                 var noOverlap = AlphaAvoids(scene, [visible, railBounds, .. footer], 32);
-                File.AppendAllText(Path.Combine(folder, "layout.txt"),
-                    $"{name} coast visible={visible} rail={railBounds} footerTop={footer.Min(r => r.Top):0.##} overlapFree={noOverlap}{Environment.NewLine}");
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    File.AppendAllText(Path.Combine(folder, "layout.txt"),
+                        $"{name} coast visible={visible} rail={railBounds} footerTop={footer.Min(r => r.Top):0.##} overlapFree={noOverlap}{Environment.NewLine}");
+                }
                 Require(sizeOk && window.DuskBay.IsVisible && window.DuskCloud.IsVisible &&
                     window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
                     !window.DuskTram.IsVisible && !window.DayMascotsImage.IsVisible &&
@@ -160,8 +163,10 @@ internal static partial class ValidationReport
                     window.Activate();
                     window.UpdateTime(Now);
                     window.SettleScrollContextForValidation();
-                    var folder = Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "logs", "ui-captures",
-                        $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue387")).FullName;
+                    var folder = ValidationReport.ShouldCaptureAuxiliaryEvidence()
+                        ? Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "logs", "ui-captures",
+                            $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue387")).FullName
+                        : string.Empty;
                     try
                     {
                         SelectTab(window, window.FloatingNotesButton);
@@ -252,7 +257,10 @@ internal static partial class ValidationReport
                     return pixels[i + 3] > 192 && pixels[i] + pixels[i + 1] + pixels[i + 2] < 570;
                 })).ToArray();
             var details = $"{name} viewport={view} bottomInk=[{string.Join(",", rows)}]";
-            File.AppendAllText(Path.Combine(folder, "layout.txt"), details + Environment.NewLine);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                File.AppendAllText(Path.Combine(folder, "layout.txt"), details + Environment.NewLine);
+            }
             Require(rows.All(count => count == 0), $"视口下沿露出文字或标签残边 {details}");
         }
 
@@ -290,7 +298,10 @@ internal static partial class ValidationReport
                     }
                     Require(ink > 5, $"{card.Note.Id} 正文、提醒或标签笔画不可达 {row} ink={ink}");
                 }
-                File.AppendAllText(Path.Combine(folder, "layout.txt"), $"{card.Note.Id} readable={spans.Count}\n");
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    File.AppendAllText(Path.Combine(folder, "layout.txt"), $"{card.Note.Id} readable={spans.Count}\n");
+                }
             }
         }
 
@@ -335,7 +346,10 @@ internal static partial class ValidationReport
             var center = (paper.Left + paper.Right) / 2;
             var result = $"{state} center={center:0.###} paperWidth={paper.Width:0.###} cols={col0:0.##}/{col1:0.##}/{col2:0.##} visibleWidth={view.Width:0.###} barWidth={bar.ScrollBar.ActualWidth:0.###} railGap={rail.Left - paper.Right:0.###} hit={18 - missed.Count}/18 {string.Join(" ", missed)}";
             details.Add(result);
-            File.AppendAllLines(Path.Combine(folder, "layout.txt"), details);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                File.AppendAllLines(Path.Combine(folder, "layout.txt"), details);
+            }
             Require(missed.Count == 0 && view.Contains(check) && view.Contains(trigger) &&
                 new[] { check, trigger }.All(r => r.Width >= 36 && r.Height >= 36) && Math.Abs(check.Y - trigger.Y) <= .5 &&
                 Math.Abs(center - root.ActualWidth / 2) <= .5 && Math.Abs(paper.Width - ExpectedPaperWidth) <= .5 &&
@@ -449,8 +463,11 @@ internal static partial class ValidationReport
                     ApplicationTheme.MeetsContrast(edit.Background, edit.Foreground, 4.5) &&
                     ApplicationTheme.MeetsContrast(menu.Background, delete.Foreground, 4.5),
                     "末卡菜单首项未获得焦点或普通态对比度不足 4.5:1");
-                WriteNewPng(Path.Combine(folder, "33-menu.png"), RenderVisualToBitmap(menu,
-                    (int)Math.Ceiling(menu.ActualWidth), (int)Math.Ceiling(menu.ActualHeight)));
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    WriteNewPng(Path.Combine(folder, "33-menu.png"), RenderVisualToBitmap(menu,
+                        (int)Math.Ceiling(menu.ActualWidth), (int)Math.Ceiling(menu.ActualHeight)));
+                }
 
                 // 菜单打开期间 Delete 不穿透到卡片。
                 var deleteLeaked = false;
@@ -707,8 +724,15 @@ internal static partial class ValidationReport
             }
         }
 
-        private static void Snapshot(FloatingWindow window, string folder, string name) =>
+        private static void Snapshot(FloatingWindow window, string folder, string name)
+        {
+            if (!ValidationReport.ShouldCaptureAuxiliaryEvidence() || string.IsNullOrEmpty(folder))
+            {
+                return;
+            }
+
             WriteNewPng(Path.Combine(folder, name + ".png"), RenderVisualToBitmap(window.TaskWrap, 520, 390));
+        }
 
         private static void Require(bool condition, string error)
         {

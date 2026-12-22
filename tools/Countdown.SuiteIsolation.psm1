@@ -16,7 +16,7 @@ function Test-SuiteIsolatedDesktopName {
 
 function Get-SuiteThreadDesktopName {
     if (-not ('SuiteThreadDesktopProbe' -as [type])) {
-        Add-Type -TypeDefinition @'
+        $probeSource = @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -49,6 +49,29 @@ public static class SuiteThreadDesktopProbe
     }
 }
 '@
+        $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+        $sourceHash = [System.Convert]::ToHexString(
+            [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($probeSource))).Substring(0, 16)
+        $cachedDll = Join-Path $cacheDir "SuiteThreadDesktopProbe-$sourceHash.dll"
+        try {
+            if (-not [System.IO.File]::Exists($cachedDll)) {
+                [void][System.IO.Directory]::CreateDirectory($cacheDir)
+                $tempDll = Join-Path $cacheDir ("SuiteThreadDesktopProbe-$sourceHash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+                Add-Type -TypeDefinition $probeSource -Language CSharp -OutputAssembly $tempDll
+                try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
+                catch {
+                    try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
+                    try { [System.IO.File]::Delete($tempDll) } catch { }
+                }
+            }
+            if (-not ('SuiteThreadDesktopProbe' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+                [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
+            }
+        }
+        catch { }
+        if (-not ('SuiteThreadDesktopProbe' -as [type])) {
+            Add-Type -TypeDefinition $probeSource -Language CSharp
+        }
     }
 
     return [SuiteThreadDesktopProbe]::GetDesktopName()

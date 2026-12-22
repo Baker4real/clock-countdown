@@ -80,6 +80,7 @@ internal static class MainCountdownAddEditErrorScenario
                 var root = (FrameworkElement)main.Content;
                 void Capture(string id)
                 {
+                    if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
                     var shot = new RenderTargetBitmap(
                         Math.Max(1, (int)Math.Round(root.ActualWidth)),
                         Math.Max(1, (int)Math.Round(root.ActualHeight)),

@@ -240,7 +240,11 @@ internal static partial class ValidationReport
     }
 
     private static (bool Passed, FloatingReferenceActualCapture Capture) VerifyWorkdayCompletion(
-        FloatingWindow window, DesktopWorkspace workspace, MutableValidationClock clock, string settingsPath)
+        FloatingWindow window,
+        DesktopWorkspace workspace,
+        MutableValidationClock clock,
+        string settingsPath,
+        bool capturePng = true)
     {
         var original = clock.UtcNow;
         var savedBytes = File.ReadAllBytes(settingsPath);
@@ -310,7 +314,7 @@ internal static partial class ValidationReport
         WaitForStableFloatingReferenceLayout(window, root, rows, 2);
         ClearCaptureKeyboardFocus(root);
         var capture = VisualReferenceBaseline.Floating.ActualCapture("floating-workday-complete-day",
-            EncodePng(ScaleToFrame(CaptureVisual(root), 520, 390)),
+            capturePng ? EncodePng(ScaleToFrame(CaptureVisual(root), 520, 390)) : Array.Empty<byte>(),
             "Countdowns", string.Empty, "下班啦，今日已赚 ¥169.54", 0, 0, "下班啦", "七月倒计时");
         ToggleCompletionIncome();
         At(end.AddHours(1));

@@ -1065,7 +1065,7 @@ internal static class TimeInputSpreadScenario
                 _evidenceDirectory = Path.GetFullPath(explicitDirectory);
                 Directory.CreateDirectory(_evidenceDirectory);
             }
-            else
+            else if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
             {
                 var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
                 if (!string.IsNullOrWhiteSpace(sourceRoot) && Directory.Exists(sourceRoot))

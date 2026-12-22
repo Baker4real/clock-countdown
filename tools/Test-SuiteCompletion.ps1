@@ -11,9 +11,11 @@ $run=[pscustomobject]@{Status='Completed';ExitCode=0;Stages=$stages}
 $checks=[Collections.Generic.List[string]]::new()
 function Check([bool]$Value,[string]$Name) { if (-not $Value) { throw "Suite completion regression: $Name" }; $checks.Add($Name) }
 Check (($required -join ',') -ceq 'Build,Core,CSharp,SourceValidation,InstallValidate') 'required-stage-list-is-five-without-ui'
-Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $false) -eq 2) 'non-closeout-keeps-default-max-parallel'
-Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $true) -eq 1) 'closeout-defaults-to-serial-max-parallel'
-Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $true -Closeout $true) -eq 2) 'closeout-honors-explicit-max-parallel'
+Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $false -Stage @('Core','CSharp')) -eq 2) 'non-closeout-keeps-default-max-parallel'
+Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $true -Stage $required) -eq 2) 'closeout-five-stage-defaults-to-two-lane-parallel'
+Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $true -Stage ($required + @('ValidationHarness'))) -eq 1) 'closeout-with-validation-harness-defaults-to-serial'
+Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 2 -MaxParallelBound $false -Closeout $false -Stage @('ValidationHarness','Core')) -eq 1) 'validation-harness-defaults-to-serial'
+Check ((Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel 3 -MaxParallelBound $true -Closeout $true -Stage $required) -eq 3) 'closeout-honors-explicit-max-parallel'
 $launcherPath=Join-Path $PSScriptRoot 'Invoke-CountdownSuiteLowImpact.ps1'
 $priorNativePreference=$PSNativeCommandUseErrorActionPreference
 $PSNativeCommandUseErrorActionPreference=$false
@@ -66,6 +68,16 @@ try {
     Check ($harness.StartedAtUtc -lt $core.FinishedAtUtc -and $core.StartedAtUtc -lt $harness.FinishedAtUtc) "ordinary-stages-can-overlap"
     Check ($tooling.StartedAtUtc -ge $harness.FinishedAtUtc -and $tooling.StartedAtUtc -ge $core.FinishedAtUtc -and
         $source.StartedAtUtc -ge $tooling.FinishedAtUtc) "tooling-owns-test-roots-exclusively"
+
+    # 重型 WPF 阶段 SourceValidation 与 CSharp 互相串行以避免高 GPU 负载下 DWM 帧饥饿，但二者均可与 Core 并发。
+    $wpfOverlapSpecs = foreach ($name in @("SourceValidation", "Core", "CSharp")) {
+        @{ Stage = $name; FilePath = $pwsh; ArgumentList = @("-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Milliseconds 350; exit 0"); Isolated = $false }
+    }
+    $wpfOverlap = Invoke-SuiteRun -StageSpecs $wpfOverlapSpecs -RepositoryRoot $fixture -LogDirectory (Join-Path $fixture "wpf-overlap") -MaxParallel 3 6>$null
+    Check ($wpfOverlap.Status -eq "Completed" -and @($wpfOverlap.Stages | Where-Object Status -ne "Completed").Count -eq 0) "wpf-mutual-exclusion-stages-complete"
+    $wpfSource, $wpfCore, $wpfCSharp = $wpfOverlap.Stages
+    Check ($wpfSource.StartedAtUtc -lt $wpfCore.FinishedAtUtc -and $wpfCore.StartedAtUtc -lt $wpfSource.FinishedAtUtc) "source-validation-overlaps-core"
+    Check ($wpfCSharp.StartedAtUtc -ge $wpfSource.FinishedAtUtc) "csharp-waits-for-source-validation-wpf-exclusivity"
 
     $good=Invoke-SuiteRun -StageSpecs @(& $makeSpecs 'CleanR2R') -RepositoryRoot $fixture -LogDirectory (Join-Path $fixture 'good') -MaxParallel 1 -Closeout 6>$null
     if ($good.Status -cne 'Completed') { Write-Host ($good | Select-Object Status,Failure,@{Name='Stages';Expression={@($_.Stages | Select-Object Stage,Failure,Status)}} | ConvertTo-Json -Depth 5 -Compress) }

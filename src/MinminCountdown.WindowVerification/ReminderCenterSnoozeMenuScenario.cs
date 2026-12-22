@@ -1276,7 +1276,7 @@ internal static class ReminderCenterSnoozeMenuScenario
 
     private static void CaptureVisual(Window window, FrameworkElement? target, string? directory, string state)
     {
-        if (directory is null || target is null)
+        if (directory is null || target is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

@@ -1370,6 +1370,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
 
     private static void CaptureElement(FrameworkElement element, string folder, string name)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(element);
         var pixelW = Math.Max(1, (int)Math.Ceiling(element.ActualWidth * dpi.DpiScaleX));
@@ -1383,6 +1384,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
 
     private static void SavePng(BitmapSource bitmap, string path)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path);

@@ -32,7 +32,12 @@ $sourceRoot = Join-Path $workRoot 'source'
 $sourceApp = Join-Path $sourceRoot 'app'
 try {
     [void] [System.IO.Directory]::CreateDirectory($sourceRoot)
-    Copy-Item -LiteralPath $appPath -Destination $sourceApp -Recurse
+    try {
+        [void] (New-Item -ItemType Junction -Path $sourceApp -Target $appPath)
+    }
+    catch {
+        Copy-Item -LiteralPath $appPath -Destination $sourceApp -Recurse
+    }
     foreach ($name in @('Install-CountdownProgram.ps1', 'Countdown.Installer.psm1')) {
         [System.IO.File]::Copy((Join-Path $repoRoot $name), (Join-Path $sourceRoot $name))
     }
@@ -40,16 +45,33 @@ try {
     $commit = [string] $manifest.commit
     if ([string]::IsNullOrWhiteSpace($commit)) { throw '应用载荷清单没有源码提交标识。' }
 
-    $deployerModule = Import-Module (Join-Path $repoRoot 'Countdown.Deployer.psm1') -Force -PassThru
+    $deployerModulePath = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'Countdown.Deployer.psm1'))
+    $loadedDeployers = @(Get-Module -Name 'Countdown.Deployer')
+    $deployerModule = if ($loadedDeployers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($loadedDeployers[0].Path) -and
+        [string]::Equals([System.IO.Path]::GetFullPath($loadedDeployers[0].Path), $deployerModulePath, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $loadedDeployers[0]
+    }
+    else {
+        Import-Module $deployerModulePath -Force -PassThru
+    }
     $package = & $deployerModule {
         param($Root, $Commit, $PackagePath)
         $buildOutput = Read-CountdownDeployBuildOutput -RepositoryRoot $Root -Commit $Commit
-        New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $buildOutput -PackagePath $PackagePath
+        New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $buildOutput -PackagePath $PackagePath `
+            -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
     } $sourceRoot $commit $packagePath
     [System.IO.Compression.ZipFile]::ExtractToDirectory($packagePath, $packageRoot)
 
     # 只验证字节和精确闭包，不查询交互会话、不取安装锁、不触碰安装根。
-    $installerModule = Import-Module (Join-Path $repoRoot 'Countdown.Installer.psm1') -Force -PassThru
+    $installerModulePath = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'Countdown.Installer.psm1'))
+    $loadedInstallers = @(Get-Module -Name 'Countdown.Installer')
+    $installerModule = if ($loadedInstallers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($loadedInstallers[0].Path) -and
+        [string]::Equals([System.IO.Path]::GetFullPath($loadedInstallers[0].Path), $installerModulePath, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $loadedInstallers[0]
+    }
+    else {
+        Import-Module $installerModulePath -Force -PassThru
+    }
     & $installerModule {
         param($Root)
         $payload = Read-CountdownPayloadManifest -ProgramDirectory (Join-Path $Root 'app')
@@ -65,6 +87,12 @@ try {
     } | ConvertTo-Json -Compress
 }
 finally {
+    if (Test-Path -LiteralPath $sourceApp) {
+        if (([System.IO.File]::GetAttributes($sourceApp) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            # 先断开目录联接，避免任何遍历触及外部 $appPath。
+            [System.IO.Directory]::Delete($sourceApp)
+        }
+    }
     if (Test-Path -LiteralPath $workRoot -PathType Container) {
         [System.IO.Directory]::Delete($workRoot, $true)
     }

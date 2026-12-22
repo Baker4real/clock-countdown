@@ -20,6 +20,10 @@ $PSNativeCommandUseErrorActionPreference = $false
 # 与 Core 及验证套件入口一致按 UTF-8 输出：启动器的隐藏控制台沿用 936 代码页，
 # 不设置时阶段日志里的中文是 GBK 字节，共享控制台的 pwsh 子进程也随之按 GBK 输出。
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) {
+    Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.BuildPreflight.psm1') -Force
+    $env:DOTNET_ROOT = Split-Path -Parent (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
+}
 $script:assertions = 0
 
 # #126 分段计时插桩：计时行只走 stderr，保持 stdout 单一 JSON 报告契约
@@ -166,6 +170,92 @@ function Invoke-CapturedNativeProcess {
     }
 }
 
+function Invoke-CapturedNativeProcessBatch {
+    param(
+        [Parameter(Mandatory)] [object[]] $Specs,
+        [int] $MaxConcurrency = 2,
+        [scriptblock] $OnBatchProgress = $null
+    )
+
+    if ($MaxConcurrency -lt 1) {
+        $MaxConcurrency = 1
+    }
+
+    $results = [object[]]::new($Specs.Count)
+    for ($offset = 0; $offset -lt $Specs.Count; $offset += $MaxConcurrency) {
+        $end = [Math]::Min($offset + $MaxConcurrency, $Specs.Count)
+        $running = [System.Collections.Generic.List[object]]::new()
+        try {
+            for ($i = $offset; $i -lt $end; $i++) {
+                $spec = $Specs[$i]
+                $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+                $startInfo.FileName = [string] $spec.FilePath
+                $startInfo.WorkingDirectory = [string] $spec.WorkingDirectory
+                $startInfo.UseShellExecute = $false
+                $startInfo.CreateNoWindow = $true
+                $startInfo.RedirectStandardOutput = $true
+                $startInfo.RedirectStandardError = $true
+                $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+                $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+                if ($null -ne $spec.PSObject.Properties['EnvironmentVariables'] -and $null -ne $spec.EnvironmentVariables) {
+                    foreach ($name in $spec.EnvironmentVariables.Keys) {
+                        $startInfo.Environment[$name] = [string] $spec.EnvironmentVariables[$name]
+                    }
+                }
+                foreach ($argument in @($spec.ArgumentList)) {
+                    [void] $startInfo.ArgumentList.Add([string] $argument)
+                }
+
+                $process = [System.Diagnostics.Process]::new()
+                $process.StartInfo = $startInfo
+                $startedUtc = [DateTimeOffset]::UtcNow
+                if (-not $process.Start()) {
+                    $process.Dispose()
+                    throw "无法启动进程：$($spec.FilePath)"
+                }
+                $running.Add([pscustomobject]@{
+                    Index = $i
+                    Process = $process
+                    StdoutTask = $process.StandardOutput.ReadToEndAsync()
+                    StderrTask = $process.StandardError.ReadToEndAsync()
+                    StartedUtc = $startedUtc
+                })
+            }
+
+            foreach ($item in $running) {
+                $item.Process.WaitForExit()
+                $endedUtc = [DateTimeOffset]::UtcNow
+                $results[$item.Index] = [pscustomobject]@{
+                    ExitCode = $item.Process.ExitCode
+                    Stdout = $item.StdoutTask.GetAwaiter().GetResult()
+                    Stderr = $item.StderrTask.GetAwaiter().GetResult()
+                    StartedUtc = $item.StartedUtc
+                    EndedUtc = $endedUtc
+                }
+            }
+        }
+        finally {
+            foreach ($item in $running) {
+                try {
+                    if (-not $item.Process.HasExited) {
+                        $item.Process.Kill()
+                        [void] $item.Process.WaitForExit(5000)
+                    }
+                }
+                catch { }
+                finally {
+                    $item.Process.Dispose()
+                }
+            }
+        }
+        if ($null -ne $OnBatchProgress) {
+            & $OnBatchProgress
+        }
+    }
+
+    return , $results
+}
+
 function Assert-Equal {
     param(
         [AllowNull()] $Expected,
@@ -201,44 +291,58 @@ $script:allowForegroundDesktopSuite =
     $AllowForegroundWindowedSteps
 Assert-SuiteIsolatedDesktop -AllowForegroundAuthorized:$script:allowForegroundDesktopSuite
 
-$sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.cs' -File -Recurse
-$constantAcceptanceMembers = @(
-    foreach ($sourceFile in $sourceFiles) {
-        $sourceText = Get-Content -LiteralPath $sourceFile.FullName -Raw -Encoding UTF8
-        foreach ($pattern in @(
-                '(?m)^\s*internal\s+bool\s+\w+\s*=>\s*true\s*;',
-                '(?ms)^\s*internal\s+bool\s+\w+\s*\{\s*get\s*\{\s*return\s+true\s*;\s*\}\s*\}'
-            )) {
-            foreach ($match in [regex]::Matches($sourceText, $pattern)) {
-                '{0}: {1}' -f $sourceFile.FullName, $match.Value.Trim()
+if (-not $InstanceActivationOnly -and -not $ExternalCloseOnly) {
+    $sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.cs' -File -Recurse
+    $constantAcceptanceMembers = @(
+        foreach ($sourceFile in $sourceFiles) {
+            $sourceText = Get-Content -LiteralPath $sourceFile.FullName -Raw -Encoding UTF8
+            foreach ($pattern in @(
+                    '(?m)^\s*internal\s+bool\s+\w+\s*=>\s*true\s*;',
+                    '(?ms)^\s*internal\s+bool\s+\w+\s*\{\s*get\s*\{\s*return\s+true\s*;\s*\}\s*\}'
+                )) {
+                foreach ($match in [regex]::Matches($sourceText, $pattern)) {
+                    '{0}: {1}' -f $sourceFile.FullName, $match.Value.Trim()
+                }
             }
         }
-    }
-)
-Assert-Equal 0 $constantAcceptanceMembers.Count 'src 不包含返回字面 true 的 internal bool 验收属性'
+    )
+    Assert-Equal 0 $constantAcceptanceMembers.Count 'src 不包含返回字面 true 的 internal bool 验收属性'
 
-$validationReportSource = @(
-    Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification') -File |
-        Where-Object { $_.Name -eq 'ValidationReport.cs' -or $_.Name -like 'ValidationReport.*.cs' } |
-        ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 }
-) -join "`n"
-$constantNamedValidationFields = @(
-    foreach ($match in [regex]::Matches(
-            $validationReportSource,
-            '(?m)^\s*\["(?<Name>[A-Za-z][A-Za-z0-9]*)"\]\s*=\s*true\s*,?\s*$')) {
-        # Valid is the report-wide completion status, not an individual acceptance gate.
-        if ($match.Groups['Name'].Value -ne 'Valid') {
-            $match.Groups['Name'].Value
+    $validationReportSource = @(
+        Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification') -File |
+            Where-Object { $_.Name -eq 'ValidationReport.cs' -or $_.Name -like 'ValidationReport.*.cs' } |
+            ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 }
+    ) -join "`n"
+    $constantNamedValidationFields = @(
+        foreach ($match in [regex]::Matches(
+                $validationReportSource,
+                '(?m)^\s*\["(?<Name>[A-Za-z][A-Za-z0-9]*)"\]\s*=\s*true\s*,?\s*$')) {
+            # Valid is the report-wide completion status, not an individual acceptance gate.
+            if ($match.Groups['Name'].Value -ne 'Valid') {
+                $match.Groups['Name'].Value
+            }
         }
-    }
-)
-Assert-Equal 0 $constantNamedValidationFields.Count 'ValidationReport 不包含硬编码为 true 的具名验收字段'
+    )
+    Assert-Equal 0 $constantNamedValidationFields.Count 'ValidationReport 不包含硬编码为 true 的具名验收字段'
+}
 
-if (-not ('MinminCountdownActivationWindowProbe' -as [type])) {
-    Add-Type -TypeDefinition @'
+if (-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
+    -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
+    -not ('MinminCountdownFastIo' -as [type]) -or
+    -not ('MinminCountdown.Tests.BundleAssetProbe' -as [type]) -or
+    -not ('CountdownFastRefusingProxy' -as [type])) {
+    $csharpTestHelpersSource = @'
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 public static class MinminCountdownActivationWindowProbe
 {
@@ -299,7 +403,767 @@ public static class MinminCountdownActivationWindowProbe
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr GetWindow(IntPtr windowHandle, uint command);
 }
+
+public sealed class CountdownFastRefusingProxy : IDisposable
+{
+    private static readonly byte[] ResponseBytes = Encoding.ASCII.GetBytes(
+        "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+
+    private readonly TcpListener _listener;
+    private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+
+    public int Port { get; }
+
+    public CountdownFastRefusingProxy()
+    {
+        _listener = new TcpListener(IPAddress.Loopback, 0);
+        _listener.Start(16);
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _ = Task.Run(AcceptLoopAsync);
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try
+            {
+                client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                break;
+            }
+
+            _ = Task.Run(() =>
+            {
+                using (client)
+                {
+                    try
+                    {
+                        var stream = client.GetStream();
+                        stream.ReadTimeout = 200;
+                        var buffer = new byte[1024];
+                        _ = stream.Read(buffer, 0, buffer.Length);
+                        stream.Write(ResponseBytes, 0, ResponseBytes.Length);
+                        stream.Flush();
+                        try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
+                    }
+                    catch { }
+                }
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        try { _cts.Cancel(); } catch { }
+        try { _listener.Stop(); } catch { }
+        _cts.Dispose();
+    }
+}
+
+public sealed class MinminCountdownIsolatedChildHandle : IDisposable
+{
+    private const uint WaitObject0 = 0;
+    private const uint WaitTimeout = 0x00000102;
+    private const uint CrashDialogExitCode = 126;
+    private const uint ProcessTerminate = 0x0001;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint Synchronize = 0x00100000;
+
+    private IntPtr _desktop;
+    private IntPtr _job;
+    private IntPtr _process;
+    private IntPtr _thread;
+    private readonly string _stderrPath;
+    private readonly DateTime _deadlineUtc;
+    private DateTime _nextCrashScanUtc;
+    private bool _exited;
+    private int _exitCode;
+    private bool _disposed;
+
+    public int ProcessId { get; }
+
+    internal MinminCountdownIsolatedChildHandle(
+        IntPtr desktop,
+        IntPtr job,
+        IntPtr process,
+        IntPtr thread,
+        int processId,
+        string stderrPath,
+        int timeoutSeconds)
+    {
+        _desktop = desktop;
+        _job = job;
+        _process = process;
+        _thread = thread;
+        ProcessId = processId;
+        _stderrPath = stderrPath;
+        _deadlineUtc = DateTime.UtcNow.AddSeconds(timeoutSeconds);
+        _nextCrashScanUtc = DateTime.UtcNow.AddSeconds(1);
+    }
+
+    public bool HasExited
+    {
+        get
+        {
+            if (_exited || _disposed || _process == IntPtr.Zero) return true;
+            if (MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 0) == WaitObject0)
+            {
+                RecordExitCode();
+                return true;
+            }
+            PollTimeoutAndCrashDialogs();
+            return _exited;
+        }
+    }
+
+    public int ExitCode
+    {
+        get
+        {
+            if (!_exited && !_disposed && _process != IntPtr.Zero)
+            {
+                WaitForExit();
+            }
+            return _exitCode;
+        }
+    }
+
+    private void RecordExitCode()
+    {
+        if (_exited) return;
+        uint code;
+        if (_process != IntPtr.Zero && MinminCountdownIsolatedChildRunner.GetExitCodeProcess(_process, out code))
+        {
+            _exitCode = unchecked((int)code);
+        }
+        _exited = true;
+    }
+
+    private void PollTimeoutAndCrashDialogs()
+    {
+        if (_exited || _disposed || _process == IntPtr.Zero) return;
+        var now = DateTime.UtcNow;
+        if (now >= _deadlineUtc)
+        {
+            MinminCountdownIsolatedChildRunner.TerminateJobObject(_job, 124);
+            MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 5000);
+            _exitCode = 124;
+            _exited = true;
+            return;
+        }
+        if (now >= _nextCrashScanUtc)
+        {
+            _nextCrashScanUtc = now.AddSeconds(1);
+            MinminCountdownIsolatedChildRunner.TerminateCrashDialogOwners(_desktop, _job, _stderrPath);
+        }
+    }
+
+    public bool WaitForExit(int timeoutMilliseconds)
+    {
+        if (_exited || _disposed || _process == IntPtr.Zero) return true;
+        var endUtc = DateTime.UtcNow.AddMilliseconds(Math.Max(0, timeoutMilliseconds));
+        while (true)
+        {
+            var remainingMs = (int)Math.Ceiling((endUtc - DateTime.UtcNow).TotalMilliseconds);
+            var slice = (uint)Math.Max(0, Math.Min(250, remainingMs));
+            var wait = MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, slice);
+            if (wait == WaitObject0)
+            {
+                RecordExitCode();
+                return true;
+            }
+            if (wait != WaitTimeout)
+            {
+                throw new InvalidOperationException("WaitForSingleObject 失败 error=" + Marshal.GetLastWin32Error());
+            }
+            PollTimeoutAndCrashDialogs();
+            if (_exited) return true;
+            if (DateTime.UtcNow >= endUtc) return false;
+        }
+    }
+
+    public void WaitForExit()
+    {
+        if (_exited || _disposed || _process == IntPtr.Zero) return;
+        while (!_exited)
+        {
+            var wait = MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 250);
+            if (wait == WaitObject0)
+            {
+                RecordExitCode();
+                return;
+            }
+            if (wait != WaitTimeout)
+            {
+                throw new InvalidOperationException("WaitForSingleObject 失败 error=" + Marshal.GetLastWin32Error());
+            }
+            PollTimeoutAndCrashDialogs();
+        }
+    }
+
+    public void Kill()
+    {
+        Kill(true);
+    }
+
+    public void Kill(bool entireProcessTree)
+    {
+        if (_disposed || _exited) return;
+        if (entireProcessTree && _job != IntPtr.Zero)
+        {
+            MinminCountdownIsolatedChildRunner.TerminateJobObject(_job, 1);
+        }
+        if (_process != IntPtr.Zero)
+        {
+            MinminCountdownIsolatedChildRunner.TerminateProcess(_process, 1);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_process != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_process); _process = IntPtr.Zero; }
+        if (_thread != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_thread); _thread = IntPtr.Zero; }
+        if (_job != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_job); _job = IntPtr.Zero; }
+        if (_desktop != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseDesktop(_desktop); _desktop = IntPtr.Zero; }
+    }
+}
+
+public static class MinminCountdownIsolatedChildRunner
+{
+    private const uint GenericAll = 0x10000000;
+    private const uint GenericRead = 0x80000000;
+    private const uint GenericWrite = 0x40000000;
+    private const uint FileShareReadWrite = 0x00000003;
+    private const uint OpenExisting = 3;
+    private const uint CreateAlways = 2;
+    private const uint FileAttributeNormal = 0x00000080;
+    private const uint BelowNormalPriorityClass = 0x00004000;
+    private const uint CreateUnicodeEnvironment = 0x00000400;
+    private const uint CreateSuspended = 0x00000004;
+    private const int StartfUseStdHandles = 0x00000100;
+    private const uint CrashDialogExitCode = 126;
+    private const uint ProcessTerminate = 0x0001;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint Synchronize = 0x00100000;
+    private static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private sealed class SecurityAttributes
+    {
+        public int Length;
+        public IntPtr SecurityDescriptor;
+        public bool InheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private sealed class StartupInfo
+    {
+        public int Size;
+        public string Reserved;
+        public string Desktop;
+        public string Title;
+        public int X, Y, XSize, YSize, XCountChars, YCountChars, FillAttribute, Flags;
+        public short ShowWindow;
+        public short Reserved2;
+        public IntPtr Reserved2Ptr;
+        public IntPtr StdInput;
+        public IntPtr StdOutput;
+        public IntPtr StdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private sealed class ProcessInformation
+    {
+        public IntPtr Process;
+        public IntPtr Thread;
+        public int ProcessId;
+        public int ThreadId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
+        public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BasicLimitInformation
+    {
+        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass, SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ExtendedLimitInformation
+    {
+        public BasicLimitInformation BasicLimitInformation;
+        public IoCounters IoInfo;
+        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateDesktopW(string desktop, IntPtr device, IntPtr devmode, int flags, uint desiredAccess, IntPtr securityAttributes);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern bool CloseDesktop(IntPtr desktop);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFileW(string fileName, uint desiredAccess, uint shareMode, SecurityAttributes securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateProcessW(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, StartupInfo startupInfo, ProcessInformation processInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateJobObjectW(IntPtr jobAttributes, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimitInformation info, uint length);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr thread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(IntPtr window, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr window, StringBuilder text, int maxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+
+    private static string QuoteArg(string arg)
+    {
+        if (arg == null) return "\"\"";
+        if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0)
+        {
+            return arg;
+        }
+        var sb = new StringBuilder();
+        sb.Append('"');
+        int backslashes = 0;
+        foreach (char c in arg)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0)
+        {
+            sb.Append('\\', backslashes * 2);
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static byte[] BuildEnvironmentBlock(IDictionary overrides)
+    {
+        var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+        {
+            var key = entry.Key as string;
+            var val = entry.Value as string;
+            if (!string.IsNullOrEmpty(key) && val != null)
+            {
+                map[key] = val;
+            }
+        }
+        if (overrides != null)
+        {
+            foreach (DictionaryEntry entry in overrides)
+            {
+                var key = entry.Key as string;
+                if (string.IsNullOrEmpty(key)) continue;
+                if (entry.Value == null) map.Remove(key);
+                else map[key] = Convert.ToString(entry.Value);
+            }
+        }
+        var sb = new StringBuilder();
+        foreach (var pair in map)
+        {
+            sb.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');
+        }
+        sb.Append('\0');
+        return Encoding.Unicode.GetBytes(sb.ToString());
+    }
+
+    private static IntPtr OpenInheritableFile(string path, uint access, uint creationDisposition)
+    {
+        var attributes = new SecurityAttributes
+        {
+            Length = Marshal.SizeOf(typeof(SecurityAttributes)),
+            InheritHandle = true
+        };
+        IntPtr handle = CreateFileW(path, access, FileShareReadWrite, attributes, creationDisposition, FileAttributeNormal, IntPtr.Zero);
+        if (handle == InvalidHandleValue)
+        {
+            throw new InvalidOperationException("CreateFileW 失败: " + path + " error=" + Marshal.GetLastWin32Error());
+        }
+        return handle;
+    }
+
+    internal static void TerminateCrashDialogOwners(IntPtr desktop, IntPtr job, string stderrPath)
+    {
+        if (desktop == IntPtr.Zero || job == IntPtr.Zero) return;
+        var dialogs = new List<KeyValuePair<uint, string>>();
+        EnumDesktopWindows(desktop, (window, unused) =>
+        {
+            if (!IsWindowVisible(window)) return true;
+            var classBuf = new StringBuilder(256);
+            GetClassNameW(window, classBuf, classBuf.Capacity);
+            if (classBuf.ToString() != "#32770") return true;
+            var titleBuf = new StringBuilder(1024);
+            GetWindowTextW(window, titleBuf, titleBuf.Capacity);
+            var title = titleBuf.ToString();
+            if (!title.EndsWith(" has stopped working", StringComparison.Ordinal) &&
+                title.IndexOf("已停止工作", StringComparison.Ordinal) < 0) return true;
+            uint pid;
+            GetWindowThreadProcessId(window, out pid);
+            var body = new List<string>();
+            EnumChildWindows(window, (child, unusedChild) =>
+            {
+                var childClass = new StringBuilder(256);
+                GetClassNameW(child, childClass, childClass.Capacity);
+                if (childClass.ToString() == "Static")
+                {
+                    var childText = new StringBuilder(1024);
+                    GetWindowTextW(child, childText, childText.Capacity);
+                    if (childText.Length > 0) body.Add(childText.ToString());
+                }
+                return true;
+            }, IntPtr.Zero);
+            dialogs.Add(new KeyValuePair<uint, string>(pid, "标题=\"" + title + "\" 正文=\"" + string.Join(" | ", body) + "\""));
+            return true;
+        }, IntPtr.Zero);
+
+        foreach (var dialog in dialogs)
+        {
+            IntPtr process = OpenProcess(ProcessTerminate | ProcessQueryLimitedInformation | Synchronize, false, dialog.Key);
+            if (process == IntPtr.Zero) continue;
+            try
+            {
+                bool inJob;
+                if (!IsProcessInJob(process, job, out inJob) || !inJob) continue;
+                if (!TerminateProcess(process, CrashDialogExitCode)) continue;
+                WaitForSingleObject(process, 5000);
+                try
+                {
+                    var line = "[MinminCountdownIsolatedChildRunner] 隔离桌面出现崩溃对话框，已以退出码 " + CrashDialogExitCode +
+                        " 结束 pid=" + dialog.Key + "：" + dialog.Value + "\r\n";
+                    File.AppendAllText(stderrPath, line, new UTF8Encoding(false));
+                }
+                catch { }
+            }
+            finally
+            {
+                CloseHandle(process);
+            }
+        }
+    }
+
+    public static MinminCountdownIsolatedChildHandle Start(
+        string desktopName,
+        string filePath,
+        string[] argumentList,
+        string workingDirectory,
+        string stdoutPath,
+        string stderrPath,
+        IDictionary environmentOverrides,
+        int timeoutSeconds)
+    {
+        IntPtr desktop = CreateDesktopW(desktopName, IntPtr.Zero, IntPtr.Zero, 0, GenericAll, IntPtr.Zero);
+        if (desktop == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("CreateDesktopW 失败 error=" + Marshal.GetLastWin32Error());
+        }
+
+        IntPtr stdin = IntPtr.Zero;
+        IntPtr stdout = IntPtr.Zero;
+        IntPtr stderr = IntPtr.Zero;
+        IntPtr job = IntPtr.Zero;
+        ProcessInformation info = null;
+        bool handedOff = false;
+        try
+        {
+            stdin = OpenInheritableFile("NUL", GenericRead, OpenExisting);
+            stdout = OpenInheritableFile(stdoutPath, GenericWrite, CreateAlways);
+            stderr = OpenInheritableFile(stderrPath, GenericWrite, CreateAlways);
+
+            var startup = new StartupInfo
+            {
+                Size = Marshal.SizeOf(typeof(StartupInfo)),
+                Desktop = "winsta0\\" + desktopName,
+                Flags = StartfUseStdHandles,
+                StdInput = stdin,
+                StdOutput = stdout,
+                StdError = stderr
+            };
+            info = new ProcessInformation();
+            job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero)
+            {
+                throw new InvalidOperationException("CreateJobObjectW 失败 error=" + Marshal.GetLastWin32Error());
+            }
+            var limits = new ExtendedLimitInformation();
+            limits.BasicLimitInformation.LimitFlags = 0x00002000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if (!SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation))))
+            {
+                throw new InvalidOperationException("SetInformationJobObject 失败 error=" + Marshal.GetLastWin32Error());
+            }
+
+            var cmdBuilder = new StringBuilder();
+            cmdBuilder.Append('"').Append(filePath).Append('"');
+            if (argumentList != null)
+            {
+                foreach (var arg in argumentList)
+                {
+                    cmdBuilder.Append(' ').Append(QuoteArg(arg));
+                }
+            }
+            var mutableCommandLine = new StringBuilder(cmdBuilder.ToString(), Math.Max(32768, cmdBuilder.Length + 64));
+
+            var envBytes = BuildEnvironmentBlock(environmentOverrides);
+            var envHandle = GCHandle.Alloc(envBytes, GCHandleType.Pinned);
+            bool created;
+            try
+            {
+                created = CreateProcessW(
+                    filePath,
+                    mutableCommandLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    true,
+                    BelowNormalPriorityClass | CreateUnicodeEnvironment | CreateSuspended,
+                    envHandle.AddrOfPinnedObject(),
+                    workingDirectory,
+                    startup,
+                    info);
+            }
+            finally
+            {
+                envHandle.Free();
+            }
+            if (!created)
+            {
+                throw new InvalidOperationException("CreateProcessW 失败: " + filePath + " error=" + Marshal.GetLastWin32Error());
+            }
+            if (!AssignProcessToJobObject(job, info.Process))
+            {
+                throw new InvalidOperationException("AssignProcessToJobObject 失败 error=" + Marshal.GetLastWin32Error());
+            }
+            if (ResumeThread(info.Thread) == 0xFFFFFFFF)
+            {
+                throw new InvalidOperationException("ResumeThread 失败 error=" + Marshal.GetLastWin32Error());
+            }
+            var result = new MinminCountdownIsolatedChildHandle(desktop, job, info.Process, info.Thread, info.ProcessId, stderrPath, timeoutSeconds);
+            handedOff = true;
+            return result;
+        }
+        finally
+        {
+            if (stdin != IntPtr.Zero) CloseHandle(stdin);
+            if (stdout != IntPtr.Zero) CloseHandle(stdout);
+            if (stderr != IntPtr.Zero) CloseHandle(stderr);
+            if (!handedOff)
+            {
+                if (info != null)
+                {
+                    if (info.Process != IntPtr.Zero) { TerminateProcess(info.Process, 1); CloseHandle(info.Process); }
+                    if (info.Thread != IntPtr.Zero) CloseHandle(info.Thread);
+                }
+                if (job != IntPtr.Zero) CloseHandle(job);
+                if (desktop != IntPtr.Zero) CloseDesktop(desktop);
+            }
+        }
+    }
+}
+
+public static class MinminCountdownFastIo
+{
+    public static string[] HashFiles(string[] fullPaths)
+    {
+        var results = new string[fullPaths.Length];
+        Parallel.For(0, fullPaths.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
+        {
+            using (var stream = File.Open(fullPaths[i], FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                results[i] = Convert.ToHexString(SHA256.HashData(stream));
+            }
+        });
+        return results;
+    }
+
+    public static void CopyDirectoryFast(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+        foreach (var subDir in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, subDir)));
+        }
+        var files = Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories);
+        Parallel.For(0, files.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
+        {
+            var rel = Path.GetRelativePath(sourceDir, files[i]);
+            File.Copy(files[i], Path.Combine(destDir, rel), true);
+        });
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(IntPtr processHandle, int processInformationClass, IntPtr processInformation, int processInformationLength, out int returnLength);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UNICODE_STRING
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    public static string TryGetProcessImagePath(IntPtr processHandle)
+    {
+        if (processHandle == IntPtr.Zero) return null;
+        int capacity = 1024;
+        var builder = new StringBuilder(capacity);
+        if (!QueryFullProcessImageNameW(processHandle, 0, builder, ref capacity)) return null;
+        return builder.ToString(0, capacity);
+    }
+
+    public static string TryGetProcessCommandLine(IntPtr processHandle)
+    {
+        if (processHandle == IntPtr.Zero) return null;
+        int length = 0;
+        NtQueryInformationProcess(processHandle, 60, IntPtr.Zero, 0, out length);
+        if (length <= 0) return null;
+        IntPtr buffer = Marshal.AllocHGlobal(length);
+        try
+        {
+            if (NtQueryInformationProcess(processHandle, 60, buffer, length, out length) != 0) return null;
+            var str = Marshal.PtrToStructure<UNICODE_STRING>(buffer);
+            if (str.Buffer == IntPtr.Zero || str.Length == 0) return string.Empty;
+            return Marshal.PtrToStringUni(str.Buffer, str.Length / 2);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+}
+
+namespace MinminCountdown.Tests
+{
+    public static class BundleAssetProbe
+    {
+        public static string[] FindPayloadNames(string bundlePath, string[] payloadNames)
+        {
+            var bundle = File.ReadAllBytes(bundlePath);
+            var matches = new List<string>();
+            foreach (var payloadName in payloadNames)
+            {
+                var utf8 = Encoding.UTF8.GetBytes(payloadName);
+                var utf16 = Encoding.Unicode.GetBytes(payloadName);
+                if (bundle.AsSpan().IndexOf(utf8) >= 0 || bundle.AsSpan().IndexOf(utf16) >= 0)
+                {
+                    matches.Add(payloadName);
+                }
+            }
+
+            return matches.ToArray();
+        }
+    }
+}
 '@
+    $helperCacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $helperSourceHash = [System.Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($csharpTestHelpersSource))).Substring(0, 16)
+    $helperCachedDll = Join-Path $helperCacheDir "CSharpTestHelpers-$helperSourceHash.dll"
+    try {
+        if (-not [System.IO.File]::Exists($helperCachedDll)) {
+            [void][System.IO.Directory]::CreateDirectory($helperCacheDir)
+            $helperTempDll = Join-Path $helperCacheDir ("CSharpTestHelpers-$helperSourceHash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+            Add-Type -TypeDefinition $csharpTestHelpersSource -Language CSharp -OutputAssembly $helperTempDll
+            try { [System.IO.File]::Move($helperTempDll, $helperCachedDll, $true) }
+            catch {
+                try { [System.IO.File]::Copy($helperTempDll, $helperCachedDll, $true) } catch { }
+                try { [System.IO.File]::Delete($helperTempDll) } catch { }
+            }
+        }
+        if ((-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
+                -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
+                -not ('MinminCountdownFastIo' -as [type])) -and
+            [System.IO.File]::Exists($helperCachedDll)) {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($helperCachedDll))
+        }
+    }
+    catch { }
+    if (-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
+        -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
+        -not ('MinminCountdownFastIo' -as [type])) {
+        Add-Type -TypeDefinition $csharpTestHelpersSource -Language CSharp
+    }
 }
 
 function Test-ActivationWindowEvidence {
@@ -1204,6 +2068,27 @@ function Get-ManagedTestRootPurgeRefusal {
     'stdoutChars={0} stdout={1}' -f $StdoutText.Length, $excerpt
 }
 
+function Remove-CountdownIsolatedCSharpTestTree {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [string] $AllowedRoot
+    )
+
+    $resolvedPath = [System.IO.Path]::GetFullPath($Path)
+    $resolvedRoot = [System.IO.Path]::GetFullPath($AllowedRoot).TrimEnd('\') + '\'
+    if (-not $resolvedPath.StartsWith($resolvedRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "拒绝清理隔离 C# 测试根目录之外的路径：$resolvedPath"
+    }
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Container)) {
+        return
+    }
+
+    foreach ($file in [System.IO.Directory]::EnumerateFiles($resolvedPath, '*', [System.IO.SearchOption]::AllDirectories)) {
+        try { [System.IO.File]::SetAttributes($file, [System.IO.FileAttributes]::Normal) } catch { }
+    }
+    [System.IO.Directory]::Delete($resolvedPath, $true)
+}
+
 function Invoke-ManagedTestRootPurge {
     param(
         [Parameter(Mandatory)] [string] $SafeTreeDelete,
@@ -1332,9 +2217,8 @@ function Invoke-InstanceActivationProcessTests {
     $dotnet = 'D:\Codex\tools\dotnet\10.0\dotnet.exe'
     $sourceApplication = Join-Path $PSScriptRoot 'src\MinminCountdown\bin\Release\net10.0-windows\MinminCountdown.dll'
     $sourceValidationRunner = Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification\bin\Release\net10.0-windows\win-x64\MinminCountdown.WindowVerification.dll'
-    $safeTreeDelete = 'D:\Codex\.codex\scripts\invoke-safe-tree-delete.ps1'
-    $testCapabilityRoot = [System.IO.Path]::GetFullPath('D:\agents\run-evidence')
-    $testGroupRoot = Join-Path $testCapabilityRoot 'migration-preflight-20260825T013156Z\clock-countdown-instance-activation-tests'
+    $testTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+    $testGroupRoot = Join-Path $testTempRoot 'clock-countdown-instance-activation-tests'
     $testRoot = [System.IO.Path]::GetFullPath(
         (Join-Path $testGroupRoot ("run-" + [guid]::NewGuid().ToString('N')))
     )
@@ -1355,9 +2239,6 @@ function Invoke-InstanceActivationProcessTests {
     }
     if (-not (Test-Path -LiteralPath $sourceApplication -PathType Leaf)) {
         throw "未找到源码构建应用：$sourceApplication。请先构建 MinminCountdown.csproj。"
-    }
-    if (-not (Test-Path -LiteralPath $safeTreeDelete -PathType Leaf)) {
-        throw "未找到受管测试目录清理入口：$safeTreeDelete"
     }
 
     try {
@@ -1401,6 +2282,9 @@ function Invoke-InstanceActivationProcessTests {
             '--diagnostic-log-path',
             $diagnosticPath
         )
+        if ($InstanceActivationClientMode -eq 'Normal' -and $InstanceActivationListenerBehavior -eq 'Normal') {
+            $primaryArguments += @('--exit-after-ready-seconds', '5')
+        }
         if ($InstanceActivationListenerBehavior -ne 'Normal') {
             $primaryArguments += @(
                 '--instance-activation-listener-behavior',
@@ -2020,12 +2904,7 @@ for ($index = 0; $index -lt $WriteCount; $index++) {
 
         if (Test-Path -LiteralPath $testRoot -PathType Container) {
             try {
-                Invoke-ManagedTestRootPurge `
-                    -SafeTreeDelete $safeTreeDelete `
-                    -TestRoot $testRoot `
-                    -CapabilityRoot $testCapabilityRoot `
-                    -FailedMessage '受管激活测试目录清理失败' `
-                    -IncompleteMessage '受管激活测试目录未完成清理'
+                Remove-CountdownIsolatedCSharpTestTree -Path $testRoot -AllowedRoot $testGroupRoot
             }
             catch {
                 if ($null -eq $originalError) {
@@ -2223,36 +3102,6 @@ $referenceBaselineMode = Resolve-ReferenceBaselineMode `
 )
 
 Write-TestSegmentTiming -Name 'Preflight'
-if (-not ('MinminCountdown.Tests.BundleAssetProbe' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Text;
-
-namespace MinminCountdown.Tests;
-
-public static class BundleAssetProbe
-{
-    public static string[] FindPayloadNames(string bundlePath, string[] payloadNames)
-    {
-        var bundle = File.ReadAllBytes(bundlePath);
-        var matches = new List<string>();
-        foreach (var payloadName in payloadNames)
-        {
-            var utf8 = Encoding.UTF8.GetBytes(payloadName);
-            var utf16 = Encoding.Unicode.GetBytes(payloadName);
-            if (bundle.AsSpan().IndexOf(utf8) >= 0 || bundle.AsSpan().IndexOf(utf16) >= 0)
-            {
-                matches.Add(payloadName);
-            }
-        }
-
-        return matches.ToArray();
-    }
-}
-'@
-}
 
 $verificationRunner = Join-Path $PSScriptRoot 'verification\MinminCountdown.Verification.exe'
 $windowVerificationRunner = Join-Path $PSScriptRoot 'window-verification\MinminCountdown.WindowVerification.exe'
@@ -2364,22 +3213,17 @@ if (-not [string]::Equals(
     throw "C# 验证必须由 pwsh.exe 执行，当前宿主：$pwsh"
 }
 
-$safeTreeDelete = 'D:\Codex\.codex\scripts\invoke-safe-tree-delete.ps1'
-$defaultTestCapabilityRoot = [System.IO.Path]::GetFullPath('D:\agents\run-evidence')
-$testCapabilityRoot = $defaultTestCapabilityRoot
-$testGroupRoot = Join-Path $testCapabilityRoot 'migration-preflight-20260825T013156Z\clock-countdown-csharp-tests'
-$testCapabilityRootPrefix = $testCapabilityRoot.TrimEnd(
+$testTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+$testGroupRoot = Join-Path $testTempRoot 'clock-countdown-csharp-tests'
+$testCapabilityRootPrefix = $testGroupRoot.TrimEnd(
     [System.IO.Path]::DirectorySeparatorChar,
     [System.IO.Path]::AltDirectorySeparatorChar
 ) + [System.IO.Path]::DirectorySeparatorChar
 $testRoot = [System.IO.Path]::GetFullPath(
     (Join-Path $testGroupRoot ("run-" + [guid]::NewGuid().ToString('N')))
 )
-if (-not (Test-Path -LiteralPath $safeTreeDelete -PathType Leaf)) {
-    throw "未找到受管 C# 测试目录清理入口：$safeTreeDelete"
-}
 if (-not $testRoot.StartsWith($testCapabilityRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "拒绝在受管测试证据根外创建 C# 测试数据：$testRoot"
+    throw "拒绝在隔离临时测试根外创建 C# 测试数据：$testRoot"
 }
 
 $fixturePath = Join-Path $testRoot 'settings-input.json'
@@ -2425,6 +3269,7 @@ $mutexHolderProcess = $null
 $interactiveLaunchProcess = $null
 $interactiveApplicationProcess = $null
 $duplicateApplicationProcess = $null
+$parallelCSharpRunners = [System.Collections.Generic.List[object]]::new()
 $originalError = $null
 $fixture = @'
 {
@@ -2570,7 +3415,113 @@ exit 23
     Assert-Equal 'captured-stderr：中文诊断' $captureHelperProbe.Stderr '进程捕获 helper 独立捕获 stderr，并按 UTF-8 解码中文诊断'
     Write-TestSegmentTiming -Name 'ProcessCaptureProbe'
 
-    # #273/#274/#297/#298/#302/#303/#304/#305/#306/#310/#312/#314/#315/#316/#317/#318/#319/#320/#321/#322/#323/#324/#330：独立窗口验证项目是这些事实的唯一产物；缺字段、事实为假或非零退出都让 CSharp 阶段失败。
+    function Start-IsolatedCSharpBackgroundRunner {
+        param(
+            [Parameter(Mandatory)] [string] $Label,
+            [Parameter(Mandatory)] [string] $FilePath,
+            [Parameter(Mandatory)] [string[]] $ArgumentList,
+            [Parameter(Mandatory)] [string] $WorkingDirectory,
+            [Parameter(Mandatory)] [string] $DesktopName,
+            [hashtable] $EnvironmentVariables = @{}
+        )
+
+        $stdoutPath = Join-Path $testRoot "bg-$Label.stdout.txt"
+        $stderrPath = Join-Path $testRoot "bg-$Label.stderr.txt"
+        $useIsolated = $env:MINMIN_SUITE_ALLOW_UNISOLATED -ne '1'
+        if ($useIsolated) {
+            # 直接经已缓存的 Win32 隔离启动器在独立桌面和 KillOnJobClose 作业对象内拉起目标进程，
+            # 彻底免去每片额外 pwsh 包装进程与 Roslyn Add-Type 冷启动。
+            $child = [MinminCountdownIsolatedChildRunner]::Start(
+                $DesktopName,
+                $FilePath,
+                [string[]] $ArgumentList,
+                $WorkingDirectory,
+                $stdoutPath,
+                $stderrPath,
+                $EnvironmentVariables,
+                1200)
+            $handle = [pscustomobject]@{
+                Label = $Label
+                UseIsolated = $true
+                Process = $child
+                StdoutPath = $stdoutPath
+                StderrPath = $stderrPath
+                LauncherStdoutTask = $null
+                LauncherStderrTask = $null
+                Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+            }
+            $parallelCSharpRunners.Add($handle)
+            return $handle
+        }
+
+        $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+        $psi.WorkingDirectory = $WorkingDirectory
+        foreach ($arg in $ArgumentList) {
+            [void] $psi.ArgumentList.Add($arg)
+        }
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $utf8NoBom
+        $psi.StandardErrorEncoding = $utf8NoBom
+        foreach ($entry in $EnvironmentVariables.GetEnumerator()) {
+            if ($null -eq $entry.Value) {
+                [void] $psi.Environment.Remove([string] $entry.Key)
+            }
+            else {
+                $psi.Environment[[string] $entry.Key] = [string] $entry.Value
+            }
+        }
+        $proc = [System.Diagnostics.Process]::new()
+        $proc.StartInfo = $psi
+        if (-not $proc.Start()) {
+            $proc.Dispose()
+            throw "无法启动并发 C# 验证进程：$Label"
+        }
+        $handle = [pscustomobject]@{
+            Label = $Label
+            UseIsolated = $false
+            Process = $proc
+            StdoutPath = $stdoutPath
+            StderrPath = $stderrPath
+            LauncherStdoutTask = $proc.StandardOutput.ReadToEndAsync()
+            LauncherStderrTask = $proc.StandardError.ReadToEndAsync()
+            Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        }
+        $parallelCSharpRunners.Add($handle)
+        return $handle
+    }
+
+    function Complete-IsolatedCSharpBackgroundRunner {
+        param([Parameter(Mandatory)] [object] $Handle)
+
+        $Handle.Process.WaitForExit()
+        if ($Handle.Stopwatch.IsRunning) {
+            $Handle.Stopwatch.Stop()
+        }
+        $exitCode = [int] $Handle.Process.ExitCode
+        if ($Handle.UseIsolated) {
+            $Handle.Process.Dispose()
+            $stdout = if ([System.IO.File]::Exists($Handle.StdoutPath)) { [System.IO.File]::ReadAllText($Handle.StdoutPath, $utf8NoBom) } else { '' }
+            $stderr = if ([System.IO.File]::Exists($Handle.StderrPath)) { [System.IO.File]::ReadAllText($Handle.StderrPath, $utf8NoBom) } else { '' }
+        }
+        else {
+            $stdout = $Handle.LauncherStdoutTask.GetAwaiter().GetResult()
+            $stderr = $Handle.LauncherStderrTask.GetAwaiter().GetResult()
+        }
+        [pscustomobject]@{
+            Label = $Handle.Label
+            ExitCode = $exitCode
+            Stdout = $stdout
+            Stderr = $stderr
+            ElapsedSeconds = $Handle.Stopwatch.Elapsed.TotalSeconds
+        }
+    }
+
+    # #273/#274/...：独立窗口验证 81 项事实按 4 路 LPT 分片并发运行在 4 个专属隔离桌面（MinminSuiteIso-CSharp-S0..S3），
+    # 同时在独立隔离桌面（MinminSuiteIso-CSharp-Val）并发运行 --validate-only；主桌面同时推进直接启动、迁移与交互测试，
+    # 全部断言覆盖率 100% 不变。
     $windowVerificationFacts = [ordered]@{
         MainCoastWorkbenchAndNearestCountdown = '管理窗口海岸页头、最近目标与快速录入（#389）'
         MainEmptyStatesFitListViewport = '两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，在列表实际视口居中且滚进窗口后完整可见（#248）'
@@ -2658,405 +3609,201 @@ exit 23
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))
     if ([System.IO.File]::Exists($windowVerificationProgressPath)) { [System.IO.File]::Delete($windowVerificationProgressPath) }
     [Console]::Error.WriteLine("WINDOW_VERIFICATION_PROGRESS: $windowVerificationProgressPath")
-    $windowVerificationResult = Invoke-CapturedNativeProcess `
-        -FilePath $windowVerificationRunner `
-        -WorkingDirectory $PSScriptRoot `
-        -EnvironmentVariables @{ MINMIN_WINDOW_VERIFICATION_PROGRESS = $windowVerificationProgressPath } `
-        -ArgumentList @('--')
-    Save-CSharpValidationEvidence -Name 'window-verification.json' -Text ([string]$windowVerificationResult.Stdout)
-    $windowVerification = $windowVerificationResult.Stdout | ConvertFrom-Json
-    Assert-ExactReportFields `
-        -Report $windowVerification `
-        -ExpectedNames @($windowVerificationFacts.Keys) `
-        -Name '窗口验证只产出注册的独立窗口验证事实，不生成整份产品报告'
-    foreach ($factName in $windowVerificationFacts.Keys) {
-        Assert-Equal $true ([bool] $windowVerification.$factName) `
-            "$($windowVerificationFacts[$factName])；$($windowVerificationResult.Stderr)"
-    }
-    Assert-Equal 0 $windowVerificationResult.ExitCode `
-        "独立窗口验证进程退出码；$($windowVerificationResult.Stderr)"
-    $windowProgressLines = @(if (Test-Path -LiteralPath $windowVerificationProgressPath -PathType Leaf) {
-            Get-Content -LiteralPath $windowVerificationProgressPath -Encoding UTF8
-        })
-    Save-CSharpValidationEvidence -Name 'window-verification-progress.log' -Text ($(if ($windowProgressLines.Count -eq 0) { '<missing>' } else { $windowProgressLines -join [Environment]::NewLine }))
-    $windowProgressStartNames = @($windowProgressLines | ForEach-Object {
-            if ($_ -match '^\[window-fact\] \S+ START (.+)$') { $Matches[1] }
-        })
-    $windowProgressEndNames = @($windowProgressLines | ForEach-Object {
-            if ($_ -match '^\[window-fact\] \S+ END (.+) passed=(True|False)$') { $Matches[1] }
-        })
-    $windowProgressErrors = @($windowProgressLines | Where-Object { $_ -match ' ERROR ' })
-    Assert-Equal (@($windowVerificationFacts.Keys) -join ',') ($windowProgressStartNames -join ',') '窗口验证进度按注册顺序记录每个事实 START'
-    Assert-Equal (@($windowVerificationFacts.Keys) -join ',') ($windowProgressEndNames -join ',') '窗口验证进度按注册顺序记录每个事实 END'
-    Assert-Equal 0 $windowProgressErrors.Count '窗口验证全部事实完成且进度日志没有 ERROR'
-    Write-TestSegmentTiming -Name 'WindowVerification'
 
-    # #275 直接启动：安装根里只有程序目录和用户数据，没有 adapter、启动请求和安装根随包资源。
-    # 工作目录放一份诱饵 adapter：安装根只能由程序目录的位置决定。联网拉取经一个只绑定不监听的
-    # 本机端口代理立即被拒，节假日日历是否就绪只取决于程序目录随包数据与安装根缓存。
-    function Invoke-DirectProgramLaunch {
-        param(
-            [Parameter(Mandatory)] [string] $Application,
-            [Parameter(Mandatory)] [string] $InstallRoot,
-            [Parameter(Mandatory)] [string] $WorkingDirectory
-        )
-
-        $refusingProxy = [System.Net.Sockets.Socket]::new(
-            [System.Net.Sockets.AddressFamily]::InterNetwork,
-            [System.Net.Sockets.SocketType]::Stream,
-            [System.Net.Sockets.ProtocolType]::Tcp)
-        $process = $null
-        try {
-            $refusingProxy.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
-            $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Application)
-            $startInfo.WorkingDirectory = $WorkingDirectory
-            $startInfo.UseShellExecute = $false
-            $startInfo.CreateNoWindow = $true
-            $startInfo.RedirectStandardOutput = $true
-            $startInfo.RedirectStandardError = $true
-            $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
-            $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
-            foreach ($argument in @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '6')) {
-                $startInfo.ArgumentList.Add($argument)
-            }
-            foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
-                $startInfo.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.LocalEndPoint.Port)"
-            }
-            [void] $startInfo.Environment.Remove('NO_PROXY')
-            $process = [System.Diagnostics.Process]::Start($startInfo)
-            $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-            $stderrTask = $process.StandardError.ReadToEndAsync()
-            # 就绪后 6 秒按测试开关自退；有界等待覆盖隔离桌面上的冷启动，超时按失败收口并结束进程。
-            $exited = $process.WaitForExit(90000)
-            if (-not $exited) {
-                $process.Kill()
-                [void] $process.WaitForExit(5000)
-            }
-            $receiptText = Read-SharedTestEvidenceText -Path (Join-Path $InstallRoot 'runtime-status.json')
-            [pscustomobject]@{
-                ProcessId = $process.Id
-                Exited = $exited
-                ExitCode = if ($exited) { $process.ExitCode } else { $null }
-                Receipt = if ([string]::IsNullOrWhiteSpace($receiptText)) { $null } else { $receiptText | ConvertFrom-Json }
-                Stdout = $stdoutTask.GetAwaiter().GetResult()
-                Stderr = $stderrTask.GetAwaiter().GetResult()
-            }
-        }
-        finally {
-            if ($null -ne $process) {
-                if (-not $process.HasExited) {
-                    $process.Kill()
-                    [void] $process.WaitForExit(5000)
-                }
-                $process.Dispose()
-            }
-            $refusingProxy.Dispose()
-        }
-    }
-
-    function Assert-DirectProgramLaunchReady {
-        param(
-            [Parameter(Mandatory)] $Launch,
-            [Parameter(Mandatory)] [string] $DecoyRoot,
-            [Parameter(Mandatory)] [string] $Name
-        )
-
-        $detail = "exit=$($Launch.ExitCode)；stderr=$($Launch.Stderr)；诱饵工作目录内容=$(
-            @(Get-ChildItem -LiteralPath $DecoyRoot -Recurse -Force | ForEach-Object { $_.Name }) -join ',')；诱饵目录回执=$(
-            (Read-SharedTestEvidenceText -Path (Join-Path $DecoyRoot 'runtime-status.json')) -replace '\s+', ' ')"
-        Assert-Equal $true $Launch.Exited "$Name 在有界期限内按测试开关自退；$detail"
-        Assert-Equal 0 $Launch.ExitCode "$Name 正常退出；$detail"
-        Assert-Equal $true ($null -ne $Launch.Receipt) "$Name 在安装根写出运行状态回执；$detail"
-        Assert-Equal 5 ([int] $Launch.Receipt.schemaVersion) "$Name 回执 schemaVersion"
-        Assert-Equal 'window-ready' ([string] $Launch.Receipt.stage) "$Name 回执在悬浮窗首帧后写出"
-        Assert-Equal $Launch.ProcessId ([int] $Launch.Receipt.processId) "$Name 回执属于这次启动的 EXE"
-        Assert-Equal ([System.Diagnostics.Process]::GetCurrentProcess().SessionId) ([int] $Launch.Receipt.sessionId) "$Name 回执属于当前会话"
-        Assert-Equal 'Ready' ([string] $Launch.Receipt.calendarState) "$Name 离线时节假日日历就绪；$detail"
-        Assert-Equal 'China Standard Time' ([string] $Launch.Receipt.timeZoneId) "$Name 回执保留北京时间时区标识"
-        $receiptFields = @($Launch.Receipt.PSObject.Properties.Name | Sort-Object -CaseSensitive)
-        Assert-Equal 'calendarState,processId,readyAtUtc,schemaVersion,sessionId,stage,timeZoneId' ($receiptFields -join ',') `
-            "$Name 回执精确字段集不含启动令牌或 adapter 路径"
-        $receiptReadyAtUtc = [DateTimeOffset]::MinValue
-        Assert-Equal $true ([DateTimeOffset]::TryParse([string] $Launch.Receipt.readyAtUtc, [ref] $receiptReadyAtUtc)) `
-            "$Name 回执保留可解析的首帧 UTC 时刻"
-    }
-
-    $directLaunchRoot = Join-Path $testRoot 'direct-program-launch'
-    $directInstallRoot = Join-Path $directLaunchRoot 'install-root'
-    $directProgramDirectory = Join-Path $directInstallRoot 'app'
-    $directDecoyRoot = Join-Path $directLaunchRoot 'decoy-working-directory'
-    New-Item -ItemType Directory -Path $directInstallRoot, $directDecoyRoot | Out-Null
-    Copy-Item -LiteralPath (Split-Path -Parent $application) -Destination $directProgramDirectory -Recurse
-    [System.IO.File]::WriteAllText((Join-Path $directDecoyRoot '敏敏子倒计时.ps1'), '# decoy only: never read or executed', $utf8NoBom)
-    $directSettingsPath = Join-Path $directInstallRoot 'settings.json'
-    [System.IO.File]::WriteAllText($directSettingsPath, $fixture, $utf8NoBom)
-    $directProgramApplication = Join-Path $directProgramDirectory 'MinminCountdown.exe'
-    $directProgramFilesBefore = @(
-        Get-ChildItem -LiteralPath $directProgramDirectory -File -Recurse |
-            ForEach-Object { [System.IO.Path]::GetRelativePath($directProgramDirectory, $_.FullName) })
-
-    $directLaunch = Invoke-DirectProgramLaunch `
-        -Application $directProgramApplication `
-        -InstallRoot $directInstallRoot `
-        -WorkingDirectory $directDecoyRoot
-    Assert-DirectProgramLaunchReady -Launch $directLaunch -DecoyRoot $directDecoyRoot -Name '直接启动'
-    $directEvents = @(
-        Get-Content -LiteralPath (Join-Path $directInstallRoot 'logs\application.jsonl') -Encoding UTF8 |
-            ForEach-Object { [string] ($_ | ConvertFrom-Json).event })
-    foreach ($expectedEvent in @('ProcessStarted', 'WindowReady', 'HolidayCalendarReady')) {
-        Assert-Equal $true ($expectedEvent -in $directEvents) "直接启动的诊断日志写在安装根并记录 $expectedEvent"
-    }
-    foreach ($unexpectedEvent in @('AcceptanceReadOnlyEnabled', 'FatalUnhandledException', 'HolidayCalendarUnavailable')) {
-        Assert-Equal $false ($unexpectedEvent -in $directEvents) "直接启动不出现 $unexpectedEvent"
-    }
-    $directSettings = Get-Content -LiteralPath $directSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    Assert-Equal 10 ([int] $directSettings.schemaVersion) '直接启动可编辑：安装根的旧版设置被迁移并写回原处'
-    Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'startup-request.json')) `
-        '缺少启动请求的正常启动不创建启动请求'
-    Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'acceptance-status.json')) `
-        '缺少验收文件的正常启动不创建验收确认回执'
-
-    # 正常启动完全不消费旧安装器文件。每个反例都重新放入旧设置，迁移保存成功证明窗口没有进入只读验收模式。
-    $legacyStartupCases = @(
-        [pscustomobject]@{
-            Name = 'active 启动请求与损坏验收文件'
-            StartupRequest = '{"schemaVersion":1,"launchToken":"legacy-active","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":true,"acceptanceState":"active"}'
-            AcceptanceStatus = '{broken-json'
-        },
-        [pscustomobject]@{
-            Name = '损坏启动请求'
-            StartupRequest = '{broken-json'
-            AcceptanceStatus = $null
-        },
-        [pscustomobject]@{
-            Name = 'finalized 启动请求'
-            StartupRequest = '{"schemaVersion":1,"launchToken":"legacy-finalized","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":false,"acceptanceState":"finalized"}'
-            AcceptanceStatus = '{"schemaVersion":1,"stage":"finalized-ready","launchToken":"legacy-finalized"}'
-        },
-        [pscustomobject]@{
-            Name = '未知 schema 启动请求'
-            StartupRequest = '{"schemaVersion":999,"launchToken":"legacy-unknown","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":true,"acceptanceState":"active"}'
-            AcceptanceStatus = $null
-        }
-    )
-    foreach ($legacyCase in $legacyStartupCases) {
-        $legacyStartupPath = Join-Path $directInstallRoot 'startup-request.json'
-        $legacyAcceptancePath = Join-Path $directInstallRoot 'acceptance-status.json'
-        [System.IO.File]::WriteAllText($legacyStartupPath, $legacyCase.StartupRequest, $utf8NoBom)
-        if ($null -eq $legacyCase.AcceptanceStatus) {
-            if (Test-Path -LiteralPath $legacyAcceptancePath) {
-                Remove-Item -LiteralPath $legacyAcceptancePath -Force
-            }
-        }
-        else {
-            [System.IO.File]::WriteAllText($legacyAcceptancePath, $legacyCase.AcceptanceStatus, $utf8NoBom)
-        }
-        $legacyStartupHash = (Get-FileHash -LiteralPath $legacyStartupPath -Algorithm SHA256).Hash
-        [System.IO.File]::WriteAllText($directSettingsPath, $fixture, $utf8NoBom)
-        $legacyLaunch = Invoke-DirectProgramLaunch `
-            -Application $directProgramApplication `
-            -InstallRoot $directInstallRoot `
-            -WorkingDirectory $directDecoyRoot
-        Assert-DirectProgramLaunchReady -Launch $legacyLaunch -DecoyRoot $directDecoyRoot -Name $legacyCase.Name
-        $legacySettings = Get-Content -LiteralPath $directSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        Assert-Equal 10 ([int] $legacySettings.schemaVersion) "$($legacyCase.Name) 不阻止旧设置迁移保存"
-        Assert-Equal $legacyStartupHash (Get-FileHash -LiteralPath $legacyStartupPath -Algorithm SHA256).Hash `
-            "$($legacyCase.Name) 不被正常启动改写"
-        $unexpectedAcceptanceCreated = $null -eq $legacyCase.AcceptanceStatus -and
-            (Test-Path -LiteralPath $legacyAcceptancePath -PathType Leaf)
-        Assert-Equal $false $unexpectedAcceptanceCreated "$($legacyCase.Name) 不创建验收确认回执"
-    }
-
-    # 安装根缓存优先于随包数据：程序目录里当年的随包数据换成无效内容、安装根放一份有效缓存，
-    # 日历仍就绪只能来自安装根的节假日缓存。
-    $directBeijingYear = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
-        [DateTimeOffset]::UtcNow, 'China Standard Time').Year
-    $directPackagedYearPath = Join-Path $directProgramDirectory "holiday-data\$directBeijingYear.json"
-    $directCacheDirectory = Join-Path $directInstallRoot 'holiday-cache'
-    New-Item -ItemType Directory -Path $directCacheDirectory | Out-Null
-    Copy-Item -LiteralPath $directPackagedYearPath -Destination (Join-Path $directCacheDirectory "$directBeijingYear.json")
-    [System.IO.File]::WriteAllText($directPackagedYearPath, '{}', $utf8NoBom)
-    $directCacheLaunch = Invoke-DirectProgramLaunch `
-        -Application $directProgramApplication `
-        -InstallRoot $directInstallRoot `
-        -WorkingDirectory $directDecoyRoot
-    Assert-DirectProgramLaunchReady -Launch $directCacheLaunch -DecoyRoot $directDecoyRoot -Name '安装根缓存直接启动'
-
-    $directProgramFilesAfter = @(
-        Get-ChildItem -LiteralPath $directProgramDirectory -File -Recurse |
-            ForEach-Object { [System.IO.Path]::GetRelativePath($directProgramDirectory, $_.FullName) })
-    Assert-Equal '' (@($directProgramFilesAfter | Where-Object { $_ -notin $directProgramFilesBefore }) -join ',') `
-        '直接启动不在程序目录写设置、备份、日志、回执或节假日缓存'
-    Assert-Equal $directProgramFilesBefore.Count $directProgramFilesAfter.Count '直接启动不增删程序目录文件'
-    Assert-Equal '敏敏子倒计时.ps1' (@(Get-ChildItem -LiteralPath $directDecoyRoot -Recurse -Force | ForEach-Object { $_.Name }) -join ',') `
-        '直接启动不把工作目录里的 adapter 当安装根，也不往那里写任何文件'
-    Write-TestSegmentTiming -Name 'DirectProgramLaunch'
-
-    # #281 桌面快捷方式：安装器的登记函数用生产 port（WScript.Shell）在本次测试根下的临时桌面目录里创建 敏敏子倒计时.lnk，
-    # 指向上面的已安装 EXE；不碰真实桌面。打开快捷方式走 ShellExecute（与双击同一条路径：解析 .lnk 后启动目标）。
-    # 没有实例在运行时打开：启动的是已安装 EXE、不带参数，这个进程在安装根写出 window-ready 回执（悬浮窗首帧已渲染）。
-    # 隔离桌面没有 Shell 托盘，不带测试开关的实例在首帧之后按普通启动的规则因原生托盘失败退出（见 ordinary-no-shell 段），
-    # 所以“启动后常驻、托盘图标可用”留给真实桌面上的人工核对。已安装 EXE 作为主实例运行、悬浮窗收在托盘时再打开快捷方式：
-    # 第二个实例经单实例激活把已有的悬浮窗恢复为可见正常状态，收到确认后正常退出，悬浮窗仍只有一个。
-    function Start-DesktopShortcutForTest {
-        param([Parameter(Mandatory)] [string] $Path)
-
-        $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Path)
-        $startInfo.UseShellExecute = $true
-        $process = [System.Diagnostics.Process]::Start($startInfo)
-        if ($null -eq $process) {
-            throw "打开快捷方式没有得到它启动的进程：$Path"
-        }
-        $process
-    }
-
-    function Wait-DirectWindowReadyReceipt {
-        param(
-            [Parameter(Mandatory)] [string] $Path,
-            [Parameter(Mandatory)] [System.Diagnostics.Process] $Process
-        )
-
-        # 有界等待覆盖隔离桌面上的冷启动；进程先退出时再读一次回执就停。应用原子替换回执的瞬间读不到时下一轮再读。
-        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(90)
-        while ($true) {
-            $exited = $Process.HasExited
-            $receiptText = try { Read-SharedTestEvidenceText -Path $Path } catch [System.IO.IOException], [System.UnauthorizedAccessException] { '' }
-            if (-not [string]::IsNullOrWhiteSpace($receiptText)) {
-                $receipt = try { $receiptText | ConvertFrom-Json } catch { $null }
-                if ($null -ne $receipt -and [string] $receipt.stage -eq 'window-ready' -and [int] $receipt.processId -eq $Process.Id) {
-                    return $receipt
-                }
-            }
-            if ($exited -or [DateTimeOffset]::UtcNow -ge $deadline) {
-                return $null
-            }
-            Start-Sleep -Milliseconds 100
-        }
-    }
-
-    $shortcutDesktop = Join-Path $directLaunchRoot 'desktop'
-    New-Item -ItemType Directory -Path $shortcutDesktop | Out-Null
-    $shortcutInstallerModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force -PassThru
-    $shortcutRegistration = & $shortcutInstallerModule {
-        param([string] $DesktopDirectory, [string] $ExecutablePath)
-        Register-CountdownDesktopShortcut -DesktopDirectory $DesktopDirectory -ExecutablePath $ExecutablePath -Ports (New-CountdownInstallerWindowsPorts)
-    } $shortcutDesktop $directProgramApplication
-    Assert-Equal 'created' ([string] $shortcutRegistration.action) '安装器在临时桌面上创建快捷方式'
-    $shortcutPath = Join-Path $shortcutDesktop ([string] $shortcutRegistration.name)
-    $directRuntimeStatusPath = Join-Path $directInstallRoot 'runtime-status.json'
-    $directDiagnosticPath = Join-Path $directInstallRoot 'logs\application.jsonl'
-    $shortcutFirstProcess = $null
-    $shortcutPrimaryProcess = $null
-    $shortcutSecondProcess = $null
-    $shortcutRefusingProxy = [System.Net.Sockets.Socket]::new(
-        [System.Net.Sockets.AddressFamily]::InterNetwork,
-        [System.Net.Sockets.SocketType]::Stream,
-        [System.Net.Sockets.ProtocolType]::Tcp)
-    try {
-        [System.IO.File]::Delete($directRuntimeStatusPath)
-        $shortcutFirstProcess = Start-DesktopShortcutForTest -Path $shortcutPath
-        $shortcutFirstImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($shortcutFirstProcess.Id)" -OperationTimeoutSec 10 -ErrorAction Stop
-        Assert-Equal $true ([string]::Equals([string] $shortcutFirstImage.ExecutablePath, $directProgramApplication, [System.StringComparison]::OrdinalIgnoreCase)) `
-            "双击快捷方式启动的是已安装 EXE：$($shortcutFirstImage.ExecutablePath)"
-        Assert-Equal $true ([string]::Equals(([string] $shortcutFirstImage.CommandLine).Trim().Trim('"'), $directProgramApplication, [System.StringComparison]::OrdinalIgnoreCase)) `
-            "双击快捷方式不带参数启动：$($shortcutFirstImage.CommandLine)"
-        $shortcutFirstReceipt = Wait-DirectWindowReadyReceipt -Path $directRuntimeStatusPath -Process $shortcutFirstProcess
-        Assert-Equal $true ($null -ne $shortcutFirstReceipt) `
-            "双击快捷方式启动的进程渲染悬浮窗首帧并在安装根写出 window-ready 回执；回执=$((Read-SharedTestEvidenceText -Path $directRuntimeStatusPath) -replace '\s+', ' ')"
-        # 隔离桌面上它在首帧之后自行退出；有 Shell 托盘时它会常驻，这时才结束它（不在写日志途中强杀）。
-        if (-not $shortcutFirstProcess.WaitForExit(15000)) {
-            $shortcutFirstProcess.Kill()
-            [void] $shortcutFirstProcess.WaitForExit(5000)
-        }
-        Assert-Equal $true $shortcutFirstProcess.HasExited '主实例启动前，快捷方式打开的普通实例已结束'
-
-        [System.IO.File]::Delete($directRuntimeStatusPath)
-        $shortcutRefusingProxy.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
-        $shortcutPrimaryStart = [System.Diagnostics.ProcessStartInfo]::new($directProgramApplication)
-        $shortcutPrimaryStart.WorkingDirectory = $directProgramDirectory
-        $shortcutPrimaryStart.UseShellExecute = $false
-        $shortcutPrimaryStart.CreateNoWindow = $true
-        # 激活测试状态要求显式给出设置与诊断路径；这里给的正是安装布局的默认路径，快捷方式不带参数启动的第二个实例
-        # 按默认路径落进同一个单实例范围。
-        foreach ($argument in @(
-                '--exit-after-ready-for-test', '--instance-activation-test-state', 'Tray',
-                '--settings-file', $directSettingsPath, '--diagnostic-log-path', $directDiagnosticPath)) {
-            $shortcutPrimaryStart.ArgumentList.Add($argument)
-        }
-        foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
-            $shortcutPrimaryStart.Environment[$proxyVariable] = "http://127.0.0.1:$($shortcutRefusingProxy.LocalEndPoint.Port)"
-        }
-        [void] $shortcutPrimaryStart.Environment.Remove('NO_PROXY')
-        $shortcutPrimaryProcess = [System.Diagnostics.Process]::Start($shortcutPrimaryStart)
-        $shortcutPrimaryReceipt = Wait-DirectWindowReadyReceipt -Path $directRuntimeStatusPath -Process $shortcutPrimaryProcess
-        Assert-Equal $true ($null -ne $shortcutPrimaryReceipt -and -not $shortcutPrimaryProcess.HasExited) `
-            "已安装 EXE 作为主实例运行，悬浮窗收在托盘；已退出=$($shortcutPrimaryProcess.HasExited)；诊断日志末尾=$(
-                @((Read-SharedTestEvidenceText -Path $directDiagnosticPath) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 3) -join ' ')"
-
-        $shortcutSecondProcess = Start-DesktopShortcutForTest -Path $shortcutPath
-        Assert-Equal $true $shortcutSecondProcess.WaitForExit(30000) '应用已在运行时，双击快捷方式启动的第二个实例在有界期限内退出'
-        $shortcutSecondProcess.WaitForExit()
-        Assert-Equal 0 $shortcutSecondProcess.ExitCode '第二个实例收到单实例激活的确认后正常退出'
-        $shortcutPrimaryProcess.Refresh()
-        Assert-Equal $false $shortcutPrimaryProcess.HasExited '单实例激活之后主实例仍在运行'
-        $shortcutEntries = @(
-            Get-Content -LiteralPath $directDiagnosticPath -Encoding UTF8 |
-                ForEach-Object { $_ | ConvertFrom-Json })
-        $shortcutClientResult = @($shortcutEntries | Where-Object { $_.event -eq 'InstanceActivationSucceeded' -and $_.processId -eq $shortcutSecondProcess.Id })
-        $shortcutHandled = @($shortcutEntries | Where-Object { $_.event -eq 'InstanceActivationHandled' -and $_.processId -eq $shortcutPrimaryProcess.Id })
-        Assert-Equal 1 $shortcutClientResult.Count '快捷方式启动的第二个实例记录一次激活成功'
-        Assert-Equal $shortcutPrimaryProcess.Id ([int] $shortcutClientResult[0].activationServerProcessId) '激活确认来自运行中的主实例'
-        Assert-Equal 1 $shortcutHandled.Count '主实例处理一次激活请求'
-        Assert-Equal ([string] $shortcutClientResult[0].activationRequestId) ([string] $shortcutHandled[0].activationRequestId) '激活确认与主实例处理的是同一个请求'
-        Assert-Equal 'Tray|VisibleNormal|1' `
-            "$($shortcutHandled[0].activationStateBefore)|$($shortcutHandled[0].activationStateAfter)|$($shortcutHandled[0].interactiveFloatingWindowCount)" `
-            '单实例激活把收在托盘的悬浮窗恢复为可见正常状态，悬浮窗仍只有一个'
-    }
-    finally {
-        foreach ($shortcutProcess in @($shortcutFirstProcess, $shortcutSecondProcess, $shortcutPrimaryProcess)) {
-            if ($null -eq $shortcutProcess) {
-                continue
-            }
-            try {
-                if (-not $shortcutProcess.HasExited) {
-                    $shortcutProcess.Kill()
-                    [void] $shortcutProcess.WaitForExit(5000)
-                }
-            }
-            finally {
-                $shortcutProcess.Dispose()
-            }
-        }
-        $shortcutRefusingProxy.Dispose()
-    }
-    Write-TestSegmentTiming -Name 'DesktopShortcutLaunch'
-
-    Invoke-ExternalCloseProcessTests -Application $application -TestRoot $testRoot
-
-    [System.IO.File]::WriteAllText($fixturePath, $fixture, $utf8NoBom)
-    $fixtureHash = (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash
-    $canonicalInputOutput = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '生成 C# canonical 测试输入' -ArgumentList @(
+    # 预先生成 --validate-only 所需 populated canonical 设置输入，使 4 路 WindowVerification 分片与 ApplicationValidationRun 立即并发起跑。
+    [System.IO.File]::WriteAllText($populatedFixturePath, $populatedFixture, $utf8NoBom)
+    $populatedFixtureHash = (Get-FileHash -LiteralPath $populatedFixturePath -Algorithm SHA256).Hash
+    $populatedCanonicalOutput = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '生成 populated C# canonical 测试输入' -ArgumentList @(
         'round-trip',
         '--input',
-        $fixturePath,
+        $populatedFixturePath,
         '--output',
-        $canonicalInputPath,
+        $themeExercisePath,
         '--migration-utc',
         '2031-09-10T02:16:00.0000000+00:00',
         '--json'
     )
-    $canonicalInputOutput | ConvertFrom-Json | Out-Null
-    Assert-Equal $fixtureHash (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash 'C# canonical 输入生成保持来源 fixture 不变'
-    $canonicalInputHash = (Get-FileHash -LiteralPath $canonicalInputPath -Algorithm SHA256).Hash
+    $populatedCanonicalOutput | ConvertFrom-Json | Out-Null
+    Assert-Equal $populatedFixtureHash (Get-FileHash -LiteralPath $populatedFixturePath -Algorithm SHA256).Hash 'populated C# canonical 输入生成保持来源 fixture 不变'
+    Assert-Equal 10 ([int] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).schemaVersion) 'Ui populated fixture 经 C# canonical schema-v10 合同生成'
+    $themeExerciseHash = (Get-FileHash -LiteralPath $themeExercisePath -Algorithm SHA256).Hash
 
-    $verifyOutput = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '运行 C# 内建验证' -ArgumentList @(
-        'verify',
-        '--json',
-        '--settings-file',
-        $fixturePath
+    # 先并发运行 2-way 门禁（含 Batch B 主窗参考帧）+ 4-way 尾段 ApplicationValidationRun：
+    # 1) 门禁期（仅 2 路 WPF 活跃、零 GPU 争抢）主进程以单路零 WPF 无头 CLI 消化 FixtureRoundTrip / SettingsEquivalenceCli / SettingsMigrationCli 无头段，
+    # 三波错峰低争核排程（全 81 项事实 100% 不变）：
+    # 1) 阶段 1（t=0..gate≈44s）：仅 ApplicationValidation 2-way 跑满弹层/主窗参考帧门禁，CSharp 主线程与 Core 零 CPU 让行；
+    # 4 分片四波错峰排程（守住 85% CPU + 100% GPU 满载下全部 100/160/200/300ms 动效与弹层门禁）：
+    # 1) 早发波（t≈44s）：ApplicationValidation 跨过弹层预门闸后同步唤醒 Core 与唯一纯睡眠 Shard 0；
+    # 2) 护航波 A（t≈91..109s）：ApplicationValidation 退出后先单独放行 Shard 3（头部 #409 独占 WPF/DWM），
+    #    主进程同步跑 Assertions/Fatal/Mutex/HostOptions/NightMigration/PersistenceFailure；
+    # 3) 护航波 B（t≈109..130s）：PersistenceFailure 结束后（#409 已完成）放行 Shard 2（头部 MonthlySalary/#387/FloatingDusk 到站），
+    #    主进程同步跑低 CPU 的 InteractiveLaunch（含 6s 纯等待）与单进程 ExternalClose；
+    # 4) 全速波（t≈130s+）：ExternalClose 结束后放行 Shard 1、Core 432 文件重型段、NoteExercise 与 DirectProgramLaunch/DesktopShortcut。
+    $windowVerificationShardCount = 4
+    $windowVerificationShardHandles = [System.Collections.Generic.List[object]]::new()
+    $windowShardEarly0Specs = [System.Collections.Generic.Queue[object]]::new()
+    $windowShardPhase2Specs = [System.Collections.Generic.Queue[object]]::new()
+    $windowShardPhase2BSpecs = [System.Collections.Generic.Queue[object]]::new()
+    $windowShardPhase3Specs = [System.Collections.Generic.Queue[object]]::new()
+    for ($shardIndex = 0; $shardIndex -lt $windowVerificationShardCount; $shardIndex++) {
+        $shardProgressPath = Join-Path $testRoot "window-verification-progress-s$shardIndex.log"
+        $spec = [pscustomobject]@{
+            Index = $shardIndex
+            ProgressPath = $shardProgressPath
+        }
+        if ($shardIndex -eq 0) {
+            $windowShardEarly0Specs.Enqueue($spec)
+        }
+        elseif ($shardIndex -eq 3) {
+            $windowShardPhase2Specs.Enqueue($spec)
+        }
+        elseif ($shardIndex -eq 2) {
+            $windowShardPhase2BSpecs.Enqueue($spec)
+        }
+        else {
+            $windowShardPhase3Specs.Enqueue($spec)
+        }
+    }
+    $maxConcurrentWindowShards = 4
+    $allowPhase2WindowShards = $false
+    $allowPhase2BWindowShards = $false
+    $allowPhase3WindowShards = $false
+    $activeBackgroundWpf = [System.Collections.Generic.List[object]]::new()
+    function Start-PendingWindowShardSpec {
+        param([Parameter(Mandatory)] [object] $Spec)
+
+        $shardHandle = Start-IsolatedCSharpBackgroundRunner `
+            -Label "window-shard-$($Spec.Index)" `
+            -FilePath $windowVerificationRunner `
+            -WorkingDirectory $PSScriptRoot `
+            -DesktopName "MinminSuiteIso-CSharpS$($Spec.Index)" `
+            -EnvironmentVariables @{ MINMIN_WINDOW_VERIFICATION_PROGRESS = $Spec.ProgressPath } `
+            -ArgumentList @('--fact-shard', "$($Spec.Index)/$windowVerificationShardCount")
+        $windowVerificationShardHandles.Add([pscustomobject]@{
+            Index = $Spec.Index
+            ProgressPath = $Spec.ProgressPath
+            Handle = $shardHandle
+        })
+        $activeBackgroundWpf.Add($shardHandle)
+    }
+    function Pump-CSharpBackgroundWpfPool {
+        for ($i = $activeBackgroundWpf.Count - 1; $i -ge 0; $i--) {
+            if ($activeBackgroundWpf[$i].Process.HasExited) {
+                if ($activeBackgroundWpf[$i].Stopwatch.IsRunning) {
+                    $activeBackgroundWpf[$i].Stopwatch.Stop()
+                }
+                $activeBackgroundWpf.RemoveAt($i)
+            }
+        }
+        $popupsGatePassed = $appValidationHandle.Process.HasExited -or [System.IO.File]::Exists($appValidationPopupsDonePath)
+        if ($popupsGatePassed) {
+            while ($activeBackgroundWpf.Count -lt $maxConcurrentWindowShards -and $windowShardEarly0Specs.Count -gt 0) {
+                Start-PendingWindowShardSpec -Spec ($windowShardEarly0Specs.Dequeue())
+            }
+        }
+        if (-not $appValidationHandle.Process.HasExited -or -not $allowPhase2WindowShards) {
+            return
+        }
+        while ($activeBackgroundWpf.Count -lt $maxConcurrentWindowShards -and $windowShardPhase2Specs.Count -gt 0) {
+            Start-PendingWindowShardSpec -Spec ($windowShardPhase2Specs.Dequeue())
+        }
+        if (-not $allowPhase2BWindowShards) {
+            return
+        }
+        while ($activeBackgroundWpf.Count -lt $maxConcurrentWindowShards -and $windowShardPhase2BSpecs.Count -gt 0) {
+            Start-PendingWindowShardSpec -Spec ($windowShardPhase2BSpecs.Dequeue())
+        }
+        if (-not $allowPhase3WindowShards) {
+            return
+        }
+        while ($activeBackgroundWpf.Count -lt $maxConcurrentWindowShards -and $windowShardPhase3Specs.Count -gt 0) {
+            Start-PendingWindowShardSpec -Spec ($windowShardPhase3Specs.Dequeue())
+        }
+    }
+    $appValidationPopupsDonePath = Join-Path $testRoot 'app-validation-main-popups-done.flag'
+    $suiteCSharpPopupsDoneFile = $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE
+    $suiteCorePreCSharpDoneFile = $env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE
+    if (-not [string]::IsNullOrWhiteSpace($suiteCorePreCSharpDoneFile)) {
+        $corePreWait = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not [System.IO.File]::Exists($suiteCorePreCSharpDoneFile) -and $corePreWait.Elapsed.TotalSeconds -lt 45) {
+            Start-Sleep -Milliseconds 100
+        }
+    }
+    $appValidationHandle = Start-IsolatedCSharpBackgroundRunner `
+        -Label 'application-validate-only' `
+        -FilePath $windowVerificationRunner `
+        -WorkingDirectory $PSScriptRoot `
+        -DesktopName 'MinminSuiteIso-CSharpVal' `
+        -EnvironmentVariables @{ MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE = $appValidationPopupsDonePath } `
+        -ArgumentList @(
+            '--validate-only',
+            '--settings-file',
+            $themeExercisePath,
+            '--diagnostic-log-path',
+            $applicationValidationDiagnosticPath
+        )
+    $activeBackgroundWpf.Add($appValidationHandle)
+    Write-TestSegmentTiming -Name 'ParallelWindowRunnersLaunch'
+
+    $hashSingleFileSha256 = {
+        param([string] $FilePath)
+        $stream = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        try { [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream)) }
+        finally { $stream.Dispose() }
+    }
+    $script:csharpPopupsGateSignaled = $false
+    $syncCSharpPopupsGate = {
+        if (-not $script:csharpPopupsGateSignaled -and
+            ($appValidationHandle.Process.HasExited -or [System.IO.File]::Exists($appValidationPopupsDonePath))) {
+            $script:csharpPopupsGateSignaled = $true
+            if (-not [string]::IsNullOrWhiteSpace($suiteCSharpPopupsDoneFile)) {
+                try { [System.IO.File]::WriteAllText($suiteCSharpPopupsDoneFile, 'done') } catch { }
+            }
+            Pump-CSharpBackgroundWpfPool
+        }
+    }
+
+    # 阶段 1：零 CPU 等待 ApplicationValidation 跨过全部 300ms 弹层与主窗参考帧门禁，避免 CLI/拷贝触发 Defender 拖慢门禁；
+    # 跨过门禁的瞬间同步唤醒 Core 并拉起唯一纯睡眠 Shard 0，随后利用 ApplicationValidation 尾段并行跑完 Fixture/Equivalence/Migration。
+    while (-not $script:csharpPopupsGateSignaled) {
+        & $syncCSharpPopupsGate
+        if (-not $script:csharpPopupsGateSignaled) {
+            Start-Sleep -Milliseconds 100
+        }
+    }
+    Write-TestSegmentTiming -Name 'WaitValidationPopupsGate'
+
+    [System.IO.File]::WriteAllText($fixturePath, $fixture, $utf8NoBom)
+    $fixtureHash = & $hashSingleFileSha256 $fixturePath
+    $fixtureInitBatch = Invoke-CapturedNativeProcessBatch -MaxConcurrency 2 -Specs @(
+        [pscustomobject]@{
+            FilePath = $verificationRunner
+            WorkingDirectory = $PSScriptRoot
+            ArgumentList = @(
+                'round-trip',
+                '--input', $fixturePath,
+                '--output', $canonicalInputPath,
+                '--migration-utc', '2031-09-10T02:16:00.0000000+00:00',
+                '--json'
+            )
+        },
+        [pscustomobject]@{
+            FilePath = $verificationRunner
+            WorkingDirectory = $PSScriptRoot
+            ArgumentList = @('verify', '--json', '--settings-file', $fixturePath)
+        }
     )
-    $verifyOutput | ConvertFrom-Json | Out-Null
-    Assert-Equal $fixtureHash (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash 'C# 内建验证保持输入设置不变'
+    if ($fixtureInitBatch[0].ExitCode -ne 0) {
+        throw "生成 C# canonical 测试输入 失败，退出码：$($fixtureInitBatch[0].ExitCode)。$([Environment]::NewLine)$($fixtureInitBatch[0].Stdout)$([Environment]::NewLine)$($fixtureInitBatch[0].Stderr)"
+    }
+    $fixtureInitBatch[0].Stdout | ConvertFrom-Json | Out-Null
+    if ($fixtureInitBatch[1].ExitCode -ne 0) {
+        throw "运行 C# 内建验证 失败，退出码：$($fixtureInitBatch[1].ExitCode)。$([Environment]::NewLine)$($fixtureInitBatch[1].Stdout)$([Environment]::NewLine)$($fixtureInitBatch[1].Stderr)"
+    }
+    $fixtureInitBatch[1].Stdout | ConvertFrom-Json | Out-Null
+    Assert-Equal $fixtureHash (& $hashSingleFileSha256 $fixturePath) 'C# canonical 输入生成保持来源 fixture 不变'
+    $canonicalInputHash = & $hashSingleFileSha256 $canonicalInputPath
+    Assert-Equal $fixtureHash (& $hashSingleFileSha256 $fixturePath) 'C# 内建验证保持输入设置不变'
 
     $roundTripOutput = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '复读 C# canonical 设置' -ArgumentList @(
         'round-trip',
@@ -3066,9 +3813,10 @@ exit 23
         $roundTripPath,
         '--json'
     )
+    & $syncCSharpPopupsGate
     $roundTripOutput | ConvertFrom-Json | Out-Null
-    Assert-Equal $canonicalInputHash (Get-FileHash -LiteralPath $canonicalInputPath -Algorithm SHA256).Hash 'C# round-trip 保持 canonical 输入设置不变'
-    Assert-Equal $fixtureHash (Get-FileHash -LiteralPath $fixturePath -Algorithm SHA256).Hash 'C# canonical 往返保持来源 fixture 不变'
+    Assert-Equal $canonicalInputHash (& $hashSingleFileSha256 $canonicalInputPath) 'C# round-trip 保持 canonical 输入设置不变'
+    Assert-Equal $fixtureHash (& $hashSingleFileSha256 $fixturePath) 'C# canonical 往返保持来源 fixture 不变'
     if (-not (Test-Path -LiteralPath $roundTripPath -PathType Leaf)) {
         throw "C# round-trip 未生成显式输出：$roundTripPath"
     }
@@ -3076,16 +3824,19 @@ exit 23
     Assert-Equal 10 $canonicalSettings.schemaVersion 'C# round-trip 输出 schemaVersion'
     Assert-Equal 'China Standard Time' $canonicalSettings.timeZoneId 'C# round-trip 输出时区'
     Assert-Equal 'Auto' $canonicalSettings.themePreference 'C# round-trip 为旧设置补齐自动主题偏好'
-    Assert-Equal $canonicalInputHash (Get-FileHash -LiteralPath $roundTripPath -Algorithm SHA256).Hash 'C# canonical v10 复读后字节稳定'
+    Assert-Equal $canonicalInputHash (& $hashSingleFileSha256 $roundTripPath) 'C# canonical v10 复读后字节稳定'
+    & $syncCSharpPopupsGate
     Write-TestSegmentTiming -Name 'FixtureRoundTrip'
 
     # #272：部署设置等价命令是产品 EXE 的只读、无窗口 CLI；在隔离目录捕获完整 stdout。
     $equivalenceRoot = Join-Path $testRoot 'settings-equivalence-cli'
     New-Item -ItemType Directory -Path $equivalenceRoot | Out-Null
     $equivalenceApplicationRoot = Split-Path -Parent $application
+    $equivalenceApplicationPaths = [string[]]@(Get-ChildItem -LiteralPath $equivalenceApplicationRoot -File -Recurse | ForEach-Object { $_.FullName })
+    $equivalenceApplicationHashList = [MinminCountdownFastIo]::HashFiles($equivalenceApplicationPaths)
     $equivalenceApplicationHashes = @{}
-    foreach ($path in @(Get-ChildItem -LiteralPath $equivalenceApplicationRoot -File -Recurse).FullName) {
-        $equivalenceApplicationHashes[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+    for ($i = 0; $i -lt $equivalenceApplicationPaths.Count; $i++) {
+        $equivalenceApplicationHashes[$equivalenceApplicationPaths[$i]] = $equivalenceApplicationHashList[$i]
     }
     $equivalenceBeforePath = Join-Path $equivalenceRoot 'before.json'
     $equivalenceAfterPath = Join-Path $equivalenceRoot 'after.json'
@@ -3102,7 +3853,7 @@ exit 23
     [System.IO.File]::WriteAllText($equivalenceCorruptPath, '{not-json', $utf8NoBom)
     $equivalenceInputHashes = @{}
     foreach ($path in @($equivalenceBeforePath, $equivalenceAfterPath, $equivalenceChangedPath, $equivalenceCorruptPath)) {
-        $equivalenceInputHashes[$path] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        $equivalenceInputHashes[$path] = & $hashSingleFileSha256 $path
     }
 
     $equivalenceMigrationArgs = @(
@@ -3114,48 +3865,57 @@ exit 23
         '--migration-utc',
         '2031-09-10T02:16:00.0000000+00:00'
     )
-    $equivalenceMigrationResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList $equivalenceMigrationArgs
+    $equivalenceUnchangedArgs = @($equivalenceMigrationArgs)
+    $equivalenceUnchangedArgs[2] = $equivalenceAfterPath
+    $equivalenceDifferentArgs = @($equivalenceMigrationArgs)
+    $equivalenceDifferentArgs[4] = $equivalenceChangedPath
+    $equivalenceMissingPath = Join-Path $equivalenceRoot 'missing.json'
+    $equivalenceMissingArgs = @($equivalenceMigrationArgs)
+    $equivalenceMissingArgs[4] = $equivalenceMissingPath
+    $equivalenceCorruptArgs = @($equivalenceMigrationArgs)
+    $equivalenceCorruptArgs[4] = $equivalenceCorruptPath
+
+    $equivalenceBatch = Invoke-CapturedNativeProcessBatch -MaxConcurrency 2 -Specs @(
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceMigrationArgs },
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceUnchangedArgs },
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceDifferentArgs },
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = @('--settings-equivalence') },
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceMissingArgs },
+        [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceCorruptArgs }
+    )
+    $equivalenceMigrationResult = $equivalenceBatch[0]
     Assert-Equal 0 $equivalenceMigrationResult.ExitCode '设置等价命令接受严格 v7→v10 迁移'
     Assert-Equal '' $equivalenceMigrationResult.Stderr '设置等价命令成功路径不写 stderr'
     $equivalenceMigration = $equivalenceMigrationResult.Stdout | ConvertFrom-Json
     Assert-Equal $true ([bool] $equivalenceMigration.equivalent) '设置等价命令输出等价=true'
     Assert-Equal 'migrated' ([string] $equivalenceMigration.reasonCategory) '设置等价命令报告迁移等价原因'
 
-    $equivalenceUnchangedArgs = @($equivalenceMigrationArgs)
-    $equivalenceUnchangedArgs[2] = $equivalenceAfterPath
-    $equivalenceUnchangedResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList $equivalenceUnchangedArgs
+    $equivalenceUnchangedResult = $equivalenceBatch[1]
     Assert-Equal 0 $equivalenceUnchangedResult.ExitCode '设置等价命令接受字节不变输入'
     $equivalenceUnchanged = $equivalenceUnchangedResult.Stdout | ConvertFrom-Json
     Assert-Equal $true ([bool] $equivalenceUnchanged.equivalent) '字节不变输入等价'
     Assert-Equal 'unchanged' ([string] $equivalenceUnchanged.reasonCategory) '字节不变原因类别'
 
-    $equivalenceDifferentArgs = @($equivalenceMigrationArgs)
-    $equivalenceDifferentArgs[4] = $equivalenceChangedPath
-    $equivalenceDifferentResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList $equivalenceDifferentArgs
+    $equivalenceDifferentResult = $equivalenceBatch[2]
     Assert-Equal 1 $equivalenceDifferentResult.ExitCode '非等价设置使用独立非零退出码'
     $equivalenceDifferent = $equivalenceDifferentResult.Stdout | ConvertFrom-Json
     Assert-Equal $false ([bool] $equivalenceDifferent.equivalent) '非等价设置输出等价=false'
     Assert-Equal 'data-mismatch' ([string] $equivalenceDifferent.reasonCategory) '非等价设置报告数据差异原因'
 
-    $equivalenceUsageResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList @('--settings-equivalence')
+    $equivalenceUsageResult = $equivalenceBatch[3]
     Assert-Equal 2 $equivalenceUsageResult.ExitCode '设置等价命令用法错误使用独立退出码'
     $equivalenceUsage = $equivalenceUsageResult.Stdout | ConvertFrom-Json
     Assert-Equal $false ([bool] $equivalenceUsage.equivalent) '用法错误也输出可解析 JSON'
     Assert-Equal 'usage' ([string] $equivalenceUsage.reasonCategory) '用法错误原因类别'
     Assert-Equal $true (-not [string]::IsNullOrWhiteSpace([string] $equivalenceUsage.message)) '用法错误输出明确消息'
 
-    $equivalenceMissingPath = Join-Path $equivalenceRoot 'missing.json'
-    $equivalenceMissingArgs = @($equivalenceMigrationArgs)
-    $equivalenceMissingArgs[4] = $equivalenceMissingPath
-    $equivalenceMissingResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList $equivalenceMissingArgs
+    $equivalenceMissingResult = $equivalenceBatch[4]
     Assert-Equal 1 $equivalenceMissingResult.ExitCode '缺失输入是非等价结果而非未处理异常'
     $equivalenceMissing = $equivalenceMissingResult.Stdout | ConvertFrom-Json
     Assert-Equal 'invalid-input' ([string] $equivalenceMissing.reasonCategory) '缺失输入原因类别'
     Assert-Equal $true ([string] $equivalenceMissing.message.Contains('missing.json', [StringComparison]::Ordinal)) '缺失输入消息指出具体文件'
 
-    $equivalenceCorruptArgs = @($equivalenceMigrationArgs)
-    $equivalenceCorruptArgs[4] = $equivalenceCorruptPath
-    $equivalenceCorruptResult = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $equivalenceRoot -ArgumentList $equivalenceCorruptArgs
+    $equivalenceCorruptResult = $equivalenceBatch[5]
     Assert-Equal 1 $equivalenceCorruptResult.ExitCode '损坏输入是非等价结果而非未处理异常'
     $equivalenceCorrupt = $equivalenceCorruptResult.Stdout | ConvertFrom-Json
     Assert-Equal 'invalid-settings' ([string] $equivalenceCorrupt.reasonCategory) '损坏输入原因类别'
@@ -3168,20 +3928,56 @@ exit 23
         Assert-Equal '' $result.Stderr "设置等价命令不写未处理异常 stderr：$($result.ExitCode)"
     }
     foreach ($path in $equivalenceInputHashes.Keys) {
-        Assert-Equal $equivalenceInputHashes[$path] (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash "设置等价命令不改输入：$([IO.Path]::GetFileName($path))"
+        Assert-Equal $equivalenceInputHashes[$path] (& $hashSingleFileSha256 $path) "设置等价命令不改输入：$([IO.Path]::GetFileName($path))"
     }
     $equivalenceApplicationFilesAfter = @(Get-ChildItem -LiteralPath $equivalenceApplicationRoot -File -Recurse)
     Assert-Equal $equivalenceApplicationHashes.Count $equivalenceApplicationFilesAfter.Count '设置等价命令不增删发布目录文件'
-    foreach ($path in $equivalenceApplicationHashes.Keys) {
-        Assert-Equal $equivalenceApplicationHashes[$path] (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash "设置等价命令不改发布文件：$([IO.Path]::GetFileName($path))"
+    $equivalenceApplicationPathsAfter = [string[]]@($equivalenceApplicationHashes.Keys)
+    $equivalenceApplicationHashesAfter = [MinminCountdownFastIo]::HashFiles($equivalenceApplicationPathsAfter)
+    for ($i = 0; $i -lt $equivalenceApplicationPathsAfter.Count; $i++) {
+        $path = $equivalenceApplicationPathsAfter[$i]
+        Assert-Equal $equivalenceApplicationHashes[$path] $equivalenceApplicationHashesAfter[$i] "设置等价命令不改发布文件：$([IO.Path]::GetFileName($path))"
     }
     Assert-Equal 'after.json,before.json,changed.json,corrupt.json' (
         @((Get-ChildItem -LiteralPath $equivalenceRoot -File).Name | Sort-Object) -join ','
     ) '设置等价命令不写日志、备份、回执或其他文件'
+    & $syncCSharpPopupsGate
     Write-TestSegmentTiming -Name 'SettingsEquivalenceCli'
+    # #129 去重：直连 exe 的 validate-only 烟测（原 C1 执行点）删除。其唯一断言（设置哈希不变）
+    # 由 validate-only 断言面末尾对同一 $roundTripPath 的哈希断言逐字覆盖（DS-4）。
+    $canonicalHash = & $hashSingleFileSha256 $roundTripPath
 
-    # #278：无界面设置迁移命令。安装根按生产布局搭建：app 目录联接到发布输出，现役设置及两代备份留在安装根。
-    # 命令只读写调用方给出的设置文件及其同目录备份，迁移与备份轮转和正常启动相同；应用正在运行时也能对副本执行。
+    # #264/#277：populated canonical 设置已在启动阶段生成并并发启动 --validate-only。
+    # US34/US38：正常产品 EXE 不再承载验证入口；完整报告只由独立 runner 生成。
+    $productValidationRejection = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $PSScriptRoot -ArgumentList @(
+        '--validate-only',
+        '--settings-file',
+        $themeExercisePath,
+        '--diagnostic-log-path',
+        ($applicationValidationDiagnosticPath + '.product')
+    )
+    Assert-Equal $true ($productValidationRejection.ExitCode -ne 0) '正常产品 EXE 拒绝 --validate-only'
+    Assert-Equal $true ($productValidationRejection.Stderr.Contains('不支持的启动参数：--validate-only', [StringComparison]::Ordinal)) '正常产品 EXE 的验证入口拒绝原因明确'
+
+    $productAssembly = [Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'app\MinminCountdown.dll'))
+    $productValidationTypes = @($productAssembly.GetTypes() | Where-Object {
+        $name = $_.FullName
+        $name -eq 'MinminCountdown.ApplicationValidation' -or
+        $name -eq 'MinminCountdown.ValidationHostOptions' -or
+        $name -eq 'MinminCountdown.ValidationEntryPoint' -or
+        $name.StartsWith('MinminCountdown.ValidationReport', [StringComparison]::Ordinal) -or
+        $name.StartsWith('MinminCountdown.ValidationExercises', [StringComparison]::Ordinal) -or
+        $name.StartsWith('MinminCountdown.WindowValidationScenarios', [StringComparison]::Ordinal) -or
+        $name.StartsWith('MinminCountdown.WindowValidationInput', [StringComparison]::Ordinal) -or
+        $name.EndsWith('ValidationScenariosRunner', [StringComparison]::Ordinal)
+    })
+    Assert-Equal 0 $productValidationTypes.Count '产品程序集不含验证入口、options、报告、输入适配器或任何 ValidationScenariosRunner 类型'
+    $productHostOptionNames = @($productAssembly.GetType('MinminCountdown.HostOptions', $true).GetProperties().Name)
+    Assert-Equal 0 @($productHostOptionNames | Where-Object { $_ -in @('ValidateOnly', 'ExerciseNoteAdd', 'ExercisePersistenceFailures', 'ExerciseTagInteractions', 'ExerciseFatalDiagnostic', 'ExerciseRestoreWriteFailure', 'ExerciseDispatcherFatalDiagnostic', 'NightMigrationOnly') }).Count '产品 HostOptions 不含验证或 exercise 选项'
+
+    # #278：无界面设置迁移命令（完全独立于下方 ApplicationValidation 断言与护航窗；延后到 NoteExerciseJoin 后的
+    # WindowVerificationJoin 空档执行，消除 ApplicationValidation 尾段 ~15s 争核延迟并让 Shard 2/3 提前起跑）。
+    $runSettingsMigrationCli = {
     $migrationInstallRoot = Join-Path $testRoot 'settings-migration-install-root'
     $migrationProgramDirectory = Join-Path $migrationInstallRoot 'app'
     $migrationApplicationPath = Join-Path $migrationProgramDirectory 'MinminCountdown.exe'
@@ -3225,7 +4021,7 @@ exit 23
                 [pscustomobject]@{ Name = 'Backup1'; Path = "$SettingsPath.backup1" },
                 [pscustomobject]@{ Name = 'Backup2'; Path = "$SettingsPath.backup2" })) {
             $family[$member.Name] = if (Test-Path -LiteralPath $member.Path -PathType Leaf) {
-                (Get-FileHash -LiteralPath $member.Path -Algorithm SHA256).Hash
+                & $hashSingleFileSha256 $member.Path
             }
             else {
                 $null
@@ -3241,14 +4037,10 @@ exit 23
         param([Parameter(Mandatory)] [string] $Directory)
         @(Get-ChildItem -LiteralPath $Directory -Force | ForEach-Object Name | Sort-Object) -join ','
     }
-    $invokeSettingsMigration = {
-        param([Parameter(Mandatory)] [string[]] $Arguments, [Parameter(Mandatory)] [string] $Name)
-        $run = Invoke-CapturedNativeProcess `
-            -FilePath $migrationApplicationPath `
-            -WorkingDirectory $migrationInstallRoot `
-            -ArgumentList $Arguments
-        Assert-Equal '' $run.Stderr "${Name}：不写 stderr"
-        $report = $run.Stdout | ConvertFrom-Json -DateKind String
+    $assertMigrationRun = {
+        param([Parameter(Mandatory)] $Run, [Parameter(Mandatory)] [string] $Name)
+        Assert-Equal '' $Run.Stderr "${Name}：不写 stderr"
+        $report = $Run.Stdout | ConvertFrom-Json -DateKind String
         Assert-ExactReportFields -Report $report -ExpectedNames $migrationReportFields -Name "${Name}：JSON 字段"
         Assert-Equal 1 ([int] $report.schemaVersion) "${Name}：JSON schema 版本"
         if (-not $report.succeeded) {
@@ -3256,7 +4048,17 @@ exit 23
             Assert-Equal $null $report.migrationUtc "${Name}：失败时没有迁移时刻"
             Assert-Equal $true (-not [string]::IsNullOrWhiteSpace([string] $report.message)) "${Name}：失败时给出明确消息"
         }
-        [pscustomobject]@{ ExitCode = $run.ExitCode; Report = $report }
+        [pscustomobject]@{ ExitCode = $Run.ExitCode; Report = $report; StartedUtc = $Run.StartedUtc; EndedUtc = $Run.EndedUtc }
+    }
+    $invokeSettingsMigration = {
+        param([Parameter(Mandatory)] [string[]] $Arguments, [Parameter(Mandatory)] [string] $Name)
+        $startedUtc = [DateTimeOffset]::UtcNow
+        $run = Invoke-CapturedNativeProcess `
+            -FilePath $migrationApplicationPath `
+            -WorkingDirectory $migrationInstallRoot `
+            -ArgumentList $Arguments
+        $endedUtc = [DateTimeOffset]::UtcNow
+        & $assertMigrationRun -Run ([pscustomobject]@{ ExitCode = $run.ExitCode; Stdout = $run.Stdout; Stderr = $run.Stderr; StartedUtc = $startedUtc; EndedUtc = $endedUtc }) -Name $Name
     }
 
     Copy-CountdownApplicationPayload -SourceHost $application -DestinationHost $migrationApplicationPath
@@ -3268,15 +4070,43 @@ exit 23
                 ForEach-Object { '{0}|{1}|{2}' -f $_.FullName, $_.Length, $_.LastWriteTimeUtc.Ticks }
         ) -join "`n"
 
+        # ApplicationValidation 已跨过弹层门禁，无头迁移/复读/等价/错误校验 2 路并行消化并完全重叠在 ApplicationValidation 尾段内。
+        $migrationCliConcurrency = 2
+        $migrationPrepared = [System.Collections.Generic.List[object]]::new()
+        $migrationRound1Specs = [System.Collections.Generic.List[object]]::new()
         foreach ($migrationFixture in $migrationFixtures) {
             $migrationVersion = [int] $migrationFixture.Version
             $migrationCase = "无界面迁移 schema v$migrationVersion"
             $migrationSettingsPath = Join-Path $testRoot "settings-migration-v$migrationVersion\settings.json"
             & $writeSettingsFamily -SettingsPath $migrationSettingsPath -MainJson $migrationFixture.Json
             $migrationBefore = & $readSettingsFamily -SettingsPath $migrationSettingsPath
-            $migrationStartedUtc = [DateTimeOffset]::UtcNow
-            $migrationRun = & $invokeSettingsMigration -Arguments @('--settings-migration', '--settings-file', $migrationSettingsPath) -Name $migrationCase
-            $migrationEndedUtc = [DateTimeOffset]::UtcNow
+            $migrationPrepared.Add([pscustomobject]@{
+                Version = $migrationVersion
+                Case = $migrationCase
+                SettingsPath = $migrationSettingsPath
+                Before = $migrationBefore
+                Run = $null
+                After = $null
+            })
+            $migrationRound1Specs.Add([pscustomobject]@{
+                FilePath = $migrationApplicationPath
+                WorkingDirectory = $migrationInstallRoot
+                ArgumentList = @('--settings-migration', '--settings-file', $migrationSettingsPath)
+            })
+        }
+        $migrationRound1Runs = Invoke-CapturedNativeProcessBatch -MaxConcurrency $migrationCliConcurrency -OnBatchProgress $syncCSharpPopupsGate -Specs $migrationRound1Specs.ToArray()
+        & $syncCSharpPopupsGate
+
+        $migrationReloadTargets = [System.Collections.Generic.List[object]]::new()
+        $migrationReloadSpecs = [System.Collections.Generic.List[object]]::new()
+        for ($idx = 0; $idx -lt $migrationPrepared.Count; $idx++) {
+            $entry = $migrationPrepared[$idx]
+            $migrationVersion = $entry.Version
+            $migrationCase = $entry.Case
+            $migrationSettingsPath = $entry.SettingsPath
+            $migrationBefore = $entry.Before
+            $migrationRun = & $assertMigrationRun -Run $migrationRound1Runs[$idx] -Name $migrationCase
+            $entry.Run = $migrationRun
             Assert-Equal 0 $migrationRun.ExitCode "${migrationCase}：成功退出码"
             Assert-Equal $true ([bool] $migrationRun.Report.succeeded) "${migrationCase}：报告成功"
             $reportedMigrationUtc = [DateTimeOffset]::ParseExact(
@@ -3286,10 +4116,11 @@ exit 23
                 [System.Globalization.DateTimeStyles]::RoundtripKind)
             Assert-Equal ([TimeSpan]::Zero) $reportedMigrationUtc.Offset "${migrationCase}：迁移时刻是 UTC"
             Assert-Equal $true (
-                $reportedMigrationUtc -ge $migrationStartedUtc.AddSeconds(-2) -and
-                $reportedMigrationUtc -le $migrationEndedUtc.AddSeconds(2)
+                $reportedMigrationUtc -ge $migrationRun.StartedUtc.AddSeconds(-2) -and
+                $reportedMigrationUtc -le $migrationRun.EndedUtc.AddSeconds(2)
             ) "${migrationCase}：迁移时刻取自本次运行的时钟"
             $migrationAfter = & $readSettingsFamily -SettingsPath $migrationSettingsPath
+            $entry.After = $migrationAfter
             if ($migrationVersion -lt 10) {
                 Assert-Equal $true ([bool] $migrationRun.Report.migrated) "${migrationCase}：报告发生迁移"
                 Assert-Equal 'migrated' ([string] $migrationRun.Report.reasonCategory) "${migrationCase}：原因类别"
@@ -3297,29 +4128,12 @@ exit 23
                 Assert-Equal $migrationBefore.Backup1 $migrationAfter.Backup2 "${migrationCase}：合法的旧 backup1 轮转为 backup2"
                 $migrationWritten = Get-Content -LiteralPath $migrationSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json -DateKind String
                 Assert-Equal 10 ([int] $migrationWritten.schemaVersion) "${migrationCase}：落盘为当前 schema v10"
-
-                # 产品按当前 schema 读取迁移结果：再执行一次不再迁移，设置与两代备份逐字节不变。
-                $migrationReload = & $invokeSettingsMigration -Arguments @('--settings-migration', '--settings-file', $migrationSettingsPath) -Name "${migrationCase} 结果复读"
-                Assert-Equal 0 $migrationReload.ExitCode "${migrationCase}：结果复读成功"
-                Assert-Equal $false ([bool] $migrationReload.Report.migrated) "${migrationCase}：结果已是当前 schema"
-                Assert-Equal 'current-schema' ([string] $migrationReload.Report.reasonCategory) "${migrationCase}：结果复读原因类别"
-                Assert-Equal (& $formatSettingsFamily -Family $migrationAfter) (
-                    & $formatSettingsFamily -Family (& $readSettingsFamily -SettingsPath $migrationSettingsPath)
-                ) "${migrationCase}：结果复读不改任何文件"
-
-                if ($migrationVersion -ge 3) {
-                    # 安装器的演练链：迁移前字节就在 backup1，命令报告的迁移时刻原样交给等价判定。
-                    $migrationChain = Invoke-CapturedNativeProcess `
-                        -FilePath $migrationApplicationPath `
-                        -WorkingDirectory $migrationInstallRoot `
-                        -ArgumentList @(
-                            '--settings-equivalence',
-                            '--before-settings', "$migrationSettingsPath.backup1",
-                            '--after-settings', $migrationSettingsPath,
-                            '--migration-utc', [string] $migrationRun.Report.migrationUtc)
-                    Assert-Equal 0 $migrationChain.ExitCode "${migrationCase}：等价判定接受迁移结果；$($migrationChain.Stdout)"
-                    Assert-Equal 'migrated' ([string] ($migrationChain.Stdout | ConvertFrom-Json).reasonCategory) "${migrationCase}：等价判定原因类别"
-                }
+                $migrationReloadTargets.Add($entry)
+                $migrationReloadSpecs.Add([pscustomobject]@{
+                    FilePath = $migrationApplicationPath
+                    WorkingDirectory = $migrationInstallRoot
+                    ArgumentList = @('--settings-migration', '--settings-file', $migrationSettingsPath)
+                })
             }
             else {
                 Assert-Equal $false ([bool] $migrationRun.Report.migrated) "${migrationCase}：已是当前 schema 时报告没有迁移"
@@ -3328,50 +4142,103 @@ exit 23
                     & $formatSettingsFamily -Family $migrationAfter
                 ) "${migrationCase}：设置与两代备份逐字节不变"
             }
+        }
+
+        $migrationReloadRuns = Invoke-CapturedNativeProcessBatch -MaxConcurrency $migrationCliConcurrency -OnBatchProgress $syncCSharpPopupsGate -Specs $migrationReloadSpecs.ToArray()
+        & $syncCSharpPopupsGate
+        $migrationChainTargets = [System.Collections.Generic.List[object]]::new()
+        $migrationChainSpecs = [System.Collections.Generic.List[object]]::new()
+        for ($idx = 0; $idx -lt $migrationReloadTargets.Count; $idx++) {
+            $entry = $migrationReloadTargets[$idx]
+            $migrationCase = $entry.Case
+            $migrationSettingsPath = $entry.SettingsPath
+            $migrationReload = & $assertMigrationRun -Run $migrationReloadRuns[$idx] -Name "${migrationCase} 结果复读"
+            Assert-Equal 0 $migrationReload.ExitCode "${migrationCase}：结果复读成功"
+            Assert-Equal $false ([bool] $migrationReload.Report.migrated) "${migrationCase}：结果已是当前 schema"
+            Assert-Equal 'current-schema' ([string] $migrationReload.Report.reasonCategory) "${migrationCase}：结果复读原因类别"
+            Assert-Equal (& $formatSettingsFamily -Family $entry.After) (
+                & $formatSettingsFamily -Family (& $readSettingsFamily -SettingsPath $migrationSettingsPath)
+            ) "${migrationCase}：结果复读不改任何文件"
+            if ($entry.Version -ge 3) {
+                $migrationChainTargets.Add($entry)
+                $migrationChainSpecs.Add([pscustomobject]@{
+                    FilePath = $migrationApplicationPath
+                    WorkingDirectory = $migrationInstallRoot
+                    ArgumentList = @(
+                        '--settings-equivalence',
+                        '--before-settings', "$migrationSettingsPath.backup1",
+                        '--after-settings', $migrationSettingsPath,
+                        '--migration-utc', [string] $entry.Run.Report.migrationUtc)
+                })
+            }
+        }
+
+        $migrationChainRuns = Invoke-CapturedNativeProcessBatch -MaxConcurrency $migrationCliConcurrency -OnBatchProgress $syncCSharpPopupsGate -Specs $migrationChainSpecs.ToArray()
+        & $syncCSharpPopupsGate
+        for ($idx = 0; $idx -lt $migrationChainTargets.Count; $idx++) {
+            $entry = $migrationChainTargets[$idx]
+            $migrationCase = $entry.Case
+            $migrationChain = $migrationChainRuns[$idx]
+            Assert-Equal 0 $migrationChain.ExitCode "${migrationCase}：等价判定接受迁移结果；$($migrationChain.Stdout)"
+            Assert-Equal 'migrated' ([string] ($migrationChain.Stdout | ConvertFrom-Json).reasonCategory) "${migrationCase}：等价判定原因类别"
+        }
+
+        foreach ($entry in $migrationPrepared) {
             Assert-Equal 'settings.json,settings.json.backup1,settings.json.backup2' (
-                & $listDirectory -Directory (Split-Path -Parent $migrationSettingsPath)
-            ) "${migrationCase}：只留下设置与两代备份"
+                & $listDirectory -Directory (Split-Path -Parent $entry.SettingsPath)
+            ) "$($entry.Case)：只留下设置与两代备份"
         }
 
         $migrationMissingPath = Join-Path $testRoot 'settings-migration-missing\settings.json'
         New-Item -ItemType Directory -Path (Split-Path -Parent $migrationMissingPath) | Out-Null
-        $migrationMissing = & $invokeSettingsMigration -Arguments @('--settings-migration', '--settings-file', $migrationMissingPath) -Name '无界面迁移缺失输入'
+        $migrationCorruptPath = Join-Path $testRoot 'settings-migration-corrupt\settings.json'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $migrationCorruptPath) | Out-Null
+        [System.IO.File]::WriteAllText($migrationCorruptPath, '{not-json', $utf8NoBom)
+        $migrationCorruptHash = & $hashSingleFileSha256 $migrationCorruptPath
+        # 只读主文件无法替换：迁移结果没有落盘，返回失败而不是声称成功。
+        $migrationReadOnlyPath = Join-Path $testRoot 'settings-migration-read-only\settings.json'
+        New-Item -ItemType Directory -Path (Split-Path -Parent $migrationReadOnlyPath) | Out-Null
+        [System.IO.File]::WriteAllText($migrationReadOnlyPath, ($migrationFixtures | Where-Object Version -eq 3).Json, $utf8NoBom)
+        $migrationReadOnlyHash = & $hashSingleFileSha256 $migrationReadOnlyPath
+        [System.IO.File]::SetAttributes($migrationReadOnlyPath, [System.IO.FileAttributes]::ReadOnly)
+        try {
+            $migrationErrorRuns = Invoke-CapturedNativeProcessBatch -MaxConcurrency $migrationCliConcurrency -OnBatchProgress $syncCSharpPopupsGate -Specs @(
+                [pscustomobject]@{ FilePath = $migrationApplicationPath; WorkingDirectory = $migrationInstallRoot; ArgumentList = @('--settings-migration', '--settings-file', $migrationMissingPath) },
+                [pscustomobject]@{ FilePath = $migrationApplicationPath; WorkingDirectory = $migrationInstallRoot; ArgumentList = @('--settings-migration', '--settings-file', $migrationCorruptPath) },
+                [pscustomobject]@{ FilePath = $migrationApplicationPath; WorkingDirectory = $migrationInstallRoot; ArgumentList = @('--settings-migration', '--settings-file', $migrationReadOnlyPath) },
+                [pscustomobject]@{ FilePath = $migrationApplicationPath; WorkingDirectory = $migrationInstallRoot; ArgumentList = @('--settings-migration') },
+                [pscustomobject]@{ FilePath = $migrationApplicationPath; WorkingDirectory = $migrationInstallRoot; ArgumentList = @('--settings-migration', '--settings-path', $migrationMissingPath) }
+            )
+        }
+        finally {
+            [System.IO.File]::SetAttributes($migrationReadOnlyPath, [System.IO.FileAttributes]::Normal)
+        }
+        & $syncCSharpPopupsGate
+
+        $migrationMissing = & $assertMigrationRun -Run $migrationErrorRuns[0] -Name '无界面迁移缺失输入'
         Assert-Equal 1 $migrationMissing.ExitCode '无界面迁移缺失输入使用失败退出码'
         Assert-Equal 'invalid-input' ([string] $migrationMissing.Report.reasonCategory) '无界面迁移缺失输入原因类别'
         Assert-Equal $true (([string] $migrationMissing.Report.message).Contains($migrationMissingPath, [StringComparison]::Ordinal)) '无界面迁移缺失输入消息指出具体文件'
         Assert-Equal '' (& $listDirectory -Directory (Split-Path -Parent $migrationMissingPath)) '无界面迁移缺失输入不创建任何文件'
 
-        $migrationCorruptPath = Join-Path $testRoot 'settings-migration-corrupt\settings.json'
-        New-Item -ItemType Directory -Path (Split-Path -Parent $migrationCorruptPath) | Out-Null
-        [System.IO.File]::WriteAllText($migrationCorruptPath, '{not-json', $utf8NoBom)
-        $migrationCorruptHash = (Get-FileHash -LiteralPath $migrationCorruptPath -Algorithm SHA256).Hash
-        $migrationCorrupt = & $invokeSettingsMigration -Arguments @('--settings-migration', '--settings-file', $migrationCorruptPath) -Name '无界面迁移损坏输入'
+        $migrationCorrupt = & $assertMigrationRun -Run $migrationErrorRuns[1] -Name '无界面迁移损坏输入'
         Assert-Equal 1 $migrationCorrupt.ExitCode '无界面迁移损坏输入使用失败退出码'
         Assert-Equal 'invalid-settings' ([string] $migrationCorrupt.Report.reasonCategory) '无界面迁移损坏输入原因类别'
-        Assert-Equal $migrationCorruptHash (Get-FileHash -LiteralPath $migrationCorruptPath -Algorithm SHA256).Hash '无界面迁移损坏输入保持原字节'
+        Assert-Equal $migrationCorruptHash (& $hashSingleFileSha256 $migrationCorruptPath) '无界面迁移损坏输入保持原字节'
         Assert-Equal 'settings.json' (& $listDirectory -Directory (Split-Path -Parent $migrationCorruptPath)) '无界面迁移损坏输入不生成备份或临时文件'
 
-        # 只读主文件无法替换：迁移结果没有落盘，返回失败而不是声称成功。
-        $migrationReadOnlyPath = Join-Path $testRoot 'settings-migration-read-only\settings.json'
-        New-Item -ItemType Directory -Path (Split-Path -Parent $migrationReadOnlyPath) | Out-Null
-        [System.IO.File]::WriteAllText($migrationReadOnlyPath, ($migrationFixtures | Where-Object Version -eq 3).Json, $utf8NoBom)
-        $migrationReadOnlyHash = (Get-FileHash -LiteralPath $migrationReadOnlyPath -Algorithm SHA256).Hash
-        [System.IO.File]::SetAttributes($migrationReadOnlyPath, [System.IO.FileAttributes]::ReadOnly)
-        try {
-            $migrationReadOnly = & $invokeSettingsMigration -Arguments @('--settings-migration', '--settings-file', $migrationReadOnlyPath) -Name '无界面迁移写入失败'
-        }
-        finally {
-            [System.IO.File]::SetAttributes($migrationReadOnlyPath, [System.IO.FileAttributes]::Normal)
-        }
+        $migrationReadOnly = & $assertMigrationRun -Run $migrationErrorRuns[2] -Name '无界面迁移写入失败'
         Assert-Equal 1 $migrationReadOnly.ExitCode '无界面迁移写入失败使用失败退出码'
         Assert-Equal 'write-failed' ([string] $migrationReadOnly.Report.reasonCategory) '无界面迁移写入失败原因类别'
-        Assert-Equal $migrationReadOnlyHash (Get-FileHash -LiteralPath $migrationReadOnlyPath -Algorithm SHA256).Hash '无界面迁移写入失败保持原字节'
+        Assert-Equal $migrationReadOnlyHash (& $hashSingleFileSha256 $migrationReadOnlyPath) '无界面迁移写入失败保持原字节'
         Assert-Equal 'settings.json' (& $listDirectory -Directory (Split-Path -Parent $migrationReadOnlyPath)) '无界面迁移写入失败不留下备份或临时文件'
 
-        foreach ($migrationUsageCase in @(
-                [pscustomobject]@{ Name = '缺少设置路径'; Arguments = @('--settings-migration') },
-                [pscustomobject]@{ Name = '未知参数'; Arguments = @('--settings-migration', '--settings-path', $migrationMissingPath) })) {
-            $migrationUsage = & $invokeSettingsMigration -Arguments $migrationUsageCase.Arguments -Name "无界面迁移用法错误：$($migrationUsageCase.Name)"
+        $migrationUsageCases = @(
+            [pscustomobject]@{ Name = '缺少设置路径'; Run = $migrationErrorRuns[3] },
+            [pscustomobject]@{ Name = '未知参数'; Run = $migrationErrorRuns[4] }
+        )
+        foreach ($migrationUsageCase in $migrationUsageCases) {
+            $migrationUsage = & $assertMigrationRun -Run $migrationUsageCase.Run -Name "无界面迁移用法错误：$($migrationUsageCase.Name)"
             Assert-Equal 2 $migrationUsage.ExitCode "无界面迁移用法错误使用独立退出码：$($migrationUsageCase.Name)"
             Assert-Equal 'usage' ([string] $migrationUsage.Report.reasonCategory) "无界面迁移用法错误原因类别：$($migrationUsageCase.Name)"
         }
@@ -3392,7 +4259,7 @@ exit 23
         $migrationAppProcess = Start-Process -FilePath $migrationApplicationPath -ArgumentList @(
             '--exit-after-ready-for-test',
             '--exit-after-ready-seconds',
-            '15',
+            '6',
             '--settings-file',
             ('"{0}"' -f $migrationLiveSettingsPath),
             '--diagnostic-log-path',
@@ -3473,210 +4340,16 @@ exit 23
         }
     }
     Write-TestSegmentTiming -Name 'SettingsMigrationCli'
+    }
+    $allowPhase2WindowShards = $true
 
-    # ExitAfterReadyForTest 自退间隔参数契约（#122）：默认 30 秒与现状一致、显式秒数生效、
-    # 孤立开关与非法值 fail-closed。经源码构建 DLL 反射探针直接断言 HostOptions.Parse。
-    $hostOptionsProbeAssembly = Join-Path $PSScriptRoot 'src\MinminCountdown\bin\Release\net10.0-windows\MinminCountdown.dll'
-    if (-not (Test-Path -LiteralPath $hostOptionsProbeAssembly -PathType Leaf)) {
-        throw "未找到源码构建应用：$hostOptionsProbeAssembly。请先构建 MinminCountdown.csproj。"
+    while (-not $appValidationHandle.Process.HasExited) {
+        Pump-CSharpBackgroundWpfPool
+        Start-Sleep -Milliseconds 150
     }
-    $hostOptionsProbeSource = @'
-param([Parameter(Mandatory)] [string] $AssemblyPath)
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$assembly = [System.Reflection.Assembly]::LoadFrom($AssemblyPath)
-$hostOptionsType = $assembly.GetType('MinminCountdown.HostOptions', $true)
-$parseMethod = $hostOptionsType.GetMethod(
-    'Parse',
-    [System.Reflection.BindingFlags] 'Public,Static',
-    $null,
-    @([System.Collections.Generic.IReadOnlyList[string]]),
-    $null)
-if ($null -eq $parseMethod) { throw '未找到 HostOptions.Parse(IReadOnlyList<string>)。' }
-function Invoke-Parse([string[]] $Arguments) {
-    $argumentList = [System.Collections.Generic.List[string]]::new()
-    foreach ($argument in $Arguments) { [void] $argumentList.Add($argument) }
-    # ,(逗号) 防止 PowerShell 把 List 展开成多个 Invoke 参数。
-    return $parseMethod.Invoke($null, (, $argumentList))
-}
-function Get-OptionSeconds([string[]] $Arguments) {
-    $options = Invoke-Parse $Arguments
-    [pscustomobject]@{
-        ExitAfterReadyForTest = [bool] $hostOptionsType.GetProperty('ExitAfterReadyForTest').GetValue($options)
-        Seconds = [int] $hostOptionsType.GetProperty('ExitAfterReadyForTestSeconds').GetValue($options)
-    }
-}
-function Get-RejectionMessage([string[]] $Arguments) {
-    try {
-        [void] (Invoke-Parse $Arguments)
-    }
-    catch {
-        # PowerShell 把反射调用的 TargetInvocationException 包装成 MethodInvocationException，
-        # 消息体里保留原始 ArgumentException 文本，直接取 Exception.Message 做包含断言。
-        return [string] $_.Exception.Message
-    }
-    throw 'HostOptions.Parse 未按预期拒绝参数。'
-}
-[pscustomobject]@{
-    Default = Get-OptionSeconds @()
-    ExplicitShort = Get-OptionSeconds @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '3')
-    WithoutSwitchMessage = Get-RejectionMessage @('--exit-after-ready-seconds', '3')
-    ZeroMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '0')
-    NegativeMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '-1')
-    NonNumericMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', 'abc')
-    OverflowMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '601')
-    MissingValueMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds')
-} | ConvertTo-Json -Compress
-'@
-    $hostOptionsProbePath = Join-Path $testRoot 'host-options-parse-probe.ps1'
-    [System.IO.File]::WriteAllText($hostOptionsProbePath, $hostOptionsProbeSource, $utf8NoBom)
-    $hostOptionsProbe = Invoke-CapturedNativeProcess -FilePath $pwsh -WorkingDirectory $testRoot -ArgumentList @(
-        '-NoLogo',
-        '-NoProfile',
-        '-NonInteractive',
-        '-File',
-        $hostOptionsProbePath,
-        '-AssemblyPath',
-        $hostOptionsProbeAssembly
-    )
-    if ($hostOptionsProbe.ExitCode -ne 0) {
-        throw "宿主选项解析探针失败，退出码：$($hostOptionsProbe.ExitCode)。$([Environment]::NewLine)$($hostOptionsProbe.Stderr)"
-    }
-    $hostOptionsContract = $hostOptionsProbe.Stdout | ConvertFrom-Json
-    Assert-Equal $false $hostOptionsContract.Default.ExitAfterReadyForTest '默认解析不开启测试自退'
-    Assert-Equal 30 $hostOptionsContract.Default.Seconds '自退间隔未传参时默认 30 秒（行为与现状一致）'
-    Assert-Equal $true $hostOptionsContract.ExplicitShort.ExitAfterReadyForTest '显式开关开启测试自退'
-    Assert-Equal 3 $hostOptionsContract.ExplicitShort.Seconds '自退间隔接受显式秒数'
-    Assert-Equal $true $hostOptionsContract.WithoutSwitchMessage.Contains(
-        '--exit-after-ready-seconds 只能与 --exit-after-ready-for-test 一起使用',
-        [System.StringComparison]::Ordinal) '自退间隔拒绝脱离自退开关'
-    foreach ($hostOptionsRejection in @(
-            @{ Name = 'Zero'; Message = $hostOptionsContract.ZeroMessage },
-            @{ Name = 'Negative'; Message = $hostOptionsContract.NegativeMessage },
-            @{ Name = 'NonNumeric'; Message = $hostOptionsContract.NonNumericMessage },
-            @{ Name = 'Overflow'; Message = $hostOptionsContract.OverflowMessage }
-        )) {
-        Assert-Equal $true $hostOptionsRejection.Message.Contains(
-            '必须是 1..600 之间的整数',
-            [System.StringComparison]::Ordinal) "自退间隔拒绝非法值：$($hostOptionsRejection.Name)"
-    }
-    Assert-Equal $true $hostOptionsContract.MissingValueMessage.Contains(
-        '缺少秒数值',
-        [System.StringComparison]::Ordinal) '自退间隔拒绝缺少秒数值'
-    [Console]::Error.WriteLine('HOST_OPTIONS_PARSE_CONTRACT_SECONDS_ASSERTED=10')
-    Write-TestSegmentTiming -Name 'HostOptionsParseProbe'
-
-    $mutexHolderArguments = @(
-        'hold-mutex',
-        '--settings-path',
-        ('"{0}"' -f $mutexSettingsPath),
-        '--ready-file',
-        ('"{0}"' -f $mutexReadyPath),
-        '--milliseconds',
-        '3000',
-        '--json'
-    )
-    $mutexHolderProcess = Start-Process -FilePath $verificationRunner -ArgumentList $mutexHolderArguments -PassThru -WindowStyle Hidden `
-        -RedirectStandardOutput $mutexHolderOutputPath -RedirectStandardError $mutexHolderErrorPath
-    $mutexReadyDeadline = [DateTimeOffset]::UtcNow.AddSeconds(5)
-    while (-not (Test-Path -LiteralPath $mutexReadyPath -PathType Leaf) -and
-        -not $mutexHolderProcess.HasExited -and
-        [DateTimeOffset]::UtcNow -lt $mutexReadyDeadline) {
-        Start-Sleep -Milliseconds 50
-    }
-    if (-not (Test-Path -LiteralPath $mutexReadyPath -PathType Leaf)) {
-        $holderError = if (Test-Path -LiteralPath $mutexHolderErrorPath) {
-            Get-Content -LiteralPath $mutexHolderErrorPath -Raw
-        }
-        else {
-            ''
-        }
-        throw "C# mutex holder 未进入持锁状态：$holderError"
-    }
-
-    $blockedCSharpProbe = Invoke-NativeCommandResult -FilePath $verificationRunner -ArgumentList @(
-        'mutex-probe',
-        '--settings-path',
-        $mutexSettingsPath,
-        '--timeout-seconds',
-        '1',
-        '--json'
-    )
-    Assert-Equal 1 $blockedCSharpProbe.ExitCode 'C# 持锁时第二个 C# probe 超时退出码'
-    $blockedCSharpProbeJson = $blockedCSharpProbe.Output | ConvertFrom-Json
-    Assert-Equal $false ([bool] $blockedCSharpProbeJson.acquired) 'C# 持锁时第二个 C# 进程不得获取 mutex'
-    if (-not $mutexHolderProcess.WaitForExit(5000)) {
-        throw 'C# mutex holder 未在预期时间内释放。'
-    }
-    Assert-Equal 0 $mutexHolderProcess.ExitCode 'C# mutex holder 退出码'
-    $mutexHolderProcess = $null
-
-    $releasedCSharpProbe = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '验证 C# 释放后另一个 C# 进程获取 mutex' -ArgumentList @(
-        'mutex-probe',
-        '--settings-path',
-        $mutexSettingsPath,
-        '--timeout-seconds',
-        '1',
-        '--json'
-    ) | ConvertFrom-Json
-    Assert-Equal $true ([bool] $releasedCSharpProbe.acquired) 'C# 释放后另一个 C# 进程可获取 mutex'
-
-    Write-TestSegmentTiming -Name 'CSharpMutexContract'
-    # #129 去重：直连 exe 的 validate-only 烟测（原 C1 执行点）删除。其唯一断言（设置哈希不变）
-    # 由 validate-only 断言面末尾对同一 $roundTripPath 的哈希断言逐字覆盖（DS-4）。
-    $canonicalHash = (Get-FileHash -LiteralPath $roundTripPath -Algorithm SHA256).Hash
-
-    # #264：复用现役 Auto validate-only 报告，输入换成 Ui ListValidation 的 canonical populated fixture。
-    # #277：现役测试直接启动应用 EXE 并显式传入设置与诊断日志路径，不再经 adapter。
-    [System.IO.File]::WriteAllText($populatedFixturePath, $populatedFixture, $utf8NoBom)
-    $populatedFixtureHash = (Get-FileHash -LiteralPath $populatedFixturePath -Algorithm SHA256).Hash
-    $populatedCanonicalOutput = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '生成 populated C# canonical 测试输入' -ArgumentList @(
-        'round-trip',
-        '--input',
-        $populatedFixturePath,
-        '--output',
-        $themeExercisePath,
-        '--migration-utc',
-        '2031-09-10T02:16:00.0000000+00:00',
-        '--json'
-    )
-    $populatedCanonicalOutput | ConvertFrom-Json | Out-Null
-    Assert-Equal $populatedFixtureHash (Get-FileHash -LiteralPath $populatedFixturePath -Algorithm SHA256).Hash 'populated C# canonical 输入生成保持来源 fixture 不变'
-    Assert-Equal 10 ([int] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).schemaVersion) 'Ui populated fixture 经 C# canonical schema-v10 合同生成'
-    $themeExerciseHash = (Get-FileHash -LiteralPath $themeExercisePath -Algorithm SHA256).Hash
-    # US34/US38：正常产品 EXE 不再承载验证入口；完整报告只由独立 runner 生成。
-    $productValidationRejection = Invoke-CapturedNativeProcess -FilePath $application -WorkingDirectory $PSScriptRoot -ArgumentList @(
-        '--validate-only',
-        '--settings-file',
-        $themeExercisePath,
-        '--diagnostic-log-path',
-        ($applicationValidationDiagnosticPath + '.product')
-    )
-    Assert-Equal $true ($productValidationRejection.ExitCode -ne 0) '正常产品 EXE 拒绝 --validate-only'
-    Assert-Equal $true ($productValidationRejection.Stderr.Contains('不支持的启动参数：--validate-only', [StringComparison]::Ordinal)) '正常产品 EXE 的验证入口拒绝原因明确'
-
-    $productAssembly = [Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'app\MinminCountdown.dll'))
-    $productValidationTypes = @($productAssembly.GetTypes() | Where-Object {
-        $name = $_.FullName
-        $name -eq 'MinminCountdown.ApplicationValidation' -or
-        $name -eq 'MinminCountdown.ValidationHostOptions' -or
-        $name -eq 'MinminCountdown.ValidationEntryPoint' -or
-        $name.StartsWith('MinminCountdown.ValidationReport', [StringComparison]::Ordinal) -or
-        $name.StartsWith('MinminCountdown.ValidationExercises', [StringComparison]::Ordinal) -or
-        $name.StartsWith('MinminCountdown.WindowValidationScenarios', [StringComparison]::Ordinal) -or
-        $name.StartsWith('MinminCountdown.WindowValidationInput', [StringComparison]::Ordinal) -or
-        $name.EndsWith('ValidationScenariosRunner', [StringComparison]::Ordinal)
-    })
-    Assert-Equal 0 $productValidationTypes.Count '产品程序集不含验证入口、options、报告、输入适配器或任何 ValidationScenariosRunner 类型'
-    $productHostOptionNames = @($productAssembly.GetType('MinminCountdown.HostOptions', $true).GetProperties().Name)
-    Assert-Equal 0 @($productHostOptionNames | Where-Object { $_ -in @('ValidateOnly', 'ExerciseNoteAdd', 'ExercisePersistenceFailures', 'ExerciseTagInteractions', 'ExerciseFatalDiagnostic', 'ExerciseRestoreWriteFailure', 'ExerciseDispatcherFatalDiagnostic', 'NightMigrationOnly') }).Count '产品 HostOptions 不含验证或 exercise 选项'
-
-    $applicationValidationResult = Invoke-CapturedNativeProcess -FilePath $windowVerificationRunner -WorkingDirectory $PSScriptRoot -ArgumentList @(
-        '--validate-only',
-        '--settings-file',
-        $themeExercisePath,
-        '--diagnostic-log-path',
-        $applicationValidationDiagnosticPath
-    )
+    Pump-CSharpBackgroundWpfPool
+    $applicationValidationResult = Complete-IsolatedCSharpBackgroundRunner -Handle $appValidationHandle
+    [Console]::Error.WriteLine(('[test-segment] name=ApplicationValidationWall seconds={0:F3}' -f $applicationValidationResult.ElapsedSeconds))
     if ($applicationValidationResult.ExitCode -ne 0) {
         $applicationValidationFailureDetail = @(
             "独立窗口验证 --validate-only 失败，退出码：$($applicationValidationResult.ExitCode)。",
@@ -3747,9 +4420,451 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal 'Auto' ([string] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).themePreference) '主题迁移启动用例隔离设置保留旧 Auto 偏好'
     Assert-Equal 'Day' ([string]::Join(',', @($applicationValidation.FloatingThemeBoundaryModes))) '旧 Auto 主题设置启动一律按日间解释：悬浮窗'
     Assert-Equal '#FFEEEAF9' ([string] $applicationValidation.MainThemeBackgroundColors) '旧 Auto 主题设置启动一律按日间解释：主窗口背景'
-
-    # 主题迁移启动用例（Night→日间）：旧设置 themePreference=Night 必须按日间解释、不报错、不被强制回写。
     Write-TestSegmentTiming -Name 'ApplicationValidationRun'
+
+    # 阶段 2 首段（~20s）先顺序执行轻量单进程断言（NightMigration / PersistenceFailureFixture /
+    # ApplicationValidationAssertions / FatalDiagnosticExercise），保护刚起步的 Shard 2/3 全部 200ms/300ms 敏感场景；
+    # 随后再点源执行下方的直接启动（3 波×2 路）、桌面快捷方式与外部关闭，并与后台 NoteExercise / OrdinaryActivation 重叠收口。
+    $runDirectAndShortcutLaunch = {
+    # #275 直接启动：安装根里只有程序目录和用户数据，没有 adapter、启动请求和安装根随包资源。
+    # 工作目录放一份诱饵 adapter：安装根只能由程序目录的位置决定。联网拉取经本机即时返回 502 的
+    # 拒绝代理在毫秒级失败（避免未监听端口在 Windows 上触发 2 秒 TCP SYN 重试），节假日日历是否就绪只取决于程序目录随包数据与安装根缓存。
+
+    function Start-DirectProgramLaunch {
+        param(
+            [Parameter(Mandatory)] [string] $Application,
+            [Parameter(Mandatory)] [string] $InstallRoot,
+            [Parameter(Mandatory)] [string] $WorkingDirectory
+        )
+
+        $refusingProxy = [CountdownFastRefusingProxy]::new()
+        try {
+            $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Application)
+            $startInfo.WorkingDirectory = $WorkingDirectory
+            $startInfo.UseShellExecute = $false
+            $startInfo.CreateNoWindow = $true
+            $startInfo.RedirectStandardOutput = $true
+            $startInfo.RedirectStandardError = $true
+            $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+            foreach ($argument in @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '3')) {
+                $startInfo.ArgumentList.Add($argument)
+            }
+            foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
+                $startInfo.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.Port)"
+            }
+            [void] $startInfo.Environment.Remove('NO_PROXY')
+            $process = [System.Diagnostics.Process]::Start($startInfo)
+            return [pscustomobject]@{
+                InstallRoot = $InstallRoot
+                Process = $process
+                StdoutTask = $process.StandardOutput.ReadToEndAsync()
+                StderrTask = $process.StandardError.ReadToEndAsync()
+                RefusingProxy = $refusingProxy
+            }
+        }
+        catch {
+            $refusingProxy.Dispose()
+            throw
+        }
+    }
+
+    function Complete-DirectProgramLaunch {
+        param([Parameter(Mandatory)] [object] $Handle)
+
+        try {
+            # 代理毫秒级拒连后就绪即完成离线回退，1 秒后按测试开关自退；有界等待覆盖隔离桌面冷启动。
+            $exited = $Handle.Process.WaitForExit(90000)
+            if (-not $exited) {
+                $Handle.Process.Kill()
+                [void] $Handle.Process.WaitForExit(5000)
+            }
+            $receiptText = Read-SharedTestEvidenceText -Path (Join-Path $Handle.InstallRoot 'runtime-status.json')
+            [pscustomobject]@{
+                ProcessId = $Handle.Process.Id
+                Exited = $exited
+                ExitCode = if ($exited) { $Handle.Process.ExitCode } else { $null }
+                Receipt = if ([string]::IsNullOrWhiteSpace($receiptText)) { $null } else { $receiptText | ConvertFrom-Json }
+                Stdout = $Handle.StdoutTask.GetAwaiter().GetResult()
+                Stderr = $Handle.StderrTask.GetAwaiter().GetResult()
+            }
+        }
+        finally {
+            if ($null -ne $Handle.Process) {
+                if (-not $Handle.Process.HasExited) {
+                    $Handle.Process.Kill()
+                    [void] $Handle.Process.WaitForExit(5000)
+                }
+                $Handle.Process.Dispose()
+            }
+            $Handle.RefusingProxy.Dispose()
+        }
+    }
+
+    function Copy-CountdownDirectoryFast {
+        param(
+            [Parameter(Mandatory)] [string] $SourceDirectory,
+            [Parameter(Mandatory)] [string] $DestinationDirectory
+        )
+
+        # 严禁对 app\ 建硬链接：若进程被中断，残留硬链接会阻止 safe-tree-delete 清理 app\；改用 2 路 C# 并行真拷贝。
+        [MinminCountdownFastIo]::CopyDirectoryFast($SourceDirectory, $DestinationDirectory)
+    }
+
+    function Assert-DirectProgramLaunchReady {
+        param(
+            [Parameter(Mandatory)] $Launch,
+            [Parameter(Mandatory)] [string] $DecoyRoot,
+            [Parameter(Mandatory)] [string] $Name
+        )
+
+        $detail = "exit=$($Launch.ExitCode)；stderr=$($Launch.Stderr)；诱饵工作目录内容=$(
+            @(Get-ChildItem -LiteralPath $DecoyRoot -Recurse -Force | ForEach-Object { $_.Name }) -join ',')；诱饵目录回执=$(
+            (Read-SharedTestEvidenceText -Path (Join-Path $DecoyRoot 'runtime-status.json')) -replace '\s+', ' ')"
+        Assert-Equal $true $Launch.Exited "$Name 在有界期限内按测试开关自退；$detail"
+        Assert-Equal 0 $Launch.ExitCode "$Name 正常退出；$detail"
+        Assert-Equal $true ($null -ne $Launch.Receipt) "$Name 在安装根写出运行状态回执；$detail"
+        Assert-Equal 5 ([int] $Launch.Receipt.schemaVersion) "$Name 回执 schemaVersion"
+        Assert-Equal 'window-ready' ([string] $Launch.Receipt.stage) "$Name 回执在悬浮窗首帧后写出"
+        Assert-Equal $Launch.ProcessId ([int] $Launch.Receipt.processId) "$Name 回执属于这次启动的 EXE"
+        Assert-Equal ([System.Diagnostics.Process]::GetCurrentProcess().SessionId) ([int] $Launch.Receipt.sessionId) "$Name 回执属于当前会话"
+        Assert-Equal 'Ready' ([string] $Launch.Receipt.calendarState) "$Name 离线时节假日日历就绪；$detail"
+        Assert-Equal 'China Standard Time' ([string] $Launch.Receipt.timeZoneId) "$Name 回执保留北京时间时区标识"
+        $receiptFields = @($Launch.Receipt.PSObject.Properties.Name | Sort-Object -CaseSensitive)
+        Assert-Equal 'calendarState,processId,readyAtUtc,schemaVersion,sessionId,stage,timeZoneId' ($receiptFields -join ',') `
+            "$Name 回执精确字段集不含启动令牌或 adapter 路径"
+        $receiptReadyAtUtc = [DateTimeOffset]::MinValue
+        Assert-Equal $true ([DateTimeOffset]::TryParse([string] $Launch.Receipt.readyAtUtc, [ref] $receiptReadyAtUtc)) `
+            "$Name 回执保留可解析的首帧 UTC 时刻"
+    }
+
+    $directLaunchRoot = Join-Path $testRoot 'direct-program-launch'
+    $directInstallRoot = Join-Path $directLaunchRoot 'install-root'
+    $directProgramDirectory = Join-Path $directInstallRoot 'app'
+    $directDecoyRoot = Join-Path $directLaunchRoot 'decoy-working-directory'
+    New-Item -ItemType Directory -Path $directInstallRoot, $directDecoyRoot | Out-Null
+    $directBeijingYear = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
+        [DateTimeOffset]::UtcNow, 'China Standard Time').Year
+    Copy-CountdownDirectoryFast -SourceDirectory (Split-Path -Parent $application) -DestinationDirectory $directProgramDirectory
+    [System.IO.File]::WriteAllText((Join-Path $directDecoyRoot '敏敏子倒计时.ps1'), '# decoy only: never read or executed', $utf8NoBom)
+    $directSettingsPath = Join-Path $directInstallRoot 'settings.json'
+    [System.IO.File]::WriteAllText($directSettingsPath, $fixture, $utf8NoBom)
+    $directProgramApplication = Join-Path $directProgramDirectory 'MinminCountdown.exe'
+    $directProgramFilesBefore = @(
+        Get-ChildItem -LiteralPath $directProgramDirectory -File -Recurse |
+            ForEach-Object { [System.IO.Path]::GetRelativePath($directProgramDirectory, $_.FullName) })
+
+    # 正常启动完全不消费旧安装器文件。每个反例放入独立安装根（零拷贝联接 app）与直接启动/安装根缓存分 3 波 2 路并行。
+    $legacyStartupCases = @(
+        [pscustomobject]@{
+            Name = 'active 启动请求与损坏验收文件'
+            StartupRequest = '{"schemaVersion":1,"launchToken":"legacy-active","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":true,"acceptanceState":"active"}'
+            AcceptanceStatus = '{broken-json'
+        },
+        [pscustomobject]@{
+            Name = '损坏启动请求'
+            StartupRequest = '{broken-json'
+            AcceptanceStatus = $null
+        },
+        [pscustomobject]@{
+            Name = 'finalized 启动请求'
+            StartupRequest = '{"schemaVersion":1,"launchToken":"legacy-finalized","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":false,"acceptanceState":"finalized"}'
+            AcceptanceStatus = '{"schemaVersion":1,"stage":"finalized-ready","launchToken":"legacy-finalized"}'
+        },
+        [pscustomobject]@{
+            Name = '未知 schema 启动请求'
+            StartupRequest = '{"schemaVersion":999,"launchToken":"legacy-unknown","requestedAtUtc":"2026-07-20T02:16:00.0000000+00:00","acceptanceReadOnly":true,"acceptanceState":"active"}'
+            AcceptanceStatus = $null
+        }
+    )
+    $legacyPreparedCases = [System.Collections.Generic.List[object]]::new()
+    try {
+        for ($legacyIdx = 0; $legacyIdx -lt $legacyStartupCases.Count; $legacyIdx++) {
+            $legacyCase = $legacyStartupCases[$legacyIdx]
+            $legacyCaseRoot = Join-Path $directLaunchRoot "legacy-case-$legacyIdx"
+            $legacyInstallRoot = Join-Path $legacyCaseRoot 'install-root'
+            $legacyAppExe = Join-Path $legacyInstallRoot 'app\MinminCountdown.exe'
+            $legacyDecoyRoot = Join-Path $legacyCaseRoot 'decoy-working-directory'
+            New-Item -ItemType Directory -Path $legacyInstallRoot, $legacyDecoyRoot | Out-Null
+            Copy-CountdownApplicationPayload -SourceHost $application -DestinationHost $legacyAppExe
+            [System.IO.File]::WriteAllText((Join-Path $legacyDecoyRoot '敏敏子倒计时.ps1'), '# decoy only: never read or executed', $utf8NoBom)
+            $legacySettingsPath = Join-Path $legacyInstallRoot 'settings.json'
+            $legacyStartupPath = Join-Path $legacyInstallRoot 'startup-request.json'
+            $legacyAcceptancePath = Join-Path $legacyInstallRoot 'acceptance-status.json'
+            [System.IO.File]::WriteAllText($legacySettingsPath, $fixture, $utf8NoBom)
+            [System.IO.File]::WriteAllText($legacyStartupPath, $legacyCase.StartupRequest, $utf8NoBom)
+            if ($null -ne $legacyCase.AcceptanceStatus) {
+                [System.IO.File]::WriteAllText($legacyAcceptancePath, $legacyCase.AcceptanceStatus, $utf8NoBom)
+            }
+            $legacyPreparedCases.Add([pscustomobject]@{
+                Case = $legacyCase
+                InstallRoot = $legacyInstallRoot
+                AppExe = $legacyAppExe
+                DecoyRoot = $legacyDecoyRoot
+                SettingsPath = $legacySettingsPath
+                StartupPath = $legacyStartupPath
+                AcceptancePath = $legacyAcceptancePath
+                StartupHash = (Get-FileHash -LiteralPath $legacyStartupPath -Algorithm SHA256).Hash
+                Launch = $null
+            })
+        }
+
+        $assertLegacyCaseResult = {
+            param([Parameter(Mandatory)] $Entry)
+            $legacyCase = $Entry.Case
+            Assert-DirectProgramLaunchReady -Launch $Entry.Launch -DecoyRoot $Entry.DecoyRoot -Name $legacyCase.Name
+            $legacySettings = Get-Content -LiteralPath $Entry.SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            Assert-Equal 10 ([int] $legacySettings.schemaVersion) "$($legacyCase.Name) 不阻止旧设置迁移保存"
+            Assert-Equal $Entry.StartupHash (Get-FileHash -LiteralPath $Entry.StartupPath -Algorithm SHA256).Hash `
+                "$($legacyCase.Name) 不被正常启动改写"
+            $unexpectedAcceptanceCreated = $null -eq $legacyCase.AcceptanceStatus -and
+                (Test-Path -LiteralPath $Entry.AcceptancePath -PathType Leaf)
+            Assert-Equal $false $unexpectedAcceptanceCreated "$($legacyCase.Name) 不创建验收确认回执"
+            Assert-Equal '敏敏子倒计时.ps1' (@(Get-ChildItem -LiteralPath $Entry.DecoyRoot -Recurse -Force | ForEach-Object { $_.Name }) -join ',') `
+                "$($legacyCase.Name) 不往工作目录写任何文件"
+        }
+
+        # 波次 1（2 路并行）：直接启动 + 反例 0（避免 3 路叠加 4 分片与 NoteExercise 挤占空闲核）
+        $wave1Direct = Start-DirectProgramLaunch -Application $directProgramApplication -InstallRoot $directInstallRoot -WorkingDirectory $directDecoyRoot
+        $wave1Legacy0 = Start-DirectProgramLaunch -Application $legacyPreparedCases[0].AppExe -InstallRoot $legacyPreparedCases[0].InstallRoot -WorkingDirectory $legacyPreparedCases[0].DecoyRoot
+        $directLaunch = Complete-DirectProgramLaunch -Handle $wave1Direct
+        $legacyPreparedCases[0].Launch = Complete-DirectProgramLaunch -Handle $wave1Legacy0
+
+        Assert-DirectProgramLaunchReady -Launch $directLaunch -DecoyRoot $directDecoyRoot -Name '直接启动'
+        $directEvents = @(
+            Get-Content -LiteralPath (Join-Path $directInstallRoot 'logs\application.jsonl') -Encoding UTF8 |
+                ForEach-Object { [string] ($_ | ConvertFrom-Json).event })
+        foreach ($expectedEvent in @('ProcessStarted', 'WindowReady', 'HolidayCalendarReady')) {
+            Assert-Equal $true ($expectedEvent -in $directEvents) "直接启动的诊断日志写在安装根并记录 $expectedEvent"
+        }
+        foreach ($unexpectedEvent in @('AcceptanceReadOnlyEnabled', 'FatalUnhandledException', 'HolidayCalendarUnavailable')) {
+            Assert-Equal $false ($unexpectedEvent -in $directEvents) "直接启动不出现 $unexpectedEvent"
+        }
+        $directSettings = Get-Content -LiteralPath $directSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-Equal 10 ([int] $directSettings.schemaVersion) '直接启动可编辑：安装根的旧版设置被迁移并写回原处'
+        Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'startup-request.json')) `
+            '缺少启动请求的正常启动不创建启动请求'
+        Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'acceptance-status.json')) `
+            '缺少验收文件的正常启动不创建验收确认回执'
+        & $assertLegacyCaseResult -Entry $legacyPreparedCases[0]
+
+        # 波次 2（2 路并行）：安装根缓存优先 + 反例 1
+        # 安装根缓存优先于随包数据：程序目录里当年的随包数据换成无效内容、安装根放一份有效缓存，
+        # 日历仍就绪只能来自安装根的节假日缓存。
+        $directPackagedYearPath = Join-Path $directProgramDirectory "holiday-data\$directBeijingYear.json"
+        $directCacheDirectory = Join-Path $directInstallRoot 'holiday-cache'
+        New-Item -ItemType Directory -Path $directCacheDirectory | Out-Null
+        Copy-Item -LiteralPath $directPackagedYearPath -Destination (Join-Path $directCacheDirectory "$directBeijingYear.json")
+        [System.IO.File]::WriteAllText($directPackagedYearPath, '{}', $utf8NoBom)
+        $wave2Cache = Start-DirectProgramLaunch -Application $directProgramApplication -InstallRoot $directInstallRoot -WorkingDirectory $directDecoyRoot
+        $wave2Legacy1 = Start-DirectProgramLaunch -Application $legacyPreparedCases[1].AppExe -InstallRoot $legacyPreparedCases[1].InstallRoot -WorkingDirectory $legacyPreparedCases[1].DecoyRoot
+        $directCacheLaunch = Complete-DirectProgramLaunch -Handle $wave2Cache
+        $legacyPreparedCases[1].Launch = Complete-DirectProgramLaunch -Handle $wave2Legacy1
+        & $assertLegacyCaseResult -Entry $legacyPreparedCases[1]
+        Assert-DirectProgramLaunchReady -Launch $directCacheLaunch -DecoyRoot $directDecoyRoot -Name '安装根缓存直接启动'
+
+        # 波次 3（2 路并行）：反例 2 + 反例 3
+        $wave3Legacy2 = Start-DirectProgramLaunch -Application $legacyPreparedCases[2].AppExe -InstallRoot $legacyPreparedCases[2].InstallRoot -WorkingDirectory $legacyPreparedCases[2].DecoyRoot
+        $wave3Legacy3 = Start-DirectProgramLaunch -Application $legacyPreparedCases[3].AppExe -InstallRoot $legacyPreparedCases[3].InstallRoot -WorkingDirectory $legacyPreparedCases[3].DecoyRoot
+        $legacyPreparedCases[2].Launch = Complete-DirectProgramLaunch -Handle $wave3Legacy2
+        $legacyPreparedCases[3].Launch = Complete-DirectProgramLaunch -Handle $wave3Legacy3
+        & $assertLegacyCaseResult -Entry $legacyPreparedCases[2]
+        & $assertLegacyCaseResult -Entry $legacyPreparedCases[3]
+    }
+    finally {
+        foreach ($entry in $legacyPreparedCases) {
+            Remove-CountdownApplicationPayload -DestinationHost $entry.AppExe
+        }
+    }
+
+    $directProgramFilesAfter = @(
+        Get-ChildItem -LiteralPath $directProgramDirectory -File -Recurse |
+            ForEach-Object { [System.IO.Path]::GetRelativePath($directProgramDirectory, $_.FullName) })
+    Assert-Equal '' (@($directProgramFilesAfter | Where-Object { $_ -notin $directProgramFilesBefore }) -join ',') `
+        '直接启动不在程序目录写设置、备份、日志、回执或节假日缓存'
+    Assert-Equal $directProgramFilesBefore.Count $directProgramFilesAfter.Count '直接启动不增删程序目录文件'
+    Assert-Equal '敏敏子倒计时.ps1' (@(Get-ChildItem -LiteralPath $directDecoyRoot -Recurse -Force | ForEach-Object { $_.Name }) -join ',') `
+        '直接启动不把工作目录里的 adapter 当安装根，也不往那里写任何文件'
+    Pump-CSharpBackgroundWpfPool
+    Write-TestSegmentTiming -Name 'DirectProgramLaunch'
+
+    # 独立普通激活子进程（独立 temp 根/管道/互斥体）在专属隔离桌面后台启动，
+    # 与 DesktopShortcutLaunch / ExternalClose / InteractiveLaunch 重叠隐藏串行启动耗时；
+    # ExternalClose 保持内联执行以防在空闲核受限时与多路分片争核。
+    $script:ordinaryActivationHandle = Start-IsolatedCSharpBackgroundRunner `
+        -Label 'ordinary-activation' `
+        -FilePath $pwsh `
+        -WorkingDirectory $PSScriptRoot `
+        -DesktopName 'MinminSuiteIso-CSharpAct' `
+        -ArgumentList @(
+            '-NoLogo',
+            '-NoProfile',
+            '-NonInteractive',
+            '-File',
+            $PSCommandPath,
+            '-InstanceActivationOnly'
+        )
+
+    # #281 桌面快捷方式：安装器的登记函数用生产 port（WScript.Shell）在本次测试根下的临时桌面目录里创建 敏敏子倒计时.lnk，
+    # 指向上面的已安装 EXE；不碰真实桌面。打开快捷方式走 ShellExecute（与双击同一条路径：解析 .lnk 后启动目标）。
+    # 没有实例在运行时打开：启动的是已安装 EXE、不带参数，这个进程在安装根写出 window-ready 回执（悬浮窗首帧已渲染）。
+    # 隔离桌面没有 Shell 托盘，不带测试开关的实例在首帧之后按普通启动的规则因原生托盘失败退出（见 ordinary-no-shell 段），
+    # 所以“启动后常驻、托盘图标可用”留给真实桌面上的人工核对。已安装 EXE 作为主实例运行、悬浮窗收在托盘时再打开快捷方式：
+    # 第二个实例经单实例激活把已有的悬浮窗恢复为可见正常状态，收到确认后正常退出，悬浮窗仍只有一个。
+    function Start-DesktopShortcutForTest {
+        param([Parameter(Mandatory)] [string] $Path)
+
+        $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Path)
+        $startInfo.UseShellExecute = $true
+        $process = [System.Diagnostics.Process]::Start($startInfo)
+        if ($null -eq $process) {
+            throw "打开快捷方式没有得到它启动的进程：$Path"
+        }
+        $process
+    }
+
+    function Wait-DirectWindowReadyReceipt {
+        param(
+            [Parameter(Mandatory)] [string] $Path,
+            [Parameter(Mandatory)] [System.Diagnostics.Process] $Process
+        )
+
+        # 有界等待覆盖隔离桌面上的冷启动；进程先退出时再读一次回执就停。应用原子替换回执的瞬间读不到时下一轮再读。
+        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(90)
+        while ($true) {
+            $exited = $Process.HasExited
+            $receiptText = try { Read-SharedTestEvidenceText -Path $Path } catch [System.IO.IOException], [System.UnauthorizedAccessException] { '' }
+            if (-not [string]::IsNullOrWhiteSpace($receiptText)) {
+                $receipt = try { $receiptText | ConvertFrom-Json } catch { $null }
+                if ($null -ne $receipt -and [string] $receipt.stage -eq 'window-ready' -and [int] $receipt.processId -eq $Process.Id) {
+                    return $receipt
+                }
+            }
+            if ($exited -or [DateTimeOffset]::UtcNow -ge $deadline) {
+                return $null
+            }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+
+    $shortcutDesktop = Join-Path $directLaunchRoot 'desktop'
+    New-Item -ItemType Directory -Path $shortcutDesktop | Out-Null
+    $shortcutInstallerModulePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.Installer.psm1'))
+    $shortcutLoadedInstallers = @(Get-Module -Name 'Countdown.Installer')
+    $shortcutInstallerModule = if ($shortcutLoadedInstallers.Count -eq 1 -and
+        -not [string]::IsNullOrWhiteSpace($shortcutLoadedInstallers[0].Path) -and
+        [string]::Equals([System.IO.Path]::GetFullPath($shortcutLoadedInstallers[0].Path), $shortcutInstallerModulePath, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $shortcutLoadedInstallers[0]
+    }
+    else {
+        Import-Module $shortcutInstallerModulePath -Force -PassThru
+    }
+    $shortcutRegistration = & $shortcutInstallerModule {
+        param([string] $DesktopDirectory, [string] $ExecutablePath)
+        Register-CountdownDesktopShortcut -DesktopDirectory $DesktopDirectory -ExecutablePath $ExecutablePath -Ports (New-CountdownInstallerWindowsPorts)
+    } $shortcutDesktop $directProgramApplication
+    Assert-Equal 'created' ([string] $shortcutRegistration.action) '安装器在临时桌面上创建快捷方式'
+    $shortcutPath = Join-Path $shortcutDesktop ([string] $shortcutRegistration.name)
+    $directRuntimeStatusPath = Join-Path $directInstallRoot 'runtime-status.json'
+    $directDiagnosticPath = Join-Path $directInstallRoot 'logs\application.jsonl'
+    $shortcutFirstProcess = $null
+    $shortcutPrimaryProcess = $null
+    $shortcutSecondProcess = $null
+    $shortcutRefusingProxy = [System.Net.Sockets.Socket]::new(
+        [System.Net.Sockets.AddressFamily]::InterNetwork,
+        [System.Net.Sockets.SocketType]::Stream,
+        [System.Net.Sockets.ProtocolType]::Tcp)
+    try {
+        [System.IO.File]::Delete($directRuntimeStatusPath)
+        $shortcutFirstProcess = Start-DesktopShortcutForTest -Path $shortcutPath
+        $shortcutFirstExecutablePath = [MinminCountdownFastIo]::TryGetProcessImagePath($shortcutFirstProcess.Handle)
+        $shortcutFirstCommandLine = [MinminCountdownFastIo]::TryGetProcessCommandLine($shortcutFirstProcess.Handle)
+        if ([string]::IsNullOrWhiteSpace($shortcutFirstExecutablePath) -or [string]::IsNullOrWhiteSpace($shortcutFirstCommandLine)) {
+            $shortcutFirstImage = Get-CimInstance Win32_Process -Filter "ProcessId=$($shortcutFirstProcess.Id)" -OperationTimeoutSec 10 -ErrorAction SilentlyContinue
+            if ($null -ne $shortcutFirstImage) {
+                if ([string]::IsNullOrWhiteSpace($shortcutFirstExecutablePath)) { $shortcutFirstExecutablePath = [string] $shortcutFirstImage.ExecutablePath }
+                if ([string]::IsNullOrWhiteSpace($shortcutFirstCommandLine)) { $shortcutFirstCommandLine = [string] $shortcutFirstImage.CommandLine }
+            }
+        }
+        Assert-Equal $true ([string]::Equals([string] $shortcutFirstExecutablePath, $directProgramApplication, [System.StringComparison]::OrdinalIgnoreCase)) `
+            "双击快捷方式启动的是已安装 EXE：$shortcutFirstExecutablePath"
+        Assert-Equal $true ([string]::Equals(([string] $shortcutFirstCommandLine).Trim().Trim('"'), $directProgramApplication, [System.StringComparison]::OrdinalIgnoreCase)) `
+            "双击快捷方式不带参数启动：$shortcutFirstCommandLine"
+        $shortcutFirstReceipt = Wait-DirectWindowReadyReceipt -Path $directRuntimeStatusPath -Process $shortcutFirstProcess
+        Assert-Equal $true ($null -ne $shortcutFirstReceipt) `
+            "双击快捷方式启动的进程渲染悬浮窗首帧并在安装根写出 window-ready 回执；回执=$((Read-SharedTestEvidenceText -Path $directRuntimeStatusPath) -replace '\s+', ' ')"
+        # 隔离桌面上它在首帧之后自行退出；有 Shell 托盘时它会常驻，这时才结束它（不在写日志途中强杀）。
+        if (-not $shortcutFirstProcess.WaitForExit(15000)) {
+            $shortcutFirstProcess.Kill()
+            [void] $shortcutFirstProcess.WaitForExit(5000)
+        }
+        Assert-Equal $true $shortcutFirstProcess.HasExited '主实例启动前，快捷方式打开的普通实例已结束'
+
+        [System.IO.File]::Delete($directRuntimeStatusPath)
+        $shortcutRefusingProxy.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
+        $shortcutPrimaryStart = [System.Diagnostics.ProcessStartInfo]::new($directProgramApplication)
+        $shortcutPrimaryStart.WorkingDirectory = $directProgramDirectory
+        $shortcutPrimaryStart.UseShellExecute = $false
+        $shortcutPrimaryStart.CreateNoWindow = $true
+        # 激活测试状态要求显式给出设置与诊断路径；这里给的正是安装布局的默认路径，快捷方式不带参数启动的第二个实例
+        # 按默认路径落进同一个单实例范围。
+        foreach ($argument in @(
+                '--exit-after-ready-for-test', '--instance-activation-test-state', 'Tray',
+                '--settings-file', $directSettingsPath, '--diagnostic-log-path', $directDiagnosticPath)) {
+            $shortcutPrimaryStart.ArgumentList.Add($argument)
+        }
+        foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
+            $shortcutPrimaryStart.Environment[$proxyVariable] = "http://127.0.0.1:$($shortcutRefusingProxy.LocalEndPoint.Port)"
+        }
+        [void] $shortcutPrimaryStart.Environment.Remove('NO_PROXY')
+        $shortcutPrimaryProcess = [System.Diagnostics.Process]::Start($shortcutPrimaryStart)
+        $shortcutPrimaryReceipt = Wait-DirectWindowReadyReceipt -Path $directRuntimeStatusPath -Process $shortcutPrimaryProcess
+        Assert-Equal $true ($null -ne $shortcutPrimaryReceipt -and -not $shortcutPrimaryProcess.HasExited) `
+            "已安装 EXE 作为主实例运行，悬浮窗收在托盘；已退出=$($shortcutPrimaryProcess.HasExited)；诊断日志末尾=$(
+                @((Read-SharedTestEvidenceText -Path $directDiagnosticPath) -split "`r?`n" | Where-Object { $_ } | Select-Object -Last 3) -join ' ')"
+
+        $shortcutSecondProcess = Start-DesktopShortcutForTest -Path $shortcutPath
+        Assert-Equal $true $shortcutSecondProcess.WaitForExit(30000) '应用已在运行时，双击快捷方式启动的第二个实例在有界期限内退出'
+        $shortcutSecondProcess.WaitForExit()
+        Assert-Equal 0 $shortcutSecondProcess.ExitCode '第二个实例收到单实例激活的确认后正常退出'
+        $shortcutPrimaryProcess.Refresh()
+        Assert-Equal $false $shortcutPrimaryProcess.HasExited '单实例激活之后主实例仍在运行'
+        $shortcutEntries = @(
+            Get-Content -LiteralPath $directDiagnosticPath -Encoding UTF8 |
+                ForEach-Object { $_ | ConvertFrom-Json })
+        $shortcutClientResult = @($shortcutEntries | Where-Object { $_.event -eq 'InstanceActivationSucceeded' -and $_.processId -eq $shortcutSecondProcess.Id })
+        $shortcutHandled = @($shortcutEntries | Where-Object { $_.event -eq 'InstanceActivationHandled' -and $_.processId -eq $shortcutPrimaryProcess.Id })
+        Assert-Equal 1 $shortcutClientResult.Count '快捷方式启动的第二个实例记录一次激活成功'
+        Assert-Equal $shortcutPrimaryProcess.Id ([int] $shortcutClientResult[0].activationServerProcessId) '激活确认来自运行中的主实例'
+        Assert-Equal 1 $shortcutHandled.Count '主实例处理一次激活请求'
+        Assert-Equal ([string] $shortcutClientResult[0].activationRequestId) ([string] $shortcutHandled[0].activationRequestId) '激活确认与主实例处理的是同一个请求'
+        Assert-Equal 'Tray|VisibleNormal|1' `
+            "$($shortcutHandled[0].activationStateBefore)|$($shortcutHandled[0].activationStateAfter)|$($shortcutHandled[0].interactiveFloatingWindowCount)" `
+            '单实例激活把收在托盘的悬浮窗恢复为可见正常状态，悬浮窗仍只有一个'
+    }
+    finally {
+        foreach ($shortcutProcess in @($shortcutFirstProcess, $shortcutSecondProcess, $shortcutPrimaryProcess)) {
+            if ($null -eq $shortcutProcess) {
+                continue
+            }
+            try {
+                if (-not $shortcutProcess.HasExited) {
+                    $shortcutProcess.Kill()
+                    [void] $shortcutProcess.WaitForExit(5000)
+                }
+            }
+            finally {
+                $shortcutProcess.Dispose()
+            }
+        }
+        $shortcutRefusingProxy.Dispose()
+    }
+    Pump-CSharpBackgroundWpfPool
+    Write-TestSegmentTiming -Name 'DesktopShortcutLaunch'
+    }
+
+    $runNightAndPersistenceFixtures = {
+    # 主题迁移启动用例（Night→日间）：旧设置 themePreference=Night 必须按日间解释、不报错、不被强制回写。
     $nightMigrationPath = Join-Path $testRoot 'theme-migration-night.settings.json'
     $nightMigrationSettings = Get-Content -LiteralPath $roundTripPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $nightMigrationSettings.themePreference = 'Night'
@@ -3876,6 +4991,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true ($unblockedPersistenceResult.ExitCode -ne 0) '持久化失败演练拒绝未阻塞的临时路径'
     Assert-Equal $persistenceExerciseHash (Get-FileHash -LiteralPath $persistenceExercisePath -Algorithm SHA256).Hash '被拒绝的未阻塞临时路径演练不改设置'
     Write-TestSegmentTiming -Name 'PersistenceFailureFixture'
+    }
     Assert-Equal $true ([bool] $applicationValidation.Valid) 'validate-only 返回有效 C# 验证报告'
     Assert-Equal $true ([bool] $applicationValidation.ValidationReportContractBehavior) 'validate-only 报告可序列化且行为字段完整'
     Assert-Equal $applicationValidationPropertyNames.Count @($applicationValidationPropertyNames | Sort-Object -Unique).Count 'validate-only JSON 顶层键唯一'
@@ -5010,118 +6126,160 @@ function Get-RejectionMessage([string[]] $Arguments) {
     Assert-Equal $true ($null -ne $fatalDiagnosticEntry -and $fatalDiagnosticEntry.exceptionType -eq 'System.InvalidOperationException') '致命诊断演练记录指定未处理异常'
     Write-TestSegmentTiming -Name 'FatalDiagnosticExercise'
 
-    # #264：NoteAdd 与 TagInteractions 共用 Ui populated 输入和同一份报告，不新增完整运行。
-    [System.IO.File]::Copy($themeExercisePath, $noteExercisePath)
-    # #129 去重迁移（U3 独有断言）：便签日期校验、选期/状态保持与落库结构断言迁入 C5；
-    # 落库日期按北京时间“运行时刻 +2 天”计算，跨零点用运行前后窗口兼容。
-    $noteExerciseDateBefore = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
-        [DateTimeOffset]::UtcNow,
-        'China Standard Time'
-    ).AddDays(2).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    $noteExerciseResult = Invoke-CapturedNativeProcess -FilePath $windowVerificationRunner -WorkingDirectory $PSScriptRoot -ArgumentList @(
-        '--validate-only',
-        '--exercise-note-add',
-        '--exercise-tag-interactions',
-        '--settings-file',
-        $noteExercisePath,
-        '--diagnostic-log-path',
-        $noteExerciseDiagnosticPath
+    # 轻量 Mutex 与 HostOptions 探针移至阶段 2 护航窗（不挤占阶段 1 ApplicationValidation 尾段），
+    # 断言与契约 100% 不变。
+    $mutexHolderArguments = @(
+        'hold-mutex',
+        '--settings-path',
+        ('"{0}"' -f $mutexSettingsPath),
+        '--ready-file',
+        ('"{0}"' -f $mutexReadyPath),
+        '--milliseconds',
+        '5000',
+        '--json'
     )
-    [Console]::Error.Write($noteExerciseResult.Stderr)
-    if ($noteExerciseResult.ExitCode -ne 0) {
-        throw "经真实 UI 点击验证跨天便签提醒 失败，退出码：$($noteExerciseResult.ExitCode)。$([Environment]::NewLine)$($noteExerciseResult.Stdout)"
+    $mutexHolderProcess = Start-Process -FilePath $verificationRunner -ArgumentList $mutexHolderArguments -PassThru -WindowStyle Hidden `
+        -RedirectStandardOutput $mutexHolderOutputPath -RedirectStandardError $mutexHolderErrorPath
+    $mutexReadyDeadline = [DateTimeOffset]::UtcNow.AddSeconds(5)
+    while (-not (Test-Path -LiteralPath $mutexReadyPath -PathType Leaf) -and
+        -not $mutexHolderProcess.HasExited -and
+        [DateTimeOffset]::UtcNow -lt $mutexReadyDeadline) {
+        Start-Sleep -Milliseconds 50
     }
-    $noteExercise = $noteExerciseResult.Stdout | ConvertFrom-Json
-    Assert-Equal $true ([bool] $noteExercise.NoteAddViaClick) '主窗口真实点击添加便签'
-    Assert-Equal $true ([bool] $noteExercise.NoteReminderViaSelector) '主窗口真实点击保存跨天提醒时间'
-    Assert-Equal $true ([bool] $noteExercise.FloatingCrossDayReminderViaClick) '悬浮窗真实点击保存跨天提醒时间'
-    Assert-Equal $true ([bool] $noteExercise.MainNoReminderViaClick) '主窗口真实点击保存不提醒'
-    Assert-Equal $true ([bool] $noteExercise.MainOnceReminderViaClick) '主窗口真实点击保存一次性提醒'
-    Assert-Equal $true ([bool] $noteExercise.MainRepeatingReminderViaClick) '主窗口真实点击保存重复提醒'
-    Assert-Equal $true ([bool] $noteExercise.FloatingNoReminderViaClick) '悬浮窗真实点击保存不提醒'
-    Assert-Equal $true ([bool] $noteExercise.FloatingOnceReminderViaClick) '悬浮窗真实点击保存一次性提醒'
-    Assert-Equal $true ([bool] $noteExercise.FloatingRepeatingReminderViaClick) '悬浮窗真实点击保存重复提醒'
-    $noteExerciseSettings = Get-Content -LiteralPath $noteExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json
-    Assert-Equal $true (@($noteExerciseSettings.notes | Where-Object text -eq '验证快速跨天提醒').Count -eq 1) '悬浮跨天提醒真实写入隔离设置'
-    # #129 去重迁移（U3 独有断言）：日期校验与选期/状态保持。
-    Assert-Equal $true ([bool] $noteExercise.NoteDateRequired) '便签添加流程拒绝缺失日历日期并保留草稿（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.NewNoteRejectsEmptyDate) '新便签路径拒绝空日期（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.UndatedNoteEditSavesWithoutDate) '编辑无日期便签可在不指派日期时保存且不虚构日期（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.DatedNoteEditRejectsClearedDate) '编辑有日期便签拒绝清空日期（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.NoteDateValidationMessagesDistinguished) '新便签与编辑路径的日期校验消息可区分（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.NoteDateViaPicker) '点击添加保留所选便签日历日期（#129 自 U3 迁移）'
-    Assert-Equal $true ([bool] $noteExercise.NoteStatusViaCheckbox) '便签完成状态经复选框真实切换（#129 自 U3 迁移）'
-    # #264：Ui TagInteractionExercise 迁入同一次 NoteExercise 报告；先断言，后接 exercise 开关。
-    Assert-Equal $true ([bool] $noteExercise.TagInteractionsExecuted) '标签交互演练真实执行'
-    Assert-Equal $true ([bool] $noteExercise.TagCreationAndAssociation) '标签创建及倒计时关联通过'
-    Assert-Equal $true ([bool] $noteExercise.TagAnyAllFilter) '标签任意/全部匹配与未打标签筛选通过'
-    Assert-Equal $true ([bool] $noteExercise.TagEditorSummaryIsCompact) '标签编辑器摘要保持紧凑'
-    Assert-Equal $true ([bool] $noteExercise.TagSearchCreateAvoidsDefaultSubmit) '标签搜索创建不会触发默认表单提交'
-    Assert-Equal $true ([bool] $noteExercise.TagUntaggedAndCountdownStatus) '倒计时与无标签筛选组合正确'
-    Assert-Equal $true ([bool] $noteExercise.TagNoteStatusSearchAndCompletion) '便签状态、搜索与完成交互正确'
-    Assert-Equal $true ([bool] $noteExercise.NoteDateFilterControls) '便签日历日期筛选与清除控件存在'
-    Assert-Equal $true ([bool] $noteExercise.NoteDateFilterBehavior) '便签日期筛选、跨日保留与清除行为正确'
-    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteInheritsTags) '悬浮窗新建便签继承当前标签'
-    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteDateViaPicker) '悬浮窗日期选择器真实提交所选日期'
-    Assert-Equal $true ([bool] $noteExercise.TagFloatingNotePopupOnDemand) '悬浮窗便签按真实点击切换标签与日历弹层'
-    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteCanOverrideTags) '悬浮窗便签可清空继承标签'
-    Assert-Equal $true ([bool] $noteExercise.TagNoteEditingPersistsTags) '编辑便签保留标签修改'
-    Assert-Equal $true ([bool] $noteExercise.TagNoteEditingPersistsDate) '编辑便签保留日期修改'
-    Assert-Equal $true ([bool] $noteExercise.TagRenameAndDeleteDetachOnly) '标签重命名与删除只解除关联，不删除用户记录'
-    $noteExerciseDateAfter = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
-        [DateTimeOffset]::UtcNow,
-        'China Standard Time'
-    ).AddDays(2).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    $expectedNoteExerciseDates = @($noteExerciseDateBefore, $noteExerciseDateAfter) | Select-Object -Unique
-    Assert-Equal $true (@($noteExerciseSettings.notes | Where-Object {
-                $rules = @($_.reminderRules)
-                $_.text -eq '验证点击添加便签' -and
-                $_.date -in $expectedNoteExerciseDates -and
-                -not $_.isCompleted -and
-                $rules.Count -eq 1 -and
-                $rules[0].type -eq 'fixedInterval' -and
-                $rules[0].intervalMinutes -eq 30 -and
-                $null -ne $rules[0].firstDueUtc
-            }).Count -eq 1) '主窗口点击添加真实写入带日期与 30 分钟固定间隔规则的未完成便签（#129 自 U3 迁移）'
-    Assert-Equal $true (@($noteExerciseSettings.countdowns).Count -ge 5) '标签演练倒计时记录真实落盘'
-    Assert-Equal $true (@($noteExerciseSettings.notes).Count -ge 4) '标签演练便签记录真实落盘'
-    Assert-Equal $true (@($noteExerciseSettings.tags).Count -ge 2) '标签演练标签真实落盘'
-    Assert-Equal 'Auto' ([string] $noteExerciseSettings.themePreference) '标签演练保持 Auto 主题偏好'
-    Assert-ExactReportFields -Report $noteExercise -ExpectedNames @(
-        'DatedNoteEditRejectsClearedDate',
-        'FloatingCrossDayReminderViaClick',
-        'FloatingNoReminderViaClick',
-        'FloatingOnceReminderViaClick',
-        'FloatingRepeatingReminderViaClick',
-        'MainNoReminderViaClick',
-        'MainOnceReminderViaClick',
-        'MainRepeatingReminderViaClick',
-        'NewNoteRejectsEmptyDate',
-        'NoteAddViaClick',
-        'NoteDateFilterBehavior',
-        'NoteDateFilterControls',
-        'NoteDateRequired',
-        'NoteDateValidationMessagesDistinguished',
-        'NoteDateViaPicker',
-        'NoteReminderViaSelector',
-        'NoteStatusViaCheckbox',
-        'TagAnyAllFilter',
-        'TagCreationAndAssociation',
-        'TagEditorSummaryIsCompact',
-        'TagFloatingNoteCanOverrideTags',
-        'TagFloatingNoteDateViaPicker',
-        'TagFloatingNoteInheritsTags',
-        'TagFloatingNotePopupOnDemand',
-        'TagInteractionsExecuted',
-        'TagNoteEditingPersistsDate',
-        'TagNoteEditingPersistsTags',
-        'TagNoteStatusSearchAndCompletion',
-        'TagRenameAndDeleteDetachOnly',
-        'TagSearchCreateAvoidsDefaultSubmit',
-        'TagUntaggedAndCountdownStatus',
-        'UndatedNoteEditSavesWithoutDate'
-    ) -Name 'NoteExercise 只输出被断言字段'
-    Write-TestSegmentTiming -Name 'NoteExercise'
+    if (-not (Test-Path -LiteralPath $mutexReadyPath -PathType Leaf)) {
+        $holderError = if (Test-Path -LiteralPath $mutexHolderErrorPath) {
+            Get-Content -LiteralPath $mutexHolderErrorPath -Raw
+        }
+        else {
+            ''
+        }
+        throw "C# mutex holder 未进入持锁状态：$holderError"
+    }
+
+    $blockedCSharpProbe = Invoke-NativeCommandResult -FilePath $verificationRunner -ArgumentList @(
+        'mutex-probe',
+        '--settings-path',
+        $mutexSettingsPath,
+        '--timeout-seconds',
+        '1',
+        '--json'
+    )
+    Assert-Equal 1 $blockedCSharpProbe.ExitCode 'C# 持锁时第二个 C# probe 超时退出码'
+    $blockedCSharpProbeJson = $blockedCSharpProbe.Output | ConvertFrom-Json
+    Assert-Equal $false ([bool] $blockedCSharpProbeJson.acquired) 'C# 持锁时第二个 C# 进程不得获取 mutex'
+    if (-not $mutexHolderProcess.WaitForExit(15000)) {
+        throw 'C# mutex holder 未在预期时间内释放。'
+    }
+    Assert-Equal 0 $mutexHolderProcess.ExitCode 'C# mutex holder 退出码'
+    $mutexHolderProcess = $null
+
+    $releasedCSharpProbe = Invoke-CheckedNativeCommand -FilePath $verificationRunner -Operation '验证 C# 释放后另一个 C# 进程获取 mutex' -ArgumentList @(
+        'mutex-probe',
+        '--settings-path',
+        $mutexSettingsPath,
+        '--timeout-seconds',
+        '1',
+        '--json'
+    ) | ConvertFrom-Json
+    Assert-Equal $true ([bool] $releasedCSharpProbe.acquired) 'C# 释放后另一个 C# 进程可获取 mutex'
+    Write-TestSegmentTiming -Name 'CSharpMutexContract'
+
+    # ExitAfterReadyForTest 自退间隔参数契约（#122）：轻量无窗校验紧随 Mutex 之后执行。
+    $hostOptionsProbeAssembly = Join-Path $PSScriptRoot 'src\MinminCountdown\bin\Release\net10.0-windows\MinminCountdown.dll'
+    if (-not (Test-Path -LiteralPath $hostOptionsProbeAssembly -PathType Leaf)) {
+        throw "未找到源码构建应用：$hostOptionsProbeAssembly。请先构建 MinminCountdown.csproj。"
+    }
+    $hostOptionsProbeSource = @'
+param([Parameter(Mandatory)] [string] $AssemblyPath)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$assembly = [System.Reflection.Assembly]::LoadFrom($AssemblyPath)
+$hostOptionsType = $assembly.GetType('MinminCountdown.HostOptions', $true)
+$parseMethod = $hostOptionsType.GetMethod(
+    'Parse',
+    [System.Reflection.BindingFlags] 'Public,Static',
+    $null,
+    @([System.Collections.Generic.IReadOnlyList[string]]),
+    $null)
+if ($null -eq $parseMethod) { throw '未找到 HostOptions.Parse(IReadOnlyList<string>)。' }
+function Invoke-Parse([string[]] $Arguments) {
+    $argumentList = [System.Collections.Generic.List[string]]::new()
+    foreach ($argument in $Arguments) { [void] $argumentList.Add($argument) }
+    # ,(逗号) 防止 PowerShell 把 List 展开成多个 Invoke 参数。
+    return $parseMethod.Invoke($null, (, $argumentList))
+}
+function Get-OptionSeconds([string[]] $Arguments) {
+    $options = Invoke-Parse $Arguments
+    [pscustomobject]@{
+        ExitAfterReadyForTest = [bool] $hostOptionsType.GetProperty('ExitAfterReadyForTest').GetValue($options)
+        Seconds = [int] $hostOptionsType.GetProperty('ExitAfterReadyForTestSeconds').GetValue($options)
+    }
+}
+function Get-RejectionMessage([string[]] $Arguments) {
+    try {
+        [void] (Invoke-Parse $Arguments)
+    }
+    catch {
+        # PowerShell 把反射调用的 TargetInvocationException 包装成 MethodInvocationException，
+        # 消息体里保留原始 ArgumentException 文本，直接取 Exception.Message 做包含断言。
+        return [string] $_.Exception.Message
+    }
+    throw 'HostOptions.Parse 未按预期拒绝参数。'
+}
+[pscustomobject]@{
+    Default = Get-OptionSeconds @()
+    ExplicitShort = Get-OptionSeconds @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '3')
+    WithoutSwitchMessage = Get-RejectionMessage @('--exit-after-ready-seconds', '3')
+    ZeroMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '0')
+    NegativeMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '-1')
+    NonNumericMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', 'abc')
+    OverflowMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '601')
+    MissingValueMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds')
+} | ConvertTo-Json -Compress
+'@
+    $hostOptionsProbePath = Join-Path $testRoot 'host-options-parse-probe.ps1'
+    [System.IO.File]::WriteAllText($hostOptionsProbePath, $hostOptionsProbeSource, $utf8NoBom)
+    $hostOptionsProbe = Invoke-CapturedNativeProcess -FilePath $pwsh -WorkingDirectory $testRoot -ArgumentList @(
+        '-NoLogo',
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        $hostOptionsProbePath,
+        '-AssemblyPath',
+        $hostOptionsProbeAssembly
+    )
+    if ($hostOptionsProbe.ExitCode -ne 0) {
+        throw "宿主选项解析探针失败，退出码：$($hostOptionsProbe.ExitCode)。$([Environment]::NewLine)$($hostOptionsProbe.Stderr)"
+    }
+    $hostOptionsContract = $hostOptionsProbe.Stdout | ConvertFrom-Json
+    Assert-Equal $false $hostOptionsContract.Default.ExitAfterReadyForTest '默认解析不开启测试自退'
+    Assert-Equal 30 $hostOptionsContract.Default.Seconds '自退间隔未传参时默认 30 秒（行为与现状一致）'
+    Assert-Equal $true $hostOptionsContract.ExplicitShort.ExitAfterReadyForTest '显式开关开启测试自退'
+    Assert-Equal 3 $hostOptionsContract.ExplicitShort.Seconds '自退间隔接受显式秒数'
+    Assert-Equal $true $hostOptionsContract.WithoutSwitchMessage.Contains(
+        '--exit-after-ready-seconds 只能与 --exit-after-ready-for-test 一起使用',
+        [System.StringComparison]::Ordinal) '自退间隔拒绝脱离自退开关'
+    foreach ($hostOptionsRejection in @(
+            @{ Name = 'Zero'; Message = $hostOptionsContract.ZeroMessage },
+            @{ Name = 'Negative'; Message = $hostOptionsContract.NegativeMessage },
+            @{ Name = 'NonNumeric'; Message = $hostOptionsContract.NonNumericMessage },
+            @{ Name = 'Overflow'; Message = $hostOptionsContract.OverflowMessage }
+        )) {
+        Assert-Equal $true $hostOptionsRejection.Message.Contains(
+            '必须是 1..600 之间的整数',
+            [System.StringComparison]::Ordinal) "自退间隔拒绝非法值：$($hostOptionsRejection.Name)"
+    }
+    Assert-Equal $true $hostOptionsContract.MissingValueMessage.Contains(
+        '缺少秒数值',
+        [System.StringComparison]::Ordinal) '自退间隔拒绝缺少秒数值'
+    [Console]::Error.WriteLine('HOST_OPTIONS_PARSE_CONTRACT_SECONDS_ASSERTED=10')
+    Write-TestSegmentTiming -Name 'HostOptionsParseProbe'
+
+    . $runNightAndPersistenceFixtures
+
+    # 护航波 A 结束（Shard 3 头部 #409 已过关且 NightMigration/PersistenceFailure 已退出）：
+    # 放行 Shard 2，在 InteractiveLaunch（6s 纯等待）+ ExternalClose 低负载窗内无竞争完成 MonthlySalary/#387/FloatingDusk 到站。
+    $allowPhase2BWindowShards = $true
+    Pump-CSharpBackgroundWpfPool
 
     New-Item -ItemType Directory -Path $interactiveApplicationDirectory | Out-Null
     Copy-CountdownApplicationPayload -SourceHost $application -DestinationHost $interactiveApplicationPath
@@ -5163,9 +6321,9 @@ function Get-RejectionMessage([string[]] $Arguments) {
 
     $interactiveApplicationArguments = @(
         '--exit-after-ready-for-test',
-        # 自退间隔 15 秒：首帧、真实第二实例激活与迁移保存都完成后再验证正常自退。
+        # 自退间隔 6 秒：首帧、真实第二实例激活与迁移保存都完成后再验证正常自退。
         '--exit-after-ready-seconds',
-        '15',
+        '6',
         '--settings-file',
         ('"{0}"' -f $interactiveSettingsPath),
         '--diagnostic-log-path',
@@ -5176,7 +6334,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
         -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $interactiveLaunchOutputPath `
         -RedirectStandardError $interactiveLaunchErrorPath
-    $runtimeReceiptDeadline = [DateTimeOffset]::UtcNow.AddSeconds(15)
+    $runtimeReceiptDeadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
     while (
         -not (Test-Path -LiteralPath $interactiveRuntimeStatusPath -PathType Leaf) -and
         -not $interactiveLaunchProcess.HasExited -and
@@ -5316,12 +6474,12 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $interactiveSelfExitWait.Stop()
     $interactiveReadyToExitSeconds = (
         [DateTimeOffset]::UtcNow - $interactiveReadyObservedUtc).TotalSeconds
-    if ($interactiveSelfExitWait.Elapsed.TotalSeconds -ge 20) {
-        throw ("交互启动纯等待退化到 {0:F1}s；-ExitAfterReadyForTestSeconds 15 下应明显低于默认 30 秒行为。" -f `
+    if ($interactiveSelfExitWait.Elapsed.TotalSeconds -ge 14) {
+        throw ("交互启动纯等待退化到 {0:F1}s；-ExitAfterReadyForTestSeconds 6 下应明显低于默认 30 秒行为。" -f `
                 $interactiveSelfExitWait.Elapsed.TotalSeconds)
     }
-    if ($interactiveReadyToExitSeconds -ge 25) {
-        throw ("交互启动从窗口就绪到自退耗时 {0:F1}s；-ExitAfterReadyForTestSeconds 15 下应约 15 秒量级。" -f `
+    if ($interactiveReadyToExitSeconds -ge 18) {
+        throw ("交互启动从窗口就绪到自退耗时 {0:F1}s；-ExitAfterReadyForTestSeconds 6 下应约 6 秒量级。" -f `
                 $interactiveReadyToExitSeconds)
     }
     [Console]::Error.WriteLine(("CSHARP_INTERACTIVE_PURE_WAIT_SECONDS={0:F1}" -f $interactiveSelfExitWait.Elapsed.TotalSeconds))
@@ -5344,7 +6502,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
             -RedirectStandardOutput (Join-Path $testRoot 'ordinary-no-shell.stdout.txt') `
             -RedirectStandardError $ordinaryErrorPath
         try {
-            Assert-Equal $true $ordinaryProcess.WaitForExit(10000) '普通启动在无 Shell 时真实失败而非静默使用测试托盘'
+            Assert-Equal $true $ordinaryProcess.WaitForExit(25000) '普通启动在无 Shell 时真实失败而非静默使用测试托盘'
             $ordinaryProcess.WaitForExit()
             Assert-Equal 1 $ordinaryProcess.ExitCode '普通启动保留真实 Shell 初始化失败退出码'
             $ordinaryEntries = @(
@@ -5365,21 +6523,262 @@ function Get-RejectionMessage([string[]] $Arguments) {
         }
     }
 
-    $ordinaryActivationOutput = Invoke-CheckedNativeCommand `
-        -FilePath $pwsh `
-        -Operation '使用独立 canonical v10 设置验证普通实例激活' `
+    Invoke-ExternalCloseProcessTests -Application $application -TestRoot $testRoot
+
+    # 护航窗结束（~48s 满载 / ~22s 空闲低并发窗已完整覆盖 Shard 2 头部 MonthlySalary/#387/FloatingDusk 到站与
+    # Shard 3 全部时序敏感项 MotionInterruption409/MainNoteSearchCoalesce/MotionFoundation/#363/ScrollBar/#362）：
+    # 放行 Shard 1、放行 Core 432 文件重型段，并拉起后台 NoteExercise 与剩余主线程用例。
+    $allowPhase3WindowShards = $true
+    if (-not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE)) {
+        try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE, 'done') } catch { }
+    }
+    Pump-CSharpBackgroundWpfPool
+
+    # #264：NoteAdd 与 TagInteractions 共用 Ui populated 输入和同一份报告，在独立隔离桌面后台并发启动，
+    # 与 DirectProgramLaunch / DesktopShortcutLaunch / ExternalClose / OrdinaryActivation 重叠推进，断言覆盖 100% 不变。
+    [System.IO.File]::Copy($themeExercisePath, $noteExercisePath)
+    # #129 去重迁移（U3 独有断言）：便签日期校验、选期/状态保持与落库结构断言迁入 C5；
+    # 落库日期按北京时间“运行时刻 +2 天”计算，跨零点用运行前后窗口兼容。
+    $noteExerciseDateBefore = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
+        [DateTimeOffset]::UtcNow,
+        'China Standard Time'
+    ).AddDays(2).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $noteExerciseHandle = Start-IsolatedCSharpBackgroundRunner `
+        -Label 'note-exercise' `
+        -FilePath $windowVerificationRunner `
+        -WorkingDirectory $PSScriptRoot `
+        -DesktopName 'MinminSuiteIso-CSharpNote' `
         -ArgumentList @(
-            '-NoLogo',
-            '-NoProfile',
-            '-File',
-            $PSCommandPath,
-            '-InstanceActivationOnly'
+            '--validate-only',
+            '--exercise-note-add',
+            '--exercise-tag-interactions',
+            '--settings-file',
+            $noteExercisePath,
+            '--diagnostic-log-path',
+            $noteExerciseDiagnosticPath
         )
-    $ordinaryActivation = $ordinaryActivationOutput | ConvertFrom-Json
+    Write-TestSegmentTiming -Name 'NoteExerciseLaunch'
+
+    . $runDirectAndShortcutLaunch
+
+    $ordinaryActivationResult = Complete-IsolatedCSharpBackgroundRunner -Handle $script:ordinaryActivationHandle
+    [Console]::Error.WriteLine(('[test-segment] name=OrdinaryActivationWall seconds={0:F3}' -f $ordinaryActivationResult.ElapsedSeconds))
+    if ($ordinaryActivationResult.ExitCode -ne 0) {
+        throw "使用独立 canonical v10 设置验证普通实例激活 失败，退出码：$($ordinaryActivationResult.ExitCode)。$([Environment]::NewLine)$($ordinaryActivationResult.Stdout)$([Environment]::NewLine)$($ordinaryActivationResult.Stderr)"
+    }
+    $ordinaryActivation = $ordinaryActivationResult.Stdout | ConvertFrom-Json
     Assert-Equal 0 ([int] $ordinaryActivation.Failed) '独立普通激活场景全部通过'
     Assert-Equal $true ([bool] $ordinaryActivation.InstanceActivationOnly) '独立普通激活使用真实进程 seam'
     Assert-Equal 1 ([int] $ordinaryActivation.ProcessScenarios) '独立普通激活只运行一个进程场景'
     Write-TestSegmentTiming -Name 'OrdinaryActivation'
+
+    $noteExerciseResult = Complete-IsolatedCSharpBackgroundRunner -Handle $noteExerciseHandle
+    [Console]::Error.WriteLine(('[test-segment] name=NoteExerciseWall seconds={0:F3}' -f $noteExerciseResult.ElapsedSeconds))
+    [Console]::Error.Write($noteExerciseResult.Stderr)
+    if ($noteExerciseResult.ExitCode -ne 0) {
+        throw "经真实 UI 点击验证跨天便签提醒 失败，退出码：$($noteExerciseResult.ExitCode)。$([Environment]::NewLine)$($noteExerciseResult.Stdout)"
+    }
+    $noteExercise = $noteExerciseResult.Stdout | ConvertFrom-Json
+    Assert-Equal $true ([bool] $noteExercise.NoteAddViaClick) '主窗口真实点击添加便签'
+    Assert-Equal $true ([bool] $noteExercise.NoteReminderViaSelector) '主窗口真实点击保存跨天提醒时间'
+    Assert-Equal $true ([bool] $noteExercise.FloatingCrossDayReminderViaClick) '悬浮窗真实点击保存跨天提醒时间'
+    Assert-Equal $true ([bool] $noteExercise.MainNoReminderViaClick) '主窗口真实点击保存不提醒'
+    Assert-Equal $true ([bool] $noteExercise.MainOnceReminderViaClick) '主窗口真实点击保存一次性提醒'
+    Assert-Equal $true ([bool] $noteExercise.MainRepeatingReminderViaClick) '主窗口真实点击保存重复提醒'
+    Assert-Equal $true ([bool] $noteExercise.FloatingNoReminderViaClick) '悬浮窗真实点击保存不提醒'
+    Assert-Equal $true ([bool] $noteExercise.FloatingOnceReminderViaClick) '悬浮窗真实点击保存一次性提醒'
+    Assert-Equal $true ([bool] $noteExercise.FloatingRepeatingReminderViaClick) '悬浮窗真实点击保存重复提醒'
+    $noteExerciseSettings = Get-Content -LiteralPath $noteExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-Equal $true (@($noteExerciseSettings.notes | Where-Object text -eq '验证快速跨天提醒').Count -eq 1) '悬浮跨天提醒真实写入隔离设置'
+    # #129 去重迁移（U3 独有断言）：日期校验与选期/状态保持。
+    Assert-Equal $true ([bool] $noteExercise.NoteDateRequired) '便签添加流程拒绝缺失日历日期并保留草稿（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.NewNoteRejectsEmptyDate) '新便签路径拒绝空日期（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.UndatedNoteEditSavesWithoutDate) '编辑无日期便签可在不指派日期时保存且不虚构日期（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.DatedNoteEditRejectsClearedDate) '编辑有日期便签拒绝清空日期（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.NoteDateValidationMessagesDistinguished) '新便签与编辑路径的日期校验消息可区分（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.NoteDateViaPicker) '点击添加保留所选便签日历日期（#129 自 U3 迁移）'
+    Assert-Equal $true ([bool] $noteExercise.NoteStatusViaCheckbox) '便签完成状态经复选框真实切换（#129 自 U3 迁移）'
+    # #264：Ui TagInteractionExercise 迁入同一次 NoteExercise 报告；先断言，后接 exercise 开关。
+    Assert-Equal $true ([bool] $noteExercise.TagInteractionsExecuted) '标签交互演练真实执行'
+    Assert-Equal $true ([bool] $noteExercise.TagCreationAndAssociation) '标签创建及倒计时关联通过'
+    Assert-Equal $true ([bool] $noteExercise.TagAnyAllFilter) '标签任意/全部匹配与未打标签筛选通过'
+    Assert-Equal $true ([bool] $noteExercise.TagEditorSummaryIsCompact) '标签编辑器摘要保持紧凑'
+    Assert-Equal $true ([bool] $noteExercise.TagSearchCreateAvoidsDefaultSubmit) '标签搜索创建不会触发默认表单提交'
+    Assert-Equal $true ([bool] $noteExercise.TagUntaggedAndCountdownStatus) '倒计时与无标签筛选组合正确'
+    Assert-Equal $true ([bool] $noteExercise.TagNoteStatusSearchAndCompletion) '便签状态、搜索与完成交互正确'
+    Assert-Equal $true ([bool] $noteExercise.NoteDateFilterControls) '便签日历日期筛选与清除控件存在'
+    Assert-Equal $true ([bool] $noteExercise.NoteDateFilterBehavior) '便签日期筛选、跨日保留与清除行为正确'
+    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteInheritsTags) '悬浮窗新建便签继承当前标签'
+    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteDateViaPicker) '悬浮窗日期选择器真实提交所选日期'
+    Assert-Equal $true ([bool] $noteExercise.TagFloatingNotePopupOnDemand) '悬浮窗便签按真实点击切换标签与日历弹层'
+    Assert-Equal $true ([bool] $noteExercise.TagFloatingNoteCanOverrideTags) '悬浮窗便签可清空继承标签'
+    Assert-Equal $true ([bool] $noteExercise.TagNoteEditingPersistsTags) '编辑便签保留标签修改'
+    Assert-Equal $true ([bool] $noteExercise.TagNoteEditingPersistsDate) '编辑便签保留日期修改'
+    Assert-Equal $true ([bool] $noteExercise.TagRenameAndDeleteDetachOnly) '标签重命名与删除只解除关联，不删除用户记录'
+    $noteExerciseDateAfter = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId(
+        [DateTimeOffset]::UtcNow,
+        'China Standard Time'
+    ).AddDays(2).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $expectedNoteExerciseDates = @($noteExerciseDateBefore, $noteExerciseDateAfter) | Select-Object -Unique
+    Assert-Equal $true (@($noteExerciseSettings.notes | Where-Object {
+                $rules = @($_.reminderRules)
+                $_.text -eq '验证点击添加便签' -and
+                $_.date -in $expectedNoteExerciseDates -and
+                -not $_.isCompleted -and
+                $rules.Count -eq 1 -and
+                $rules[0].type -eq 'fixedInterval' -and
+                $rules[0].intervalMinutes -eq 30 -and
+                $null -ne $rules[0].firstDueUtc
+            }).Count -eq 1) '主窗口点击添加真实写入带日期与 30 分钟固定间隔规则的未完成便签（#129 自 U3 迁移）'
+    Assert-Equal $true (@($noteExerciseSettings.countdowns).Count -ge 5) '标签演练倒计时记录真实落盘'
+    Assert-Equal $true (@($noteExerciseSettings.notes).Count -ge 4) '标签演练便签记录真实落盘'
+    Assert-Equal $true (@($noteExerciseSettings.tags).Count -ge 2) '标签演练标签真实落盘'
+    Assert-Equal 'Auto' ([string] $noteExerciseSettings.themePreference) '标签演练保持 Auto 主题偏好'
+    Assert-ExactReportFields -Report $noteExercise -ExpectedNames @(
+        'DatedNoteEditRejectsClearedDate',
+        'FloatingCrossDayReminderViaClick',
+        'FloatingNoReminderViaClick',
+        'FloatingOnceReminderViaClick',
+        'FloatingRepeatingReminderViaClick',
+        'MainNoReminderViaClick',
+        'MainOnceReminderViaClick',
+        'MainRepeatingReminderViaClick',
+        'NewNoteRejectsEmptyDate',
+        'NoteAddViaClick',
+        'NoteDateFilterBehavior',
+        'NoteDateFilterControls',
+        'NoteDateRequired',
+        'NoteDateValidationMessagesDistinguished',
+        'NoteDateViaPicker',
+        'NoteReminderViaSelector',
+        'NoteStatusViaCheckbox',
+        'TagAnyAllFilter',
+        'TagCreationAndAssociation',
+        'TagEditorSummaryIsCompact',
+        'TagFloatingNoteCanOverrideTags',
+        'TagFloatingNoteDateViaPicker',
+        'TagFloatingNoteInheritsTags',
+        'TagFloatingNotePopupOnDemand',
+        'TagInteractionsExecuted',
+        'TagNoteEditingPersistsDate',
+        'TagNoteEditingPersistsTags',
+        'TagNoteStatusSearchAndCompletion',
+        'TagRenameAndDeleteDetachOnly',
+        'TagSearchCreateAvoidsDefaultSubmit',
+        'TagUntaggedAndCountdownStatus',
+        'UndatedNoteEditSavesWithoutDate'
+    ) -Name 'NoteExercise 只输出被断言字段'
+    Write-TestSegmentTiming -Name 'NoteExerciseJoin'
+
+    . $runSettingsMigrationCli
+    Pump-CSharpBackgroundWpfPool
+
+    # 收拢 4 路并发 WindowVerification 分片，先将池中剩余分片全部排空，再还原 81 项完整注册事实与合并进度日志。
+    while ($windowShardEarly0Specs.Count -gt 0 -or $windowShardPhase2Specs.Count -gt 0 -or $windowShardPhase3Specs.Count -gt 0 -or @($activeBackgroundWpf | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
+        Pump-CSharpBackgroundWpfPool
+        Start-Sleep -Milliseconds 150
+    }
+    $rawShardFacts = [ordered]@{}
+    $shardErrors = [System.Collections.Generic.List[string]]::new()
+    $mergedProgressLines = [System.Collections.Generic.List[string]]::new()
+    $duplicateShardKeys = [System.Collections.Generic.List[string]]::new()
+    foreach ($shard in $windowVerificationShardHandles) {
+        $shardResult = Complete-IsolatedCSharpBackgroundRunner -Handle $shard.Handle
+        [Console]::Error.WriteLine(('[test-segment] name=WindowVerificationShard{0} seconds={1:F3}' -f $shard.Index, $shardResult.ElapsedSeconds))
+        Assert-Equal 0 $shardResult.ExitCode "独立窗口验证分片 $($shard.Index) 退出码；$($shardResult.Stderr)"
+        if (-not [string]::IsNullOrWhiteSpace($shardResult.Stderr)) {
+            $shardErrors.Add("[shard-$($shard.Index)] $($shardResult.Stderr.Trim())")
+        }
+        $shardObj = $shardResult.Stdout | ConvertFrom-Json
+        foreach ($prop in $shardObj.PSObject.Properties) {
+            if ($rawShardFacts.Contains($prop.Name)) {
+                $duplicateShardKeys.Add($prop.Name)
+            }
+            $rawShardFacts[$prop.Name] = [bool] $prop.Value
+        }
+        if (Test-Path -LiteralPath $shard.ProgressPath -PathType Leaf) {
+            foreach ($line in Get-Content -LiteralPath $shard.ProgressPath -Encoding UTF8) {
+                $mergedProgressLines.Add($line)
+            }
+        }
+    }
+    Assert-Equal 0 $duplicateShardKeys.Count "窗口验证分片不得产出重复键：$($duplicateShardKeys -join ',')"
+
+    $combinedShardStderr = $shardErrors -join [Environment]::NewLine
+    $mergedWindowVerification = [ordered]@{}
+    $mainCoastSubKeys = @(
+        'MainCoastWorkbenchAndNearestCountdown#0',
+        'MainCoastWorkbenchAndNearestCountdown#1',
+        'MainCoastWorkbenchAndNearestCountdown#2',
+        'MainCoastWorkbenchAndNearestCountdown#3',
+        'MainCoastWorkbenchAndNearestCountdown#4',
+        'MainCoastWorkbenchAndNearestCountdown#5',
+        'MainCoastWorkbenchAndNearestCountdown#6'
+    )
+    foreach ($factName in $windowVerificationFacts.Keys) {
+        if ($factName -eq 'MainCoastWorkbenchAndNearestCountdown') {
+            $allPresent = @($mainCoastSubKeys | Where-Object { $rawShardFacts.Contains($_) }).Count -eq $mainCoastSubKeys.Count
+            Assert-Equal $true $allPresent "MainCoastWorkbenchAndNearestCountdown 七段分片必须齐全：$($mainCoastSubKeys -join ',')"
+            $mergedWindowVerification[$factName] = $allPresent -and (@($mainCoastSubKeys | Where-Object { -not [bool] $rawShardFacts[$_] }).Count -eq 0)
+        }
+        elseif ($factName -eq 'FloatingStickyDateStripAndSharedScrollContextHint') {
+            $subKeys = @('FloatingStickyDateStripAndSharedScrollContextHint#0', 'FloatingStickyDateStripAndSharedScrollContextHint#1')
+            $allPresent = @($subKeys | Where-Object { $rawShardFacts.Contains($_) }).Count -eq $subKeys.Count
+            Assert-Equal $true $allPresent "FloatingStickyDateStripAndSharedScrollContextHint 两段分片必须齐全：$($subKeys -join ',')"
+            $mergedWindowVerification[$factName] = $allPresent -and (@($subKeys | Where-Object { -not [bool] $rawShardFacts[$_] }).Count -eq 0)
+        }
+        elseif ($rawShardFacts.Contains($factName)) {
+            $mergedWindowVerification[$factName] = [bool] $rawShardFacts[$factName]
+        }
+    }
+    $allowedSubKeys = @($mainCoastSubKeys + @(
+        'FloatingStickyDateStripAndSharedScrollContextHint#0',
+        'FloatingStickyDateStripAndSharedScrollContextHint#1'))
+    $unexpectedShardKeys = @(
+        $rawShardFacts.Keys | Where-Object {
+            -not $windowVerificationFacts.Contains($_) -and
+            $_ -notin $allowedSubKeys
+        }
+    )
+    Assert-Equal 0 $unexpectedShardKeys.Count "窗口验证分片不得产出未注册事实：$($unexpectedShardKeys -join ',')"
+    $windowVerification = [pscustomobject] $mergedWindowVerification
+    Save-CSharpValidationEvidence -Name 'window-verification.json' -Text ($windowVerification | ConvertTo-Json -Compress)
+    Assert-ExactReportFields `
+        -Report $windowVerification `
+        -ExpectedNames @($windowVerificationFacts.Keys) `
+        -Name '窗口验证只产出注册的独立窗口验证事实，不生成整份产品报告'
+    foreach ($factName in $windowVerificationFacts.Keys) {
+        Assert-Equal $true ([bool] $windowVerification.$factName) `
+            "$($windowVerificationFacts[$factName])；$combinedShardStderr"
+    }
+
+    $sortedProgressLines = @($mergedProgressLines | Sort-Object)
+    [System.IO.File]::WriteAllLines($windowVerificationProgressPath, $sortedProgressLines, $utf8NoBom)
+    Save-CSharpValidationEvidence -Name 'window-verification-progress.log' -Text ($(if ($sortedProgressLines.Count -eq 0) { '<missing>' } else { $sortedProgressLines -join [Environment]::NewLine }))
+    $expectedUnitNames = @(
+        foreach ($factName in $windowVerificationFacts.Keys) {
+            if ($factName -eq 'MainCoastWorkbenchAndNearestCountdown') {
+                $mainCoastSubKeys
+            }
+            elseif ($factName -eq 'FloatingStickyDateStripAndSharedScrollContextHint') {
+                'FloatingStickyDateStripAndSharedScrollContextHint#0', 'FloatingStickyDateStripAndSharedScrollContextHint#1'
+            }
+            else {
+                $factName
+            }
+        }
+    ) | Sort-Object
+    $windowProgressStartNames = @($sortedProgressLines | ForEach-Object {
+            if ($_ -match '^\[window-fact\] \S+ START (.+)$') { $Matches[1] }
+        }) | Sort-Object
+    $windowProgressEndNames = @($sortedProgressLines | ForEach-Object {
+            if ($_ -match '^\[window-fact\] \S+ END (.+) passed=(True|False)$') { $Matches[1] }
+        }) | Sort-Object
+    $windowProgressErrors = @($sortedProgressLines | Where-Object { $_ -match ' ERROR ' })
+    Assert-Equal ($expectedUnitNames -join ',') ($windowProgressStartNames -join ',') '窗口验证进度完整记录每个事实分片 START'
+    Assert-Equal ($expectedUnitNames -join ',') ($windowProgressEndNames -join ',') '窗口验证进度完整记录每个事实分片 END'
+    Assert-Equal 0 $windowProgressErrors.Count '窗口验证全部事实完成且进度日志没有 ERROR'
+    Write-TestSegmentTiming -Name 'WindowVerificationJoin'
     Write-TestSegmentTotal
     [pscustomobject]@{
         Passed = $script:assertions
@@ -5397,6 +6796,20 @@ catch {
     throw
 }
 finally {
+    foreach ($runner in $parallelCSharpRunners) {
+        if ($null -ne $runner -and $null -ne $runner.Process) {
+            try {
+                if (-not $runner.Process.HasExited) {
+                    $runner.Process.Kill($true)
+                    [void] $runner.Process.WaitForExit(5000)
+                }
+            }
+            catch { }
+            finally {
+                $runner.Process.Dispose()
+            }
+        }
+    }
     if ($null -ne $duplicateApplicationProcess) {
         try {
             if (-not $duplicateApplicationProcess.HasExited) {
@@ -5434,20 +6847,23 @@ finally {
         Stop-Process -Id $mutexHolderProcess.Id -Force -ErrorAction SilentlyContinue
         [void] $mutexHolderProcess.WaitForExit(5000)
     }
+    if (-not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE) -and
+        -not [System.IO.File]::Exists($env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE)) {
+        try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE, 'done') } catch { }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE) -and
+        -not [System.IO.File]::Exists($env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE)) {
+        try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE, 'done') } catch { }
+    }
     if (Test-Path -LiteralPath $testRoot -PathType Container) {
         if (-not $testRoot.StartsWith($testCapabilityRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "拒绝清理受管测试证据根外的 C# 测试数据：$testRoot"
+            throw "拒绝清理隔离临时测试根外的 C# 测试数据：$testRoot"
         }
         if (Test-Path -LiteralPath $interactiveApplicationPath -PathType Leaf) {
             Remove-CountdownApplicationPayload -DestinationHost $interactiveApplicationPath
         }
         try {
-            Invoke-ManagedTestRootPurge `
-                -SafeTreeDelete $safeTreeDelete `
-                -TestRoot $testRoot `
-                -CapabilityRoot $testCapabilityRoot `
-                -FailedMessage '受管 C# 测试目录清理失败' `
-                -IncompleteMessage '受管 C# 测试目录未完成清理'
+            Remove-CountdownIsolatedCSharpTestTree -Path $testRoot -AllowedRoot $testGroupRoot
         }
         catch {
             if ($null -eq $originalError) {

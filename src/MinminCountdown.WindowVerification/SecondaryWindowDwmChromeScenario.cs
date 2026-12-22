@@ -1197,6 +1197,10 @@ internal static class SecondaryWindowDwmChromeScenario
 
     private static Action<Window, string>? CreateCaptureWriter()
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
         var directory = SharedCaptureDirectory.Value;
         if (directory is null)
         {

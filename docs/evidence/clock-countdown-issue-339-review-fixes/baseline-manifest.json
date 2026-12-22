@@ -15,13 +15,13 @@
   "run_artifact_validation_report_sha256": "B188328AA5870FD4C7D1605758B845B16CB98B33CEA0D22CD58839D3569713F1",
   "current_source_bindings": {
     "main-window": {
-      "manifest": "assets/ui-references/main-window/864x1000/2026-12-18-v106/manifest.json",
-      "manifest_sha256": "285F55B4F64E4FF4647FB6B896097BB0AAB8A4BB4A3BF704B01BF3B4C663DD4F",
+      "manifest": "assets/ui-references/main-window/864x1000/2026-12-22-v108/manifest.json",
+      "manifest_sha256": "92B0A47055051E914568233AEC743AA44327121CCA4EA2153F5F9DC7D6502A4B",
       "aggregate_sha256": "28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84"
     },
     "floating-window": {
-      "manifest": "assets/ui-references/floating-window/520x390/2026-12-18-v106/manifest.json",
-      "manifest_sha256": "6856104686898AA282083090B915A000585AE92DF5DEAAE271BDA4F7EF0783EB",
+      "manifest": "assets/ui-references/floating-window/520x390/2026-12-22-v108/manifest.json",
+      "manifest_sha256": "2A93CD39406B8A4A935611058D8DEE1011BA77F793419AAFB2D1B50F278E5349",
       "aggregate_sha256": "9ADFD5C4D669A11E2C159B1D738500D57DB3DF12B2D13D8119AC39EC09CD14E2"
     }
   },

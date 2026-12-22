@@ -305,100 +305,412 @@ internal static class Program
         "主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、" +
         "至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）";
 
+    private sealed record FactRegistration(
+        string Name,
+        string Meaning,
+        int WeightMs,
+        Func<(bool Passed, string Explanation)> Run,
+        bool SleepHeavy = false,
+        bool TimingSensitive = false);
+
+    private static (int Index, int Total) ParseShardArguments(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!string.Equals(args[i], "--fact-shard", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (i + 1 >= args.Length)
+            {
+                throw new ArgumentException("--fact-shard 需要形如 <index>/<total> 的值。");
+            }
+
+            var parts = args[i + 1].Split('/');
+            if (parts.Length != 2 ||
+                !int.TryParse(parts[0], out var index) ||
+                !int.TryParse(parts[1], out var total) ||
+                total < 1 || index < 0 || index >= total)
+            {
+                throw new ArgumentException($"无效的 --fact-shard 参数：{args[i + 1]}");
+            }
+
+            return (index, total);
+        }
+
+        return (0, 1);
+    }
+
+    private static List<FactRegistration> SelectShardFacts(IReadOnlyList<FactRegistration> allFacts, int shardIndex, int shardTotal)
+    {
+        if (shardTotal <= 1)
+        {
+            return new List<FactRegistration>(allFacts);
+        }
+
+        if (shardTotal == 6)
+        {
+            // 6 分片错峰隔离排程：
+            // 1) 桶 0 在 ApplicationValidation 跨过全部 300ms 弹层门禁（~33s）后即刻先行起步（Issue365#0 48s 纯 1.2s 睡眠 ~0.08 核），
+            //    确保 ApplicationValidation 尾段（含 300ms 主窗参考帧动效门禁）几乎零额外 CPU 争抢；
+            // 2) 桶 1/2/3/4/5 均在 ApplicationValidation 收口后同步起步：桶 1/4/5 头部为睡眠密集场景、桶 2/3 头部为 6 项 200ms 动效敏感场景，
+            //    确保动效窗口内仅 2 路算力活跃；
+            // 3) 常规场景按先发偏置（0 / 35s）LPT 均衡填入六桶，使六路几乎同步收口。
+            var bucketLoad = new long[] { 0, 35000, 35000, 35000, 35000, 35000 };
+            var buckets = Enumerable.Range(0, 6).Select(_ => new List<FactRegistration>()).ToArray();
+            static int PickLightest6(long[] loads, int[] candidates)
+            {
+                var best = candidates[0];
+                for (var i = 1; i < candidates.Length; i++)
+                {
+                    var candidate = candidates[i];
+                    if (loads[candidate] < loads[best])
+                    {
+                        best = candidate;
+                    }
+                }
+                return best;
+            }
+
+            var assigned = new bool[allFacts.Count];
+
+            // 桶 0 固定先跑 Issue365#0（48s 纯 1.2s 睡眠）再跑 StartupDialogs；
+            // 桶 1 固定先跑 Issue365#1（20s 纯 1.2s 睡眠）再跑 MainWindowIssue364（3s 睡眠）。
+            foreach (var name in new[] { Issue365ScrollContextFactName + "#0", StartupDialogsNativeChromeFactName })
+            {
+                for (var i = 0; i < allFacts.Count; i++)
+                {
+                    if (string.Equals(allFacts[i].Name, name, StringComparison.Ordinal))
+                    {
+                        buckets[0].Add(allFacts[i]);
+                        bucketLoad[0] += allFacts[i].WeightMs;
+                        assigned[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            foreach (var name in new[] { Issue365ScrollContextFactName + "#1" })
+            {
+                for (var i = 0; i < allFacts.Count; i++)
+                {
+                    if (string.Equals(allFacts[i].Name, name, StringComparison.Ordinal))
+                    {
+                        buckets[1].Add(allFacts[i]);
+                        bucketLoad[1] += allFacts[i].WeightMs;
+                        assigned[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            // 其余 SleepHeavy 场景放入桶 1/4/5 头部，护航 t=75..91s 的 200ms 动效窗口。
+            var lateSleepIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i] && allFacts[i].SleepHeavy)
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] lateSleepBuckets = [1, 4, 5];
+            foreach (var idx in lateSleepIndices)
+            {
+                var b = PickLightest6(bucketLoad, lateSleepBuckets);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+                assigned[idx] = true;
+            }
+
+            // 全部 TimingSensitive 场景放入桶 2/3 头部。
+            var timingIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i] && allFacts[i].TimingSensitive)
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] timingBuckets = [2, 3];
+            foreach (var idx in timingIndices)
+            {
+                var b = PickLightest6(bucketLoad, timingBuckets);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+                assigned[idx] = true;
+            }
+
+            // 其余常规场景按 LPT 填满六桶。
+            var regularIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i])
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] allBucketsLateFirst = [2, 3, 4, 5, 0, 1];
+            foreach (var idx in regularIndices)
+            {
+                var b = PickLightest6(bucketLoad, allBucketsLateFirst);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+            }
+
+            return buckets[shardIndex];
+        }
+
+        if (shardTotal == 5)
+        {
+            // 5 分片错峰隔离排程：
+            // 1) 桶 0/1 在 ApplicationValidation 跨过全部 300ms 弹层/160ms 动效/主窗参考帧门禁后同步先发，
+            //    提前吸收全部 1.2s/3s 纯睡眠场景（桶 0: Issue365#0 47.7s + StartupDialogs 23s；桶 1: Issue365#1 20s + ReminderCenterCream 22s）；
+            // 2) 桶 2/3/4 在 ApplicationValidation 收口后同步起步：桶 2/3 头部独占全部 7 项 200ms/300ms 动效与弹层敏感场景（含 #364），
+            //    桶 4 头部先跑 FloatingQuickAddError（15.3s 睡眠型）护航桶 2/3 开局动效窗；
+            // 3) 常规场景按先发偏置（0 / 0 / 47s / 47s / 47s）LPT 均衡填入五桶，五路同步收口。
+            var bucketLoad = new long[] { 16000, 0, 44000, 44000, 44000 };
+            var buckets = Enumerable.Range(0, 5).Select(_ => new List<FactRegistration>()).ToArray();
+            static int PickLightest5(long[] loads, int[] candidates)
+            {
+                var best = candidates[0];
+                for (var i = 1; i < candidates.Length; i++)
+                {
+                    var candidate = candidates[i];
+                    if (loads[candidate] < loads[best])
+                    {
+                        best = candidate;
+                    }
+                }
+                return best;
+            }
+
+            var assigned = new bool[allFacts.Count];
+
+            foreach (var name in new[] { Issue365ScrollContextFactName + "#0", StartupDialogsNativeChromeFactName })
+            {
+                for (var i = 0; i < allFacts.Count; i++)
+                {
+                    if (string.Equals(allFacts[i].Name, name, StringComparison.Ordinal))
+                    {
+                        buckets[0].Add(allFacts[i]);
+                        bucketLoad[0] += allFacts[i].WeightMs;
+                        assigned[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            foreach (var name in new[] { Issue365ScrollContextFactName + "#1", ReminderCenterCreamPolishAndRightAxisFactName })
+            {
+                for (var i = 0; i < allFacts.Count; i++)
+                {
+                    if (string.Equals(allFacts[i].Name, name, StringComparison.Ordinal))
+                    {
+                        buckets[1].Add(allFacts[i]);
+                        bucketLoad[1] += allFacts[i].WeightMs;
+                        assigned[i] = true;
+                        break;
+                    }
+                }
+            }
+
+            var remainingSleepIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i] && allFacts[i].SleepHeavy)
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            foreach (var idx in remainingSleepIndices)
+            {
+                buckets[4].Add(allFacts[idx]);
+                bucketLoad[4] += allFacts[idx].WeightMs;
+                assigned[idx] = true;
+            }
+
+            var timingIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i] && allFacts[i].TimingSensitive)
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] timingBuckets = [2, 3];
+            foreach (var idx in timingIndices)
+            {
+                var b = PickLightest5(bucketLoad, timingBuckets);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+                assigned[idx] = true;
+            }
+
+            var regularIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !assigned[i])
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] allBucketsLateFirst = [4, 2, 3, 0, 1];
+            foreach (var idx in regularIndices)
+            {
+                var b = PickLightest5(bucketLoad, allBucketsLateFirst);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+            }
+
+            return buckets[shardIndex];
+        }
+
+        if (shardTotal == 4)
+        {
+            // 4 分片三波错峰隔离排程：
+            // 1) 桶 0 在 ApplicationValidation 跨过弹层门禁后（t≈44s）独自先发，承接纯多段 1.2s 睡眠场景（~83s），
+            //    既不挤占 ApplicationValidation 尾段，也不压成全套最慢尾桶；
+            // 2) 桶 2/3 在 ApplicationValidation 收口后（t≈92s）同步启动：
+            //    - 桶 2 首位固定 FloatingDusk（首步即测 200/250ms 到站动画），
+            //    - 桶 3 首位固定 MotionInterruption409（最严 160/110ms 连续反向中间帧），
+            //    其余短时序敏感项按时长升序紧随其后，全数落在 ~25s 低并发护航窗内完成；
+            // 3) 桶 1 在护航窗结束后（t≈105s）启动消化剩余常规场景；按 09831e81 实测偏置（0 / 52s / 54s / 52s）LPT 均衡四桶收尾时刻。
+            var bucketLoad = new long[] { 0, 52000, 54000, 52000 };
+            var buckets = Enumerable.Range(0, 4).Select(_ => new List<FactRegistration>()).ToArray();
+            static int PickLightest(long[] loads, int[] candidates)
+            {
+                var best = candidates[0];
+                for (var i = 1; i < candidates.Length; i++)
+                {
+                    var candidate = candidates[i];
+                    if (loads[candidate] < loads[best])
+                    {
+                        best = candidate;
+                    }
+                }
+                return best;
+            }
+
+            var sleepIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => allFacts[i].SleepHeavy)
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            foreach (var idx in sleepIndices)
+            {
+                buckets[0].Add(allFacts[idx]);
+                bucketLoad[0] += allFacts[idx].WeightMs;
+            }
+
+            var assigned = new HashSet<int>();
+            int FindFactIndex(string factName)
+            {
+                for (var i = 0; i < allFacts.Count; i++)
+                {
+                    if (string.Equals(allFacts[i].Name, factName, StringComparison.Ordinal))
+                    {
+                        return i;
+                    }
+                }
+                return -1;
+            }
+            // 桶 2 首位先以 2.0s 的 MonthlySalaryDecimalAndDownstream 完成 MainWindow、FloatingWindow 与
+            // PreferencesPopup（DecimalBox/TimeInput/ComboBox）冷 JIT 与模板预热，紧随其后在 ~25s 低并发护航窗内
+            // 连续完成 FloatingNoteOverflowInteractionsAndMotion（含 #387 300ms 打开显示设置弹层）与 FloatingDusk
+            // 首步 0..3s 到站动画，既杜绝冷 JIT 超时，又避免拖到高并发期触发弹层超时。
+            var warmupIdx = FindFactIndex(MonthlySalaryDecimalAndDownstreamFactName);
+            if (warmupIdx >= 0 && assigned.Add(warmupIdx))
+            {
+                buckets[2].Add(allFacts[warmupIdx]);
+                bucketLoad[2] += allFacts[warmupIdx].WeightMs;
+            }
+            var overflowMotionIdx = FindFactIndex(FloatingNoteOverflowInteractionsAndMotionFactName);
+            if (overflowMotionIdx >= 0 && assigned.Add(overflowMotionIdx))
+            {
+                buckets[2].Add(allFacts[overflowMotionIdx]);
+                bucketLoad[2] += allFacts[overflowMotionIdx].WeightMs;
+            }
+            var duskIdx = FindFactIndex(DuskFactName);
+            if (duskIdx >= 0 && assigned.Add(duskIdx))
+            {
+                buckets[2].Add(allFacts[duskIdx]);
+                bucketLoad[2] += allFacts[duskIdx].WeightMs;
+            }
+            var motion409Idx = FindFactIndex(MotionInterruptionReducedMotionAndIdleGateScenario.FactName);
+            if (motion409Idx >= 0 && assigned.Add(motion409Idx))
+            {
+                buckets[3].Add(allFacts[motion409Idx]);
+                bucketLoad[3] += allFacts[motion409Idx].WeightMs;
+            }
+            var timingIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !allFacts[i].SleepHeavy && allFacts[i].TimingSensitive && !assigned.Contains(i))
+                .OrderBy(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] cpuBuckets = [3, 2];
+            foreach (var idx in timingIndices)
+            {
+                var b = PickLightest(bucketLoad, cpuBuckets);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+                assigned.Add(idx);
+            }
+
+            var regularIndices = Enumerable.Range(0, allFacts.Count)
+                .Where(i => !allFacts[i].SleepHeavy && !allFacts[i].TimingSensitive && !assigned.Contains(i))
+                .OrderByDescending(i => allFacts[i].WeightMs)
+                .ThenBy(i => i);
+            int[] allBucketsLateFirst = [1, 2, 3, 0];
+            foreach (var idx in regularIndices)
+            {
+                var b = PickLightest(bucketLoad, allBucketsLateFirst);
+                buckets[b].Add(allFacts[idx]);
+                bucketLoad[b] += allFacts[idx].WeightMs;
+            }
+
+            return buckets[shardIndex];
+        }
+
+        var defaultLoad = new long[shardTotal];
+        var assignedBucket = new int[allFacts.Count];
+        var order = Enumerable.Range(0, allFacts.Count)
+            .OrderByDescending(i => allFacts[i].WeightMs)
+            .ThenBy(i => i)
+            .ToArray();
+        foreach (var idx in order)
+        {
+            var best = 0;
+            for (var b = 1; b < shardTotal; b++)
+            {
+                if (defaultLoad[b] < defaultLoad[best])
+                {
+                    best = b;
+                }
+            }
+
+            assignedBucket[idx] = best;
+            defaultLoad[best] += allFacts[idx].WeightMs;
+        }
+
+        var selected = new List<FactRegistration>();
+        for (var i = 0; i < allFacts.Count; i++)
+        {
+            if (assignedBucket[i] == shardIndex)
+            {
+                selected.Add(allFacts[i]);
+            }
+        }
+
+        return selected;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        if (ValidationEntryPoint.IsRequested(args))
+        if (args.Length >= 2 && string.Equals(args[0], "--validate-standalone-batch-a", StringComparison.Ordinal))
+        {
+            return ValidationReport.RunStandaloneBatchACli(args[1], args.Length >= 3 ? args[2] : null);
+        }
+
+        if (args.Length >= 3 && string.Equals(args[0], "--validate-standalone-batch-b", StringComparison.Ordinal))
+        {
+            return ValidationReport.RunStandaloneBatchBCli(
+                args[1],
+                args[2],
+                args.Length >= 4 ? args[3] : null,
+                args.Length >= 5 ? args[4] : null);
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--validate-standalone-batch-c", StringComparison.Ordinal))
+        {
+            return ValidationReport.RunStandaloneBatchCCli(args[1]);
+        }
+
+        if (!args.Any(a => string.Equals(a, "--fact-shard", StringComparison.Ordinal)) &&
+            ValidationEntryPoint.IsRequested(args))
         {
             return ValidationEntryPoint.Run(args);
         }
 
+        var (shardIndex, shardTotal) = ParseShardArguments(args);
         ApplicationValidation.PrepareRuntime();
-        var facts = new Dictionary<string, bool>
-        {
-            [ViewportFactName] = false,
-            [GuidanceFactName] = false,
-            [OverflowFactName] = false,
-            [FloatingSmokeFactName] = false,
-            [FloatingNoteSearchFactName] = false,
-            [ReminderCenterSmokeFactName] = false,
-            [ReminderCenterLongTitleFactName] = false,
-            [ReminderCenterTwoRowLayoutFactName] = false,
-            [ReminderCenterSnoozeMenuFactName] = false,
-            [ReminderCenterLeftAxisFlowAndMotionMenuFactName] = false,
-            [ReminderCenterCreamPolishAndRightAxisFactName] = false,
-            [ReminderRulesEditorSmokeFactName] = false,
-            [ConfirmationDialogSmokeFactName] = false,
-            [RuleEditorPrimaryAndDirtyFactName] = false,
-            [RuleEditorLayoutAndReachabilityFactName] = false,
-            [ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName] = false,
-            [RuleEditorPlainLabelsFactName] = false,
-            [RuleEditorLivePreviewFactName] = false,
-            [FloatingQuickAddErrorLayoutFactName] = false,
-            [SecondaryDwmSupportedFactName] = false,
-            [SecondaryDwmFallbackFactName] = false,
-            [MainWindowDwmBorderFactName] = false,
-            [ConfirmationDialogTitleFactName] = false,
-            [ConfirmationDialogResourcesFactName] = false,
-            [ConfirmationDialogNativeChromeFactName] = false,
-            [StartupDialogsNativeChromeFactName] = false,
-            [MainTagRenameSyncFactName] = false,
-            [InputFocusAndErrorFactName] = false,
-            [SharedScrollBarGeometryFactName] = false,
-            [SharedScrollBarMotionFactName] = false,
-            [FloatingBottomStatusAutomationFactName] = false,
-            [DisabledStateUnifiedFactName] = false,
-            [MainAlignmentAndNoteRowsFactName] = false,
-            [MainCoastFactName] = false,
-            [MainWorkspaceSlidingPillFactName] = false,
-            [MainNotesSlidingPillGeometryFactName] = false,
-            [MainNotesSlidingPillDynamicFactName] = false,
-            [MainEmptyAndHighContrastRibbonFactName] = false,
-            [FloatingWorkdayCompletionFactName] = false,
-            [RuleEditorFixedIntervalNumericFactName] = false,
-            [RuleEditorFixedIntervalVisualFactName] = false,
-            [OverlaySurfaceBordersFactName] = false,
-            [FilterMatchModeAndFocusFactName] = false,
-            [DatePickerSingleBoxGeometryFactName] = false,
-            [DatePickerSingleBoxInteractionFactName] = false,
-            [MainNoteSearchCoalesceFactName] = false,
-            [MainHiddenDeferRefreshFactName] = false,
-            [SpacingTokensWiredFactName] = false,
-            [TagManagerAutoSaveFactName] = false,
-            [TagManagerErrorsEscDeleteFactName] = false,
-            [FloatingNoteOverflowNativeAndLazyFactName] = false,
-            [FloatingNoteOverflowInteractionsAndMotionFactName] = false,
-            [CountdownDeadlineTimeTypingFactName] = false,
-            [CountdownDeadlineTimeValidationFactName] = false,
-            [RuleEditorRepeatAndLeadNumericFactName] = false,
-            [MonthlySalaryDecimalAndDownstreamFactName] = false,
-            [RuleEditorTimeInputFactName] = false,
-            [ReminderCenterCustomSnoozeTimeInputFactName] = false,
-            [MainWorkHoursTimeInputFactName] = false,
-            [SharedIconGeometriesFactName] = false,
-            [VectorizedTextGlyphIconsFactName] = false,
-            [MainAndFloatingFormErrorBordersFactName] = false,
-            [SecondaryWindowsFormErrorBordersFactName] = false,
-            [ViewModelSourceGeneratorsFactName] = false,
-            [FloatingNoteBodyWidthOptionBGeometryFactName] = false,
-            [FloatingNoteBodyWidthOptionBScrollSearchFactName] = false,
-            [FloatingVectorCardSurfacesFactName] = false,
-            [ThemeLayeredControlSurfacesFactName] = false,
-            [FormControlSurfaceAlignmentFactName] = false,
-            [TextBoxSinglePaddingFactName] = false,
-            [MotionFoundationFactName] = false,
-            [MainWindowIssue362PolishFactName] = false,
-            [MainWindowIssue363PolishFactName] = false,
-            [MainWindowIssue364PolishFactName] = false,
-            [Issue365ScrollContextFactName] = false,
-            [Issue366CountdownClosureFactName] = false,
-            [DuskFactName] = false,
-            [CrossWindowVisualParityScenario.FactName] = false,
-            [CrossDpiScreenReaderAndHighContrastScenario.FactName] = false,
-            [MotionInterruptionReducedMotionAndIdleGateScenario.FactName] = false,
-            [ColorEmojiRenderingScenario.FactName] = false
-        };
+        var facts = new Dictionary<string, bool>();
         var failures = new List<string>();
         var progressPath = Environment.GetEnvironmentVariable("MINMIN_WINDOW_VERIFICATION_PROGRESS");
         void Trace(string message)
@@ -409,14 +721,26 @@ internal static class Program
             }
         }
 
-        void RunFact(string name, string meaning, Func<(bool Passed, string Explanation)> run)
+        var registered = new List<FactRegistration>();
+        void Register(
+            string name,
+            string meaning,
+            Func<(bool Passed, string Explanation)> run,
+            int weightMs = 1500,
+            bool sleepHeavy = false,
+            bool timingSensitive = false)
         {
-            Trace($"START {name}");
+            registered.Add(new FactRegistration(name, meaning, weightMs, run, sleepHeavy, timingSensitive));
+        }
+
+        void ExecuteFact(FactRegistration entry)
+        {
+            Trace($"START {entry.Name}");
             try
             {
-                var result = run();
-                facts[name] = result.Passed;
-                Trace($"END {name} passed={result.Passed}");
+                var result = entry.Run();
+                facts[entry.Name] = result.Passed;
+                Trace($"END {entry.Name} passed={result.Passed}");
                 if (!result.Passed)
                 {
                     failures.Add(result.Explanation);
@@ -424,9 +748,9 @@ internal static class Program
             }
             catch (Exception exception)
             {
-                facts[name] = false;
-                Trace($"ERROR {name} {exception.GetType().Name}");
-                failures.Add($"{meaning}；{exception}");
+                facts[entry.Name] = false;
+                Trace($"ERROR {entry.Name} {exception.GetType().Name}");
+                failures.Add($"{entry.Meaning}；{exception}");
             }
         }
 
@@ -444,405 +768,445 @@ internal static class Program
             using var theme = new ApplicationTheme(app.Resources);
             theme.Apply();
 
-            RunFact(MainCoastFactName, "管理窗口海岸页头、最近目标与快速录入（#389）", () => MainCoastScenario.Run(theme));
-            RunFact(ViewportFactName, ViewportFactMeaning, () =>
+            if (shardTotal > 1)
+            {
+                Register(MainCoastFactName + "#0", "管理窗口海岸页头、最近目标与快速录入（#389，分片 0）", () => MainCoastScenario.RunPart(theme, 0), 14900);
+                Register(MainCoastFactName + "#1", "管理窗口海岸页头、最近目标与快速录入（#389，分片 1）", () => MainCoastScenario.RunPart(theme, 1), 14500);
+                Register(MainCoastFactName + "#2", "管理窗口海岸页头、最近目标与快速录入（#389，分片 2）", () => MainCoastScenario.RunPart(theme, 2), 14500);
+                Register(MainCoastFactName + "#3", "管理窗口海岸页头、最近目标与快速录入（#389，分片 3）", () => MainCoastScenario.RunPart(theme, 3), 14500);
+                Register(MainCoastFactName + "#4", "管理窗口海岸页头、最近目标与快速录入（#389，分片 4）", () => MainCoastScenario.RunPart(theme, 4), 12900);
+                Register(MainCoastFactName + "#5", "管理窗口海岸页头、最近目标与快速录入（#389，分片 5）", () => MainCoastScenario.RunPart(theme, 5), 12900);
+                Register(MainCoastFactName + "#6", "管理窗口海岸页头、最近目标与快速录入（#389，分片 6）", () => MainCoastScenario.RunPart(theme, 6), 12900);
+            }
+            else
+            {
+                Register(MainCoastFactName, "管理窗口海岸页头、最近目标与快速录入（#389）", () => MainCoastScenario.Run(theme), 63000);
+            }
+
+            Register(ViewportFactName, ViewportFactMeaning, () =>
             {
                 var probe = EmptyStateScenario.RunViewport();
                 return (probe.Passed, probe.Explain(ViewportFactMeaning));
-            });
-            RunFact(GuidanceFactName, GuidanceFactMeaning, () =>
+            }, 3500);
+            Register(GuidanceFactName, GuidanceFactMeaning, () =>
             {
                 var probe = EmptyStateScenario.RunGuidance();
                 return (probe.AllPassed, probe.Explain(GuidanceFactMeaning));
-            });
-            RunFact(OverflowFactName, OverflowFactMeaning, () =>
+            }, 2500);
+            Register(OverflowFactName, OverflowFactMeaning, () =>
             {
                 var probe = EmptyStateOverflowScenario.Run();
                 return (probe.AllPassed, probe.Explain(OverflowFactMeaning));
-            });
-            RunFact(FloatingSmokeFactName, FloatingSmokeFactMeaning, () =>
+            }, 2500);
+            Register(FloatingSmokeFactName, FloatingSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunFloating();
                 return (true, FloatingSmokeFactMeaning);
-            });
-            RunFact(FloatingNoteSearchFactName, FloatingNoteSearchFactMeaning, () =>
+            }, 800);
+            Register(FloatingNoteSearchFactName, FloatingNoteSearchFactMeaning, () =>
             {
                 FloatingNoteSearchScenario.Run(theme);
                 return (true, FloatingNoteSearchFactMeaning);
-            });
-            RunFact(ReminderCenterSmokeFactName, ReminderCenterSmokeFactMeaning, () =>
+            }, 2500);
+            Register(ReminderCenterSmokeFactName, ReminderCenterSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunReminderCenter();
                 return (true, ReminderCenterSmokeFactMeaning);
-            });
-            RunFact(ReminderCenterLongTitleFactName, ReminderCenterLongTitleFactMeaning, () =>
+            }, 800);
+            Register(ReminderCenterLongTitleFactName, ReminderCenterLongTitleFactMeaning, () =>
             {
                 ReminderCenterLongTitleScenario.Run();
                 return (true, ReminderCenterLongTitleFactMeaning);
-            });
-            RunFact(ReminderCenterTwoRowLayoutFactName, ReminderCenterTwoRowLayoutFactMeaning, () =>
+            }, 2500);
+            Register(ReminderCenterTwoRowLayoutFactName, ReminderCenterTwoRowLayoutFactMeaning, () =>
             {
                 ReminderCenterSnoozeMenuScenario.RunTwoRowLayoutAndLazyCustomSnooze();
                 return (true, ReminderCenterTwoRowLayoutFactMeaning);
-            });
-            RunFact(ReminderCenterSnoozeMenuFactName, ReminderCenterSnoozeMenuFactMeaning, () =>
+            }, 2000);
+            Register(ReminderCenterSnoozeMenuFactName, ReminderCenterSnoozeMenuFactMeaning, () =>
             {
                 ReminderCenterSnoozeMenuScenario.RunSnoozeMenuBehaviorAndDomainSemantics();
                 return (true, ReminderCenterSnoozeMenuFactMeaning);
-            });
-            RunFact(ReminderCenterLeftAxisFlowAndMotionMenuFactName, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning, () =>
+            }, 3000);
+            Register(ReminderCenterLeftAxisFlowAndMotionMenuFactName, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning, () =>
             {
                 ReminderCenterSnoozeMenuScenario.RunIssue367VisualFlowAndMotionMenu(theme);
                 return (true, ReminderCenterLeftAxisFlowAndMotionMenuFactMeaning);
-            });
-            RunFact(
+            }, 3000);
+            Register(
                 ReminderCenterCreamPolishAndRightAxisFactName,
                 ReminderCenterCreamPolishAndRightAxisFactMeaning,
                 () => ReminderCenterCreamPolishAndRightAxisScenario.Run(
                     theme,
-                    ReminderCenterCreamPolishAndRightAxisFactMeaning));
-            RunFact(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, () =>
+                    ReminderCenterCreamPolishAndRightAxisFactMeaning), 22000);
+            Register(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunReminderRulesEditor();
                 return (true, ReminderRulesEditorSmokeFactMeaning);
-            });
-            RunFact(ConfirmationDialogSmokeFactName, ConfirmationDialogSmokeFactMeaning, () =>
+            }, 800);
+            Register(ConfirmationDialogSmokeFactName, ConfirmationDialogSmokeFactMeaning, () =>
             {
                 WindowSmokeScenario.RunConfirmationDialog();
                 return (true, ConfirmationDialogSmokeFactMeaning);
-            });
-            RunFact(
+            }, 800);
+            Register(
                 RuleEditorPrimaryAndDirtyFactName,
                 RuleEditorPrimaryAndDirtyFactMeaning,
                 () => ReminderRulesEditorScenario.RunSinglePrimaryActionAndDirtyAccept(
-                    RuleEditorPrimaryAndDirtyFactMeaning));
-            RunFact(
+                    RuleEditorPrimaryAndDirtyFactMeaning), 2000);
+            Register(
                 RuleEditorLayoutAndReachabilityFactName,
                 RuleEditorLayoutAndReachabilityFactMeaning,
                 () => ReminderRulesEditorScenario.RunContentSizedListAndReachableActions(
-                    RuleEditorLayoutAndReachabilityFactMeaning));
-            RunFact(
+                    RuleEditorLayoutAndReachabilityFactMeaning), 2500);
+            Register(
                 ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactName,
                 ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning,
                 () => ReminderRulesEditorScenario.RunIssue367HeaderCardsPlaceholdersAndUnits(
-                    ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning));
-            RunFact(
+                    ReminderRulesEditorHeaderCardsPlaceholdersAndUnitsFactMeaning), 16300);
+            Register(
                 RuleEditorPlainLabelsFactName,
                 RuleEditorPlainLabelsFactMeaning,
                 () => ReminderRulesEditorCopyAndPreviewScenario.RunPlainLanguageLabelsAndAccessibility(
-                    RuleEditorPlainLabelsFactMeaning));
-            RunFact(
+                    RuleEditorPlainLabelsFactMeaning), 2000);
+            Register(
                 RuleEditorLivePreviewFactName,
                 RuleEditorLivePreviewFactMeaning,
                 () => ReminderRulesEditorCopyAndPreviewScenario.RunLivePreviewMatchesSavedSummary(
-                    RuleEditorLivePreviewFactMeaning));
-            RunFact(
+                    RuleEditorLivePreviewFactMeaning), 2000);
+            Register(
                 FloatingQuickAddErrorLayoutFactName,
                 FloatingQuickAddErrorLayoutFactMeaning,
                 () => FloatingQuickAddErrorLayoutScenario.Run(
                     theme,
-                    FloatingQuickAddErrorLayoutFactMeaning));
-            RunFact(
+                    FloatingQuickAddErrorLayoutFactMeaning), 15300, sleepHeavy: true);
+            Register(
                 SecondaryDwmSupportedFactName,
                 SecondaryDwmSupportedFactMeaning,
                 () => SecondaryWindowDwmChromeScenario.RunSupportedDwmChrome(
-                    SecondaryDwmSupportedFactMeaning));
-            RunFact(
+                    SecondaryDwmSupportedFactMeaning), 1500);
+            Register(
                 SecondaryDwmFallbackFactName,
                 SecondaryDwmFallbackFactMeaning,
                 () => SecondaryWindowDwmChromeScenario.RunUnsupportedDwmChromeFallback(
-                    SecondaryDwmFallbackFactMeaning));
-            RunFact(
+                    SecondaryDwmFallbackFactMeaning), 1500);
+            Register(
                 MainWindowDwmBorderFactName,
                 MainWindowDwmBorderFactMeaning,
                 () => SecondaryWindowDwmChromeScenario.RunMainWindowBorderColor(
-                    MainWindowDwmBorderFactMeaning));
-            RunFact(ConfirmationDialogTitleFactName, ConfirmationDialogTitleFactMeaning, () =>
+                    MainWindowDwmBorderFactMeaning), 1500);
+            Register(ConfirmationDialogTitleFactName, ConfirmationDialogTitleFactMeaning, () =>
             {
                 WindowSmokeScenario.RunConfirmationDialogTitle();
                 return (true, ConfirmationDialogTitleFactMeaning);
-            });
-            RunFact(ConfirmationDialogResourcesFactName, ConfirmationDialogResourcesFactMeaning, () =>
+            }, 800);
+            Register(ConfirmationDialogResourcesFactName, ConfirmationDialogResourcesFactMeaning, () =>
             {
                 WindowSmokeScenario.RunConfirmationDialogResources();
                 return (true, ConfirmationDialogResourcesFactMeaning);
-            });
-            RunFact(
+            }, 800);
+            Register(
                 ConfirmationDialogNativeChromeFactName,
                 ConfirmationDialogNativeChromeFactMeaning,
                 () => ConfirmationStartupChromeScenario.RunConfirmationNativeChrome(
-                    ConfirmationDialogNativeChromeFactMeaning));
-            RunFact(
+                    ConfirmationDialogNativeChromeFactMeaning), 1500);
+            Register(
                 StartupDialogsNativeChromeFactName,
                 StartupDialogsNativeChromeFactMeaning,
                 () => ConfirmationStartupChromeScenario.RunStartupNativeChromeAndStyles(
-                    StartupDialogsNativeChromeFactMeaning));
-            RunFact(
+                    StartupDialogsNativeChromeFactMeaning), 23000);
+            Register(
                 MainTagRenameSyncFactName,
                 MainTagRenameSyncFactMeaning,
-                () => TagRenameSyncScenario.Run(MainTagRenameSyncFactMeaning));
-            RunFact(InputFocusAndErrorFactName, InputFocusAndErrorFactMeaning, () =>
+                () => TagRenameSyncScenario.Run(MainTagRenameSyncFactMeaning), 2000);
+            Register(InputFocusAndErrorFactName, InputFocusAndErrorFactMeaning, () =>
             {
                 InputFocusAndErrorScenario.Run();
                 return (true, InputFocusAndErrorFactMeaning);
-            });
-            RunFact(
+            }, 2500);
+            Register(
                 SharedScrollBarGeometryFactName,
                 SharedScrollBarGeometryFactMeaning,
                 () => SharedScrollBarScenario.RunRestingThinAndExpandBehavior(
                     theme,
-                    SharedScrollBarGeometryFactMeaning));
-            RunFact(
+                    SharedScrollBarGeometryFactMeaning), 13300);
+            Register(
                 SharedScrollBarMotionFactName,
                 SharedScrollBarMotionFactMeaning,
                 () => SharedScrollBarScenario.RunMotionAndInteractions(
                     theme,
-                    SharedScrollBarMotionFactMeaning));
-            RunFact(FloatingBottomStatusAutomationFactName, FloatingBottomStatusAutomationFactMeaning, () =>
+                    SharedScrollBarMotionFactMeaning), 7100, timingSensitive: true);
+            Register(FloatingBottomStatusAutomationFactName, FloatingBottomStatusAutomationFactMeaning, () =>
             {
                 FloatingBottomStatusAutomationScenario.Run();
                 return (true, FloatingBottomStatusAutomationFactMeaning);
-            });
-            RunFact(
+            }, 2500);
+            Register(
                 DisabledStateUnifiedFactName,
                 DisabledStateUnifiedFactMeaning,
                 () => DisabledStateScenario.Run(
                     theme,
-                    DisabledStateUnifiedFactMeaning));
-            RunFact(
+                    DisabledStateUnifiedFactMeaning), 3000);
+            Register(
                 MainAlignmentAndNoteRowsFactName,
                 MainAlignmentAndNoteRowsFactMeaning,
                 () => MainWindowAlignmentAndPolishScenario.RunCommandBarHeaderAndNoteRows(
-                    MainAlignmentAndNoteRowsFactMeaning));
-            RunFact(
+                    MainAlignmentAndNoteRowsFactMeaning), 2500);
+            Register(
                 MainWorkspaceSlidingPillFactName,
                 MainWorkspaceSlidingPillFactMeaning,
                 () => MainWindowAlignmentAndPolishScenario.RunWorkspaceSlidingPill(
                     theme,
-                    MainWorkspaceSlidingPillFactMeaning));
-            RunFact(
+                    MainWorkspaceSlidingPillFactMeaning), 3000);
+            Register(
                 MainNotesSlidingPillGeometryFactName,
                 MainNotesSlidingPillGeometryFactMeaning,
                 () => MainWindowAlignmentAndPolishScenario.RunNotesSlidingPillGeometry(
                     theme,
-                    MainNotesSlidingPillGeometryFactMeaning));
-            RunFact(
+                    MainNotesSlidingPillGeometryFactMeaning), 3000);
+            Register(
                 MainNotesSlidingPillDynamicFactName,
                 MainNotesSlidingPillDynamicFactMeaning,
                 () => MainWindowAlignmentAndPolishScenario.RunNotesSlidingPillDynamicCounts(
                     theme,
-                    MainNotesSlidingPillDynamicFactMeaning));
-            RunFact(
+                    MainNotesSlidingPillDynamicFactMeaning), 10000);
+            Register(
                 MainEmptyAndHighContrastRibbonFactName,
                 MainEmptyAndHighContrastRibbonFactMeaning,
                 () => MainWindowAlignmentAndPolishScenario.RunEmptyStateAndHighContrastRibbon(
                     theme,
-                    MainEmptyAndHighContrastRibbonFactMeaning));
-            RunFact(FloatingWorkdayCompletionFactName, FloatingWorkdayCompletionFactMeaning, () =>
+                    MainEmptyAndHighContrastRibbonFactMeaning), 2500);
+            Register(FloatingWorkdayCompletionFactName, FloatingWorkdayCompletionFactMeaning, () =>
             {
                 FloatingWorkdayCompletionScenario.Run();
                 return (true, FloatingWorkdayCompletionFactMeaning);
-            });
-            RunFact(
+            }, 3000);
+            Register(
                 RuleEditorFixedIntervalNumericFactName,
                 RuleEditorFixedIntervalNumericFactMeaning,
                 () => ReminderRulesFixedIntervalScenario.RunFixedIntervalNumericInput(
-                    RuleEditorFixedIntervalNumericFactMeaning));
-            RunFact(
+                    RuleEditorFixedIntervalNumericFactMeaning), 1500);
+            Register(
                 RuleEditorFixedIntervalVisualFactName,
                 RuleEditorFixedIntervalVisualFactMeaning,
                 () => ReminderRulesFixedIntervalScenario.RunFixedIntervalVisualAndIsolation(
-                    RuleEditorFixedIntervalVisualFactMeaning));
-            RunFact(
+                    RuleEditorFixedIntervalVisualFactMeaning), 2000);
+            Register(
                 OverlaySurfaceBordersFactName,
                 OverlaySurfaceBordersFactMeaning,
                 () => OverlayBorderAndFilterMatchModeScenario.RunOverlayBordersAndContrast(
                     theme,
-                    OverlaySurfaceBordersFactMeaning));
-            RunFact(
+                    OverlaySurfaceBordersFactMeaning), 7600);
+            Register(
                 FilterMatchModeAndFocusFactName,
                 FilterMatchModeAndFocusFactMeaning,
                 () => OverlayBorderAndFilterMatchModeScenario.RunFilterMatchModeAndFocusLifecycle(
                     theme,
-                    FilterMatchModeAndFocusFactMeaning));
-            RunFact(
+                    FilterMatchModeAndFocusFactMeaning), 8900);
+            Register(
                 DatePickerSingleBoxGeometryFactName,
                 DatePickerSingleBoxGeometryFactMeaning,
                 () => DatePickerSingleBoxScenario.RunGeometryAndFocus(
                     theme,
-                    DatePickerSingleBoxGeometryFactMeaning));
-            RunFact(
+                    DatePickerSingleBoxGeometryFactMeaning), 2000);
+            Register(
                 DatePickerSingleBoxInteractionFactName,
                 DatePickerSingleBoxInteractionFactMeaning,
                 () => DatePickerSingleBoxScenario.RunInteractionAndLongestDateFit(
                     theme,
-                    DatePickerSingleBoxInteractionFactMeaning));
-            RunFact(
+                    DatePickerSingleBoxInteractionFactMeaning), 2500);
+            Register(
                 MainNoteSearchCoalesceFactName,
                 MainNoteSearchCoalesceFactMeaning,
                 () => MainWindowRefreshScenario.RunNoteSearchAndTagControls(
-                    MainNoteSearchCoalesceFactMeaning));
-            RunFact(
+                    MainNoteSearchCoalesceFactMeaning), 2000, timingSensitive: true);
+            Register(
                 MainHiddenDeferRefreshFactName,
                 MainHiddenDeferRefreshFactMeaning,
                 () => MainWindowRefreshScenario.RunHiddenDeferAndFirstFrameRefresh(
-                    MainHiddenDeferRefreshFactMeaning));
-            RunFact(
+                    MainHiddenDeferRefreshFactMeaning), 2000);
+            Register(
                 SpacingTokensWiredFactName,
                 SpacingTokensWiredFactMeaning,
-                () => SpacingTokenWiringScenario.Run(SpacingTokensWiredFactMeaning));
-            RunFact(
+                () => SpacingTokenWiringScenario.Run(SpacingTokensWiredFactMeaning), 1500);
+            Register(
                 TagManagerAutoSaveFactName,
                 TagManagerAutoSaveFactMeaning,
                 () => TagManagerAutoSaveScenario.RunAutoSaveOnEnterAndBlur(
-                    TagManagerAutoSaveFactMeaning));
-            RunFact(
+                    TagManagerAutoSaveFactMeaning), 2000);
+            Register(
                 TagManagerErrorsEscDeleteFactName,
                 TagManagerErrorsEscDeleteFactMeaning,
                 () => TagManagerAutoSaveScenario.RunErrorsEscDiscardAndDelete(
-                    TagManagerErrorsEscDeleteFactMeaning));
-            RunFact(
+                    TagManagerErrorsEscDeleteFactMeaning), 2000);
+            Register(
                 FloatingNoteOverflowNativeAndLazyFactName,
                 FloatingNoteOverflowNativeAndLazyFactMeaning,
                 () => FloatingNoteOverflowMenuScenario.RunNativeAndLazy(
                     theme,
-                    FloatingNoteOverflowNativeAndLazyFactMeaning));
-            RunFact(
+                    FloatingNoteOverflowNativeAndLazyFactMeaning), 2000);
+            Register(
                 FloatingNoteOverflowInteractionsAndMotionFactName,
                 FloatingNoteOverflowInteractionsAndMotionFactMeaning,
                 () => FloatingNoteOverflowMenuScenario.RunInteractionsAndMotion(
                     theme,
-                    FloatingNoteOverflowInteractionsAndMotionFactMeaning));
-            RunFact(
+                    FloatingNoteOverflowInteractionsAndMotionFactMeaning), 14200, timingSensitive: true);
+            Register(
                 CountdownDeadlineTimeTypingFactName,
                 CountdownDeadlineTimeTypingFactMeaning,
                 () => CountdownDeadlineTimeInputScenario.RunTypingAndStepping(
-                    CountdownDeadlineTimeTypingFactMeaning));
-            RunFact(
+                    CountdownDeadlineTimeTypingFactMeaning), 2000);
+            Register(
                 CountdownDeadlineTimeValidationFactName,
                 CountdownDeadlineTimeValidationFactMeaning,
                 () => CountdownDeadlineTimeInputScenario.RunValidationAndAccessibility(
-                    CountdownDeadlineTimeValidationFactMeaning));
-            RunFact(
+                    CountdownDeadlineTimeValidationFactMeaning), 2000);
+            Register(
                 RuleEditorRepeatAndLeadNumericFactName,
                 RuleEditorRepeatAndLeadNumericFactMeaning,
                 () => ExtendedNumericInputsScenario.RunRuleEditorRepeatAndLeadInputs(
-                    RuleEditorRepeatAndLeadNumericFactMeaning));
-            RunFact(
+                    RuleEditorRepeatAndLeadNumericFactMeaning), 1500);
+            Register(
                 MonthlySalaryDecimalAndDownstreamFactName,
                 MonthlySalaryDecimalAndDownstreamFactMeaning,
                 () => ExtendedNumericInputsScenario.RunMonthlySalaryDecimalInputAndDownstream(
-                    MonthlySalaryDecimalAndDownstreamFactMeaning));
-            RunFact(
+                    MonthlySalaryDecimalAndDownstreamFactMeaning), 2000);
+            Register(
                 RuleEditorTimeInputFactName,
                 RuleEditorTimeInputFactMeaning,
                 () => TimeInputSpreadScenario.RunRuleEditorTimeInput(
-                    RuleEditorTimeInputFactMeaning));
-            RunFact(
+                    RuleEditorTimeInputFactMeaning), 1500);
+            Register(
                 ReminderCenterCustomSnoozeTimeInputFactName,
                 ReminderCenterCustomSnoozeTimeInputFactMeaning,
                 () => TimeInputSpreadScenario.RunReminderCenterCustomSnoozeTimeInput(
-                    ReminderCenterCustomSnoozeTimeInputFactMeaning));
-            RunFact(
+                    ReminderCenterCustomSnoozeTimeInputFactMeaning), 1500);
+            Register(
                 MainWorkHoursTimeInputFactName,
                 MainWorkHoursTimeInputFactMeaning,
                 () => TimeInputSpreadScenario.RunWorkHoursTimeInput(
-                    MainWorkHoursTimeInputFactMeaning));
-            RunFact(
+                    MainWorkHoursTimeInputFactMeaning), 1500);
+            Register(
                 SharedIconGeometriesFactName,
                 SharedIconGeometriesFactMeaning,
                 () => IconGeometryAndVectorIconsScenario.RunSharedGeometries(
-                    SharedIconGeometriesFactMeaning));
-            RunFact(
+                    SharedIconGeometriesFactMeaning), 1000);
+            Register(
                 VectorizedTextGlyphIconsFactName,
                 VectorizedTextGlyphIconsFactMeaning,
                 () => IconGeometryAndVectorIconsScenario.RunVectorizedTextGlyphIcons(
-                    VectorizedTextGlyphIconsFactMeaning));
-            RunFact(
+                    VectorizedTextGlyphIconsFactMeaning), 2000);
+            Register(
                 MainAndFloatingFormErrorBordersFactName,
                 MainAndFloatingFormErrorBordersFactMeaning,
                 () => FormErrorBordersSpreadScenario.RunMainAndFloating(
-                    MainAndFloatingFormErrorBordersFactMeaning));
-            RunFact(
+                    MainAndFloatingFormErrorBordersFactMeaning), 7600);
+            Register(
                 SecondaryWindowsFormErrorBordersFactName,
                 SecondaryWindowsFormErrorBordersFactMeaning,
                 () => FormErrorBordersSpreadScenario.RunSecondaryWindows(
-                    SecondaryWindowsFormErrorBordersFactMeaning));
-            RunFact(
+                    SecondaryWindowsFormErrorBordersFactMeaning), 2500);
+            Register(
                 ViewModelSourceGeneratorsFactName,
                 ViewModelSourceGeneratorsFactMeaning,
                 () => ViewModelSourceGeneratorScenario.Run(
-                    ViewModelSourceGeneratorsFactMeaning));
-            RunFact(
+                    ViewModelSourceGeneratorsFactMeaning), 800);
+            Register(
                 FloatingNoteBodyWidthOptionBGeometryFactName,
                 FloatingNoteBodyWidthOptionBGeometryFactMeaning,
                 () => FloatingNoteBodyWidthOptionBScenario.RunGeometryAndDateStrip(
-                    FloatingNoteBodyWidthOptionBGeometryFactMeaning));
-            RunFact(
+                    FloatingNoteBodyWidthOptionBGeometryFactMeaning), 2000);
+            Register(
                 FloatingNoteBodyWidthOptionBScrollSearchFactName,
                 FloatingNoteBodyWidthOptionBScrollSearchFactMeaning,
                 () => FloatingNoteBodyWidthOptionBScenario.RunScrollSearchTagsAndSticky(
-                    FloatingNoteBodyWidthOptionBScrollSearchFactMeaning));
-            RunFact(
+                    FloatingNoteBodyWidthOptionBScrollSearchFactMeaning), 3000);
+            Register(
                 FloatingVectorCardSurfacesFactName,
                 FloatingVectorCardSurfacesFactMeaning,
-                () => FloatingVectorCardSurfaceScenario.Run(FloatingVectorCardSurfacesFactMeaning));
-            RunFact(
+                () => FloatingVectorCardSurfaceScenario.Run(FloatingVectorCardSurfacesFactMeaning), 2000);
+            Register(
                 ThemeLayeredControlSurfacesFactName,
                 ThemeLayeredControlSurfacesFactMeaning,
                 () => ThemeLayeredControlSurfaceScenario.Run(
                     theme,
-                    ThemeLayeredControlSurfacesFactMeaning));
-            RunFact(
+                    ThemeLayeredControlSurfacesFactMeaning), 3500);
+            Register(
                 FormControlSurfaceAlignmentFactName,
                 FormControlSurfaceAlignmentFactMeaning,
-                () => ControlBoxModelScenario.RunFormAlignment(FormControlSurfaceAlignmentFactMeaning));
-            RunFact(
+                () => ControlBoxModelScenario.RunFormAlignment(FormControlSurfaceAlignmentFactMeaning), 2000);
+            Register(
                 TextBoxSinglePaddingFactName,
                 TextBoxSinglePaddingFactMeaning,
-                () => ControlBoxModelScenario.RunTextPadding(theme, TextBoxSinglePaddingFactMeaning));
-            RunFact(MotionFoundationFactName, MotionFoundationFactMeaning, () =>
+                () => ControlBoxModelScenario.RunTextPadding(theme, TextBoxSinglePaddingFactMeaning), 2000);
+            Register(MotionFoundationFactName, MotionFoundationFactMeaning, () =>
             {
                 var passed = MotionFoundationScenario.Run(theme);
                 return (passed, MotionFoundationFactMeaning);
-            });
-            RunFact(
+            }, 3500, timingSensitive: true);
+            Register(
                 MainWindowIssue362PolishFactName,
                 MainWindowIssue362PolishFactMeaning,
-                () => MainWindowIssue362PolishScenario.Run(theme, MainWindowIssue362PolishFactMeaning));
-            RunFact(
+                () => MainWindowIssue362PolishScenario.Run(theme, MainWindowIssue362PolishFactMeaning), 11900, timingSensitive: true);
+            Register(
                 MainWindowIssue363PolishFactName,
                 MainWindowIssue363PolishFactMeaning,
-                () => MainWindowIssue363PolishScenario.Run(theme, MainWindowIssue363PolishFactMeaning));
-            RunFact(
+                () => MainWindowIssue363PolishScenario.Run(theme, MainWindowIssue363PolishFactMeaning), 4500, timingSensitive: true);
+            Register(
                 MainWindowIssue364PolishFactName,
                 MainWindowIssue364PolishFactMeaning,
-                () => MainWindowIssue364PolishScenario.Run(theme, MainWindowIssue364PolishFactMeaning));
-            RunFact(
-                Issue365ScrollContextFactName,
-                Issue365ScrollContextFactMeaning,
-                () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning));
-            RunFact(DuskFactName, DuskFactMeaning, () => FloatingDuskScenario.Run(theme));
-            RunFact(
+                () => MainWindowIssue364PolishScenario.Run(theme, MainWindowIssue364PolishFactMeaning), 29900, timingSensitive: true);
+            if (shardTotal > 1)
+            {
+                Register(
+                    Issue365ScrollContextFactName + "#0",
+                    Issue365ScrollContextFactMeaning + "（双窗分片）",
+                    () => Issue365ScrollContextScenario.RunDualWindowPart(Issue365ScrollContextFactMeaning), 47700, sleepHeavy: true);
+                Register(
+                    Issue365ScrollContextFactName + "#1",
+                    Issue365ScrollContextFactMeaning + "（次级与虚拟列表分片）",
+                    () => Issue365ScrollContextScenario.RunSecondaryAndVirtualizedPart(Issue365ScrollContextFactMeaning), 20000, sleepHeavy: true);
+            }
+            else
+            {
+                Register(
+                    Issue365ScrollContextFactName,
+                    Issue365ScrollContextFactMeaning,
+                    () => Issue365ScrollContextScenario.Run(Issue365ScrollContextFactMeaning), 67700, sleepHeavy: true);
+            }
+
+            Register(DuskFactName, DuskFactMeaning, () => FloatingDuskScenario.Run(theme), 38400, timingSensitive: true);
+            Register(
                 Issue366CountdownClosureFactName,
                 Issue366CountdownClosureFactMeaning,
-                () => FloatingIssue366CountdownScenario.Run(Issue366CountdownClosureFactMeaning));
-            RunFact(
+                () => FloatingIssue366CountdownScenario.Run(Issue366CountdownClosureFactMeaning), 4000);
+            Register(
                 CrossWindowVisualParityScenario.FactName,
                 CrossWindowVisualParityScenario.FactMeaning,
-                () => CrossWindowVisualParityScenario.Run(theme));
-            RunFact(
+                () => CrossWindowVisualParityScenario.Run(theme), 4500);
+            Register(
                 CrossDpiScreenReaderAndHighContrastScenario.FactName,
                 CrossDpiScreenReaderAndHighContrastScenario.FactMeaning,
-                () => CrossDpiScreenReaderAndHighContrastScenario.Run(theme));
-            RunFact(
+                () => CrossDpiScreenReaderAndHighContrastScenario.Run(theme), 20100);
+            Register(
                 MotionInterruptionReducedMotionAndIdleGateScenario.FactName,
                 MotionInterruptionReducedMotionAndIdleGateScenario.FactMeaning,
-                () => MotionInterruptionReducedMotionAndIdleGateScenario.Run(theme));
-            RunFact(
+                () => MotionInterruptionReducedMotionAndIdleGateScenario.Run(theme), 15900, timingSensitive: true);
+            Register(
                 ColorEmojiRenderingScenario.FactName,
                 ColorEmojiRenderingScenario.FactMeaning,
-                () => ColorEmojiRenderingScenario.Run(theme));
+                () => ColorEmojiRenderingScenario.Run(theme), 4000);
+
+            var selected = SelectShardFacts(registered, shardIndex, shardTotal);
+            foreach (var entry in selected)
+            {
+                facts[entry.Name] = false;
+            }
+
+            foreach (var entry in selected)
+            {
+                ExecuteFact(entry);
+            }
         }
         catch (Exception exception)
         {
@@ -855,6 +1219,6 @@ internal static class Program
             Console.Error.WriteLine(failure);
         }
 
-        return facts.Values.All(passed => passed) ? 0 : 1;
+        return facts.Count > 0 && facts.Values.All(passed => passed) ? 0 : 1;
     }
 }

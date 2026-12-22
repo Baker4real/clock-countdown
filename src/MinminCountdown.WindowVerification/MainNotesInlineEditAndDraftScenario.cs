@@ -948,6 +948,7 @@ internal static class MainNotesInlineEditAndDraftScenario
 
     private static void CaptureAtDpi(FrameworkElement root, string directory, string id, double dpi)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var scale = dpi / 96.0;
         var pixelWidth = Math.Max(1, (int)Math.Round(root.ActualWidth * scale));
         var pixelHeight = Math.Max(1, (int)Math.Round(root.ActualHeight * scale));

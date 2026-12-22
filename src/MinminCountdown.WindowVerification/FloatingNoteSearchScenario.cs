@@ -879,10 +879,13 @@ internal static class FloatingNoteSearchScenario
             bitmap.Render(root);
             bitmap.Freeze();
             Directory.CreateDirectory(folder);
-            using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.Create, FileAccess.Write);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            encoder.Save(file);
+            if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+            {
+                using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.Create, FileAccess.Write);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                encoder.Save(file);
+            }
             return bitmap;
         }
         finally

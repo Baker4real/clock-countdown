@@ -32,7 +32,14 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Countdown.Deployer.psm1') -Force
+$deployerModulePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.Deployer.psm1'))
+$loadedDeployerModules = @(Get-Module -Name 'Countdown.Deployer')
+$deployerAlreadyActive = $loadedDeployerModules.Count -eq 1 -and
+    -not [string]::IsNullOrWhiteSpace($loadedDeployerModules[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($loadedDeployerModules[0].Path), $deployerModulePath, [System.StringComparison]::OrdinalIgnoreCase)
+if (-not $deployerAlreadyActive) {
+    Import-Module -Name $deployerModulePath -Force
+}
 
 if ($null -eq $Port) { $Port = New-CountdownDeployerHostPorts }
 $arguments = @{

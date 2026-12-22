@@ -56,34 +56,8 @@ internal static class ApplicationValidation
                 return ValidationReport.CreatePersistenceFailureFixture(persistenceWorkspace);
             }
 
-            if (!options.NightMigrationOnly && !options.ExerciseNoteAdd)
-            {
-                if (!ValidationExercises.RunSettingsRecoveryWindowBehavior())
-                {
-                    throw new InvalidOperationException("设置恢复窗口或失败呈现路由验证失败。");
-                }
-
-                if (!ValidationExercises.RunInstanceActivationFailurePromptBehavior())
-                {
-                    throw new InvalidOperationException("实例激活失败提示窗口验证失败。");
-                }
-
-                if (!ValidationExercises.RunInstanceActivationStateEqualityBehavior())
-                {
-                    throw new InvalidOperationException("实例激活状态相等性验证失败。");
-                }
-
-                if (!ValidationExercises.RunLazyManagerLifecycleBehavior())
-                {
-                    throw new InvalidOperationException("懒加载管理窗口生命周期验证失败。");
-                }
-
-                if (!ValidationExercises.RunMainDecorationOnDemandDecodeBehavior())
-                {
-                    throw new InvalidOperationException("管理窗口装饰图按需与按显示尺寸解码验证失败（#231）。");
-                }
-            }
-
+            // 独立启动/生命周期校验（设置恢复窗、实例激活失败提示、状态相等性、懒加载管理窗、装饰按需解码）
+            // 已并入 ValidationReport.Create 的并发静态批次并保留完全相同的 fail-closed 异常语义。
             var desktopWorkspace = DesktopWorkspace.Load(settingsPath);
             using var theme = new ApplicationTheme(resources);
             theme.Apply();

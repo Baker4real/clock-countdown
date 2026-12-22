@@ -133,7 +133,7 @@ internal static partial class FloatingDuskScenario
 
         VerifyPersonalReading(window, deadline, "1 天 00 小时 00 分钟 00 秒", "1 天 00 时 00 分 00 秒", 46);
         Cross(deadline, "0 天 23 小时 59 分钟 59 秒", "23 时 59 分 59 秒", 62);
-        Capture(window.TaskWrap, folder, "personal-zero-days");
+        CaptureEvidence(window.TaskWrap, folder, "personal-zero-days");
         foreach (var precision in new[] { "Day", "Hour", "Minute", "Second" })
         {
             save(new SavePreferencesChange(precision, preferences.MonthlySalary, preferences.WorkStart, preferences.WorkEnd));
@@ -151,7 +151,7 @@ internal static partial class FloatingDuskScenario
                 case "Minute": VerifyPersonalReading(window, deadline, "0 天 23 小时 59 分钟", "23 时 59 分"); break;
                 case "Second": VerifyPersonalReading(window, deadline, "0 天 23 小时 59 分钟 59 秒", "23 时 59 分 59 秒", 62); break;
             }
-            Capture(window.TaskWrap, folder, $"personal-precision-{precision}");
+            CaptureEvidence(window.TaskWrap, folder, $"personal-precision-{precision}");
         }
 
         at(start);
@@ -159,15 +159,15 @@ internal static partial class FloatingDuskScenario
         VerifyPersonalOrder(window, LongTarget);
         var four = VerifyPersonalReading(window, "4 月 22 日 18:00", "1000 天 00 小时 00 分钟 00 秒", "1000 天 00 时 00 分 00 秒");
         var fourDigitWidth = VisualDescendants<TextBlock>(four).First().ActualWidth;
-        Capture(window.TaskWrap, folder, "personal-1000");
+        CaptureEvidence(window.TaskWrap, folder, "personal-1000");
         Cross("4 月 22 日 18:00", "999 天 23 小时 59 分钟 59 秒", "999 天 23 时 59 分 59 秒", null);
-        Capture(window.TaskWrap, folder, "personal-999");
+        CaptureEvidence(window.TaskWrap, folder, "personal-999");
         at(start);
         save(new SaveCountdownChange("tide", LongTarget, start.AddDays(2_000_000), []));
         var extreme = VerifyPersonalReading(window, "5 月 21 日 18:00", "2000000 天 00 小时 00 分钟 00 秒", "2000000 天 00 时 00 分 00 秒");
         var days = VisualDescendants<TextBlock>(extreme).First();
         Require(days.ActualWidth > fourDigitWidth, "极长天数未给首列让出宽度");
-        Capture(window.TaskWrap, folder, "personal-2000000");
+        CaptureEvidence(window.TaskWrap, folder, "personal-2000000");
         var column = (Border)days.Parent;
         var width = column.Width;
         try

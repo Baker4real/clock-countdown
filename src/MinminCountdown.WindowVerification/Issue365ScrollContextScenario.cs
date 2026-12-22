@@ -17,8 +17,23 @@ internal static class Issue365ScrollContextScenario
 
     internal static (bool Passed, string Explanation) Run(string meaning)
     {
+        var dual = RunDualWindowPart(meaning);
+        var secondary = RunSecondaryAndVirtualizedPart(meaning);
+        if (dual.Passed && secondary.Passed)
+        {
+            return dual;
+        }
+
+        var parts = new List<string>();
+        if (!dual.Passed) parts.Add(dual.Explanation);
+        if (!secondary.Passed) parts.Add(secondary.Explanation);
+        return (false, string.Join(" | ", parts));
+    }
+
+    internal static (bool Passed, string Explanation) RunDualWindowPart(string meaning)
+    {
         var failures = new List<string>();
-        var evidenceDirectory = CreateEvidenceDirectory();
+        var evidenceDirectory = CreateEvidenceDirectory("dual");
         try
         {
             using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
@@ -61,6 +76,43 @@ internal static class Issue365ScrollContextScenario
             : (false, $"{meaning}；{string.Join(" | ", failures)}{evidence}");
     }
 
+    internal static (bool Passed, string Explanation) RunSecondaryAndVirtualizedPart(string meaning)
+    {
+        var failures = new List<string>();
+        var evidenceDirectory = CreateEvidenceDirectory("secondary");
+        try
+        {
+            using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
+                new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
+            VerifyReminderCenter(evidenceDirectory, failures);
+            VerifyRulesEditor(evidenceDirectory, failures);
+            VerifyVirtualizedSharedHint(evidenceDirectory, failures);
+        }
+        catch (Exception exception)
+        {
+            failures.Add($"#365 次级与虚拟列表场景异常：{exception}");
+        }
+
+        foreach (var failure in failures)
+        {
+            Console.Error.WriteLine($"ISSUE365_FAILURE: {failure}");
+        }
+
+        var evidence = evidenceDirectory is null ? string.Empty : $"；实拍={evidenceDirectory}";
+        return failures.Count == 0
+            ? (true, meaning + evidence)
+            : (false, $"{meaning}；{string.Join(" | ", failures)}{evidence}");
+    }
+
+    private static void ApplyNoPump(DesktopWorkspace workspace, DesktopWorkspaceChange change)
+    {
+        var result = workspace.Apply(change);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"#365 探针写入失败：{result.Error}");
+        }
+    }
+
     private static void VerifySharedDualWindows(
         DualWindowValidationFixture fixture,
         IReadOnlyList<string> noteIds,
@@ -85,8 +137,8 @@ internal static class Issue365ScrollContextScenario
         for (var index = 0; index < 30; index++)
         {
             var name = $"共享滚动倒计时 {index:00}";
-            Apply(workspace, new SaveCountdownChange(
-                null, name, workspace.Snapshot.UtcNow.AddDays(index + 1), [], []), main.Dispatcher);
+            ApplyNoPump(workspace, new SaveCountdownChange(
+                null, name, workspace.Snapshot.UtcNow.AddDays(index + 1), [], []));
             countdownIds.Add(workspace.Snapshot.Settings.Countdowns.Single(record => record.Name == name).Id);
         }
 
@@ -118,12 +170,9 @@ internal static class Issue365ScrollContextScenario
 
         foreach (var id in countdownIds)
         {
-            Apply(workspace, new DeleteCountdownChange(id), main.Dispatcher);
+            ApplyNoPump(workspace, new DeleteCountdownChange(id));
         }
-        foreach (var id in noteIds)
-        {
-            Apply(workspace, new DeleteNoteChange(id), main.Dispatcher);
-        }
+        ApplyNoPump(workspace, new DeleteNotesChange(noteIds));
 
         main.ShowWorkspace(WorkspaceKind.Countdowns);
         floating.ShowWorkspace(WorkspaceKind.Countdowns);
@@ -154,10 +203,6 @@ internal static class Issue365ScrollContextScenario
             draft.Clear();
             floating.CollapseQuickAddForValidation();
         }
-
-        VerifyReminderCenter(evidenceDirectory, failures);
-        VerifyRulesEditor(evidenceDirectory, failures);
-        VerifyVirtualizedSharedHint(evidenceDirectory, failures);
     }
 
     private static void VerifyReminderCenter(string? evidenceDirectory, ICollection<string> failures)
@@ -516,10 +561,11 @@ internal static class Issue365ScrollContextScenario
             var text = $"第 {index + 1:00} 张长便签：滚动时只允许正文在日期条下方渐隐，日期条上方的九 DIP 顶距、圆角缝与护板覆盖区不得漏出半行字。" +
                        "继续补充正文以形成多行真实像素，并在中段和底端核对日期印记仍然清晰。";
             var date = workspace.Snapshot.BeijingNow.Date.AddDays(16 - index);
-            Apply(workspace, new SaveNoteChange(null, text, date, false, [], []), floating.Dispatcher);
+            ApplyNoPump(workspace, new SaveNoteChange(null, text, date, false, [], []));
             ids.Add(workspace.Snapshot.Settings.Notes.Single(note => note.Text == text).Id);
         }
 
+        WindowValidationInput.Pump(floating.Dispatcher);
         return ids.ToArray();
     }
 
@@ -663,12 +709,21 @@ internal static class Issue365ScrollContextScenario
         var top = Math.Clamp((int)Math.Floor(region.Top * dpi.DpiScaleY), 0, actual.PixelHeight - 1);
         var right = Math.Clamp((int)Math.Ceiling(region.Right * dpi.DpiScaleX), left + 1, actual.PixelWidth);
         var bottom = Math.Clamp((int)Math.Ceiling(region.Bottom * dpi.DpiScaleY), top + 1, actual.PixelHeight);
+        var width = right - left;
+        var height = bottom - top;
+        var stride = width * 4;
+        var actualBytes = new byte[stride * height];
+        var refBytes = new byte[stride * height];
+        var pixelRect = new Int32Rect(left, top, width, height);
+        actual.CopyPixels(pixelRect, actualBytes, stride, 0);
+        reference.CopyPixels(pixelRect, refBytes, stride, 0);
         var count = 0;
-        for (var y = top; y < bottom; y++)
-        for (var x = left; x < right; x++)
+        for (var i = 0; i < actualBytes.Length; i += 4)
         {
-            var point = new Point(x / dpi.DpiScaleX, y / dpi.DpiScaleY);
-            if (!ColorNear(ReadPixel(actual, root, point), ReadPixel(reference, root, point), tolerance))
+            if (Math.Abs(actualBytes[i] - refBytes[i]) > tolerance ||
+                Math.Abs(actualBytes[i + 1] - refBytes[i + 1]) > tolerance ||
+                Math.Abs(actualBytes[i + 2] - refBytes[i + 2]) > tolerance ||
+                Math.Abs(actualBytes[i + 3] - refBytes[i + 3]) > tolerance)
             {
                 count++;
             }
@@ -689,16 +744,24 @@ internal static class Issue365ScrollContextScenario
         var top = Math.Clamp((int)Math.Floor(region.Top * dpi.DpiScaleY), 0, actual.PixelHeight - 1);
         var right = Math.Clamp((int)Math.Ceiling(region.Right * dpi.DpiScaleX), left + 1, actual.PixelWidth);
         var bottom = Math.Clamp((int)Math.Ceiling(region.Bottom * dpi.DpiScaleY), top + 1, actual.PixelHeight);
+        var width = right - left;
+        var height = bottom - top;
+        var stride = width * 4;
+        var actualBytes = new byte[stride * height];
+        var refBytes = new byte[stride * height];
+        var pixelRect = new Int32Rect(left, top, width, height);
+        actual.CopyPixels(pixelRect, actualBytes, stride, 0);
+        reference.CopyPixels(pixelRect, refBytes, stride, 0);
         var samples = new List<string>();
-        for (var y = top; y < bottom; y++)
-        for (var x = left; x < right; x++)
+        for (var row = 0; row < height && samples.Count < 8; row++)
+        for (var col = 0; col < width && samples.Count < 8; col++)
         {
-            var point = new Point(x / dpi.DpiScaleX, y / dpi.DpiScaleY);
-            var before = ReadPixel(actual, root, point);
-            var after = ReadPixel(reference, root, point);
-            if (!ColorNear(before, after, tolerance) && samples.Count < 8)
+            var idx = row * stride + col * 4;
+            var before = Color.FromArgb(actualBytes[idx + 3], actualBytes[idx + 2], actualBytes[idx + 1], actualBytes[idx]);
+            var after = Color.FromArgb(refBytes[idx + 3], refBytes[idx + 2], refBytes[idx + 1], refBytes[idx]);
+            if (!ColorNear(before, after, tolerance))
             {
-                samples.Add($"({point.X:0.##},{point.Y:0.##}) {before}->{after}");
+                samples.Add($"({(left + col) / dpi.DpiScaleX:0.##},{(top + row) / dpi.DpiScaleY:0.##}) {before}->{after}");
             }
         }
 
@@ -732,8 +795,13 @@ internal static class Issue365ScrollContextScenario
         encoder.Save(stream);
     }
 
-    private static string? CreateEvidenceDirectory()
+    private static string? CreateEvidenceDirectory(string suffix)
     {
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
+
         var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
         if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot))
         {
@@ -744,7 +812,7 @@ internal static class Issue365ScrollContextScenario
             Path.GetFullPath(sourceRoot),
             "logs",
             "ui-captures",
-            $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-issue365-scroll-context");
+            $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-p{Environment.ProcessId}-issue365-scroll-context-{suffix}");
         Directory.CreateDirectory(directory);
         return directory;
     }

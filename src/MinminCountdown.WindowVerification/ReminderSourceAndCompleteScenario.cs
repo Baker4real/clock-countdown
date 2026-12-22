@@ -1100,6 +1100,7 @@ internal static class ReminderSourceAndCompleteScenario
         string name,
         ICollection<string> failures)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         const double dpi = 144.0;
         const double scale = dpi / 96.0;
         root.UpdateLayout();

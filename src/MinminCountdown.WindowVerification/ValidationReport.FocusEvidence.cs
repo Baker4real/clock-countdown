@@ -22,8 +22,8 @@ internal static partial class ValidationReport
     // 并在报告里记下原因，不影响其余断言。
     private static MainFocusEvidenceResult CaptureMainFocusEvidence(string assetRoot, string referenceCapturePath)
     {
-        // 发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
-        if (string.IsNullOrEmpty(referenceCapturePath))
+        // 非门禁辅助实拍按需开启；发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
+        if (!ShouldCaptureAuxiliaryEvidence() || string.IsNullOrEmpty(referenceCapturePath))
         {
             return new MainFocusEvidenceResult(string.Empty, string.Empty);
         }
@@ -133,8 +133,8 @@ internal static partial class ValidationReport
     // 不影响其余断言。
     private static CountdownRowEvidenceResult CaptureCountdownRowStateEvidence(string assetRoot, string referenceCapturePath)
     {
-        // 发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
-        if (string.IsNullOrEmpty(referenceCapturePath))
+        // 非门禁辅助实拍按需开启；发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
+        if (!ShouldCaptureAuxiliaryEvidence() || string.IsNullOrEmpty(referenceCapturePath))
         {
             return new CountdownRowEvidenceResult(string.Empty, string.Empty);
         }
@@ -234,8 +234,8 @@ internal static partial class ValidationReport
     // 编辑按钮的真实焦点，其余清掉焦点。失败只写 note-rows.error.txt，并在报告里记下原因，不影响其余断言。
     private static NoteRowEvidenceResult CaptureNoteRowStateEvidence(string assetRoot, string referenceCapturePath)
     {
-        // 发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
-        if (string.IsNullOrEmpty(referenceCapturePath))
+        // 非门禁辅助实拍按需开启；发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
+        if (!ShouldCaptureAuxiliaryEvidence() || string.IsNullOrEmpty(referenceCapturePath))
         {
             return new NoteRowEvidenceResult(string.Empty, string.Empty);
         }
@@ -367,8 +367,8 @@ internal static partial class ValidationReport
     // SurfaceEvidenceError，其余帧照常落盘；圆角结论以 SharedSurfaceRadii 探针为准，截图供人工核对层级、边界与焦点。
     private static SurfaceEvidenceResult CaptureSurfaceStateEvidence(string assetRoot, string referenceCapturePath)
     {
-        // 发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
-        if (string.IsNullOrEmpty(referenceCapturePath))
+        // 非门禁辅助实拍按需开启；发布包模式不写实拍证据，参考帧路径为空，这里同样不请求。
+        if (!ShouldCaptureAuxiliaryEvidence() || string.IsNullOrEmpty(referenceCapturePath))
         {
             return new SurfaceEvidenceResult(string.Empty, string.Empty);
         }

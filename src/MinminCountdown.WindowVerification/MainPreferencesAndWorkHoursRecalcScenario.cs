@@ -1190,6 +1190,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         double dpi,
         Action<bool, string> check)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         var scale = dpi / 96.0;
         var widthDip = root.ActualWidth;
         var heightDip = root.ActualHeight;

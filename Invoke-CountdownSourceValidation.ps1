@@ -59,6 +59,13 @@ $validationExitCode = $null
 try {
     # 源码 runner 以工作目录为验证应用根；显式设为仓库根，
     # 发布 EXE 清单检查与设置防护都以它为准，不随调用方位置变化。
+    $previousPopupsDoneFile = $env:MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE
+    $propagatedSuitePopupsDoneFile = $false
+    if ([string]::IsNullOrWhiteSpace($previousPopupsDoneFile) -and
+        -not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_SV_POPUPS_DONE_FILE)) {
+        $env:MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE = $env:MINMIN_SUITE_SV_POPUPS_DONE_FILE
+        $propagatedSuitePopupsDoneFile = $true
+    }
     Push-Location -LiteralPath $PSScriptRoot
     try {
         $validationOutput = & $DotnetPath $applicationDll `
@@ -69,6 +76,13 @@ try {
     }
     finally {
         Pop-Location
+        if ($propagatedSuitePopupsDoneFile) {
+            if (-not [System.IO.File]::Exists($env:MINMIN_SUITE_SV_POPUPS_DONE_FILE)) {
+                try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_SV_POPUPS_DONE_FILE, 'exited') } catch { }
+            }
+            if ($null -eq $previousPopupsDoneFile) { Remove-Item Env:MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE -ErrorAction SilentlyContinue }
+            else { $env:MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE = $previousPopupsDoneFile }
+        }
     }
     if ($validationExitCode -ne 0) {
         throw "源码 validate-only 失败（exit=$validationExitCode）：$validationOutput"

@@ -308,6 +308,10 @@ internal static class FloatingIssue366CountdownScenario
 
     private static void Capture(FloatingWindow floating, string fileName)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return;
+        }
         var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
         if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot) ||
             floating.Content is not FrameworkElement root)

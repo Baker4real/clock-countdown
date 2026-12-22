@@ -60,7 +60,7 @@ internal static partial class FloatingDuskScenario
                     At(end.AddMilliseconds(offset));
                     Require(!Lighting() && !Arrived(), "到站前不得提前点灯或切换内容");
                 }
-                Capture(root, folder, "02-before");
+                CaptureEvidence(root, folder, "02-before");
                 var initialWindows = Application.Current.Windows.Count;
                 At(end);
                 Require(Arrived() && window.IncomeText == "辛苦啦，今晚好好休息。" &&
@@ -199,7 +199,7 @@ internal static partial class FloatingDuskScenario
                     At(end.AddDays(23));
                     Require(Arrived(), "减弱动画未直接交接到收尾");
                     Quiet("reduced first frame");
-                    Capture(root, folder, "02-reduced");
+                    CaptureEvidence(root, folder, "02-reduced");
                 });
                 return true;
             }, store: new SettingsStore(clock: clock));

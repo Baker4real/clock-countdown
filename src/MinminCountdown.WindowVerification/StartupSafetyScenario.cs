@@ -362,6 +362,7 @@ internal static class StartupSafetyScenario
 
     private static void Capture(Window window, string folder, string name)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         window.UpdateLayout();
         var root = (FrameworkElement)window.Content;
         var dpi = VisualTreeHelper.GetDpi(root);

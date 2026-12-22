@@ -2213,6 +2213,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
 
     private static void SaveElement144Dpi(FrameworkElement element, string folder, string name)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var widthDip = element.ActualWidth > 0 ? element.ActualWidth : element.RenderSize.Width;
         var heightDip = element.ActualHeight > 0 ? element.ActualHeight : element.RenderSize.Height;

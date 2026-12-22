@@ -206,42 +206,12 @@ try {
     $validationFixtures = [ordered]@{
         'Countdown.Core.Tests.ps1' = "'{`"Passed`":11,`"Failed`":0}'"
         'Countdown.CSharp.Tests.ps1' = @"
-if (-not ('SuiteEvidenceDesktopProbe' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class SuiteEvidenceDesktopProbe
-{
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr GetThreadDesktop(uint threadId);
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder info, int maxLength, out uint lengthNeeded);
-    public static string GetDesktopName()
-    {
-        IntPtr handle = GetThreadDesktop(GetCurrentThreadId());
-        if (handle == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("GetThreadDesktop failed");
-        }
-        StringBuilder builder = new StringBuilder(256);
-        uint lengthNeeded;
-        if (!GetUserObjectInformationW(handle, 2, builder, 256, out lengthNeeded))
-        {
-            throw new InvalidOperationException("GetUserObjectInformationW failed");
-        }
-        return builder.ToString();
-    }
-}
-'@
-}
+Import-Module (Join-Path '$PSScriptRoot' 'tools\Countdown.SuiteIsolation.psm1') -Force
 [System.IO.File]::AppendAllText(`$env:COUNTDOWN_VALIDATION_ORDER_PATH, 'csharp' + [Environment]::NewLine)
 [System.IO.File]::WriteAllText(
     (Join-Path '$validationTestRoot' 'csharp-isolation-evidence.txt'),
     ('allowUnisolated=' + [Environment]::GetEnvironmentVariable('MINMIN_SUITE_ALLOW_UNISOLATED') +
-        [Environment]::NewLine + 'desktop=' + [SuiteEvidenceDesktopProbe]::GetDesktopName()),
+        [Environment]::NewLine + 'desktop=' + (Get-SuiteThreadDesktopName)),
     [System.Text.UTF8Encoding]::new(`$false))
 '{`"Passed`":13,`"Failed`":0}'
 "@
@@ -264,9 +234,7 @@ public static class SuiteEvidenceDesktopProbe
     $fixtureDotnetSource = Join-Path $validationTestRoot 'fake-dotnet-source'
     $fixtureDotnetPublish = Join-Path $validationTestRoot 'fake-dotnet-publish'
     New-Item -ItemType Directory -Path $fixtureDotnetSource -Force | Out-Null
-    [System.IO.File]::WriteAllText(
-        (Join-Path $fixtureDotnetSource 'FakeDotnet.csproj'),
-        @"
+    $fakeDotnetCsproj = @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -275,11 +243,8 @@ public static class SuiteEvidenceDesktopProbe
     <UseAppHost>true</UseAppHost>
   </PropertyGroup>
 </Project>
-"@,
-        $utf8NoBom)
-    [System.IO.File]::WriteAllText(
-        (Join-Path $fixtureDotnetSource 'Program.cs'),
-        @"
+"@
+    $fakeDotnetProgram = @"
 using System;
 using System.IO;
 using System.Text.Json;
@@ -303,28 +268,22 @@ var record = new
 File.AppendAllText(recordPath, JsonSerializer.Serialize(record) + Environment.NewLine);
 File.AppendAllText(orderPath, "build" + Environment.NewLine);
 return Environment.GetEnvironmentVariable("COUNTDOWN_FAKE_DOTNET_FAIL") == "1" ? 73 : 0;
-"@,
-        $utf8NoBom)
+"@
+    [System.IO.File]::WriteAllText((Join-Path $fixtureDotnetSource 'FakeDotnet.csproj'), $fakeDotnetCsproj, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $fixtureDotnetSource 'Program.cs'), $fakeDotnetProgram, $utf8NoBom)
     $fixtureCompiler = if ($isCIEnvironment) {
         (Get-Command dotnet -ErrorAction Stop).Path
     } else {
         'D:\Codex\tools\dotnet\10.0\dotnet.exe'
     }
-    $fixtureCompilerOutput = & $fixtureCompiler publish (Join-Path $fixtureDotnetSource 'FakeDotnet.csproj') `
-        -c Release `
-        -r win-x64 `
-        --self-contained true `
-        --nologo `
-        -o $fixtureDotnetPublish 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
-        throw "Fake dotnet fixture compilation failed: exit=$LASTEXITCODE$([Environment]::NewLine)$fixtureCompilerOutput"
-    }
-    $fixtureDotnet = Join-Path $fixtureDotnetPublish 'FakeDotnet.exe'
+    $fixtureDotnetRootDir = Split-Path -Parent $fixtureCompiler
+    $fixtureCanUseFdd = (Test-Path -LiteralPath (Join-Path $fixtureDotnetRootDir 'host') -PathType Container) -and
+        (Test-Path -LiteralPath (Join-Path $fixtureDotnetRootDir 'shared') -PathType Container)
+    $fixtureSelfContainedArg = if ($fixtureCanUseFdd) { 'false' } else { 'true' }
+    $fixtureDotnetJunctions = [System.Collections.Generic.List[string]]::new()
     $fakeApplicationSource = Join-Path $validationTestRoot 'fake-application-source'
     New-Item -ItemType Directory -Path $fakeApplicationSource -Force | Out-Null
-    [System.IO.File]::WriteAllText(
-        (Join-Path $fakeApplicationSource 'FakeApplication.csproj'),
-        @"
+    $fakeApplicationCsproj = @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -333,18 +292,127 @@ return Environment.GetEnvironmentVariable("COUNTDOWN_FAKE_DOTNET_FAIL") == "1" ?
     <AssemblyName>MinminCountdown.WindowVerification</AssemblyName>
   </PropertyGroup>
 </Project>
-"@,
-        $utf8NoBom)
+"@
+    [System.IO.File]::WriteAllText((Join-Path $fakeApplicationSource 'FakeApplication.csproj'), $fakeApplicationCsproj, $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $fakeApplicationSource 'Program.cs'), $fakeApplicationProgram, $utf8NoBom)
-    $fakeApplicationCompilerOutput = & $fixtureCompiler publish (Join-Path $fakeApplicationSource 'FakeApplication.csproj') `
-        -c Release `
-        -r win-x64 `
-        --self-contained true `
-        --nologo `
-        -o (Join-Path $validationTestRoot 'window-verification') 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
-        throw "Fake application fixture compilation failed: exit=$LASTEXITCODE$([Environment]::NewLine)$fakeApplicationCompilerOutput"
+    $fakeAppPublishOutput = Join-Path $validationTestRoot 'window-verification'
+    $stubFingerprintInput = (@(
+        $fixtureCompiler,
+        (Get-Item -LiteralPath $fixtureCompiler).LastWriteTimeUtc.Ticks,
+        $fixtureSelfContainedArg,
+        $fakeDotnetCsproj,
+        $fakeDotnetProgram,
+        $fakeApplicationCsproj,
+        $fakeApplicationProgram
+    ) -join "`n---`n")
+    $stubFingerprint = [Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData($utf8NoBom.GetBytes($stubFingerprintInput))).Substring(0, 24)
+    $stubCacheRoot = Join-Path ([System.IO.Path]::GetTempPath()) "clock-countdown-validation-stub-cache\$stubFingerprint"
+    $stubCacheDotnet = Join-Path $stubCacheRoot 'dotnet'
+    $stubCacheApp = Join-Path $stubCacheRoot 'app'
+    $stubCacheReadyMarker = Join-Path $stubCacheRoot 'ready.ok'
+    $copyStubDir = {
+        param([string] $Src, [string] $Dst)
+        [void] [System.IO.Directory]::CreateDirectory($Dst)
+        foreach ($f in [System.IO.Directory]::GetFiles($Src, '*', [System.IO.SearchOption]::AllDirectories)) {
+            $rel = [System.IO.Path]::GetRelativePath($Src, $f)
+            $dstFile = [System.IO.Path]::Combine($Dst, $rel)
+            $parent = [System.IO.Path]::GetDirectoryName($dstFile)
+            if (-not [string]::IsNullOrEmpty($parent)) { [void] [System.IO.Directory]::CreateDirectory($parent) }
+            [System.IO.File]::Copy($f, $dstFile, $true)
+        }
     }
+    $stubCacheHit = (Test-Path -LiteralPath $stubCacheReadyMarker -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $stubCacheDotnet 'FakeDotnet.exe') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $stubCacheApp 'MinminCountdown.WindowVerification.exe') -PathType Leaf)
+    if ($stubCacheHit) {
+        & $copyStubDir $stubCacheDotnet $fixtureDotnetPublish
+        & $copyStubDir $stubCacheApp $fakeAppPublishOutput
+    }
+    else {
+    $publishJobs = @(
+        @{
+            Label = 'Fake dotnet fixture'
+            Project = (Join-Path $fixtureDotnetSource 'FakeDotnet.csproj')
+            Output = $fixtureDotnetPublish
+        },
+        @{
+            Label = 'Fake application fixture'
+            Project = (Join-Path $fakeApplicationSource 'FakeApplication.csproj')
+            Output = $fakeAppPublishOutput
+        }
+    )
+    $serializeFixturePublish = $env:COUNTDOWN_CORE_CONCURRENCY -in @('1', '2')
+    if ($serializeFixturePublish) {
+        foreach ($pub in $publishJobs) {
+            $pubOut = & $fixtureCompiler publish $pub.Project -c Release -r win-x64 --self-contained $fixtureSelfContainedArg --nologo -o $pub.Output 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) {
+                throw "$($pub.Label) compilation failed: exit=$LASTEXITCODE$([Environment]::NewLine)$pubOut"
+            }
+        }
+    }
+    else {
+        $publishHandles = [System.Collections.Generic.List[object]]::new()
+        foreach ($pub in $publishJobs) {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new($fixtureCompiler)
+            $psi.WorkingDirectory = $validationTestRoot
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.StandardOutputEncoding = $utf8NoBom
+            $psi.StandardErrorEncoding = $utf8NoBom
+            foreach ($arg in @('publish', $pub.Project, '-c', 'Release', '-r', 'win-x64', '--self-contained', $fixtureSelfContainedArg, '--nologo', '-o', $pub.Output)) {
+                [void] $psi.ArgumentList.Add($arg)
+            }
+            $proc = [System.Diagnostics.Process]::new()
+            $proc.StartInfo = $psi
+            if (-not $proc.Start()) {
+                $proc.Dispose()
+                throw "$($pub.Label) failed to start dotnet publish."
+            }
+            $publishHandles.Add([pscustomobject]@{
+                Label = $pub.Label
+                Process = $proc
+                StdoutTask = $proc.StandardOutput.ReadToEndAsync()
+                StderrTask = $proc.StandardError.ReadToEndAsync()
+            })
+        }
+        try {
+            foreach ($h in $publishHandles) {
+                $h.Process.WaitForExit()
+                $outText = $h.StdoutTask.GetAwaiter().GetResult()
+                $errText = $h.StderrTask.GetAwaiter().GetResult()
+                if ($h.Process.ExitCode -ne 0) {
+                    throw "$($h.Label) compilation failed: exit=$($h.Process.ExitCode)$([Environment]::NewLine)$outText$([Environment]::NewLine)$errText"
+                }
+            }
+        }
+        finally {
+            foreach ($h in $publishHandles) {
+                try { if (-not $h.Process.HasExited) { $h.Process.Kill($true) } } catch { }
+                $h.Process.Dispose()
+            }
+        }
+    }
+    try {
+        [void] [System.IO.Directory]::CreateDirectory($stubCacheRoot)
+        & $copyStubDir $fixtureDotnetPublish $stubCacheDotnet
+        & $copyStubDir $fakeAppPublishOutput $stubCacheApp
+        [System.IO.File]::WriteAllText($stubCacheReadyMarker, $stubFingerprint, $utf8NoBom)
+    }
+    catch { }
+    }
+    if ($fixtureCanUseFdd) {
+        foreach ($subDir in @('host', 'shared')) {
+            $junctionPath = Join-Path $fixtureDotnetPublish $subDir
+            if (-not (Test-Path -LiteralPath $junctionPath)) {
+                [void] (New-Item -ItemType Junction -Path $junctionPath -Target (Join-Path $fixtureDotnetRootDir $subDir))
+                $fixtureDotnetJunctions.Add($junctionPath)
+            }
+        }
+    }
+    $fixtureDotnet = Join-Path $fixtureDotnetPublish 'FakeDotnet.exe'
     $fakeApplication = Join-Path $validationTestRoot 'window-verification\MinminCountdown.WindowVerification.exe'
     $fakeApplicationRecord = Join-Path $validationTestRoot 'fake-application-record.jsonl'
     $env:COUNTDOWN_FAKE_APPLICATION_RECORD = $fakeApplicationRecord
@@ -563,6 +631,13 @@ finally {
             [System.Text.Encoding]::UTF8)
         if (-not [string]::IsNullOrWhiteSpace($recordedSettingsPath)) {
             Remove-CountdownValidationSettingsArtifactFixture -SettingsPath $recordedSettingsPath
+        }
+    }
+    if (Get-Variable -Name fixtureDotnetJunctions -ErrorAction SilentlyContinue) {
+        foreach ($junctionPath in @($fixtureDotnetJunctions)) {
+            if (Test-Path -LiteralPath $junctionPath) {
+                [System.IO.Directory]::Delete($junctionPath, $false)
+            }
         }
     }
     Remove-CountdownIsolatedTestTree -Path $validationTestRoot -AllowedRoot $validationEvidenceRoot

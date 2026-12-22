@@ -125,6 +125,8 @@ Build 的受管清理遇到删除门锁被别的会话占用（`deployment-mutex
 
 工作台密度与悬浮窗滚动提示（#251）也这样实拍，不进门禁：密度探针 `MainWorkbenchDensityReclaimed` 在首选 864×1000、最小 720×560 与真实 WM_DPICHANGED 三个窗口里，各拍倒计时首屏、便签顶部、便签滚到底、搜索与多选五张 `<窗口档>-<工作区>[-<状态>].png`（前两档 96 DPI，DPI 档按注入后的窗口 DPI 光栅化），写进 `logs\ui-captures\<时间戳>-density\`；滚动提示探针 `FloatingScrollContextHintFollowsOverflow` 每个状态一张 520×390 的 `<状态>.png`，菜单态另拍弹层 `<状态>-popup.png`，写进 `logs\ui-captures\<时间戳>-scroll-hint\`。几何与提示方向以两项事实为准，截图供人工核对。
 
+标注：上述六类非门禁人工核对实拍（`focus`、`countdown-rows`、`note-rows`、`surfaces`、`density`、`scroll-hint`）在常规五阶段运行中默认跳过截图落盘以压缩耗时，其对应的几何、焦点、圆角与滚动提示门禁断言仍全量执行；需要落盘人工核对截图时设置 `MINMIN_COUNTDOWN_CAPTURE_AUXILIARY_EVIDENCE=1` 按需开启。
+
 候选构建完成后可先运行窗口短验证。`GeometryPreflight` 单独使用同一隔离启动器，复用管理窗口海岸页头、最近目标接棒与快速录入（#389）、工作区、倒计时行与便签卡几何、共享表面圆角（#250）、工作台密度与悬浮窗滚动提示（#251）、展开箭头真实中间帧与键盘/减弱动画即时等价、分段指示条快速切换终态、提醒中心完整时区标记换行（#253）和确认框的正式断言，并报告候选 DLL 哈希、会话、桌面与原生工作区。失败后先修复候选或环境，再启动完整回归；它不替代完整套件。
 
 ```powershell
@@ -189,6 +191,8 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Al
 标注：issue 关闭前按 [`docs/agents/issue-acceptance.md`](docs/agents/issue-acceptance.md) 生成结构化记录；`candidate`、`dry-run`、`deployed` 和 `live verified` 分开记录。`tools/Invoke-IssueWriteback.ps1` 不带 `-Apply` 时只生成评论和父票汇总计划，不发送 GitHub 请求。
 
 本地迭代使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage IncrementalBuild`；它保留增量编译（非 R2R，源码与资产未变且磁盘产物 SHA-256 全匹配时秒级复验直返），仍走隔离桌面与 BelowNormal。`Build` 始终表示受管 `-Clean` + R2R（`CleanR2R`）。开始正式收尾时，使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage Build,Core,CSharp,SourceValidation,InstallValidate -Closeout`：入口先用现有 `-RequireClean` 预检当前 checkout 的清理能力，失败就不启动长阶段；完成状态由五阶段结果及构建实际输出的 `CleanR2R` 回执共同判定。只有退出0但没有模式回执、增量构建（非 R2R 或未 `-Clean`）或缺少任何必需阶段，都不能算正式收尾完成。回执另记程序目录的聚合哈希 `PayloadAggregateSha256`，新部署入口据此确认送出的就是套件测过的那份构建输出；这个字段之前跑出的套件记录没有它，部署前要用当前构建脚本重跑套件。
+
+五阶段编排与加速：多阶段启动器默认以 `-MaxParallel 2` 双泳道调度——`Build` 先行产出完整构建后，窗口阶段 `SourceValidation` 与 `CSharp` 在同一泳道互斥串行（守住隔离桌面与 300 ms 动效预算），另一泳道并行执行 `Core` 与 `InstallValidate`，并通过 `COUNTDOWN_CORE_CONCURRENCY` 与弹窗预门闸协调避免在 300 ms 关键窗口内抢占 CPU。全部优化保持断言、14 帧零像素差基线与交付产物不变：`app\` 维持自包含 `CleanR2R`；本地验证 runner（`Verification`、`WindowVerification`）采用框架依赖单文件发布并在 `SharedWinX64Build` 关闭冗余 `CopyLocalLockFileAssemblies`；`WindowVerification` 采用 4 分片四波错峰调度，`ValidationReport` 采用两路预门闸 + 四路后门闸并发；本地测试包（`tools/New-CountdownLocalInstallPackage.ps1`、`tools/Invoke-CountdownInstallValidation.ps1`）采用 `NoCompression` 打包，正式办公室部署 `Deploy-CountdownProgram.ps1` 仍保持 `Optimal` 压缩；脚本内 `Add-Type` 助手按源码内容哈希缓存于 `%TEMP%\minmin-addtype-cache`。
 
 启动器未覆盖的运行（`verification\MinminCountdown.Verification.exe` 直跑、`-InstanceActivationMatrix`、#288 真实安装验收 `tools/Invoke-CountdownRealInstallCheck.ps1 -Mode Run`）遵循同一前提；其中会渲染窗口的变体只在用户明确授权时前台运行（`-AllowForegroundWindowedSteps`）。真实安装验收的 `-Mode Run` 注册一个临时的真实计划任务，在当前用户桌面上显示悬浮窗并打开一次资源管理器窗口，只在用户当场同意后运行，同意的原话传给 `-Consent`（不给就拒绝）；`Prepare`、`DryRun`、`Cleanup` 不注册任务、不开窗口。下方为启动器转发的**实现细节**（不是复制模板；CSharp/SourceValidation 直跑会 fail-closed）：
 

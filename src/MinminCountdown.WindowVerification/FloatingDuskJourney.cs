@@ -50,7 +50,7 @@ internal static partial class FloatingDuskScenario
             VerifyTram(window, folder, "zero-pay", 174);
             window.UpdateTime(Now);
             window.UpdateLayout();
-            Capture(window.TaskWrap, folder, "38-day");
+            CaptureEvidence(window.TaskWrap, folder, "38-day");
             var message = window.FloatingEncouragement;
             var box38 = Bounds(message, window.TaskWrap);
             Require(message.IsVisible && message.Text == "加油！美好的事情正在靠近 ~" &&
@@ -61,7 +61,7 @@ internal static partial class FloatingDuskScenario
             ValidationReport.MeasureClockContrast(window.TaskWrap, [message]);
             window.UpdateTime(Start.AddHours(9));
             window.UpdateLayout();
-            Capture(window.TaskWrap, folder, "38-arrival");
+            CaptureEvidence(window.TaskWrap, folder, "38-arrival");
             Require(message.Text == "辛苦啦，今晚好好休息。" && !window.FloatingIncome.IsVisible &&
                 !VisualDescendants<InteractiveStatusTextBlock>(window).Any(t => t.IsInvokable || t.IsVisible || t.Text.Length > 0) &&
                 VisualDescendants<TextBlock>(window).Count(t => t.IsVisible && t.Text == message.Text) == 1,

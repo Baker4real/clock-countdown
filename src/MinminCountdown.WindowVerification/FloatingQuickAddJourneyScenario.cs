@@ -1109,6 +1109,7 @@ internal static class FloatingQuickAddJourneyScenario
 
     private static void Capture144Dpi(FloatingWindow floating, TextBox caretTarget, string folder, string name)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var originalCaret = caretTarget.CaretBrush;
         try
         {

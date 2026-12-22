@@ -133,6 +133,18 @@ function Test-CountdownTransientFileLock {
     $false
 }
 
+$script:InstallerReadyTimeoutMsOverride = 0
+$script:InstallerStopTimeoutMsOverride = 0
+$script:InstallerFileLockRetryMsOverride = 0
+$script:InstallerWScriptShell = $null
+
+function Get-CountdownInstallerWScriptShell {
+    if ($null -eq $script:InstallerWScriptShell) {
+        $script:InstallerWScriptShell = New-Object -ComObject WScript.Shell
+    }
+    return $script:InstallerWScriptShell
+}
+
 # 遇到短暂占用时有界重试一个文件系统动作：间隔从 100 毫秒起翻倍、最长 1 秒，过了时限仍被占用就抛出最后一次的错误。
 # 动作按动态作用域读调用方的变量，所以这里的局部变量都带 retry 前缀。
 function Invoke-CountdownWithFileLockRetry {
@@ -141,8 +153,9 @@ function Invoke-CountdownWithFileLockRetry {
         [Parameter(Mandatory)] [int] $RetrySeconds
     )
 
-    $retryDeadline = [DateTime]::UtcNow.AddSeconds($RetrySeconds)
-    $retryDelay = 100
+    $retryMs = if ($script:InstallerFileLockRetryMsOverride -gt 0) { $script:InstallerFileLockRetryMsOverride } else { $RetrySeconds * 1000 }
+    $retryDeadline = [DateTime]::UtcNow.AddMilliseconds($retryMs)
+    $retryDelay = if ($script:InstallerFileLockRetryMsOverride -gt 0) { [Math]::Max(15, [Math]::Min(100, [int] ($retryMs / 4))) } else { 100 }
     while ($true) {
         try { return (& $Action) }
         catch {
@@ -324,6 +337,173 @@ function Read-CountdownPackageManifest {
     [pscustomobject]@{ Path = $manifestPath; AggregateSha256 = $aggregate; Files = $entries.ToArray() }
 }
 
+function Get-CountdownInstallerFileSha256 {
+    param([Parameter(Mandatory)] [string] $Path)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Initialize-CountdownInstallerFastIo {
+    if ('CountdownInstallerFastIo' -as [type]) { return }
+    $source = @'
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+
+public static class CountdownInstallerFastIo
+{
+    public static string VerifyFilesSha256(string[] paths, string[] expectedSha256, string[] labels)
+    {
+        int count = paths.Length;
+        if (count == 0) return null;
+        if (count < 24)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var path = paths[i];
+                if (!File.Exists(path)) return "missing:" + labels[i];
+                string actual;
+                using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    actual = Convert.ToHexString(SHA256.HashData(stream));
+                }
+                if (!string.Equals(actual, expectedSha256[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return "mismatch:" + labels[i];
+                }
+            }
+            return null;
+        }
+
+        var errors = new string[count];
+        int firstErrorIndex = count;
+        Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, (i, state) =>
+        {
+            if (i >= Volatile.Read(ref firstErrorIndex)) return;
+            var path = paths[i];
+            if (!File.Exists(path))
+            {
+                errors[i] = "missing:" + labels[i];
+                UpdateMin(ref firstErrorIndex, i);
+                return;
+            }
+            string actual;
+            using (var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                actual = Convert.ToHexString(SHA256.HashData(stream));
+            }
+            if (!string.Equals(actual, expectedSha256[i], StringComparison.OrdinalIgnoreCase))
+            {
+                errors[i] = "mismatch:" + labels[i];
+                UpdateMin(ref firstErrorIndex, i);
+            }
+        });
+        return firstErrorIndex < count ? errors[firstErrorIndex] : null;
+    }
+
+    public static void CopyFiles(string[] sources, string[] destinations)
+    {
+        int count = sources.Length;
+        if (count < 24)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                File.Copy(sources[i], destinations[i], false);
+            }
+            return;
+        }
+        Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
+        {
+            File.Copy(sources[i], destinations[i], false);
+        });
+    }
+
+    private static void UpdateMin(ref int target, int value)
+    {
+        int current;
+        while ((current = Volatile.Read(ref target)) > value)
+        {
+            if (Interlocked.CompareExchange(ref target, value, current) == current) break;
+        }
+    }
+}
+'@
+    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $hash = [Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($source))).Substring(0, 16)
+    $cachedDll = Join-Path $cacheDir "CountdownInstallerFastIo-$hash.dll"
+    try {
+        if (-not [System.IO.File]::Exists($cachedDll)) {
+            [void][System.IO.Directory]::CreateDirectory($cacheDir)
+            $tempDll = Join-Path $cacheDir ("CountdownInstallerFastIo-$hash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+            Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $tempDll
+            try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
+            catch {
+                try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
+                try { [System.IO.File]::Delete($tempDll) } catch { }
+            }
+        }
+        if (-not ('CountdownInstallerFastIo' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
+        }
+    }
+    catch { }
+    if (-not ('CountdownInstallerFastIo' -as [type])) {
+        Add-Type -TypeDefinition $source -Language CSharp
+    }
+}
+
+function Test-CountdownInstallerFilesSha256 {
+    param(
+        [Parameter(Mandatory)] [string[]] $Paths,
+        [Parameter(Mandatory)] [string[]] $ExpectedSha256,
+        [Parameter(Mandatory)] [string[]] $Labels
+    )
+
+    Initialize-CountdownInstallerFastIo
+    [CountdownInstallerFastIo]::VerifyFilesSha256($Paths, $ExpectedSha256, $Labels)
+}
+
+function Copy-CountdownInstallerFiles {
+    param(
+        [Parameter(Mandatory)] [string] $SourceDirectory,
+        [Parameter(Mandatory)] [string] $CandidateDirectory,
+        [Parameter(Mandatory)] [string[]] $RelativePaths,
+        [Parameter(Mandatory)] [string[]] $Labels
+    )
+
+    $count = $RelativePaths.Count
+    if ($count -eq 0) {
+        return $null
+    }
+    $sources = [string[]]::new($count)
+    $destinations = [string[]]::new($count)
+    $createdDirs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    for ($i = 0; $i -lt $count; $i++) {
+        $source = [System.IO.Path]::Combine($SourceDirectory, $RelativePaths[$i])
+        if (-not [System.IO.File]::Exists($source)) {
+            return "missing:$($Labels[$i])"
+        }
+        $destination = [System.IO.Path]::Combine($CandidateDirectory, $RelativePaths[$i])
+        $parentDir = [System.IO.Path]::GetDirectoryName($destination)
+        if (-not [string]::IsNullOrEmpty($parentDir) -and $createdDirs.Add($parentDir)) {
+            [void] [System.IO.Directory]::CreateDirectory($parentDir)
+        }
+        $sources[$i] = $source
+        $destinations[$i] = $destination
+    }
+    Initialize-CountdownInstallerFastIo
+    [CountdownInstallerFastIo]::CopyFiles($sources, $destinations)
+    $null
+}
+
 function Assert-CountdownPackageMatchesManifest {
     param(
         [Parameter(Mandatory)] [string] $PackageRoot,
@@ -335,8 +515,8 @@ function Assert-CountdownPackageMatchesManifest {
     $expected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($entry in $Manifest.Files) { [void] $expected.Add([string] $entry.Path) }
     $actual = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($file in Get-ChildItem -LiteralPath $PackageRoot -File -Recurse -Force) {
-        $relative = [System.IO.Path]::GetRelativePath($PackageRoot, $file.FullName)
+    foreach ($filePath in [System.IO.Directory]::EnumerateFiles($PackageRoot, '*', [System.IO.SearchOption]::AllDirectories)) {
+        $relative = [System.IO.Path]::GetRelativePath($PackageRoot, $filePath)
         if (-not [string]::Equals($relative, 'package-manifest.json', [System.StringComparison]::OrdinalIgnoreCase)) {
             [void] $actual.Add($relative)
         }
@@ -350,25 +530,43 @@ function Assert-CountdownPackageMatchesManifest {
         )
         throw (& $mismatch ($details -join '；'))
     }
-    foreach ($entry in $Manifest.Files) {
-        $path = Join-Path $PackageRoot $entry.Path
-        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.Sha256) {
-            throw (& $mismatch "$($entry.Path) 的 SHA-256 不同")
+    $manifestFiles = @($Manifest.Files)
+    if ($manifestFiles.Count -gt 0) {
+        $verifyPaths = [string[]]::new($manifestFiles.Count)
+        $verifyExpected = [string[]]::new($manifestFiles.Count)
+        $verifyLabels = [string[]]::new($manifestFiles.Count)
+        for ($i = 0; $i -lt $manifestFiles.Count; $i++) {
+            $verifyPaths[$i] = Join-Path $PackageRoot $manifestFiles[$i].Path
+            $verifyExpected[$i] = [string] $manifestFiles[$i].Sha256
+            $verifyLabels[$i] = [string] $manifestFiles[$i].Path
+        }
+        $verifyFailure = Test-CountdownInstallerFilesSha256 `
+            -Paths $verifyPaths `
+            -ExpectedSha256 $verifyExpected `
+            -Labels $verifyLabels
+        if ($null -ne $verifyFailure) {
+            if ($verifyFailure.StartsWith('missing:', [System.StringComparison]::Ordinal)) {
+                throw (& $mismatch "缺少 $($verifyFailure.Substring(8))")
+            }
+            throw (& $mismatch "$($verifyFailure.Substring(9)) 的 SHA-256 不同")
         }
     }
 
-    $packageApplicationFiles = @($Manifest.Files | Where-Object {
-            $_.Path.StartsWith('app\', [System.StringComparison]::OrdinalIgnoreCase) -and
-            -not [string]::Equals($_.Path, 'app\published-payload.json', [System.StringComparison]::OrdinalIgnoreCase)
-        })
-    if ($packageApplicationFiles.Count -ne @($PayloadManifest.Files).Count) {
+    $packageAppMap = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Manifest.Files) {
+        if ($entry.Path.StartsWith('app\', [System.StringComparison]::OrdinalIgnoreCase) -and
+            -not [string]::Equals($entry.Path, 'app\published-payload.json', [System.StringComparison]::OrdinalIgnoreCase)) {
+            if (-not $packageAppMap.TryAdd($entry.Path, $entry.Sha256)) {
+                throw (& $mismatch "应用文件条目重复：$($entry.Path)")
+            }
+        }
+    }
+    if ($packageAppMap.Count -ne @($PayloadManifest.Files).Count) {
         throw (& $mismatch '应用文件集合与载荷清单不一致')
     }
     foreach ($payloadFile in $PayloadManifest.Files) {
-        $packageFile = @($packageApplicationFiles | Where-Object {
-                [string]::Equals($_.Path, $payloadFile.Path, [System.StringComparison]::OrdinalIgnoreCase)
-            })
-        if ($packageFile.Count -ne 1 -or $packageFile[0].Sha256 -ne $payloadFile.Sha256) {
+        $packageSha = $null
+        if (-not $packageAppMap.TryGetValue($payloadFile.Path, [ref] $packageSha) -or $packageSha -ne $payloadFile.Sha256) {
             throw (& $mismatch "应用文件条目与载荷清单不一致：$($payloadFile.Path)")
         }
     }
@@ -383,22 +581,34 @@ function Assert-CountdownProgramDirectoryMatchesManifest {
     $expectedPaths = [System.Collections.Generic.HashSet[string]]::new(
         [string[]] (@($Manifest.Files | ForEach-Object { [string] $_.Path }) + @('app\published-payload.json')),
         [System.StringComparer]::OrdinalIgnoreCase)
-    $actualPaths = @(
-        Get-ChildItem -LiteralPath $Directory -File -Recurse -Force | ForEach-Object {
-            'app\' + [System.IO.Path]::GetRelativePath($Directory, $_.FullName)
-        })
+    $actualPaths = [System.Collections.Generic.List[string]]::new()
+    foreach ($filePath in [System.IO.Directory]::EnumerateFiles($Directory, '*', [System.IO.SearchOption]::AllDirectories)) {
+        $actualPaths.Add('app\' + [System.IO.Path]::GetRelativePath($Directory, $filePath))
+    }
     $extraPaths = @($actualPaths | Where-Object { -not $expectedPaths.Contains($_) } | Sort-Object)
     if ($extraPaths.Count -gt 0) {
         throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：多出 $($extraPaths -join '、')")
     }
 
-    foreach ($entry in $Manifest.Files) {
-        $path = Join-Path $Directory $entry.RelativePath
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：缺少 $($entry.Path)")
+    $manifestFiles = @($Manifest.Files)
+    if ($manifestFiles.Count -gt 0) {
+        $verifyPaths = [string[]]::new($manifestFiles.Count)
+        $verifyExpected = [string[]]::new($manifestFiles.Count)
+        $verifyLabels = [string[]]::new($manifestFiles.Count)
+        for ($i = 0; $i -lt $manifestFiles.Count; $i++) {
+            $verifyPaths[$i] = Join-Path $Directory $manifestFiles[$i].RelativePath
+            $verifyExpected[$i] = [string] $manifestFiles[$i].Sha256
+            $verifyLabels[$i] = [string] $manifestFiles[$i].Path
         }
-        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.Sha256) {
-            throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：$($entry.Path) 的 SHA-256 不同")
+        $verifyFailure = Test-CountdownInstallerFilesSha256 `
+            -Paths $verifyPaths `
+            -ExpectedSha256 $verifyExpected `
+            -Labels $verifyLabels
+        if ($null -ne $verifyFailure) {
+            if ($verifyFailure.StartsWith('missing:', [System.StringComparison]::Ordinal)) {
+                throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：缺少 $($verifyFailure.Substring(8))")
+            }
+            throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：$($verifyFailure.Substring(9)) 的 SHA-256 不同")
         }
     }
 }
@@ -412,14 +622,22 @@ function Copy-CountdownProgramCandidate {
     )
 
     [void] [System.IO.Directory]::CreateDirectory($CandidateDirectory)
-    foreach ($entry in $Manifest.Files) {
-        $source = Join-Path $SourceDirectory $entry.RelativePath
-        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：缺少 $($entry.Path)")
+    $manifestFiles = @($Manifest.Files)
+    if ($manifestFiles.Count -gt 0) {
+        $relativePaths = [string[]]::new($manifestFiles.Count)
+        $labels = [string[]]::new($manifestFiles.Count)
+        for ($i = 0; $i -lt $manifestFiles.Count; $i++) {
+            $relativePaths[$i] = [string] $manifestFiles[$i].RelativePath
+            $labels[$i] = [string] $manifestFiles[$i].Path
         }
-        $destination = Join-Path $CandidateDirectory $entry.RelativePath
-        [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($destination))
-        [System.IO.File]::Copy($source, $destination)
+        $copyFailure = Copy-CountdownInstallerFiles `
+            -SourceDirectory $SourceDirectory `
+            -CandidateDirectory $CandidateDirectory `
+            -RelativePaths $relativePaths `
+            -Labels $labels
+        if ($null -ne $copyFailure -and $copyFailure.StartsWith('missing:', [System.StringComparison]::Ordinal)) {
+            throw (New-CountdownInstallRejection -Reason 'payload-mismatch' -Message "包内文件与载荷清单不符：缺少 $($copyFailure.Substring(8))")
+        }
     }
     [System.IO.File]::Copy($Manifest.Path, (Join-Path $CandidateDirectory 'published-payload.json'))
 }
@@ -530,8 +748,10 @@ function Stop-CountdownInstalledApplication {
     $taskRunning = Test-CountdownTaskRunning -Task (& $Ports.GetTask $TaskName)
     if ($taskRunning) { [void] (& $Ports.EndTask $TaskName) }
     $force = -not $taskRunning
-    $graceDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-    $forceDeadline = if ($force) { [DateTime]::UtcNow.AddSeconds($TimeoutSeconds) } else { $null }
+    $stopMs = if ($script:InstallerStopTimeoutMsOverride -gt 0) { $script:InstallerStopTimeoutMsOverride } else { $TimeoutSeconds * 1000 }
+    $pollMs = if ($script:InstallerStopTimeoutMsOverride -gt 0) { [Math]::Max(15, [Math]::Min(200, [int] ($stopMs / 4))) } else { 200 }
+    $graceDeadline = [DateTime]::UtcNow.AddMilliseconds($stopMs)
+    $forceDeadline = if ($force) { [DateTime]::UtcNow.AddMilliseconds($stopMs) } else { $null }
     while ($true) {
         $remaining = @(Get-CountdownInstalledProcesses -Layout $Layout -Ports $Ports)
         $taskRunning = Test-CountdownTaskRunning -Task (& $Ports.GetTask $TaskName)
@@ -546,18 +766,29 @@ function Stop-CountdownInstalledApplication {
         $now = [DateTime]::UtcNow
         if (-not $force -and (-not $taskRunning -or $now -ge $graceDeadline)) {
             $force = $true
-            $forceDeadline = $now.AddSeconds($TimeoutSeconds)
+            $forceDeadline = $now.AddMilliseconds($stopMs)
         }
         if ($force) {
+            $killedInPass = $false
             foreach ($process in $remaining) {
-                if (Stop-CountdownInstalledProcess -Layout $Layout -Ports $Ports -Process $process) { [void] $killed.Add([int] $process.ProcessId) }
+                if (Stop-CountdownInstalledProcess -Layout $Layout -Ports $Ports -Process $process) {
+                    [void] $killed.Add([int] $process.ProcessId)
+                    $killedInPass = $true
+                }
+            }
+            if ($killedInPass) {
+                $afterKill = @(Get-CountdownInstalledProcesses -Layout $Layout -Ports $Ports)
+                $afterTaskRunning = Test-CountdownTaskRunning -Task (& $Ports.GetTask $TaskName)
+                if ($afterKill.Count -eq 0 -and -not $afterTaskRunning) {
+                    continue
+                }
             }
             if ($null -ne $forceDeadline -and $now -ge $forceDeadline) {
                 if ($remaining.Count -eq 0) { throw (New-CountdownTaskStillRunningRejection -TaskName $TaskName) }
                 throw (New-CountdownInstallRejection -Reason 'application-still-running' -Message "$TimeoutSeconds 秒宽限期及其后的强制结束等待内没能停止应用：仍有 $($remaining.Count) 个已安装 EXE 的进程。")
             }
         }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds $pollMs
     }
 }
 
@@ -671,7 +902,7 @@ function Test-CountdownSameFileBytes {
         [Parameter(Mandatory)] [string] $Right
     )
 
-    (Get-FileHash -LiteralPath $Left -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $Right -Algorithm SHA256).Hash
+    (Get-CountdownInstallerFileSha256 -Path $Left) -eq (Get-CountdownInstallerFileSha256 -Path $Right)
 }
 
 # 用本次安装拍下的快照恢复设置及其两代备份（#283）。只在同一次安装运行里、安装器确认新版本达到启动就绪之前调用：在那之前
@@ -849,7 +1080,7 @@ function Start-CountdownPreviousVersion {
     if ($null -eq $task) { throw "没有登录任务 $TaskName，无法经它重新启动旧版本。" }
     if (Test-CountdownTaskRunning -Task $task) { throw (New-CountdownTaskStillRunningRejection -TaskName $TaskName) }
     $startedRun = Get-CountdownTaskRunMark -TaskName $TaskName -Task $task
-    $installedSha256 = (Get-FileHash -LiteralPath $Layout.ExecutablePath -Algorithm SHA256).Hash
+    $installedSha256 = Get-CountdownInstallerFileSha256 -Path $Layout.ExecutablePath
     if (Test-Path -LiteralPath $Layout.RuntimeStatusPath) { [System.IO.File]::Delete($Layout.RuntimeStatusPath) }
     [void] (& $Ports.StartTask $TaskName)
     $process = Wait-CountdownStartupReady -Layout $Layout -SessionId ([int] $Session.SessionId) -ExpectedExecutableSha256 $installedSha256 -Ports $Ports -TimeoutSeconds $ReadyTimeoutSeconds -StartedRun $startedRun
@@ -1392,7 +1623,9 @@ function Wait-CountdownStartupReady {
         [AllowNull()] [object] $StartedRun
     )
 
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    $readyMs = if ($script:InstallerReadyTimeoutMsOverride -gt 0) { $script:InstallerReadyTimeoutMsOverride } else { $TimeoutSeconds * 1000 }
+    $pollMs = if ($script:InstallerReadyTimeoutMsOverride -gt 0) { [Math]::Max(15, [Math]::Min(250, [int] ($readyMs / 4))) } else { 250 }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($readyMs)
     $reason = '运行状态回执尚未出现。'
     $sawRunning = $false
     while ($true) {
@@ -1406,7 +1639,7 @@ function Wait-CountdownStartupReady {
             $process = @(Get-CountdownInstalledProcesses -Layout $Layout -Ports $Ports | Where-Object { [long] $_.ProcessId -eq $processId })
             if ($process.Count -eq 0) { $reason = "写回执的进程 $processId 不在运行，或映像路径不是已安装 EXE。" }
             elseif ([int] (Get-CountdownInstallerProperty -Object $process[0] -Name 'SessionId') -ne $SessionId) { $reason = "写回执的进程 $processId 不在交互会话里。" }
-            elseif ((Get-FileHash -LiteralPath $Layout.ExecutablePath -Algorithm SHA256).Hash -ne $ExpectedExecutableSha256) { $reason = '已安装 EXE 的哈希与载荷清单不一致。' }
+            elseif ((Get-CountdownInstallerFileSha256 -Path $Layout.ExecutablePath) -ne $ExpectedExecutableSha256) { $reason = '已安装 EXE 的哈希与载荷清单不一致。' }
             else { return $process[0] }
         }
         if ($null -ne $StartedRun) {
@@ -1418,7 +1651,7 @@ function Wait-CountdownStartupReady {
             }
         }
         if ([DateTime]::UtcNow -ge $deadline) { break }
-        Start-Sleep -Milliseconds 250
+        Start-Sleep -Milliseconds $pollMs
     }
     throw (New-CountdownInstallRejection -Reason 'startup-not-ready' -Message "$TimeoutSeconds 秒内没有达到启动就绪：$reason")
 }
@@ -1511,10 +1744,19 @@ function Install-CountdownProgram {
         [ValidateRange(1, 300)] [int] $ReadyTimeoutSeconds = 30,
         [ValidateRange(1, 300)] [int] $StopTimeoutSeconds = 10,
         [ValidateRange(0, 300)] [int] $FileLockRetrySeconds = 15,
+        [ValidateRange(0, 300000)] [int] $ReadyTimeoutMilliseconds = 0,
+        [ValidateRange(0, 300000)] [int] $StopTimeoutMilliseconds = 0,
+        [ValidateRange(0, 300000)] [int] $FileLockRetryMilliseconds = 0,
         [DateTimeOffset] $BeijingNow = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'China Standard Time')
     )
 
     if ($null -eq $Ports) { $Ports = New-CountdownInstallerWindowsPorts }
+    $previousReadyMs = $script:InstallerReadyTimeoutMsOverride
+    $previousStopMs = $script:InstallerStopTimeoutMsOverride
+    $previousRetryMs = $script:InstallerFileLockRetryMsOverride
+    $script:InstallerReadyTimeoutMsOverride = $ReadyTimeoutMilliseconds
+    $script:InstallerStopTimeoutMsOverride = $StopTimeoutMilliseconds
+    $script:InstallerFileLockRetryMsOverride = $FileLockRetryMilliseconds
     $result = [ordered]@{
         schemaVersion = 1
         succeeded = $false
@@ -1691,6 +1933,9 @@ function Install-CountdownProgram {
         }
     }
     finally {
+        $script:InstallerReadyTimeoutMsOverride = $previousReadyMs
+        $script:InstallerStopTimeoutMsOverride = $previousStopMs
+        $script:InstallerFileLockRetryMsOverride = $previousRetryMs
         Exit-CountdownInstallLock -Mutex $lock
         if ($null -ne $layout) {
             try { $result.settings.after = Get-CountdownSettingsFingerprint -Path $layout.SettingsPath }
@@ -1917,7 +2162,7 @@ function New-CountdownInstallerWindowsPorts {
                 $isShellLink = [Convert]::ToHexString($header) -eq '4C0000000114020000000000C000000000000046'
             }
             if (-not $isShellLink) { return [pscustomobject]@{ IsShellLink = $false } }
-            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+            $link = (Get-CountdownInstallerWScriptShell).CreateShortcut($Path)
             [pscustomobject]@{
                 IsShellLink = $true
                 TargetPath = [string] $link.TargetPath
@@ -1929,7 +2174,7 @@ function New-CountdownInstallerWindowsPorts {
         # 按期望定义写快捷方式：不存在时新建；已有的（属于安装器的）只改这四项，其余属性（如快捷键）照旧。
         WriteShortcut = {
             param([string] $Path, [object] $Definition)
-            $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+            $link = (Get-CountdownInstallerWScriptShell).CreateShortcut($Path)
             $link.TargetPath = [string] $Definition.TargetPath
             $link.Arguments = [string] $Definition.Arguments
             $link.WorkingDirectory = [string] $Definition.WorkingDirectory

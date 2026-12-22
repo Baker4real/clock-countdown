@@ -115,7 +115,7 @@ internal static partial class FloatingDuskScenario
         Require(window.FloatingCountdownCount == 0 && PersonalRows(window).Length == 0 &&
             !VisualDescendants<Grid>(window.TaskWrap).Any(g => g.IsVisible && Equals(g.Tag, FloatingWindow.RemainingBlocksTag)) &&
             (clear != null) == constrained, $"{label} 仍有读数或清除动作不符");
-        Capture(window.TaskWrap, folder, constrained ? "personal-no-match" : "personal-empty");
+        CaptureEvidence(window.TaskWrap, folder, constrained ? "personal-no-match" : "personal-empty");
         ValidationReport.MeasureClockContrast(window.TaskWrap, [text]);
         if (clear != null)
         {

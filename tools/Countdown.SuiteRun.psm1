@@ -489,6 +489,10 @@ function Invoke-SuiteRun {
                 if ($gatePending -and $stage.Stage -notin @('Build','IncrementalBuild')) { continue }
                 # Tooling 比对仓库根和 logs 的测试目录快照；其他阶段的临时目录会被误判为泄漏。
                 if ($ownedProcesses.Count -gt 0 -and ($stage.Stage -eq 'Tooling' -or $ownedProcesses[0].Stage.Stage -eq 'Tooling')) { break }
+                # SourceValidation 与 CSharp 均含 300ms WPF 弹层渲染预算：两者互斥运行以免高 GPU 负载下 DWM 帧饥饿，
+                # 但各自仍与无窗口阶段（Core、InstallValidate）并发。
+                $heavyWpfStages = @('CSharp', 'SourceValidation')
+                if ($stage.Stage -in $heavyWpfStages -and @($ownedProcesses | Where-Object { $_.Stage.Stage -in $heavyWpfStages }).Count -gt 0) { continue }
                 $stage.Status = 'Starting'; $stage.StartedAtUtc = [datetime]::UtcNow.ToString('o')
                 Save-SuiteRun $run
                 try {

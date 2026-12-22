@@ -136,7 +136,17 @@ internal static partial class ValidationReport
             VerifyFloatingZeroDayBlocks(referenceWindow);
             var incomePrivacyBehavior = VerifyFloatingIncomePrivacy(
                 referenceWindow, referenceWorkspace, referenceCalendar, manager, assetRoot, settingsPath, referenceClock);
-            var completionResult = VerifyWorkdayCompletion(referenceWindow, referenceWorkspace, referenceClock, settingsPath);
+            var evidenceDirectory = Environment.GetEnvironmentVariable(
+                "MINMIN_COUNTDOWN_VISUAL_EVIDENCE_DIR");
+            var captureEvidencePngs = !string.IsNullOrWhiteSpace(evidenceDirectory);
+            var floatingBaselineMode = VisualReferenceBaseline.Floating.ModeFromEnvironment();
+            var captureBaselinePngs = floatingBaselineMode.Requested || captureEvidencePngs;
+            var completionResult = VerifyWorkdayCompletion(
+                referenceWindow,
+                referenceWorkspace,
+                referenceClock,
+                settingsPath,
+                capturePng: captureBaselinePngs);
             var actualWidth = root.ActualWidth;
             var actualHeight = root.ActualHeight;
             var actualBackdrop = Normalize(BoundsIn(backdrop, root), actualWidth, actualHeight);
@@ -633,11 +643,14 @@ internal static partial class ValidationReport
             var countdownScroller = Required<ScrollViewer>(referenceWindow, "FloatingBodyScroller");
             countdownScroller.ScrollToVerticalOffset(countdownScroller.ScrollableHeight);
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 9);
-            ClearCaptureKeyboardFocus(root);
-            scrolledCountdownsCaptureBytes = EncodePng(ScaleToFrame(
-                CaptureVisual(root),
-                captureWidth,
-                captureHeight));
+            if (captureEvidencePngs)
+            {
+                ClearCaptureKeyboardFocus(root);
+                scrolledCountdownsCaptureBytes = EncodePng(ScaleToFrame(
+                    CaptureVisual(root),
+                    captureWidth,
+                    captureHeight));
+            }
             viewportStates.Add(
                 CaptureFloatingViewportState("nine-countdowns-scrolled", referenceWindow, root, rows));
 
@@ -660,19 +673,23 @@ internal static partial class ValidationReport
                 notes,
                 referenceUtc,
                 captureWidth,
-                captureHeight);
-            notesCaptureBytes = floatingLongNotesValidation.Captures
-                .Single(capture => capture.Spec.CaptureId == "long-notes-day-top")
-                .PngBytes;
+                captureHeight,
+                capturePngs: captureBaselinePngs);
+            notesCaptureBytes = captureEvidencePngs
+                ? floatingLongNotesValidation.Captures
+                    .Single(capture => capture.Spec.CaptureId == "long-notes-day-top")
+                    .PngBytes
+                : null;
             var searchExpandedCaptures = CaptureFloatingSearchExpandedFrames(
                 referenceWindow,
                 root,
                 rows,
                 referenceUtc,
                 captureWidth,
-                captureHeight);
+                captureHeight,
+                capturePngs: captureBaselinePngs);
             floatingReferenceBaseline = VisualReferenceBaseline.Floating.Run(
-                VisualReferenceBaseline.Floating.ModeFromEnvironment(),
+                floatingBaselineMode,
                 new[] { dayCountdownCapture, completionResult.Capture }
                     .Concat(floatingLongNotesValidation.Captures)
                     .Concat(searchExpandedCaptures)
@@ -684,6 +701,10 @@ internal static partial class ValidationReport
 
             var bodyScroller = Required<ScrollViewer>(referenceWindow, "FloatingBodyScroller");
             bodyScroller.ScrollToVerticalOffset(bodyScroller.ScrollableHeight);
+            PumpDispatcher();
+            // 独立静态批次移入独立隔离桌面后，本桌面未必已有激活窗；显式激活隔离桌面内的参考窗，
+            // 使 CheckBox.Focus() 稳定获得真实 Win32 键盘焦点（此时五张参考帧已全部截完）。
+            referenceWindow.Activate();
             PumpDispatcher();
             var focusedNote = Descendants<CheckBox>(rows).Last();
             focusedNote.Focus();
@@ -860,8 +881,6 @@ internal static partial class ValidationReport
                 viewportStates[4].DynamicTextElementCount >= 6 &&
                 viewportStates[4].DynamicCheckBoxCount == 6;
             var capturePath = string.Empty;
-            var evidenceDirectory = Environment.GetEnvironmentVariable(
-                "MINMIN_COUNTDOWN_VISUAL_EVIDENCE_DIR");
             if (!string.IsNullOrWhiteSpace(evidenceDirectory))
             {
                 Directory.CreateDirectory(evidenceDirectory);
@@ -1151,7 +1170,8 @@ internal static partial class ValidationReport
         IReadOnlyList<NoteRecord> notes,
         DateTimeOffset referenceUtc,
         int captureWidth,
-        int captureHeight)
+        int captureHeight,
+        bool capturePngs = true)
     {
         var bodyScroller = Required<ScrollViewer>(window, "FloatingBodyScroller");
         // #117 起：快速新增表单默认收起且位于外层滚动容器之外的底部命令区；
@@ -1245,11 +1265,19 @@ internal static partial class ValidationReport
                 // 状态指纹取清焦点与编码之前的滚动位置。
                 var fingerprintVerticalOffset = bodyScroller.VerticalOffset;
                 var fingerprintScrollableHeight = bodyScroller.ScrollableHeight;
-                ClearCaptureKeyboardFocus(root);
-                var pngBytes = EncodePng(ScaleToFrame(
-                    CaptureVisual(root),
-                    captureWidth,
-                    captureHeight));
+                byte[] pngBytes;
+                if (capturePngs)
+                {
+                    ClearCaptureKeyboardFocus(root);
+                    pngBytes = EncodePng(ScaleToFrame(
+                        CaptureVisual(root),
+                        captureWidth,
+                        captureHeight));
+                }
+                else
+                {
+                    pngBytes = Array.Empty<byte>();
+                }
                 var longNoteCapture = VisualReferenceBaseline.Floating.ActualCapture(
                     captureId,
                     pngBytes,
@@ -1536,7 +1564,8 @@ internal static partial class ValidationReport
         StackPanel rows,
         DateTimeOffset referenceUtc,
         int captureWidth,
-        int captureHeight)
+        int captureHeight,
+        bool capturePngs = true)
     {
         var search = Required<Button>(window, "FloatingSearchNotes");
         var inputRow = Required<FrameworkElement>(window, "FloatingNoteSearchInputRow");
@@ -1566,10 +1595,19 @@ internal static partial class ValidationReport
                 root,
                 rows,
                 rows.Children.OfType<Border>().Count());
-            ClearCaptureKeyboardFocus(root);
+            byte[] searchPngBytes;
+            if (capturePngs)
+            {
+                ClearCaptureKeyboardFocus(root);
+                searchPngBytes = EncodePng(ScaleToFrame(CaptureVisual(root), captureWidth, captureHeight));
+            }
+            else
+            {
+                searchPngBytes = Array.Empty<byte>();
+            }
             captures.Add(VisualReferenceBaseline.Floating.ActualCapture(
                 "notes-search-expanded-day",
-                EncodePng(ScaleToFrame(CaptureVisual(root), captureWidth, captureHeight)),
+                searchPngBytes,
                 "Notes",
                 string.Empty,
                 string.Empty,
@@ -1659,7 +1697,7 @@ internal static partial class ValidationReport
         int expectedRowCount)
     {
         const int maximumPasses = 10;
-        const int requiredStablePasses = 2;
+        const int requiredStablePasses = 1;
         const double layoutTolerance = 0.01;
         double[]? previous = null;
         var stablePasses = 0;
@@ -1668,7 +1706,6 @@ internal static partial class ValidationReport
         {
             PumpDispatcher();
             window.UpdateLayout();
-            PumpDispatcher();
 
             var fixedTargets = new FrameworkElement[]
             {

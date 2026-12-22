@@ -47,12 +47,13 @@ $packageRoot = Join-Path $staging 'package'
 # installerStarted：安装器开始运行之后才可能动到安装根；它之前的失败（包哈希、解包）什么都没改。
 $envelope = [ordered]@{ packageVerified = $false; packageManifestVerified = $false; installerStarted = $false; installer = $null; stagingRemoved = $false; error = $null }
 try {
-    if ((Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash -ne __SHA256__) { throw '暂存目录里的包与部署端算出的包哈希不一致。' }
+    $hashFile = { param([string] $Path) $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read); try { [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream)) } finally { $stream.Dispose() } }
+    if ((& $hashFile $packagePath) -ne __SHA256__) { throw '暂存目录里的包与部署端算出的包哈希不一致。' }
     $envelope.packageVerified = $true
     [System.IO.Compression.ZipFile]::ExtractToDirectory($packagePath, $packageRoot)
     $packageManifestPath = Join-Path $packageRoot 'package-manifest.json'
     if (-not (Test-Path -LiteralPath $packageManifestPath -PathType Leaf) -or
-        (Get-FileHash -LiteralPath $packageManifestPath -Algorithm SHA256).Hash -ne __PACKAGE_MANIFEST_SHA256__) {
+        (& $hashFile $packageManifestPath) -ne __PACKAGE_MANIFEST_SHA256__) {
         throw '解包后的生成包清单与部署端注入的清单哈希不一致。'
     }
     $envelope.packageManifestVerified = $true
@@ -183,8 +184,105 @@ function Invoke-CountdownDeployGit {
     }
 }
 
-# Git 来源包文件必须保留提交 blob 的原始字节。hash-object --no-filters 不做 clean/CRLF 转换，
-# 因而“工作树看起来干净”或重新计算生成清单都不能把换行漂移、篡改合法化。
+function Initialize-CountdownDeployFastIo {
+    if ('CountdownDeployFastIo' -as [type]) { return }
+    $source = @'
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+
+public static class CountdownDeployFastIo
+{
+    public static string WriteZipEntryAndSha256(ZipArchive archive, string sourcePath, string entryName, CompressionLevel compressionLevel)
+    {
+        var entry = archive.CreateEntry(entryName, compressionLevel);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var source = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var target = entry.Open();
+        var buffer = new byte[262144];
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            target.Write(buffer, 0, read);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+}
+'@
+    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $hash = [Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($source))).Substring(0, 16)
+    $cachedDll = Join-Path $cacheDir "CountdownDeployFastIo-$hash.dll"
+    try {
+        if (-not [System.IO.File]::Exists($cachedDll)) {
+            [void][System.IO.Directory]::CreateDirectory($cacheDir)
+            $tempDll = Join-Path $cacheDir ("CountdownDeployFastIo-$hash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+            Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $tempDll
+            try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
+            catch {
+                try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
+                try { [System.IO.File]::Delete($tempDll) } catch { }
+            }
+        }
+        if (-not ('CountdownDeployFastIo' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
+        }
+    }
+    catch { }
+    if (-not ('CountdownDeployFastIo' -as [type])) {
+        Add-Type -TypeDefinition $source -Language CSharp
+    }
+}
+
+function Write-CountdownDeployZipEntryAndSha256 {
+    param(
+        [Parameter(Mandatory)] [System.IO.Compression.ZipArchive] $Archive,
+        [Parameter(Mandatory)] [string] $SourcePath,
+        [Parameter(Mandatory)] [string] $EntryName,
+        [Parameter(Mandatory)] [System.IO.Compression.CompressionLevel] $CompressionLevel
+    )
+
+    Initialize-CountdownDeployFastIo
+    [CountdownDeployFastIo]::WriteZipEntryAndSha256($Archive, $SourcePath, $EntryName, $CompressionLevel)
+}
+
+function Get-CountdownDeployFileSha256 {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Get-CountdownDeployGitBlobSha1 {
+    param([Parameter(Mandatory)] [string] $Path)
+
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    $hash = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA1)
+    try {
+        $header = [System.Text.Encoding]::ASCII.GetBytes(
+            'blob ' + $stream.Length.ToString([System.Globalization.CultureInfo]::InvariantCulture) + [char] 0)
+        $hash.AppendData($header)
+        $buffer = [byte[]]::new(262144)
+        while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            $hash.AppendData($buffer, 0, $read)
+        }
+        [Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant()
+    }
+    finally {
+        $hash.Dispose()
+        $stream.Dispose()
+    }
+}
+
+# Git 来源包文件必须保留提交 blob 的原始字节。按 Git 原始字节算法 SHA-1("blob <len>\0<rawBytes>") 直接校验工作树文件
+# （等同于 git hash-object --no-filters，不做 clean/CRLF 转换），因而“工作树看起来干净”或重算清单都不能把换行漂移、篡改合法化。
 function Assert-CountdownDeploySourceBlobs {
     param(
         [Parameter(Mandatory)] [string] $RepositoryRoot,
@@ -193,7 +291,7 @@ function Assert-CountdownDeploySourceBlobs {
     )
 
     $gitPaths = @($RelativePaths | ForEach-Object { $_.Replace('\', '/') })
-    $tree = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments (@('ls-tree', $Commit, '--') + $gitPaths)
+    $tree = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments (@('--no-optional-locks', 'ls-tree', $Commit, '--') + $gitPaths)
     if ($tree.ExitCode -ne 0) {
         throw (New-CountdownDeployFailure -Reason 'source-blob-mismatch' -Message "读不出提交里的包文件 blob 身份：$($tree.Error)")
     }
@@ -204,15 +302,16 @@ function Assert-CountdownDeploySourceBlobs {
         }
         $expectedByPath[$Matches[2]] = $Matches[1]
     }
-    $fullPaths = @($RelativePaths | ForEach-Object { Join-Path $RepositoryRoot $_ })
-    $actual = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments (@('hash-object', '--no-filters', '--') + $fullPaths)
-    if ($actual.ExitCode -ne 0 -or $actual.Lines.Count -ne $gitPaths.Count) {
-        throw (New-CountdownDeployFailure -Reason 'source-blob-mismatch' -Message "读不出工作树包文件的原始 blob 身份：$($actual.Error)")
-    }
     for ($index = 0; $index -lt $gitPaths.Count; $index++) {
+        $fullPath = Join-Path $RepositoryRoot $RelativePaths[$index]
+        if (-not [System.IO.File]::Exists($fullPath)) {
+            throw (New-CountdownDeployFailure -Reason 'source-blob-mismatch' -Message "读不出工作树包文件的原始 blob 身份：缺少 $($RelativePaths[$index])")
+        }
+        $actualBlob = try { Get-CountdownDeployGitBlobSha1 -Path $fullPath }
+        catch { throw (New-CountdownDeployFailure -Reason 'source-blob-mismatch' -Message "读不出工作树包文件的原始 blob 身份：$($_.Exception.Message)") }
         $expected = [string] $expectedByPath[$gitPaths[$index]]
         if ([string]::IsNullOrWhiteSpace($expected) -or
-            -not [string]::Equals($expected, [string] $actual.Lines[$index], [System.StringComparison]::OrdinalIgnoreCase)) {
+            -not [string]::Equals($expected, $actualBlob, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw (New-CountdownDeployFailure -Reason 'source-blob-mismatch' -Message "Git 来源包文件与提交 blob 不一致：$($RelativePaths[$index])。保留提交原始字节，不能用重算生成清单替代来源身份。")
         }
     }
@@ -412,23 +511,41 @@ function Read-CountdownDeployBuildOutput {
 function Get-CountdownDeployPreflight {
     param([Parameter(Mandatory)] [string] $RepositoryRoot)
 
-    $branch = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('symbolic-ref', '--quiet', '--short', 'HEAD')
-    if ($branch.ExitCode -ne 0 -or $branch.Text -cne 'main') {
-        $current = if ($branch.ExitCode -eq 0 -and $branch.Text) { $branch.Text } else { '分离的 HEAD' }
+    $statusV2 = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=all')
+    if ($statusV2.ExitCode -ne 0) { throw "读不出工作树状态：$($statusV2.Error)" }
+    $branchName = ''
+    $headCommit = ''
+    $hasDirtyEntries = $false
+    foreach ($line in $statusV2.Lines) {
+        if ($line.StartsWith('# branch.head ', [System.StringComparison]::Ordinal)) {
+            $branchName = $line.Substring('# branch.head '.Length).Trim()
+        }
+        elseif ($line.StartsWith('# branch.oid ', [System.StringComparison]::Ordinal)) {
+            $headCommit = $line.Substring('# branch.oid '.Length).Trim()
+        }
+        elseif (-not $line.StartsWith('# ', [System.StringComparison]::Ordinal) -and -not [string]::IsNullOrWhiteSpace($line)) {
+            $hasDirtyEntries = $true
+        }
+    }
+    if ($branchName -cne 'main') {
+        $current = if (-not [string]::IsNullOrWhiteSpace($branchName) -and $branchName -cne '(detached)') { $branchName } else { '分离的 HEAD' }
         throw (New-CountdownDeployFailure -Reason 'not-main' -Message "只部署 main：当前在 $current 上。先切回 main。")
     }
-    $status = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all')
-    if ($status.ExitCode -ne 0) { throw "读不出工作树状态：$($status.Error)" }
-    if ($status.Lines.Count -gt 0) {
+    if ($hasDirtyEntries) {
+        $status = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=all')
+        if ($status.ExitCode -ne 0) { throw "读不出工作树状态：$($status.Error)" }
         # porcelain v1 每行是两位状态码、一个空格和路径。
         $paths = @($status.Lines | Select-Object -First 5 | ForEach-Object { $_.Substring([Math]::Min(3, $_.Length)) })
         $more = if ($status.Lines.Count -gt $paths.Count) { " 等 $($status.Lines.Count) 项" } else { '' }
         throw (New-CountdownDeployFailure -Reason 'dirty-work-tree' -Message "工作树不干净，有未提交的改动：$($paths -join '、')$more。先提交或撤回再部署。")
     }
-    $head = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('rev-parse', '--verify', 'HEAD')
-    if ($head.ExitCode -ne 0 -or $head.Text -notmatch '^[0-9a-f]{40}$') { throw "读不出 HEAD：$($head.Error)" }
-    $commit = $head.Text
-    $pushed = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')
+    if ($headCommit -notmatch '^[0-9a-f]{40}$') {
+        $head = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('--no-optional-locks', 'rev-parse', '--verify', 'HEAD')
+        if ($head.ExitCode -ne 0 -or $head.Text -notmatch '^[0-9a-f]{40}$') { throw "读不出 HEAD：$($head.Error)" }
+        $headCommit = $head.Text
+    }
+    $commit = $headCommit
+    $pushed = Invoke-CountdownDeployGit -Root $RepositoryRoot -Arguments @('--no-optional-locks', 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')
     if ($pushed.ExitCode -ne 0 -or $pushed.Text -ne $commit) {
         $remoteHead = if ($pushed.Text) { $pushed.Text.Substring(0, [Math]::Min(7, $pushed.Text.Length)) } else { '（不存在）' }
         throw (New-CountdownDeployFailure -Reason 'not-pushed' -Message "提交 $($commit.Substring(0, 7)) 尚未推送：origin/main 是 $remoteHead。只部署与 origin/main 一致的 HEAD。")
@@ -459,28 +576,11 @@ function Add-CountdownDeployPackageEntry {
     param(
         [Parameter(Mandatory)] [System.IO.Compression.ZipArchive] $Archive,
         [Parameter(Mandatory)] [string] $SourcePath,
-        [Parameter(Mandatory)] [string] $EntryName
+        [Parameter(Mandatory)] [string] $EntryName,
+        [System.IO.Compression.CompressionLevel] $CompressionLevel = [System.IO.Compression.CompressionLevel]::Optimal
     )
 
-    $entry = $Archive.CreateEntry($EntryName.Replace('\', '/'), [System.IO.Compression.CompressionLevel]::Optimal)
-    $hash = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
-    try {
-        $source = [System.IO.File]::OpenRead($SourcePath)
-        try {
-            $target = $entry.Open()
-            try {
-                $buffer = [byte[]]::new(81920)
-                while (($read = $source.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                    $hash.AppendData($buffer, 0, $read)
-                    $target.Write($buffer, 0, $read)
-                }
-            }
-            finally { $target.Dispose() }
-        }
-        finally { $source.Dispose() }
-        [Convert]::ToHexString($hash.GetHashAndReset())
-    }
-    finally { $hash.Dispose() }
+    Write-CountdownDeployZipEntryAndSha256 -Archive $Archive -SourcePath $SourcePath -EntryName $EntryName.Replace('\', '/') -CompressionLevel $CompressionLevel
 }
 
 # 包：程序目录里载荷清单列出的文件、载荷清单、两个安装器文件和根级生成包清单。
@@ -492,7 +592,8 @@ function New-CountdownDeployPackage {
         [object] $BuildOutput,
         [Parameter(Mandatory)] [string] $PackagePath,
         [string[]] $Scripts = $script:InstallerFiles,
-        [DateTimeOffset] $BeijingNow = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'China Standard Time')
+        [DateTimeOffset] $BeijingNow = [System.TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'China Standard Time'),
+        [System.IO.Compression.CompressionLevel] $CompressionLevel = [System.IO.Compression.CompressionLevel]::Optimal
     )
 
     if ($null -ne $BuildOutput) {
@@ -511,17 +612,17 @@ function New-CountdownDeployPackage {
     try {
         if ($null -ne $BuildOutput) {
             foreach ($file in $BuildOutput.Files) {
-                $sha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath (Join-Path $RepositoryRoot $file.Path) -EntryName $file.Path
+                $sha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath (Join-Path $RepositoryRoot $file.Path) -EntryName $file.Path -CompressionLevel $CompressionLevel
                 if ($sha256 -ne $file.Sha256) {
                     throw (New-CountdownDeployFailure -Reason 'build-output-modified' -Message "构建输出在套件之后被改动：$($file.Path) 的 SHA-256 与载荷清单不一致，程序目录不是套件测过的那份。重新跑一轮套件，部署它测过的构建输出。")
                 }
                 $packageFiles.Add([pscustomobject]@{ Path = [string] $file.Path; Sha256 = $sha256 })
             }
-            $payloadManifestSha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath $BuildOutput.ManifestPath -EntryName 'app\published-payload.json'
+            $payloadManifestSha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath $BuildOutput.ManifestPath -EntryName 'app\published-payload.json' -CompressionLevel $CompressionLevel
             $packageFiles.Add([pscustomobject]@{ Path = 'app\published-payload.json'; Sha256 = $payloadManifestSha256 })
         }
         foreach ($name in $Scripts) {
-            $sha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath (Join-Path $RepositoryRoot $name) -EntryName $name
+            $sha256 = Add-CountdownDeployPackageEntry -Archive $archive -SourcePath (Join-Path $RepositoryRoot $name) -EntryName $name -CompressionLevel $CompressionLevel
             $packageFiles.Add([pscustomobject]@{ Path = [string] $name; Sha256 = $sha256 })
         }
 
@@ -537,7 +638,7 @@ function New-CountdownDeployPackage {
         }
         $manifestBytes = $script:Utf8NoBom.GetBytes(($manifestDocument | ConvertTo-Json -Depth 4))
         $manifestSha256 = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($manifestBytes))
-        $manifestEntry = $archive.CreateEntry('package-manifest.json', [System.IO.Compression.CompressionLevel]::Optimal)
+        $manifestEntry = $archive.CreateEntry('package-manifest.json', $CompressionLevel)
         $manifestStream = $manifestEntry.Open()
         try { $manifestStream.Write($manifestBytes, 0, $manifestBytes.Length) }
         finally { $manifestStream.Dispose() }
@@ -545,7 +646,7 @@ function New-CountdownDeployPackage {
     finally { $archive.Dispose() }
     [pscustomobject]@{
         Path = $PackagePath
-        Sha256 = (Get-FileHash -LiteralPath $PackagePath -Algorithm SHA256).Hash
+        Sha256 = Get-CountdownDeployFileSha256 -Path $PackagePath
         ManifestSha256 = $manifestSha256
         Bytes = (Get-Item -LiteralPath $PackagePath).Length
     }

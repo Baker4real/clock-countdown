@@ -1041,6 +1041,7 @@ internal static class ReminderRulesDraftAndValidationScenario
         string name,
         Action<bool, string> check)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         var originalOpacity = window.Opacity;
         try
         {

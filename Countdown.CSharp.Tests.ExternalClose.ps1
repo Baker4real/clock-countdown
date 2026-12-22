@@ -7,14 +7,104 @@ function Invoke-ExternalCloseProgramLaunch {
         [switch] $CancelOnManager
     )
 
-    $refusingProxy = [System.Net.Sockets.Socket]::new(
-        [System.Net.Sockets.AddressFamily]::InterNetwork,
-        [System.Net.Sockets.SocketType]::Stream,
-        [System.Net.Sockets.ProtocolType]::Tcp)
+    if (-not ('CountdownFastRefusingProxy' -as [type])) {
+        $proxySource = @'
+using System;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+public sealed class CountdownFastRefusingProxy : IDisposable
+{
+    private static readonly byte[] ResponseBytes = Encoding.ASCII.GetBytes(
+        "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+
+    private readonly TcpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+
+    public int Port { get; }
+
+    public CountdownFastRefusingProxy()
+    {
+        _listener = new TcpListener(IPAddress.Loopback, 0);
+        _listener.Start(16);
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _ = Task.Run(AcceptLoopAsync);
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try
+            {
+                client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                break;
+            }
+
+            _ = Task.Run(() =>
+            {
+                using (client)
+                {
+                    try
+                    {
+                        var stream = client.GetStream();
+                        stream.ReadTimeout = 200;
+                        var buffer = new byte[1024];
+                        _ = stream.Read(buffer, 0, buffer.Length);
+                        stream.Write(ResponseBytes, 0, ResponseBytes.Length);
+                        stream.Flush();
+                        try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
+                    }
+                    catch { }
+                }
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        try { _cts.Cancel(); } catch { }
+        try { _listener.Stop(); } catch { }
+        _cts.Dispose();
+    }
+}
+'@
+        $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+        $hash = [Convert]::ToHexString(
+            [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($proxySource))).Substring(0, 16)
+        $cachedDll = Join-Path $cacheDir "CountdownFastRefusingProxy-$hash.dll"
+        try {
+            if (-not [System.IO.File]::Exists($cachedDll)) {
+                [void][System.IO.Directory]::CreateDirectory($cacheDir)
+                $tempDll = Join-Path $cacheDir ("CountdownFastRefusingProxy-$hash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+                Add-Type -TypeDefinition $proxySource -Language CSharp -OutputAssembly $tempDll
+                try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
+                catch {
+                    try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
+                    try { [System.IO.File]::Delete($tempDll) } catch { }
+                }
+            }
+            if (-not ('CountdownFastRefusingProxy' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+                [void][System.Reflection.Assembly]::LoadFrom($cachedDll)
+            }
+        }
+        catch { }
+        if (-not ('CountdownFastRefusingProxy' -as [type])) {
+            Add-Type -TypeDefinition $proxySource -Language CSharp
+        }
+    }
+
+    $refusingProxy = [CountdownFastRefusingProxy]::new()
     $process = $null
     $secondProcess = $null
     try {
-        $refusingProxy.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
         $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Application)
         $startInfo.WorkingDirectory = $InstallRoot
         $startInfo.UseShellExecute = $false
@@ -35,7 +125,7 @@ function Invoke-ExternalCloseProgramLaunch {
             }
         }
         foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
-            $startInfo.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.LocalEndPoint.Port)"
+            $startInfo.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.Port)"
         }
         [void] $startInfo.Environment.Remove('NO_PROXY')
         $process = [System.Diagnostics.Process]::Start($startInfo)
@@ -109,7 +199,7 @@ function Invoke-ExternalCloseProgramLaunch {
                 $secondStart.UseShellExecute = $false
                 $secondStart.CreateNoWindow = $true
                 foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
-                    $secondStart.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.LocalEndPoint.Port)"
+                    $secondStart.Environment[$proxyVariable] = "http://127.0.0.1:$($refusingProxy.Port)"
                 }
                 [void] $secondStart.Environment.Remove('NO_PROXY')
                 $secondProcess = [System.Diagnostics.Process]::Start($secondStart)
@@ -170,10 +260,15 @@ function Invoke-ExternalCloseProcessTests {
 
     $externalCloseInstallRoot = Join-Path $TestRoot 'external-close\install-root'
     $externalCloseProgramDirectory = Join-Path $externalCloseInstallRoot 'app'
-    New-Item -ItemType Directory -Path $externalCloseInstallRoot | Out-Null
-    Copy-Item -LiteralPath (Split-Path -Parent $Application) -Destination $externalCloseProgramDirectory -Recurse
+    $externalCloseApplication = Join-Path $externalCloseProgramDirectory 'MinminCountdown.exe'
+    $externalCancelInstallRoot = Join-Path $TestRoot 'external-close-cancel\install-root'
+    $externalCancelProgramDirectory = Join-Path $externalCancelInstallRoot 'app'
+    $externalCancelApplication = Join-Path $externalCancelProgramDirectory 'MinminCountdown.exe'
+    New-Item -ItemType Directory -Path $externalCloseInstallRoot, $externalCancelInstallRoot | Out-Null
+    Copy-CountdownApplicationPayload -SourceHost $Application -DestinationHost $externalCloseApplication
+    try {
     $externalClose = Invoke-ExternalCloseProgramLaunch `
-        -Application (Join-Path $externalCloseProgramDirectory 'MinminCountdown.exe') `
+        -Application $externalCloseApplication `
         -InstallRoot $externalCloseInstallRoot
     $externalCloseEvents = @(
         (Read-SharedTestEvidenceText -Path (Join-Path $externalCloseInstallRoot 'logs\application.jsonl')) -split "`r?`n" |
@@ -197,12 +292,10 @@ function Invoke-ExternalCloseProcessTests {
     Assert-Equal 1 @($externalCloseEvents | Where-Object { $_ -eq 'ExitConfirmationSkippedExternalClose' }).Count "外部关闭：诊断日志记一条外部关闭、跳过确认事件；$externalCloseDetail"
     Assert-Equal 1 @($externalCloseEvents | Where-Object { $_ -eq 'ProcessExited' }).Count "外部关闭：走完正常关停；$externalCloseDetail"
 
-    $externalCancelInstallRoot = Join-Path $TestRoot 'external-close-cancel\install-root'
-    $externalCancelProgramDirectory = Join-Path $externalCancelInstallRoot 'app'
-    New-Item -ItemType Directory -Path $externalCancelInstallRoot | Out-Null
-    Copy-Item -LiteralPath (Split-Path -Parent $Application) -Destination $externalCancelProgramDirectory -Recurse
+    Copy-CountdownApplicationPayload -SourceHost $Application -DestinationHost $externalCancelApplication
+    try {
     $externalCancel = Invoke-ExternalCloseProgramLaunch `
-        -Application (Join-Path $externalCancelProgramDirectory 'MinminCountdown.exe') `
+        -Application $externalCancelApplication `
         -InstallRoot $externalCancelInstallRoot `
         -CancelOnManager
     $externalCancelEntries = @(
@@ -230,6 +323,14 @@ function Invoke-ExternalCloseProcessTests {
     Assert-Equal 'Activated|VisibleNormal|1|True|True' `
         "$($externalCancelActivation[0].activationResult)|$($externalCancelActivation[0].activationStateAfter)|$($externalCancelActivation[0].interactiveFloatingWindowCount)|$($externalCancelActivation[0].mainWindowVisibleAfter)|$($externalCancelActivation[0].managerStatePreserved)" `
         "外部关闭后取消：激活恢复唯一悬浮窗并保留可见管理窗口的状态；$externalCancelDetail"
+    }
+    finally {
+        Remove-CountdownApplicationPayload -DestinationHost $externalCancelApplication
+    }
+    }
+    finally {
+        Remove-CountdownApplicationPayload -DestinationHost $externalCloseApplication
+    }
     Write-TestSegmentTiming -Name 'ExternalClose'
 }
 
@@ -238,12 +339,9 @@ function Invoke-ExternalCloseOnlyTests {
 
     $application = Join-Path $RepositoryRoot 'app\MinminCountdown.exe'
     if (-not (Test-Path -LiteralPath $application -PathType Leaf)) { throw "未找到待验证的 C# 应用宿主：$application" }
-    $ephemeralCi = $env:GITHUB_ACTIONS -eq 'true'
-    $safeTreeDelete = 'D:\Codex\.codex\scripts\invoke-safe-tree-delete.ps1'
-    if (-not $ephemeralCi -and -not (Test-Path -LiteralPath $safeTreeDelete -PathType Leaf)) { throw "未找到受管 C# 测试目录清理入口：$safeTreeDelete" }
-    $capabilityRoot = [System.IO.Path]::GetFullPath('D:\agents\run-evidence')
-    $testRoot = [System.IO.Path]::GetFullPath((Join-Path $capabilityRoot ('clock-countdown-external-close\' + [guid]::NewGuid().ToString('N'))))
-    if (-not $testRoot.StartsWith($capabilityRoot.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw '拒绝在受管测试证据根外创建 ExternalClose 数据。' }
+    $tempGroupRoot = [System.IO.Path]::GetFullPath((Join-Path ([System.IO.Path]::GetTempPath()) 'clock-countdown-external-close'))
+    $testRoot = [System.IO.Path]::GetFullPath((Join-Path $tempGroupRoot ([guid]::NewGuid().ToString('N'))))
+    if (-not $testRoot.StartsWith($tempGroupRoot.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { throw '拒绝在隔离临时测试根外创建 ExternalClose 数据。' }
     New-Item -ItemType Directory -Path $testRoot | Out-Null
     $originalError = $null
     try {
@@ -252,12 +350,9 @@ function Invoke-ExternalCloseOnlyTests {
     }
     catch { $originalError = $_; throw }
     finally {
-        # GitHub runner 是一次性 VM，测试根位于仓库外的 D:\agents\run-evidence；
-        # 本机仍必须走受管清理，不能用 CI 跳过反过来说明本机已清理。
-        if (-not $ephemeralCi) {
+        if (Test-Path -LiteralPath $testRoot -PathType Container) {
             try {
-                Invoke-ManagedTestRootPurge -SafeTreeDelete $safeTreeDelete -TestRoot $testRoot -CapabilityRoot $capabilityRoot `
-                    -FailedMessage '受管 ExternalClose 测试目录清理失败' -IncompleteMessage '受管 ExternalClose 测试目录未完成清理'
+                Remove-CountdownIsolatedCSharpTestTree -Path $testRoot -AllowedRoot $tempGroupRoot
             }
             catch {
                 if ($null -eq $originalError) { throw }

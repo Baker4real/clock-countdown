@@ -84,7 +84,9 @@ $releaseZipPath = Join-Path ([System.IO.Path]::GetTempPath()) ('clock-countdown-
 try {
     $null = & $releaseDeployerModule {
         param($Root, $BuildOutput, $PackagePath)
-        New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+        New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath `
+            -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+            -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
     } $PSScriptRoot $releaseBuildOutput $releaseZipPath
     $releaseArchive = [System.IO.Compression.ZipFile]::OpenRead($releaseZipPath)
     try {

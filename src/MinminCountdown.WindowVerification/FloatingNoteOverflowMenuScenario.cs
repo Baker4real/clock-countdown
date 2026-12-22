@@ -1079,7 +1079,7 @@ internal static class FloatingNoteOverflowMenuScenario
 
     private static void CaptureMenuVisual(ContextMenu menu, string? directory, string fileStem, bool isHighContrast)
     {
-        if (directory is null)
+        if (directory is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

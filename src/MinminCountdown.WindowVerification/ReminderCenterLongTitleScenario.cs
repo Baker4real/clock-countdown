@@ -362,7 +362,7 @@ internal static class ReminderCenterLongTitleScenario
 
     private static void Capture(Window window, string? directory, string state)
     {
-        if (directory is null)
+        if (directory is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

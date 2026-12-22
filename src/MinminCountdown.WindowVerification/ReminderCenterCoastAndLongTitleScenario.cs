@@ -164,7 +164,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                 failures);
 
             // 2. 默认 460 × 520 DIP 完整放下两条短内容及各自两行动作（不滚动即全部可见）。
-            CaptureWindow(firstWindow, captureDir, "dual-source-460");
+            CaptureWindowEvidence(firstWindow, captureDir, "dual-source-460");
             var scroller = FindScroller(firstWindow);
             var cards = firstWindow.OrderedKeys.Select(k => FindRow(firstWindow, k)).ToArray();
             var c0 = BoundsIn(cards[0], scroller);
@@ -416,7 +416,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                 Settle(center);
                 if (Math.Abs(width - 400) < 0.1)
                 {
-                    CaptureWindow(center, captureDir, "min-width-400");
+                    CaptureWindowEvidence(center, captureDir, "min-width-400");
                 }
 
                 foreach (var (row, isLong, sourceName) in new[]
@@ -497,7 +497,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                 ReadButtonText(disclosure) == "收起",
                 $"#400 AC3：长标题展开失败：collapsed={collapsedHeight:0.##}, expanded={expandedHeight:0.##}, label={ReadButtonText(disclosure)}",
                 failures);
-            CaptureWindow(center, captureDir, "long-title-expanded-460");
+            CaptureWindowEvidence(center, captureDir, "long-title-expanded-460");
 
             var snoozeBtn = FindByAutomationId<Button>(longRow, "ReminderEntrySnoozeButton");
             ValidationExercises.SelectReminderSnoozeMenuItem(
@@ -750,7 +750,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             {
                 hc.ChangeColors(hcPalette);
                 Settle(center);
-                CaptureWindow(center, captureDir, "coast-header-high-contrast");
+                CaptureWindowEvidence(center, captureDir, "coast-header-high-contrast");
                 Check(
                     coast.Visibility == Visibility.Collapsed &&
                     surface.Background is SolidColorBrush { Color: var hcBg } && hcBg == hcPalette.Window,
@@ -940,18 +940,29 @@ internal static class ReminderCenterCoastAndLongTitleScenario
         return bitmap;
     }
 
+    private static void CaptureWindowEvidence(Window window, string directory, string name)
+    {
+        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            _ = CaptureWindow(window, directory, name);
+        }
+    }
+
     private static RenderTargetBitmap CaptureWindow(Window window, string directory, string name)
     {
         var root = (FrameworkElement)window.Content;
         var bitmap = RenderAt96Dpi(root);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        using var stream = new FileStream(
-            Path.Combine(directory, $"{name}.png"),
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None);
-        encoder.Save(stream);
+        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var stream = new FileStream(
+                Path.Combine(directory, $"{name}.png"),
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None);
+            encoder.Save(stream);
+        }
         return bitmap;
     }
 

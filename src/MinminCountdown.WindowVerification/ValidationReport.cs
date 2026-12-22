@@ -724,8 +724,16 @@ internal static partial class ValidationReport
                 exception.StackTrace));
     }
 
+    // 非门禁人工核对实拍默认按需开启（MINMIN_COUNTDOWN_CAPTURE_AUXILIARY_EVIDENCE=1），
+    // 避免常规自动化回归每次重复编码落盘百余张零断言截图；门禁像素基线与所有 Must(...) 断言始终无条件执行。
+    internal static bool ShouldCaptureAuxiliaryEvidence() =>
+        string.Equals(
+            Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_CAPTURE_AUXILIARY_EVIDENCE"),
+            "1",
+            StringComparison.Ordinal);
+
     // #134：实拍证据目录缺省解析。仅源码树模式（显式 VISUAL_SOURCE_ROOT）提供默认值，
-    // 每次运行落在 logs\ui-captures\ 的独立时间戳子目录，避免 CreateNew 拒绝覆盖已有证据；
+    // 每次运行落在 logs\ui-captures\ 的独立时间戳+PID 子目录，避免并发验证同毫秒碰撞或 CreateNew 拒绝覆盖；
     // 发布包模式返回 null，保持不请求实拍、不伪造证据的既有语义。
     private static string? ResolveDefaultVisualEvidenceDirectory(string runKind)
     {
@@ -739,14 +747,19 @@ internal static partial class ValidationReport
             Path.GetFullPath(sourceRoot),
             "logs",
             "ui-captures",
-            $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-{runKind}");
+            $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfff}-p{Environment.ProcessId}-{runKind}");
     }
 
     // #251：密度回收实拍。首选、最小与真实 DPI 变化三个窗口档各拍倒计时首屏、便签顶部、便签滚到底、搜索与多选，
     // 每张 <窗口档>-<工作区>[-<状态>].png，落在本次运行的 density 证据目录。前两档按 96 DPI（1 px = 1 DIP），
-    // DPI 档按窗口注入后的 DPI 光栅化。只出证据、不设门禁；发布包模式返回 null，不请求实拍。
+    // DPI 档按窗口注入后的 DPI 光栅化。只出证据、不设门禁；未显式开启辅助实拍或发布包模式返回 null。
     private static Action<MainWindow, string>? CreateWorkbenchDensityEvidenceWriter()
     {
+        if (!ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
+
         var directory = ResolveDefaultVisualEvidenceDirectory("density");
         if (directory is null)
         {
@@ -796,6 +809,11 @@ internal static partial class ValidationReport
     private static Action<FloatingWindow, System.Windows.Controls.ContextMenu?, string>?
         CreateFloatingScrollContextEvidenceWriter()
     {
+        if (!ShouldCaptureAuxiliaryEvidence())
+        {
+            return null;
+        }
+
         var directory = ResolveDefaultVisualEvidenceDirectory("scroll-hint");
         if (directory is null)
         {

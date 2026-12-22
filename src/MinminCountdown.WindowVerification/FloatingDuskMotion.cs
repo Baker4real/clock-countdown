@@ -60,11 +60,11 @@ internal static partial class FloatingDuskScenario
                 body.Opacity is > .35 and < 1 && Slide() is { X: > 0 and < 4, HasAnimatedProperties: true });
             Require(sample.Completed, "未取得指针切页胶囊和内容的同步中间帧");
             var mid = $"indicator=160ms content=110ms elapsed={sample.ElapsedMilliseconds:F2} x={translate.X:F3} width={pill.Width:F3} opacity={body.Opacity:F4} slide={Slide().X:F3}";
-            Capture(root, folder, "pointer");
+            CaptureEvidence(root, folder, "pointer");
             File.WriteAllText(Path.Combine(folder, "motion.txt"), mid);
             Require(WindowValidationInput.WaitUntil(window.Dispatcher, () => AtRest(notes), 1000) &&
                 VisualDescendants<TextBlock>(window.FloatingRows).Any(t => t.IsVisible && t.Text == "还没有待办便签。"), "切页终态与正文不一致");
-            Capture(root, folder, "notes");
+            CaptureEvidence(root, folder, "notes");
             Keyboard.Focus(tab);
             WindowValidationInput.RaisePreviewKey(tab, Key.Space);
             WindowValidationInput.RaiseKey(tab, Key.Space);

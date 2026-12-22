@@ -40,7 +40,14 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force
+$installerModulePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.Installer.psm1'))
+$loadedInstallerModules = @(Get-Module -Name 'Countdown.Installer')
+$installerAlreadyActive = $loadedInstallerModules.Count -eq 1 -and
+    -not [string]::IsNullOrWhiteSpace($loadedInstallerModules[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($loadedInstallerModules[0].Path), $installerModulePath, [System.StringComparison]::OrdinalIgnoreCase)
+if (-not $installerAlreadyActive) {
+    Import-Module -Name $installerModulePath -Force
+}
 
 $arguments = @{ PackageRoot = $PackageRoot; InstallRoot = $InstallRoot; TaskName = $TaskName; CheckOnly = $CheckOnly; BeijingNow = $BeijingNow }
 if ($null -ne $Port) { $arguments.Ports = $Port }

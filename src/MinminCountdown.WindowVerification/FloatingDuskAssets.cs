@@ -40,13 +40,13 @@ internal static partial class FloatingDuskScenario
                     if (!allMissing)
                     {
                         VerifyLoaded(window);
-                        Capture(window.TaskWrap, folder, "dpi-before");
+                        CaptureEvidence(window.TaskWrap, folder, "dpi-before");
                         fixture.WriteTemporaryFile(bay, "invalid PNG");
                         ChangeDpi(window, 1.5, folder);
                     }
 
                     var name = allMissing ? "missing" : "dpi-missing";
-                    Capture(window.TaskWrap, folder, name);
+                    CaptureEvidence(window.TaskWrap, folder, name);
                     var warnings = File.ReadAllLines(fixture.Logger.Path).Where(line => line.Contains("FloatingCoastAssetMissing-")).ToArray();
                     File.WriteAllLines(Path.Combine(folder, name + ".txt"), warnings);
                     Require(Parts.All(part => warnings.Any(line => line.Contains($"FloatingCoastAssetMissing-{part}")) == (allMissing || part == "bay")),
@@ -64,7 +64,7 @@ internal static partial class FloatingDuskScenario
                         fixture.CopyTemporaryAsset(bay);
                         ChangeDpi(window, 1 / 1.5, folder);
                         VerifyLoaded(window);
-                        Capture(window.TaskWrap, folder, "dpi-restored");
+                        CaptureEvidence(window.TaskWrap, folder, "dpi-restored");
                     }
                     return true;
                 }, store: new SettingsStore(clock: new FixedClock(Now)));

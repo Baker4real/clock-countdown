@@ -1214,6 +1214,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
         Popup? openPopup,
         ICollection<string> failures)
     {
+        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         const double dpi = 144.0;
         const double scale = dpi / 96.0;
         var root = (FrameworkElement)window.Content;

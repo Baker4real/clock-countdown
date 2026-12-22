@@ -51,7 +51,7 @@ internal static partial class FloatingDuskScenario
             var visible = new List<TextBlock>();
             var indices = new List<int>();
             var status = Bounds(window.FloatingStatusLine, root);
-            Capture(root, folder, $"08-personal-{frame}");
+            CaptureEvidence(root, folder, $"08-personal-{frame}");
             Require(Math.Abs(state.Offset - target) <= .5 && state.RailWidth >= 10 && !state.ScrollBarBounds.IsEmpty &&
                 initial == Bounds(rows[0], root) && status == initialStatus && window.FloatingIncome.IsVisible &&
                 new Point(window.Left, window.Top) == position,
@@ -105,7 +105,7 @@ internal static partial class FloatingDuskScenario
             middleState.Offset == body.VerticalOffset && new Point(window.Left, window.Top) == position,
             "稳定秒刷新重建了读数、改变了位置或未直接切换秒位");
         CheckFocus();
-        Capture(root, folder, "08-personal-next");
+        CaptureEvidence(root, folder, "08-personal-next");
         VerifyPersonalReading(window, "7 月 27 日 19:28", "0 天 01 小时 28 分钟 35 秒", "01 时 28 分 35 秒");
         window.ScrollBodyForValidation(body.ScrollableHeight);
         string BottomText(int index) => string.Join(" ", VisualDescendants<TextBlock>(Reading(rows[index])).Select(t => t.Text));
@@ -149,7 +149,7 @@ internal static partial class FloatingDuskScenario
             contrast.ChangeColors(colors);
             window.SettleScrollContextForValidation();
             window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
-            Capture(window.TaskWrap, folder, "08-personal-contrast");
+            CaptureEvidence(window.TaskWrap, folder, "08-personal-contrast");
             var title = VisualDescendants<TextBlock>(rows[0]).Single(t => t.Text == "晚间渡轮");
             var reading = VisualDescendants<TextBlock>(Reading(rows[0])).ToArray();
             Require(!window.DuskCloud.IsVisible && reading.Append(title).All(t => t.Foreground.ToString() == "#FFFFFFFF") &&

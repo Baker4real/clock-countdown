@@ -93,7 +93,7 @@ internal static partial class FloatingDuskScenario
             var offset = body.VerticalOffset;
             Require(offset > 0 && offset < body.ScrollableHeight && Keyboard.FocusedElement == tab, "未建立有焦点的中段滚动样例");
             VerifySeasonOverlay(window, "autumn", expectTram: false);
-            Capture(window.TaskWrap, folder, "scroll-before");
+            CaptureEvidence(window.TaskWrap, folder, "scroll-before");
             Tick(december);
             Tick(december.AddMilliseconds(250));
             WindowValidationInput.Pump(dispatcher);
@@ -102,7 +102,7 @@ internal static partial class FloatingDuskScenario
                 window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible,
                 $"紧凑列表换季重播、丢焦点、回顶或海岸层级错误 {offset} -> {body.VerticalOffset}");
             VerifySeasonOverlay(window, "winter", expectTram: false);
-            Capture(window.TaskWrap, folder, "scroll-after");
+            CaptureEvidence(window.TaskWrap, folder, "scroll-after");
             File.AppendAllText(Path.Combine(folder, "transitions.txt"), $"scroll {offset} -> {body.VerticalOffset}{Environment.NewLine}");
         }
         finally
@@ -123,7 +123,7 @@ internal static partial class FloatingDuskScenario
             window.UpdateTime(clock.UtcNow = Now.AddMonths(month - 7));
             window.UpdateLayout();
             for (var i = 0; i < 4; i++) window.UpdateTime(clock.UtcNow);
-            Capture(root, folder, name);
+            CaptureEvidence(root, folder, name);
             var warning = "FloatingCoastAssetMissing-" + season;
             var messages = File.ReadLines(fixture.Logger.Path).Where(line => line.Contains(warning, StringComparison.Ordinal)).ToArray();
             Require(messages.Length == 1, $"{season} 缺图未记录或逐拍重复记录，次数 {messages.Length}");
@@ -140,7 +140,7 @@ internal static partial class FloatingDuskScenario
         window.UpdateTime(clock.UtcNow = Now.AddMonths(-3));
         window.UpdateLayout();
         var cachedSpring = VerifySeasonArtwork(window, "spring");
-        Capture(root, folder, "after-missing");
+        CaptureEvidence(root, folder, "after-missing");
 
         // 同 DPI 切夏再回春须命中缓存，DPI 变化须按新缩放重解码并恢复。
         window.UpdateTime(clock.UtcNow = Now);

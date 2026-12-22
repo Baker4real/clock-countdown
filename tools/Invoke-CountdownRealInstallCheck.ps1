@@ -27,7 +27,8 @@ param(
     [string] $PreviousApp,
     [string] $CurrentApp,
     [string] $FaultInjectedPublish,
-    [string] $Consent
+    [string] $Consent,
+    [string] $LockName
 )
 
 Set-StrictMode -Version Latest
@@ -54,14 +55,22 @@ $script:Packages = [ordered]@{
     v2 = Join-Path $script:RunDirectory 'packages\v2'
     v3 = Join-Path $script:RunDirectory 'packages\v3'
 }
-Import-Module (Join-Path $script:RepoRoot 'Countdown.Installer.psm1') -Force
+$installerModulePath = [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot 'Countdown.Installer.psm1'))
+$loadedInstallers = @(Get-Module -Name 'Countdown.Installer')
+if (-not ($loadedInstallers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($loadedInstallers[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($loadedInstallers[0].Path), $installerModulePath, [System.StringComparison]::OrdinalIgnoreCase))) {
+    Import-Module $installerModulePath -Force
+}
 $script:Ports = New-CountdownInstallerWindowsPorts
 
 if (-not ('Countdown288Native' -as [type])) {
-    Add-Type -TypeDefinition @'
+    $native288Source = @'
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 
 public sealed class Countdown288ProcessFacts
 {
@@ -133,8 +142,46 @@ public static class Countdown288Native
         finally { CloseHandle(handle); }
         return facts;
     }
+
+    public static string[] HashExistingFilesParallel(string[] paths) => HashExistingFilesParallel(paths, 4);
+
+    public static string[] HashExistingFilesParallel(string[] paths, int maxDegreeOfParallelism)
+    {
+        var results = new string[paths.Length];
+        Parallel.For(0, paths.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, maxDegreeOfParallelism) }, i =>
+        {
+            var path = paths[i];
+            if (!File.Exists(path)) { return; }
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            results[i] = Convert.ToHexString(SHA256.HashData(stream));
+        });
+        return results;
+    }
 }
 '@
+    $cache288Dir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $hash288 = [Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($native288Source))).Substring(0, 16)
+    $cached288Dll = Join-Path $cache288Dir "Countdown288Native-$hash288.dll"
+    try {
+        if (-not [System.IO.File]::Exists($cached288Dll)) {
+            [void][System.IO.Directory]::CreateDirectory($cache288Dir)
+            $temp288Dll = Join-Path $cache288Dir ("Countdown288Native-$hash288-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+            Add-Type -TypeDefinition $native288Source -Language CSharp -OutputAssembly $temp288Dll
+            try { [System.IO.File]::Move($temp288Dll, $cached288Dll, $true) }
+            catch {
+                try { [System.IO.File]::Copy($temp288Dll, $cached288Dll, $true) } catch { }
+                try { [System.IO.File]::Delete($temp288Dll) } catch { }
+            }
+        }
+        if (-not ('Countdown288Native' -as [type]) -and [System.IO.File]::Exists($cached288Dll)) {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cached288Dll))
+        }
+    }
+    catch { }
+    if (-not ('Countdown288Native' -as [type])) {
+        Add-Type -TypeDefinition $native288Source -Language CSharp
+    }
 }
 
 function Get-CheckUtc { [DateTimeOffset]::UtcNow.ToString('o') }
@@ -388,7 +435,7 @@ function Invoke-CheckStatus {
 # 安装器在子进程里运行，与生产用法相同；旁边一个线程每 50 毫秒记一次安装根的目录状态、设置文件与运行目录里的应用进程，
 # 并替每个新出现的进程保留句柄，事后读它的退出码。
 function Invoke-CheckInstaller {
-    param([Parameter(Mandatory)] [string] $Package, [switch] $CheckOnly, [string] $InstallRoot = $script:InstallRoot)
+    param([Parameter(Mandatory)] [string] $Package, [switch] $CheckOnly, [string] $InstallRoot = $script:InstallRoot, [string] $PackageLockName = $LockName)
     $sync = [hashtable]::Synchronized(@{ Stop = $false })
     $sampler = $null
     if (-not $CheckOnly) {
@@ -441,6 +488,7 @@ function Invoke-CheckInstaller {
     }
     $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $script:InstallerEntry, '-PackageRoot', $Package, '-InstallRoot', $InstallRoot, '-TaskName', $script:TaskName)
     if ($CheckOnly) { $arguments += '-CheckOnly' }
+    if (-not [string]::IsNullOrWhiteSpace($PackageLockName)) { $arguments += @('-LockName', $PackageLockName) }
     $started = Get-CheckUtc
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $output = @(& pwsh @arguments 2>&1)
@@ -480,33 +528,96 @@ function Invoke-CheckPrepare {
         if ([string]::IsNullOrWhiteSpace($required) -or -not (Test-Path -LiteralPath $required -PathType Container)) { throw "Prepare 需要 -PreviousApp、-CurrentApp、-FaultInjectedPublish 三个目录：$required" }
     }
     if (Test-Path -LiteralPath $script:StatePath) { throw 'Prepare 只跑一次：check-state.json 已存在。' }
+    $throttleRealInstall = $env:COUNTDOWN_CORE_CONCURRENCY -in @('1', '2')
+    $hashParallelism = if ($env:COUNTDOWN_CORE_CONCURRENCY -eq '1') { 1 } elseif ($throttleRealInstall) { 2 } else { 4 }
     $localPackageEntry = Join-Path $script:RepoRoot 'tools\New-CountdownLocalInstallPackage.ps1'
     [void] [System.IO.Directory]::CreateDirectory((Join-Path $script:RunDirectory 'packages'))
-    foreach ($pair in @(@('v1', $PreviousApp), @('v2', $CurrentApp))) {
-        & $localPackageEntry -AppDirectory $pair[1] -OutputDirectory $script:Packages[$pair[0]] | Out-Null
+    $copyDirFast = {
+        param([string] $SrcDir, [string] $DstDir)
+        [void] [System.IO.Directory]::CreateDirectory($DstDir)
+        $srcFiles = [string[]]@([System.IO.Directory]::GetFiles($SrcDir, '*', [System.IO.SearchOption]::AllDirectories))
+        $dstFiles = [string[]]::new($srcFiles.Length)
+        $createdDirs = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        for ($i = 0; $i -lt $srcFiles.Count; $i++) {
+            $relPath = [System.IO.Path]::GetRelativePath($SrcDir, $srcFiles[$i])
+            $dstPath = [System.IO.Path]::Combine($DstDir, $relPath)
+            $dstFiles[$i] = $dstPath
+            $parentDir = [System.IO.Path]::GetDirectoryName($dstPath)
+            if (-not [string]::IsNullOrEmpty($parentDir) -and $createdDirs.Add($parentDir)) {
+                [void] [System.IO.Directory]::CreateDirectory($parentDir)
+            }
+        }
+        if ('CountdownInstallerFastIo' -as [type]) {
+            [CountdownInstallerFastIo]::CopyFiles($srcFiles, $dstFiles)
+        }
+        else {
+            for ($i = 0; $i -lt $srcFiles.Count; $i++) {
+                [System.IO.File]::Copy($srcFiles[$i], $dstFiles[$i], $false)
+            }
+        }
+    }
+    $samePrevAndCurrent = [string]::Equals(
+        [System.IO.Path]::GetFullPath($PreviousApp).TrimEnd('\'),
+        [System.IO.Path]::GetFullPath($CurrentApp).TrimEnd('\'),
+        [System.StringComparison]::OrdinalIgnoreCase)
+    if ($samePrevAndCurrent) {
+        & $localPackageEntry -AppDirectory $PreviousApp -OutputDirectory $script:Packages.v1 | Out-Null
+        & $copyDirFast $script:Packages.v1 $script:Packages.v2
+    }
+    elseif ($throttleRealInstall) {
+        foreach ($pair in @(@('v1', $PreviousApp), @('v2', $CurrentApp))) {
+            & $localPackageEntry -AppDirectory $pair[1] -OutputDirectory $script:Packages[$pair[0]] | Out-Null
+        }
+    }
+    else {
+        $packageJobs = @(
+            foreach ($pair in @(@('v1', $PreviousApp), @('v2', $CurrentApp))) {
+                Start-ThreadJob -ArgumentList $localPackageEntry, $pair[1], $script:Packages[$pair[0]] -ScriptBlock {
+                    param($Entry, $AppDirectory, $OutputDirectory)
+                    & $Entry -AppDirectory $AppDirectory -OutputDirectory $OutputDirectory | Out-Null
+                }
+            }
+        )
+        try {
+            [void] (Wait-Job -Job $packageJobs)
+            foreach ($job in $packageJobs) {
+                Receive-Job -Job $job -ErrorAction Stop | Out-Null
+            }
+        }
+        finally {
+            $packageJobs | Remove-Job -Force -ErrorAction SilentlyContinue
+        }
     }
     # v3：先构造故障注入 app 并重写载荷清单，再由同一真实 Deployer 生成完整包。
     $v2App = Join-Path $script:Packages.v2 'app'
     $v3WorkRoot = Join-Path $script:RunDirectory 'prepare-v3-source'
     $v3SourceApp = Join-Path $v3WorkRoot 'app'
     [void] [System.IO.Directory]::CreateDirectory($v3WorkRoot)
-    Copy-Item -LiteralPath $v2App -Destination $v3SourceApp -Recurse
+    & $copyDirFast $v2App $v3SourceApp
     $v2Manifest = [System.IO.File]::ReadAllText((Join-Path $v2App 'published-payload.json')) | ConvertFrom-Json
+    $v2Files = @($v2Manifest.files)
+    $relatives = [string[]]@($v2Files | ForEach-Object { ([string] $_.path).Substring(4) })
+    $injectedPaths = [string[]]@($relatives | ForEach-Object { Join-Path $FaultInjectedPublish $_ })
+    $injectedHashes = [Countdown288Native]::HashExistingFilesParallel($injectedPaths, $hashParallelism)
     $overlaid = [System.Collections.Generic.List[string]]::new()
-    $entries = [System.Collections.Generic.List[object]]::new()
-    $aggregateInput = [System.Text.StringBuilder]::new()
-    foreach ($entry in @($v2Manifest.files)) {
-        $relative = ([string] $entry.path).Substring(4)
-        $injected = Join-Path $FaultInjectedPublish $relative
-        if ((Test-Path -LiteralPath $injected -PathType Leaf) -and (Get-FileHash -LiteralPath $injected -Algorithm SHA256).Hash -ne [string] $entry.sha256) {
-            Copy-Item -LiteralPath $injected -Destination (Join-Path $v3SourceApp $relative) -Force
-            $overlaid.Add($relative)
+    $overlaidIndexSet = [System.Collections.Generic.HashSet[int]]::new()
+    for ($index = 0; $index -lt $v2Files.Count; $index++) {
+        $injectedHash = $injectedHashes[$index]
+        if ($null -ne $injectedHash -and $injectedHash -ne [string] $v2Files[$index].sha256) {
+            [System.IO.File]::Copy($injectedPaths[$index], (Join-Path $v3SourceApp $relatives[$index]), $true)
+            $overlaid.Add($relatives[$index])
+            [void] $overlaidIndexSet.Add($index)
         }
-        $hash = (Get-FileHash -LiteralPath (Join-Path $v3SourceApp $relative) -Algorithm SHA256).Hash
-        $entries.Add([ordered]@{ path = [string] $entry.path; sha256 = $hash })
-        [void] $aggregateInput.Append([string] $entry.path).Append([char] 0).Append($hash).Append([char] 10)
     }
     if ($overlaid.Count -eq 0) { throw '故障注入构建与 v2 没有任何不同的文件。' }
+    $entries = [System.Collections.Generic.List[object]]::new($v2Files.Count)
+    $aggregateInput = [System.Text.StringBuilder]::new()
+    for ($index = 0; $index -lt $v2Files.Count; $index++) {
+        $hash = if ($overlaidIndexSet.Contains($index)) { $injectedHashes[$index] } else { [string] $v2Files[$index].sha256 }
+        if ([string]::IsNullOrWhiteSpace($hash)) { throw "v3 缺少载荷文件：$($relatives[$index])" }
+        $entries.Add([ordered]@{ path = [string] $v2Files[$index].path; sha256 = $hash })
+        [void] $aggregateInput.Append([string] $v2Files[$index].path).Append([char] 0).Append($hash).Append([char] 10)
+    }
     $v3Manifest = [ordered]@{
         schemaVersion = 1
         commit = "$($v2Manifest.commit)-fault-injected-288"
@@ -518,7 +629,7 @@ function Invoke-CheckPrepare {
     $v3App = Join-Path $script:Packages.v3 'app'
     [System.IO.Directory]::Delete($v3WorkRoot, $true)
 
-    # 三份互不相同的当前 schema 设置：v7 夹具与它的两个改了一条便签文字的变体，各自在隔离目录里经 v2 的无界面迁移命令迁移。
+    # 三份互不相同的当前 schema 设置：v7 夹具与它的两个改了一条便签文字的变体，各自在隔离目录里经 v2 的无界面迁移命令并行迁移。
     $fixture = Join-Path $script:RepoRoot 'src\MinminCountdown.Verification\Fixtures\powershell-v7.settings.json'
     $fixtureText = [System.IO.File]::ReadAllText($fixture)
     $seed = Join-Path $script:RunDirectory 'seed'
@@ -529,16 +640,55 @@ function Invoke-CheckPrepare {
         'settings.json.backup1' = $fixtureText.Replace('保留历史便签', '保留历史便签（第一代备份）')
         'settings.json.backup2' = $fixtureText.Replace('保留历史便签', '保留历史便签（第二代备份）')
     }
-    foreach ($name in $variants.Keys) {
-        $work = Join-Path $seed ('gen-' + $name)
-        [void] [System.IO.Directory]::CreateDirectory($work)
-        $file = Join-Path $work 'settings.json'
-        [System.IO.File]::WriteAllText($file, $variants[$name], $script:Utf8)
-        $run = & $script:Ports.RunHeadlessCommand (Join-Path $v2App 'MinminCountdown.exe') @('--settings-migration', '--settings-file', $file) $work
-        $report = ([string] $run.Output) | ConvertFrom-Json
-        if ([int] $run.ExitCode -ne 0 -or $report.succeeded -ne $true -or $report.migrated -ne $true) { throw "生成 $name 失败：退出码 $($run.ExitCode)" }
-        Copy-Item -LiteralPath $file -Destination (Join-Path $seed $name)
-        $generated[$name] = [ordered]@{ exitCode = [int] $run.ExitCode; migrated = $report.migrated; sha256 = (Get-FileHash -LiteralPath (Join-Path $seed $name) -Algorithm SHA256).Hash }
+    $v2Exe = Join-Path $v2App 'MinminCountdown.exe'
+    $seedConcurrency = if ($env:COUNTDOWN_CORE_CONCURRENCY -eq '1') { 1 } elseif ($env:COUNTDOWN_CORE_CONCURRENCY -eq '2') { 2 } else { 3 }
+    $variantNames = @($variants.Keys)
+    for ($seedOffset = 0; $seedOffset -lt $variantNames.Count; $seedOffset += $seedConcurrency) {
+        $batchNames = @($variantNames[$seedOffset..([Math]::Min($seedOffset + $seedConcurrency - 1, $variantNames.Count - 1))])
+        $seedRuns = [ordered]@{}
+        try {
+            foreach ($name in $batchNames) {
+                $work = Join-Path $seed ('gen-' + $name)
+                [void] [System.IO.Directory]::CreateDirectory($work)
+                $file = Join-Path $work 'settings.json'
+                [System.IO.File]::WriteAllText($file, $variants[$name], $script:Utf8)
+                $psi = [System.Diagnostics.ProcessStartInfo]::new($v2Exe)
+                $psi.WorkingDirectory = $work
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = $script:Utf8
+                $psi.StandardErrorEncoding = $script:Utf8
+                foreach ($arg in @('--settings-migration', '--settings-file', $file)) { [void] $psi.ArgumentList.Add($arg) }
+                $proc = [System.Diagnostics.Process]::new()
+                $proc.StartInfo = $psi
+                if (-not $proc.Start()) { $proc.Dispose(); throw "无法启动 $name 迁移进程。" }
+                $seedRuns[$name] = [pscustomobject]@{
+                    File = $file
+                    Process = $proc
+                    StdoutTask = $proc.StandardOutput.ReadToEndAsync()
+                    StderrTask = $proc.StandardError.ReadToEndAsync()
+                }
+            }
+            foreach ($name in $batchNames) {
+                $item = $seedRuns[$name]
+                $item.Process.WaitForExit()
+                $stdout = $item.StdoutTask.GetAwaiter().GetResult()
+                $null = $item.StderrTask.GetAwaiter().GetResult()
+                $exitCode = [int] $item.Process.ExitCode
+                $report = ([string] $stdout) | ConvertFrom-Json
+                if ($exitCode -ne 0 -or $report.succeeded -ne $true -or $report.migrated -ne $true) { throw "生成 $name 失败：退出码 $exitCode" }
+                Copy-Item -LiteralPath $item.File -Destination (Join-Path $seed $name)
+                $generated[$name] = [ordered]@{ exitCode = $exitCode; migrated = $report.migrated; sha256 = (Get-FileHash -LiteralPath (Join-Path $seed $name) -Algorithm SHA256).Hash }
+            }
+        }
+        finally {
+            foreach ($item in $seedRuns.Values) {
+                try { if (-not $item.Process.HasExited) { $item.Process.Kill($true) } } catch { }
+                $item.Process.Dispose()
+            }
+        }
     }
     if (@($generated.Values | ForEach-Object { $_.sha256 } | Sort-Object -Unique).Count -ne 3) { throw '三份设置不是互不相同。' }
     [void] [System.IO.Directory]::CreateDirectory($script:InstallRoot)
@@ -580,21 +730,248 @@ function Invoke-CheckDryRun {
         packages = $state.packages
     }
     $result.checkOnly = [ordered]@{}
-    foreach ($name in @('v1', 'v2', 'v3')) { $result.checkOnly[$name] = Invoke-CheckInstaller -Package $script:Packages[$name] -CheckOnly }
-    # 安装器演练迁移的同一组命令，在设置副本上逐个候选跑一遍（与 Invoke-CountdownSettingsRehearsal 同参数）。
     $result.rehearsal = [ordered]@{}
-    foreach ($name in @('v1', 'v2', 'v3')) {
-        $work = Join-Path $script:RunDirectory "dryrun-rehearsal-$name"
-        [void] [System.IO.Directory]::CreateDirectory($work)
-        foreach ($settingsName in $script:SettingsNames) { Copy-Item -LiteralPath (Join-Path $script:InstallRoot $settingsName) -Destination (Join-Path $work $settingsName) -Force }
-        $exe = Join-Path $script:Packages[$name] 'app\MinminCountdown.exe'
-        $migration = & $script:Ports.RunHeadlessCommand $exe @('--settings-migration', '--settings-file', (Join-Path $work 'settings.json')) $work
-        $migrationReport = ([string] $migration.Output) | ConvertFrom-Json -DateKind String
-        $equivalence = & $script:Ports.RunHeadlessCommand $exe @('--settings-equivalence', '--before-settings', (Join-Path $script:InstallRoot 'settings.json'), '--after-settings', (Join-Path $work 'settings.json'), '--migration-utc', [string] $migrationReport.migrationUtc) $work
-        $equivalenceReport = ([string] $equivalence.Output) | ConvertFrom-Json -DateKind String
-        $result.rehearsal[$name] = [ordered]@{
-            migrationExitCode = [int] $migration.ExitCode; migrated = $migrationReport.migrated; migrationCategory = [string] $migrationReport.reasonCategory
-            equivalenceExitCode = [int] $equivalence.ExitCode; equivalent = $equivalenceReport.equivalent; equivalenceCategory = [string] $equivalenceReport.reasonCategory
+    # 三个候选的 settings rehearsal 与 CheckOnly 互不修改安装根与种子：在显式隔离 -LockName 时并行推进
+    # （独立 Core 3 路并行；COUNTDOWN_CORE_CONCURRENCY=1 时串行，=2 时按 2 路批量并行以兼顾耗时与弹层安全）。
+    $dryRunConcurrency = if ($env:COUNTDOWN_CORE_CONCURRENCY -eq '1') { 1 } elseif ($env:COUNTDOWN_CORE_CONCURRENCY -eq '2') { 2 } else { 3 }
+    if ($dryRunConcurrency -eq 1) {
+        foreach ($name in @('v1', 'v2', 'v3')) {
+            $result.checkOnly[$name] = Invoke-CheckInstaller -Package $script:Packages[$name] -CheckOnly
+        }
+        foreach ($name in @('v1', 'v2', 'v3')) {
+            $work = Join-Path $script:RunDirectory "dryrun-rehearsal-$name"
+            [void] [System.IO.Directory]::CreateDirectory($work)
+            foreach ($settingsName in $script:SettingsNames) { Copy-Item -LiteralPath (Join-Path $script:InstallRoot $settingsName) -Destination (Join-Path $work $settingsName) -Force }
+            $exe = Join-Path $script:Packages[$name] 'app\MinminCountdown.exe'
+            $beforeSettings = Join-Path $script:InstallRoot 'settings.json'
+            $invokeHeadless = {
+                param([string] $FilePath, [string[]] $ArgList, [string] $WorkingDir)
+                $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+                $psi.WorkingDirectory = $WorkingDir
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = $script:Utf8
+                $psi.StandardErrorEncoding = $script:Utf8
+                foreach ($a in $ArgList) { [void] $psi.ArgumentList.Add($a) }
+                $p = [System.Diagnostics.Process]::new()
+                $p.StartInfo = $psi
+                try {
+                    if (-not $p.Start()) { throw "无法启动 $FilePath" }
+                    $outTask = $p.StandardOutput.ReadToEndAsync()
+                    $errTask = $p.StandardError.ReadToEndAsync()
+                    $p.WaitForExit()
+                    [pscustomobject]@{ ExitCode = [int] $p.ExitCode; Output = $outTask.GetAwaiter().GetResult(); Error = $errTask.GetAwaiter().GetResult() }
+                }
+                finally { $p.Dispose() }
+            }
+            $migration = & $invokeHeadless $exe @('--settings-migration', '--settings-file', (Join-Path $work 'settings.json')) $work
+            $migrationReport = ([string] $migration.Output) | ConvertFrom-Json -DateKind String
+            $equivalence = & $invokeHeadless $exe @('--settings-equivalence', '--before-settings', $beforeSettings, '--after-settings', (Join-Path $work 'settings.json'), '--migration-utc', [string] $migrationReport.migrationUtc) $work
+            $equivalenceReport = ([string] $equivalence.Output) | ConvertFrom-Json -DateKind String
+            $result.rehearsal[$name] = [ordered]@{
+                migrationExitCode = [int] $migration.ExitCode; migrated = $migrationReport.migrated; migrationCategory = [string] $migrationReport.reasonCategory
+                equivalenceExitCode = [int] $equivalence.ExitCode; equivalent = $equivalenceReport.equivalent; equivalenceCategory = [string] $equivalenceReport.reasonCategory
+            }
+        }
+    }
+    elseif ($dryRunConcurrency -eq 2) {
+        $dryRunNames = @('v1', 'v2', 'v3')
+        $parallelCheckOnly = -not [string]::IsNullOrWhiteSpace($LockName)
+        $dryRunQueue = [System.Collections.Generic.Queue[object]]::new()
+        if ($parallelCheckOnly) {
+            foreach ($name in $dryRunNames) {
+                $dryRunQueue.Enqueue([pscustomobject]@{ Kind = 'CheckOnly'; Name = $name })
+            }
+        }
+        foreach ($name in $dryRunNames) {
+            $dryRunQueue.Enqueue([pscustomobject]@{ Kind = 'Rehearsal'; Name = $name })
+        }
+        if (-not $parallelCheckOnly) {
+            foreach ($name in $dryRunNames) {
+                $result.checkOnly[$name] = Invoke-CheckInstaller -Package $script:Packages[$name] -CheckOnly
+            }
+        }
+        $checkOnlyResults = @{}
+        $rehearsalResults = @{}
+        $activeJobs = [System.Collections.Generic.List[object]]::new()
+        $allJobs = [System.Collections.Generic.List[object]]::new()
+        try {
+            while ($dryRunQueue.Count -gt 0 -or $activeJobs.Count -gt 0) {
+                while ($activeJobs.Count -lt 2 -and $dryRunQueue.Count -gt 0) {
+                    $task = $dryRunQueue.Dequeue()
+                    if ($task.Kind -eq 'CheckOnly') {
+                        $pkgPath = $script:Packages[$task.Name]
+                        $pkgLock = "$LockName-$($task.Name)"
+                        $job = Start-ThreadJob -ArgumentList $script:InstallerEntry, $pkgPath, $script:InstallRoot, $script:TaskName, $pkgLock -ScriptBlock {
+                            param([string] $InstallerEntry, [string] $Package, [string] $InstallRoot, [string] $TaskName, [string] $PackageLock)
+                            $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $InstallerEntry, '-PackageRoot', $Package, '-InstallRoot', $InstallRoot, '-TaskName', $TaskName, '-CheckOnly', '-LockName', $PackageLock)
+                            $started = [DateTimeOffset]::UtcNow.ToString('o')
+                            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+                            $output = @(& pwsh @arguments 2>&1)
+                            $exitCode = $LASTEXITCODE
+                            $elapsed = $clock.ElapsedMilliseconds
+                            $text = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+                            $errorText = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+                            $parsed = $null
+                            try { $parsed = $text | ConvertFrom-Json -DateKind String } catch { $parsed = $null }
+                            [ordered]@{
+                                package = Split-Path -Leaf $Package; checkOnly = $true; startedUtc = $started; elapsedMs = $elapsed; exitCode = $exitCode
+                                result = $parsed; rawOutput = if ($null -eq $parsed) { $text } else { $null }; stderr = if ($errorText) { $errorText } else { $null }
+                                timeline = $null; processesSeen = $null
+                            }
+                        }
+                    }
+                    else {
+                        $work = Join-Path $script:RunDirectory "dryrun-rehearsal-$($task.Name)"
+                        [void] [System.IO.Directory]::CreateDirectory($work)
+                        foreach ($settingsName in $script:SettingsNames) { Copy-Item -LiteralPath (Join-Path $script:InstallRoot $settingsName) -Destination (Join-Path $work $settingsName) -Force }
+                        $exe = Join-Path $script:Packages[$task.Name] 'app\MinminCountdown.exe'
+                        $beforeSettings = Join-Path $script:InstallRoot 'settings.json'
+                        $job = Start-ThreadJob -ArgumentList $exe, $work, $beforeSettings -ScriptBlock {
+                            param([string] $Exe, [string] $Work, [string] $BeforeSettings)
+                            $utf8 = [System.Text.UTF8Encoding]::new($false)
+                            function Invoke-Headless([string] $FilePath, [string[]] $ArgList, [string] $WorkingDir) {
+                                $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+                                $psi.WorkingDirectory = $WorkingDir; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                                $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+                                $psi.StandardOutputEncoding = $utf8; $psi.StandardErrorEncoding = $utf8
+                                foreach ($a in $ArgList) { [void] $psi.ArgumentList.Add($a) }
+                                $p = [System.Diagnostics.Process]::new(); $p.StartInfo = $psi
+                                try {
+                                    if (-not $p.Start()) { throw "无法启动 $FilePath" }
+                                    $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync(); $p.WaitForExit()
+                                    [pscustomobject]@{ ExitCode = [int] $p.ExitCode; Output = $outTask.GetAwaiter().GetResult(); Error = $errTask.GetAwaiter().GetResult() }
+                                }
+                                finally { $p.Dispose() }
+                            }
+                            $migration = Invoke-Headless -FilePath $Exe -ArgList @('--settings-migration', '--settings-file', (Join-Path $Work 'settings.json')) -WorkingDir $Work
+                            $migrationReport = ([string] $migration.Output) | ConvertFrom-Json -DateKind String
+                            $equivalence = Invoke-Headless -FilePath $Exe -ArgList @('--settings-equivalence', '--before-settings', $BeforeSettings, '--after-settings', (Join-Path $Work 'settings.json'), '--migration-utc', [string] $migrationReport.migrationUtc) -WorkingDir $Work
+                            $equivalenceReport = ([string] $equivalence.Output) | ConvertFrom-Json -DateKind String
+                            [ordered]@{
+                                migrationExitCode = [int] $migration.ExitCode; migrated = $migrationReport.migrated; migrationCategory = [string] $migrationReport.reasonCategory
+                                equivalenceExitCode = [int] $equivalence.ExitCode; equivalent = $equivalenceReport.equivalent; equivalenceCategory = [string] $equivalenceReport.reasonCategory
+                            }
+                        }
+                    }
+                    $entry = [pscustomobject]@{ Kind = $task.Kind; Name = $task.Name; Job = $job }
+                    $activeJobs.Add($entry)
+                    $allJobs.Add($job)
+                }
+                if ($activeJobs.Count -gt 0) {
+                    $completedJob = Wait-Job -Job @($activeJobs | ForEach-Object { $_.Job }) -Any
+                    for ($idx = $activeJobs.Count - 1; $idx -ge 0; $idx--) {
+                        if ($activeJobs[$idx].Job.Id -eq $completedJob.Id -or $activeJobs[$idx].Job.State -in @('Completed', 'Failed', 'Stopped')) {
+                            $done = $activeJobs[$idx]
+                            $activeJobs.RemoveAt($idx)
+                            $value = Receive-Job -Job $done.Job -ErrorAction Stop
+                            if ($done.Kind -eq 'CheckOnly') { $checkOnlyResults[$done.Name] = $value }
+                            else { $rehearsalResults[$done.Name] = $value }
+                        }
+                    }
+                }
+            }
+            if ($parallelCheckOnly) {
+                foreach ($name in $dryRunNames) { $result.checkOnly[$name] = $checkOnlyResults[$name] }
+            }
+            foreach ($name in $dryRunNames) { $result.rehearsal[$name] = $rehearsalResults[$name] }
+        }
+        finally {
+            foreach ($job in $allJobs) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    else {
+        $rehearsalJobs = [ordered]@{}
+        foreach ($name in @('v1', 'v2', 'v3')) {
+            $work = Join-Path $script:RunDirectory "dryrun-rehearsal-$name"
+            [void] [System.IO.Directory]::CreateDirectory($work)
+            foreach ($settingsName in $script:SettingsNames) { Copy-Item -LiteralPath (Join-Path $script:InstallRoot $settingsName) -Destination (Join-Path $work $settingsName) -Force }
+            $exe = Join-Path $script:Packages[$name] 'app\MinminCountdown.exe'
+            $beforeSettings = Join-Path $script:InstallRoot 'settings.json'
+            $rehearsalJobs[$name] = Start-ThreadJob -ArgumentList $exe, $work, $beforeSettings -ScriptBlock {
+                param([string] $Exe, [string] $Work, [string] $BeforeSettings)
+                $utf8 = [System.Text.UTF8Encoding]::new($false)
+                function Invoke-Headless([string] $FilePath, [string[]] $ArgList, [string] $WorkingDir) {
+                    $psi = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
+                    $psi.WorkingDirectory = $WorkingDir
+                    $psi.UseShellExecute = $false
+                    $psi.CreateNoWindow = $true
+                    $psi.RedirectStandardOutput = $true
+                    $psi.RedirectStandardError = $true
+                    $psi.StandardOutputEncoding = $utf8
+                    $psi.StandardErrorEncoding = $utf8
+                    foreach ($a in $ArgList) { [void] $psi.ArgumentList.Add($a) }
+                    $p = [System.Diagnostics.Process]::new()
+                    $p.StartInfo = $psi
+                    try {
+                        if (-not $p.Start()) { throw "无法启动 $FilePath" }
+                        $outTask = $p.StandardOutput.ReadToEndAsync()
+                        $errTask = $p.StandardError.ReadToEndAsync()
+                        $p.WaitForExit()
+                        [pscustomobject]@{ ExitCode = [int] $p.ExitCode; Output = $outTask.GetAwaiter().GetResult(); Error = $errTask.GetAwaiter().GetResult() }
+                    }
+                    finally { $p.Dispose() }
+                }
+                $migration = Invoke-Headless -FilePath $Exe -ArgList @('--settings-migration', '--settings-file', (Join-Path $Work 'settings.json')) -WorkingDir $Work
+                $migrationReport = ([string] $migration.Output) | ConvertFrom-Json -DateKind String
+                $equivalence = Invoke-Headless -FilePath $Exe -ArgList @('--settings-equivalence', '--before-settings', $BeforeSettings, '--after-settings', (Join-Path $Work 'settings.json'), '--migration-utc', [string] $migrationReport.migrationUtc) -WorkingDir $Work
+                $equivalenceReport = ([string] $equivalence.Output) | ConvertFrom-Json -DateKind String
+                [ordered]@{
+                    migrationExitCode = [int] $migration.ExitCode; migrated = $migrationReport.migrated; migrationCategory = [string] $migrationReport.reasonCategory
+                    equivalenceExitCode = [int] $equivalence.ExitCode; equivalent = $equivalenceReport.equivalent; equivalenceCategory = [string] $equivalenceReport.reasonCategory
+                }
+            }
+        }
+        $checkOnlyJobs = [ordered]@{}
+        $parallelCheckOnly = -not [string]::IsNullOrWhiteSpace($LockName)
+        try {
+            if ($parallelCheckOnly) {
+                foreach ($name in @('v1', 'v2', 'v3')) {
+                    $pkgPath = $script:Packages[$name]
+                    $pkgLock = "$LockName-$name"
+                    $checkOnlyJobs[$name] = Start-ThreadJob -ArgumentList $script:InstallerEntry, $pkgPath, $script:InstallRoot, $script:TaskName, $pkgLock -ScriptBlock {
+                        param([string] $InstallerEntry, [string] $Package, [string] $InstallRoot, [string] $TaskName, [string] $PackageLock)
+                        $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $InstallerEntry, '-PackageRoot', $Package, '-InstallRoot', $InstallRoot, '-TaskName', $TaskName, '-CheckOnly', '-LockName', $PackageLock)
+                        $started = [DateTimeOffset]::UtcNow.ToString('o')
+                        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+                        $output = @(& pwsh @arguments 2>&1)
+                        $exitCode = $LASTEXITCODE
+                        $elapsed = $clock.ElapsedMilliseconds
+                        $text = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+                        $errorText = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+                        $parsed = $null
+                        try { $parsed = $text | ConvertFrom-Json -DateKind String } catch { $parsed = $null }
+                        [ordered]@{
+                            package = Split-Path -Leaf $Package
+                            checkOnly = $true
+                            startedUtc = $started
+                            elapsedMs = $elapsed
+                            exitCode = $exitCode
+                            result = $parsed
+                            rawOutput = if ($null -eq $parsed) { $text } else { $null }
+                            stderr = if ($errorText) { $errorText } else { $null }
+                            timeline = $null
+                            processesSeen = $null
+                        }
+                    }
+                }
+                [void] (Wait-Job -Job @($checkOnlyJobs.Values))
+                foreach ($name in @('v1', 'v2', 'v3')) {
+                    $result.checkOnly[$name] = Receive-Job -Job $checkOnlyJobs[$name] -ErrorAction Stop
+                }
+            }
+            else {
+                foreach ($name in @('v1', 'v2', 'v3')) { $result.checkOnly[$name] = Invoke-CheckInstaller -Package $script:Packages[$name] -CheckOnly }
+            }
+            [void] (Wait-Job -Job @($rehearsalJobs.Values))
+            foreach ($name in @('v1', 'v2', 'v3')) {
+                $result.rehearsal[$name] = Receive-Job -Job $rehearsalJobs[$name] -ErrorAction Stop
+            }
+        }
+        finally {
+            @($checkOnlyJobs.Values) + @($rehearsalJobs.Values) | Remove-Job -Force -ErrorAction SilentlyContinue
         }
     }
     $result.settingsUnchangedByDryRun = Compare-CheckSettingsWithSeed
@@ -606,8 +983,9 @@ function Invoke-CheckDryRun {
     & $script:Ports.RemoveShortcut $lnk
     $result.shortcutPorts = [ordered]@{ written = $true; readIsShellLink = [bool] $read.IsShellLink; readTargetMatches = [string]::Equals([string] $read.TargetPath, $definition.TargetPath, [System.StringComparison]::OrdinalIgnoreCase); removed = -not (Test-Path -LiteralPath $lnk) }
     $result.processFactsSelfCheck = Get-CheckProcessFacts -Id $PID
-    $result.shellWindowsInRun = @(Get-CheckShellWindows | Where-Object { $_.InRun }).Count
-    $result.shellWindowsTotal = @(Get-CheckShellWindows).Count
+    $shellWindows = @(Get-CheckShellWindows)
+    $result.shellWindowsInRun = @($shellWindows | Where-Object { $_.InRun }).Count
+    $result.shellWindowsTotal = $shellWindows.Count
     $result.finishedUtc = Get-CheckUtc
     Save-CheckJson -Name 'dryrun.json' -Value $result | Out-Null
     $result

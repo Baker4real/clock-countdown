@@ -33,6 +33,11 @@ internal static class MainCoastScenario
 
     internal static void SaveNarrowFixture(MainWindow main, string part)
     {
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        {
+            return;
+        }
+
         var root = (FrameworkElement)main.Content;
         var picture = new RenderTargetBitmap(720, 560, 96, 96, PixelFormats.Pbgra32);
         picture.Render(root);
@@ -50,39 +55,87 @@ internal static class MainCoastScenario
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string? assetRoot = null)
     {
-        var coast = RunCoast(theme, assetRoot);
-        var addEdit = MainCountdownAddEditErrorScenario.Run(theme, assetRoot);
-        var notesBrowse = MainNotesCoastBrowseScenario.Run(theme, assetRoot);
-        var notesInlineEdit = MainNotesInlineEditAndDraftScenario.Run(theme, assetRoot);
-        var calendarTimeInput = MainCalendarAndTimeInputScenario.Run(theme, assetRoot);
-        var tagLifecycle = MainTagLifecycleAndPickerScenario.Run(theme, assetRoot);
-        var notesBatch = MainNotesBatchMultiSelectAndUndoScenario.Run(theme, assetRoot);
-        var preferencesRecalc = MainPreferencesAndWorkHoursRecalcScenario.Run(theme, assetRoot);
-        var filterSync = MainAndFloatingFilterSyncScenario.Run(theme, assetRoot);
-        var crossWindowUndo = CrossWindowDeleteCompleteAndUndoScenario.Run(theme, assetRoot);
-        if (coast.Passed && addEdit.Passed && notesBrowse.Passed && notesInlineEdit.Passed && calendarTimeInput.Passed && tagLifecycle.Passed && notesBatch.Passed && preferencesRecalc.Passed && filterSync.Passed && crossWindowUndo.Passed)
+        var parts = new List<string>();
+        for (var i = 0; i < 7; i++)
         {
-            return (true, string.Empty);
+            var result = RunPart(theme, i, assetRoot);
+            if (!result.Passed)
+            {
+                parts.Add(result.Explanation);
+            }
         }
 
+        return parts.Count == 0 ? (true, string.Empty) : (false, string.Join(" | ", parts));
+    }
+
+    internal static (bool Passed, string Explanation) RunPart(ApplicationTheme theme, int partIndex, string? assetRoot = null)
+    {
         var parts = new List<string>();
-        if (!coast.Passed) parts.Add(coast.Explanation);
-        if (!addEdit.Passed) parts.Add($"add-edit-error: {addEdit.Explanation}");
-        if (!notesBrowse.Passed) parts.Add($"notes-coast-browse: {notesBrowse.Explanation}");
-        if (!notesInlineEdit.Passed) parts.Add($"notes-inline-edit-draft: {notesInlineEdit.Explanation}");
-        if (!calendarTimeInput.Passed) parts.Add($"calendar-time-input: {calendarTimeInput.Explanation}");
-        if (!tagLifecycle.Passed) parts.Add($"tag-lifecycle-picker: {tagLifecycle.Explanation}");
-        if (!notesBatch.Passed) parts.Add($"notes-batch-multiselect-undo: {notesBatch.Explanation}");
-        if (!preferencesRecalc.Passed) parts.Add($"preferences-workhours-recalc: {preferencesRecalc.Explanation}");
-        if (!filterSync.Passed) parts.Add($"main-floating-filter-sync: {filterSync.Explanation}");
-        if (!crossWindowUndo.Passed) parts.Add($"cross-window-delete-complete-undo: {crossWindowUndo.Explanation}");
-        return (false, string.Join(" | ", parts));
+        switch (partIndex)
+        {
+            case 0:
+            {
+                var coast = RunCoast(theme, assetRoot);
+                var addEdit = MainCountdownAddEditErrorScenario.Run(theme, assetRoot);
+                var notesBrowse = MainNotesCoastBrowseScenario.Run(theme, assetRoot);
+                if (!coast.Passed) parts.Add(coast.Explanation);
+                if (!addEdit.Passed) parts.Add($"add-edit-error: {addEdit.Explanation}");
+                if (!notesBrowse.Passed) parts.Add($"notes-coast-browse: {notesBrowse.Explanation}");
+                break;
+            }
+            case 1:
+            {
+                var notesInlineEdit = MainNotesInlineEditAndDraftScenario.Run(theme, assetRoot);
+                if (!notesInlineEdit.Passed) parts.Add($"notes-inline-edit-draft: {notesInlineEdit.Explanation}");
+                break;
+            }
+            case 2:
+            {
+                var calendarTimeInput = MainCalendarAndTimeInputScenario.Run(theme, assetRoot);
+                if (!calendarTimeInput.Passed) parts.Add($"calendar-time-input: {calendarTimeInput.Explanation}");
+                break;
+            }
+            case 3:
+            {
+                var tagLifecycle = MainTagLifecycleAndPickerScenario.Run(theme, assetRoot);
+                if (!tagLifecycle.Passed) parts.Add($"tag-lifecycle-picker: {tagLifecycle.Explanation}");
+                break;
+            }
+            case 4:
+            {
+                var notesBatch = MainNotesBatchMultiSelectAndUndoScenario.Run(theme, assetRoot);
+                if (!notesBatch.Passed) parts.Add($"notes-batch-multiselect-undo: {notesBatch.Explanation}");
+                break;
+            }
+            case 5:
+            {
+                var preferencesRecalc = MainPreferencesAndWorkHoursRecalcScenario.Run(theme, assetRoot);
+                var filterSync = MainAndFloatingFilterSyncScenario.Run(theme, assetRoot);
+                if (!preferencesRecalc.Passed) parts.Add($"preferences-workhours-recalc: {preferencesRecalc.Explanation}");
+                if (!filterSync.Passed) parts.Add($"main-floating-filter-sync: {filterSync.Explanation}");
+                break;
+            }
+            case 6:
+            {
+                var crossWindowUndo = CrossWindowDeleteCompleteAndUndoScenario.Run(theme, assetRoot);
+                if (!crossWindowUndo.Passed) parts.Add($"cross-window-delete-complete-undo: {crossWindowUndo.Explanation}");
+                break;
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(partIndex), partIndex, "MainCoastScenario 仅支持 0..6 分段。");
+        }
+
+        return parts.Count == 0 ? (true, string.Empty) : (false, string.Join(" | ", parts));
     }
 
     private static (bool Passed, string Explanation) RunCoast(ApplicationTheme theme, string? assetRoot = null)
     {
         var path = Path.Combine(Path.GetTempPath(), $"coast-{Guid.NewGuid():N}.settings.json");
-        var output = Directory.CreateDirectory(Path.Combine("logs", "ui-captures", $"{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-main-coast"));
+        var captureEvidence = ValidationReport.ShouldCaptureAuxiliaryEvidence();
+        var output = captureEvidence
+            ? Directory.CreateDirectory(Path.Combine("logs", "ui-captures", $"{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-p{Environment.ProcessId}-main-coast"))
+            : null;
+        var faultTempRoot = Path.Combine(Path.GetTempPath(), $"coast-fault-{Guid.NewGuid():N}");
         MainWindow? main = null;
         try
         {
@@ -109,17 +162,27 @@ internal static class MainCoastScenario
             {
                 var shot = new RenderTargetBitmap((int)Math.Round(root.ActualWidth), (int)Math.Round(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 shot.Render(root);
-                using var file = File.Create(Path.Combine(output.FullName, id + ".png"));
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(shot));
-                encoder.Save(file);
+                if (output is not null)
+                {
+                    using var file = File.Create(Path.Combine(output.FullName, id + ".png"));
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(shot));
+                    encoder.Save(file);
+                }
                 return shot;
+            }
+            void CaptureEvidence(string id)
+            {
+                if (output is not null)
+                {
+                    _ = Capture(id);
+                }
             }
             void Check(bool pass, string message)
             {
                 if (!pass) failures.Add(message);
             }
-            using var report = File.CreateText(Path.Combine(output.FullName, "measurements.txt"));
+            using var report = output is not null ? File.CreateText(Path.Combine(output.FullName, "measurements.txt")) : TextWriter.Null;
             var images = new Dictionary<int, DrawingImage>();
             BitmapImage[]? decoded = null;
             foreach (var (width, height, coast) in new[] { (864, 1000, 174), (720, 560, 96), (864, 802, 174), (1120, 928, 174) })
@@ -251,19 +314,19 @@ internal static class MainCoastScenario
             Keyboard.Focus(save);
             FocusVisualState.SetIsKeyboardFocusVisible(save, true);
             SettleLayout(main);
-            Capture("focus");
+            CaptureEvidence("focus");
             Check(save.IsKeyboardFocused && ring.Margin == new Thickness(-4) && ring.BorderThickness == new Thickness(2) &&
                   ring.BorderBrush is SolidColorBrush { Color.A: 255 } && save.FocusVisualStyle == null, "single 2+2 focus");
             save.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(save), Environment.TickCount, Key.Space)
                 { RoutedEvent = Keyboard.KeyDownEvent });
             SettleLayout(main);
-            Capture("press");
+            CaptureEvidence("press");
             Check(save.IsPressed && Bounds(save, root) == box && Math.Abs(Bounds(foot, root).Bottom - Bounds(face, root).Bottom - 1) <= .5 &&
                 Math.Abs(textLayer.RenderTransform.Value.M11 - .97) < .001 && face.RenderTransform.Value.IsIdentity, "1 DIP press / label scale");
             Keyboard.Focus(entry);
             save.IsEnabled = false;
             SettleLayout(main);
-            Capture("disabled");
+            CaptureEvidence("disabled");
             Check(!foot.IsVisible && !glint.IsVisible && Bounds(save, root) == box, "flat disabled state");
             save.ClearValue(UIElement.IsEnabledProperty);
             FocusVisualState.SetIsKeyboardFocusVisible(save, false);
@@ -272,7 +335,7 @@ internal static class MainCoastScenario
             SaveCountdown(workspace, "插画展闭幕", 9, main.Dispatcher);
             SaveCountdown(workspace, "小屋摄影展", 15, main.Dispatcher);
             SettleLayout(main);
-            Capture("before-deadline");
+            CaptureEvidence("before-deadline");
             var rows = Get<StackPanel>("CountdownRows");
             void VerifyOrder(params string[] names)
             {
@@ -290,7 +353,7 @@ internal static class MainCoastScenario
             clock.UtcNow = clock.UtcNow.AddDays(1);
             main.UpdateTime(workspace.Snapshot.BeijingNow);
             SettleLayout(main);
-            Capture("after-deadline");
+            CaptureEvidence("after-deadline");
             VerifyOrder("插画展闭幕", "小屋摄影展", "周末去看海");
             Check(VisualDescendants<TextBlock>(rows.Children[2]).Any(t => t.Text == "已到期" && t.Opacity > 0), "missing expired state");
             workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { CountdownStatus = CountdownStatusFilter.Active, NoteSearch = "保留" });
@@ -317,17 +380,17 @@ internal static class MainCoastScenario
                 Math.Abs(b.ActualWidth - 64) <= .5 && Math.Abs(b.ActualHeight - 34) <= .5), "row action size/count");
             Check(buttons.Chunk(2).All(pair => Math.Abs(Bounds(pair[1], root).Left - Bounds(pair[0], root).Right - 8) <= .5 &&
                 Math.Abs(Bounds(pair[1], root).Right - Bounds(buttons[1], root).Right) <= .5), "row command axes");
-            Capture("twelve-top");
+            CaptureEvidence("twelve-top");
             list.ScrollToBottom();
             SettleLayout(main);
-            Capture("twelve-bottom");
+            CaptureEvidence("twelve-bottom");
             var last = Bounds(lastRow, list);
             Check(list.VerticalOffset > 0 && last.Bottom <= list.ViewportHeight + .5 && last.Top >= -.5 &&
                 Bounds(toolbar, root) == toolsBefore && Bounds(entry, root) == fieldBefore, $"scroll to last {last}");
             report.WriteLine($"list viewport={list.ViewportHeight}, scroll={list.VerticalOffset}, last={last}, tools={toolsBefore}, input={fieldBefore}");
             foreach (var fault in new[] { "missing", "invalid", "locked" })
             {
-                var isolated = Directory.CreateDirectory(Path.Combine(output.FullName, fault));
+                var isolated = Directory.CreateDirectory(Path.Combine(output?.FullName ?? faultTempRoot, fault));
                 var assets = isolated.CreateSubdirectory("assets");
                 var bay = Path.Combine(assets.CreateSubdirectory("floating-plush").FullName, "dusk-bay.png");
                 if (fault != "missing") File.WriteAllBytes(bay, [0, 7, 3, 4]);
@@ -364,6 +427,10 @@ internal static class MainCoastScenario
             theme.Apply();
             DeleteSettingsFiles(path);
             File.Delete(path + ".jsonl");
+            if (Directory.Exists(faultTempRoot))
+            {
+                try { Directory.Delete(faultTempRoot, true); } catch { }
+            }
         }
     }
 

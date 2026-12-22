@@ -38,7 +38,8 @@ try {
             param($Root, $Commit, $PackagePath)
             $buildOutput = Read-CountdownDeployBuildOutput -RepositoryRoot $Root -Commit $Commit
             New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $buildOutput -PackagePath $PackagePath `
-                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+                -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
         } $RepositoryRoot $commit $packagePath)
     [System.IO.Compression.ZipFile]::ExtractToDirectory($packagePath, $packageRoot)
 

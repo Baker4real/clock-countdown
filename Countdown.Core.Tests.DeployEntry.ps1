@@ -317,7 +317,7 @@ function Get-CountdownDeployTestOfficeState {
     $tree = @(Get-ChildItem -LiteralPath $deployCase.OfficeRoot -Recurse -Force | Sort-Object FullName | ForEach-Object {
             $relative = [System.IO.Path]::GetRelativePath($deployCase.OfficeRoot, $_.FullName)
             if ($_.PSIsContainer) { "dir:$relative" }
-            else { "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+            else { "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$(Get-CountdownDeployTestFileHash -Path $_.FullName)" }
         }) -join "`n"
     $tasks = @($deployCase.Tasks.Keys | Sort-Object | ForEach-Object { "$_=$($deployCase.Tasks[$_].State)" }) -join ','
     $processes = @($deployCase.Processes | ForEach-Object { [int] $_.ProcessId } | Sort-Object) -join ','
@@ -369,7 +369,7 @@ $deployHostPorts = [pscustomobject]@{
         if ($null -ne $hook) { return & $hook }
         New-Item -ItemType Directory -Path (Split-Path -Parent $RemotePath) -Force | Out-Null
         [System.IO.File]::Copy($SourcePath, $RemotePath)
-        $remoteSha256 = (Get-FileHash -LiteralPath $RemotePath -Algorithm SHA256).Hash
+        $remoteSha256 = Get-CountdownDeployTestFileHash -Path $RemotePath
         if ($remoteSha256 -ne $ExpectedSha256) { throw '假传输：远端哈希与期望不一致。' }
         $bytes = (Get-Item -LiteralPath $RemotePath).Length
         $ledgerPath = Join-Path $deployCase.LedgerRoot "$AttemptId\transfer-attempts.json"
@@ -455,14 +455,20 @@ function Get-CountdownDeployTestTree {
     @(Get-ChildItem -LiteralPath $Root -Recurse -Force | Sort-Object FullName | ForEach-Object {
             $relative = [System.IO.Path]::GetRelativePath($Root, $_.FullName)
             if ($_.PSIsContainer) { "dir:$relative" }
-            else { "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)" }
+            else { "file:$relative|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)|$(Get-CountdownDeployTestFileHash -Path $_.FullName)" }
         }) -join "`n"
 }
 
 function Get-CountdownDeployTestFileHash {
     param([Parameter(Mandatory)] [string] $Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return 'missing' }
-    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if (-not [System.IO.File]::Exists($Path)) { return 'missing' }
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
+    }
+    finally {
+        $stream.Dispose()
+    }
 }
 
 function Assert-CountdownDeployNoLeak {
@@ -506,10 +512,21 @@ try {
     # 独立负例强制把安装器文本改成 CRLF；即使之后重新生成包清单，blob 身份门仍必须拒绝。
     $deployAutocrlfClone = Join-Path $deployTestRoot 'autocrlf-clone'
     [void] (Invoke-CountdownDeployTestGit -Root $deployTestRoot -Arguments @('-c', 'core.autocrlf=true', 'clone', '--quiet', '--no-local', $deployRepo.Root, $deployAutocrlfClone))
-    foreach ($relativePath in $deploySourcePackagePaths) {
-        $gitPath = $relativePath.Replace('\', '/')
-        $expectedBlob = (@(Invoke-CountdownDeployTestGit -Root $deployAutocrlfClone -Arguments @('rev-parse', '--verify', "HEAD:$gitPath")) -join '').Trim()
-        $actualBlob = (@(Invoke-CountdownDeployTestGit -Root $deployAutocrlfClone -Arguments @('hash-object', '--no-filters', '--', (Join-Path $deployAutocrlfClone $relativePath))) -join '').Trim()
+    $deployAutocrlfGitPaths = @($deploySourcePackagePaths | ForEach-Object { $_.Replace('\', '/') })
+    $deployAutocrlfTreeLines = @(Invoke-CountdownDeployTestGit -Root $deployAutocrlfClone -Arguments (@('ls-tree', 'HEAD', '--') + $deployAutocrlfGitPaths))
+    $deployAutocrlfExpectedByPath = @{}
+    foreach ($treeLine in $deployAutocrlfTreeLines) {
+        if ($treeLine -match '^\d+\s+blob\s+([0-9a-f]{40})\t(.+)$') {
+            $deployAutocrlfExpectedByPath[$Matches[2]] = $Matches[1]
+        }
+    }
+    $deployAutocrlfFullPaths = @($deploySourcePackagePaths | ForEach-Object { Join-Path $deployAutocrlfClone $_ })
+    $deployAutocrlfActualBlobs = @(Invoke-CountdownDeployTestGit -Root $deployAutocrlfClone -Arguments (@('hash-object', '--no-filters', '--') + $deployAutocrlfFullPaths))
+    for ($idx = 0; $idx -lt $deploySourcePackagePaths.Count; $idx++) {
+        $relativePath = $deploySourcePackagePaths[$idx]
+        $gitPath = $deployAutocrlfGitPaths[$idx]
+        $expectedBlob = [string] $deployAutocrlfExpectedByPath[$gitPath]
+        $actualBlob = if ($idx -lt $deployAutocrlfActualBlobs.Count) { ([string] $deployAutocrlfActualBlobs[$idx]).Trim() } else { '' }
         Assert-Equal $expectedBlob $actualBlob "Fresh autocrlf checkout preserves the committed package bytes: $relativePath"
     }
     $deploySourceModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Deployer.psm1') -Force -PassThru
@@ -525,7 +542,8 @@ try {
     [void] (& $deploySourceModule {
             param($Root, $BuildOutput, $PackagePath)
             New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath `
-                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+                -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+                -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
         } $deployAutocrlfClone $deployCloneBuildOutput $deployCrlfPackagePath)
     Assert-Equal $true (Test-Path -LiteralPath $deployCrlfPackagePath -PathType Leaf) 'CRLF fixture is really repackaged with freshly generated hashes before the independent rejection'
     $deployCrlfRejection = & $deploySourceModule {
@@ -770,7 +788,7 @@ function Test-CountdownHolidayYearCoverage {
     Assert-CountdownDeployRejected -Deploy $deployHolidayResult -Reason 'holiday-year-coverage-missing' -Names @('2099', 'holiday-data/README.md') -Label 'Missing next-year holiday coverage'
 
     # 打包公开 seam 自身也执行年度覆盖守卫，不能只靠调用方记得先跑预检。December 缺下一年时不创建 ZIP。
-    $deployerModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Deployer.psm1') -Force -PassThru
+    $deployerModule = $deploySourceModule
     $deployPackageBuildOutput = & $deployerModule {
         param($Root, $Commit)
         Read-CountdownDeployBuildOutput -RepositoryRoot $Root -Commit $Commit
@@ -779,7 +797,8 @@ function Test-CountdownHolidayYearCoverage {
     $deployPackageGuardError = & $deployerModule {
         param($Root, $BuildOutput, $PackagePath, $BeijingNow)
         try {
-            New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath -BeijingNow $BeijingNow | Out-Null
+            New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath -BeijingNow $BeijingNow `
+                -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression) | Out-Null
             $null
         }
         catch { $_ }
@@ -793,7 +812,8 @@ function Test-CountdownHolidayYearCoverage {
     $deployClosurePackage = & $deployerModule {
         param($Root, $BuildOutput, $PackagePath)
         New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath `
-            -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+            -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+            -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
     } $deployRepo.Root $deployPackageBuildOutput $deployClosureZip
     $deployClosureArchive = [System.IO.Compression.ZipFile]::OpenRead($deployClosureZip)
     try {
@@ -823,7 +843,8 @@ function Test-CountdownHolidayYearCoverage {
         [void] (& $deployerModule {
                 param($Root, $BuildOutput, $PackagePath)
                 New-CountdownDeployPackage -RepositoryRoot $Root -BuildOutput $BuildOutput -PackagePath $PackagePath `
-                    -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00')
+                    -BeijingNow ([DateTimeOffset]'2026-11-30T12:00:00+08:00') `
+                    -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
             } $deployRepo.Root $deployPackageBuildOutput $deployChangedInstallerZip)
         $deployChangedArchive = [System.IO.Compression.ZipFile]::OpenRead($deployChangedInstallerZip)
         try {
@@ -1059,7 +1080,6 @@ function Test-CountdownHolidayYearCoverage {
 
     # 生产 port 接主机入口：入口换成临时目录里的假脚本（形参、写操作断言与摘要格式同主机入口），不碰真实入口、不连任何设备。
     # 入口的杂项输出与摘要里的主机名不外漏，port 只回已知字段。
-    Import-Module (Join-Path $PSScriptRoot 'Countdown.Deployer.psm1') -Force
     $deployEntryRoot = Join-Path $deployTestRoot 'host-entries'
     New-Item -ItemType Directory -Path $deployEntryRoot -Force | Out-Null
     $deployEntryStepCalls = Join-Path $deployEntryRoot 'step-calls.jsonl'
@@ -1098,7 +1118,7 @@ Write-Host 'scp to $deployHostSentinel'
     Assert-Equal $true ([int] $deployEntryRefused[0].ExitCode -ne 0) 'The host remote port reports a write payload the entry refused as failed'
     $deployEntryPackage = Join-Path $deployEntryRoot 'package.zip'
     [System.IO.File]::WriteAllText($deployEntryPackage, 'bytes', $deployUtf8)
-    $deployEntryPackageSha256 = (Get-FileHash -LiteralPath $deployEntryPackage -Algorithm SHA256).Hash
+    $deployEntryPackageSha256 = Get-CountdownDeployTestFileHash -Path $deployEntryPackage
     $deployEntryStaging = Join-Path $deployEntryRoot 'office-deploy\clock-countdown-run-1'
     $deployEntrySent = @(& $deployProductionPorts.SendFile $deployEntryPackage (Join-Path $deployEntryStaging 'package.zip') $deployEntryPackageSha256 'run-1' *>&1)
     Assert-Equal 1 $deployEntrySent.Count 'The host transfer port returns one result and lets none of the entry output through'

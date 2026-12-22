@@ -151,7 +151,7 @@ internal static partial class FloatingDuskScenario
                         peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider && root.InputHitTest(eye) == income,
                         $"{mode} {stage} 金额、帮助或眼睛命中错误");
                     if (hidden) VerifyMaskedTree(window);
-                    Capture(root, folder, $"recovery-{mode}-{stage}");
+                    CaptureEvidence(root, folder, $"recovery-{mode}-{stage}");
                     File.AppendAllText(Path.Combine(folder, "income-recovery.txt"),
                         $"{mode} {stage} x={box.Left + income.Padding.Left:F2} padding={income.Padding} min={income.MinWidth:F2} eye={eye} {income.Text}{Environment.NewLine}");
                     return (box, income.Padding, income.MinWidth, eye);

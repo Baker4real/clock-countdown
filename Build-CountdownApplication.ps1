@@ -38,6 +38,107 @@ function Get-FastFileSha256 {
     }
 }
 
+$script:buildFastHashTypeLoaded = $false
+function Initialize-CountdownBuildFastHash {
+    if ($script:buildFastHashTypeLoaded -or ('CountdownBuildFastHash' -as [type])) {
+        $script:buildFastHashTypeLoaded = $true
+        return
+    }
+    $csSource = @'
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+
+public static class CountdownBuildFastHash
+{
+    public static string[] ComputeRelativeAndSha256(string baseDirectory, string[] fullPaths, string prefix, int maxDegree)
+    {
+        if (fullPaths == null || fullPaths.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+        var results = new string[fullPaths.Length];
+        int degree = Math.Max(1, Math.Min(maxDegree, fullPaths.Length));
+        Action<int> work = i =>
+        {
+            string fullPath = fullPaths[i];
+            string sha;
+            using (var stream = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                sha = Convert.ToHexString(SHA256.HashData(stream));
+            }
+            string rel = Path.GetRelativePath(baseDirectory, fullPath).Replace('/', '\\');
+            results[i] = prefix + rel + "\0" + sha;
+        };
+        if (degree <= 1 || fullPaths.Length < 24)
+        {
+            for (int i = 0; i < fullPaths.Length; i++) work(i);
+        }
+        else
+        {
+            Parallel.For(0, fullPaths.Length, new ParallelOptions { MaxDegreeOfParallelism = degree }, work);
+        }
+        return results;
+    }
+}
+'@
+    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
+    $hashBytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("v1`n$csSource"))
+    $hashHex = [System.Convert]::ToHexString($hashBytes).Substring(0, 16)
+    $dllPath = Join-Path $cacheDir "CountdownBuildFastHash-$hashHex.dll"
+    if (Test-Path -LiteralPath $dllPath -PathType Leaf) {
+        try {
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dllPath))
+            $script:buildFastHashTypeLoaded = $true
+            return
+        }
+        catch { }
+    }
+    try {
+        [void][System.IO.Directory]::CreateDirectory($cacheDir)
+        $tmpDll = Join-Path $cacheDir ("CountdownBuildFastHash-$hashHex." + [guid]::NewGuid().ToString('N') + '.tmp.dll')
+        try {
+            Add-Type -TypeDefinition $csSource -Language CSharp -OutputAssembly $tmpDll -ErrorAction Stop
+            try { [System.IO.File]::Move($tmpDll, $dllPath, $false) } catch { }
+            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dllPath))
+            $script:buildFastHashTypeLoaded = $true
+            return
+        }
+        finally {
+            if (Test-Path -LiteralPath $tmpDll -PathType Leaf) {
+                try { [System.IO.File]::Delete($tmpDll) } catch { }
+            }
+        }
+    }
+    catch {
+        Add-Type -TypeDefinition $csSource -Language CSharp -ErrorAction Stop
+        $script:buildFastHashTypeLoaded = $true
+    }
+}
+
+function Get-CountdownHashedEntries {
+    param(
+        [Parameter(Mandatory)] [string] $BaseDirectory,
+        [Parameter(Mandatory)] [string[]] $FullPaths,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $Prefix
+    )
+    if ($FullPaths.Count -eq 0) {
+        return @()
+    }
+    Initialize-CountdownBuildFastHash
+    $pairs = [CountdownBuildFastHash]::ComputeRelativeAndSha256($BaseDirectory, $FullPaths, $Prefix, 4)
+    $results = [System.Collections.Generic.List[object]]::new($pairs.Length)
+    foreach ($pair in $pairs) {
+        $sep = $pair.IndexOf([char]0)
+        $results.Add([pscustomobject]@{
+            RelativePath = $pair.Substring(0, $sep)
+            Sha256 = $pair.Substring($sep + 1)
+        })
+    }
+    return $results.ToArray()
+}
+
 function Start-CountdownDotnetBackgroundProcess {
     param(
         [Parameter(Mandatory)] [string] $DotnetPath,
@@ -115,20 +216,13 @@ function Get-CountdownBuildInputFingerprint {
         if ($rel -match '(^|[\\/])(bin|obj)([\\/]|$)') { continue }
         [void]$paths.Add([System.IO.Path]::GetFullPath($file))
     }
-    $entries = [System.Collections.Generic.List[object]]::new($paths.Count)
-    foreach ($fullPath in $paths) {
-        $relPath = [System.IO.Path]::GetRelativePath($rootFull, $fullPath).Replace('/', '\')
-        $entries.Add([pscustomobject]@{
-            RelativePath = $relPath
-            FullPath = $fullPath
-        })
-    }
-    $sorted = @($entries | Sort-Object -Property RelativePath)
     $dotnetItem = Get-Item -LiteralPath $DotnetPath
     $builder = [System.Text.StringBuilder]::new()
     [void]$builder.Append('dotnet').Append([char]0).Append($dotnetItem.FullName).Append('|').Append($dotnetItem.Length).Append('|').Append($dotnetItem.LastWriteTimeUtc.Ticks).Append([char]10)
+    $hashedEntries = Get-CountdownHashedEntries -BaseDirectory $rootFull -FullPaths ([string[]]@($paths)) -Prefix ''
+    $sorted = @($hashedEntries | Sort-Object -Property RelativePath)
     foreach ($entry in $sorted) {
-        [void]$builder.Append($entry.RelativePath).Append([char]0).Append((Get-FastFileSha256 -LiteralPath $entry.FullPath)).Append([char]10)
+        [void]$builder.Append($entry.RelativePath).Append([char]0).Append($entry.Sha256).Append([char]10)
     }
     return [System.Convert]::ToHexString(
         [System.Security.Cryptography.SHA256]::HashData(
@@ -143,7 +237,7 @@ function Get-CountdownRestoreFingerprint {
     $rootFull = [System.IO.Path]::GetFullPath($RepositoryRoot).TrimEnd('\')
     $dotnetItem = Get-Item -LiteralPath $DotnetPath
     $builder = [System.Text.StringBuilder]::new()
-    [void]$builder.Append('dotnet=').Append($dotnetItem.FullName).Append('|').Append($dotnetItem.Length).Append([char]10)
+    [void]$builder.Append('dotnet=').Append($dotnetItem.FullName).Append('|').Append($dotnetItem.Length).Append('|runners=fdd-singlefile').Append([char]10)
     foreach ($rel in @(
             'global.json',
             'src\MinminCountdown.Core\MinminCountdown.Core.csproj',
@@ -463,11 +557,11 @@ if ($Incremental -and (Test-Path -LiteralPath $buildCachePath -PathType Leaf) -a
             $diskFiles = @(Get-ChildItem -LiteralPath $applicationOutput -File -Recurse | Where-Object { $_.Name -ne 'published-payload.json' })
             if ($diskFiles.Count -eq $expectedPayloadMap.Count) {
                 $allMatch = $true
-                foreach ($diskFile in $diskFiles) {
-                    $relKey = 'app\' + ([System.IO.Path]::GetRelativePath($applicationOutput, $diskFile.FullName) -replace '/', '\')
+                $diskHashes = Get-CountdownHashedEntries -BaseDirectory $applicationOutput -FullPaths ([string[]]@($diskFiles | ForEach-Object { $_.FullName })) -Prefix 'app\'
+                foreach ($diskHash in $diskHashes) {
                     $expectedSha = $null
-                    if (-not $expectedPayloadMap.TryGetValue($relKey, [ref]$expectedSha) -or
-                        (Get-FastFileSha256 -LiteralPath $diskFile.FullName) -cne $expectedSha) {
+                    if (-not $expectedPayloadMap.TryGetValue($diskHash.RelativePath, [ref]$expectedSha) -or
+                        $diskHash.Sha256 -cne $expectedSha) {
                         $allMatch = $false
                         break
                     }
@@ -547,21 +641,26 @@ $allAssetsRestored = $Incremental -and
     (Test-CountdownProjectAssetsHasRid -AssetsPath (Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification\obj\project.assets.json'))
 
 if (-not $allAssetsRestored) {
+    # 本机验证 runner 走框架依赖单文件（减少 R2R 与运行时副本开销），最后再以自包含 R2R 还原主应用，
+    # 确保 Core 与 MinminCountdown 的 obj\project.assets.json 始终保持 win-x64 自包含与 R2R 图。
+    & $dotnet restore $verificationProject -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "MinminCountdown.Verification 还原失败，退出码：$LASTEXITCODE" }
+    & $dotnet restore $windowVerificationProject -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "MinminCountdown.WindowVerification 还原失败，退出码：$LASTEXITCODE" }
     & $dotnet restore $applicationProject -r win-x64 -p:SelfContained=true -p:PublishSingleFile=false -p:PublishReadyToRun=true -nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "MinminCountdown 还原失败，退出码：$LASTEXITCODE" }
-    & $dotnet restore $verificationProject -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -nologo -v quiet
-    if ($LASTEXITCODE -ne 0) { throw "MinminCountdown.Verification 还原失败，退出码：$LASTEXITCODE" }
-    & $dotnet restore $windowVerificationProject -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:PublishReadyToRun=true -nologo -v quiet
-    if ($LASTEXITCODE -ne 0) { throw "MinminCountdown.WindowVerification 还原失败，退出码：$LASTEXITCODE" }
     [System.IO.File]::WriteAllText($restoreStatePath, $currentRestoreFingerprint, $utf8NoBom)
 }
 Write-BuildSegmentTiming -Name 'DotnetRestore'
 
 # Build win-x64 Core + MinminCountdown once first with deterministic no-debug flags,
+# skipping redundant self-contained runtime pack copies in bin\ (dotnet publish copies the exact
+# CleanR2R runtime payload into app\, saving ~409 duplicate files from bin\ and ManagedClean),
 # then run SourceDllBuild, ApplicationPublish, VerificationPublish, and WindowVerificationPublish
 # in parallel across disjoint output directories.
 $noSourceRevisionProperty = '-p:' + 'IncludeSourceRevisionInInformationalVersion=false'
 & $dotnet build $applicationProject -c Release -r win-x64 --self-contained true --no-restore `
+    -p:CopyLocalLockFileAssemblies=false `
     -p:PublishSingleFile=false `
     -p:PublishReadyToRun=$readyToRunArg `
     $noSourceRevisionProperty `
@@ -584,6 +683,7 @@ try {
         -ArgumentList @(
             'build', $applicationProject, '-c', 'Release',
             '--no-restore', '-p:BuildProjectReferences=false',
+            '-m:2',
             $noSourceRevisionProperty,
             '-p:DebugType=None',
             '-p:DebugSymbols=false',
@@ -597,11 +697,13 @@ try {
         -ArgumentList @(
             'publish', $applicationProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
             '--no-restore', '--no-build',
+            '-m:2',
             '-p:PublishSingleFile=false',
             "-p:PublishReadyToRun=$readyToRunArg",
             '-p:IncludeSourceRevisionInInformationalVersion=false',
             '-p:DebugType=None',
             '-p:DebugSymbols=false',
+            '-nologo', '-v', 'quiet',
             '-o', $applicationOutput
         )
 
@@ -610,26 +712,29 @@ try {
         -WorkingDirectory $PSScriptRoot `
         -Label 'C# 验证程序发布' `
         -ArgumentList @(
-            'publish', $verificationProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+            'publish', $verificationProject, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false',
             '--no-restore', '-p:BuildProjectReferences=false',
+            '-m:2',
             '-p:PublishSingleFile=true',
-            '-p:IncludeNativeLibrariesForSelfExtract=true',
             '-p:IncludeSourceRevisionInInformationalVersion=false',
             '-p:DebugType=None',
             '-p:DebugSymbols=false',
+            '-nologo', '-v', 'quiet',
             '-o', $verificationOutput
         )
 
     # #273：独立 WPF 验证宿主单独发布；纯 C# Verification 保持无窗口且不引用这个产品项目。
-    & $dotnet publish $windowVerificationProject -c Release -r win-x64 --self-contained true `
+    # 两个本机验证 runner 不进办公室交付包，使用框架依赖单文件跳过独立运行时与 CrossGen2；产品 app\ 仍保持自包含 CleanR2R。
+    & $dotnet publish $windowVerificationProject -c Release -r win-x64 --self-contained false `
         --no-restore `
         -p:BuildProjectReferences=false `
+        -m:2 `
+        -p:ValidateExecutableReferencesMatchSelfContained=false `
         -p:PublishSingleFile=true `
-        -p:PublishReadyToRun=$readyToRunArg `
-        -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:IncludeSourceRevisionInInformationalVersion=false `
         -p:DebugType=None `
         -p:DebugSymbols=false `
+        -nologo -v quiet `
         -o $windowVerificationOutput
     if ($LASTEXITCODE -ne 0) {
         throw "独立窗口验证程序发布失败，退出码：$LASTEXITCODE"
@@ -722,13 +827,32 @@ if ($publishedAssets.Count -ne $directoryAssets.Count) {
     throw "发布资产数量无效：期望 $($directoryAssets.Count)，实际 $($publishedAssets.Count)。"
 }
 
+$payloadFullPaths = [string[]]@(
+    [System.IO.Directory]::EnumerateFiles($applicationOutput, '*', [System.IO.SearchOption]::AllDirectories) |
+        Where-Object { -not [System.String]::Equals([System.IO.Path]::GetFileName($_), 'published-payload.json', [System.StringComparison]::OrdinalIgnoreCase) }
+)
+$payloadFiles = @(
+    Get-CountdownHashedEntries -BaseDirectory $applicationOutput -FullPaths $payloadFullPaths -Prefix 'app\' |
+        ForEach-Object {
+            [pscustomobject]@{
+                path = $_.RelativePath
+                sha256 = $_.Sha256
+            }
+        } |
+        Sort-Object -Property path
+)
+$payloadHashByPath = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($payloadFile in $payloadFiles) {
+    $payloadHashByPath[$payloadFile.path] = $payloadFile.sha256
+}
 $assetResults = foreach ($asset in $assetManifest) {
     $target = $asset.Target
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
         throw "发布缺少资产：$target"
     }
     $sourceHash = Get-FastFileSha256 -LiteralPath $asset.Source
-    $targetHash = Get-FastFileSha256 -LiteralPath $target
+    $payloadKey = 'app\' + $asset.RelativePath.Replace('/', '\')
+    $targetHash = if ($payloadHashByPath.ContainsKey($payloadKey)) { $payloadHashByPath[$payloadKey] } else { Get-FastFileSha256 -LiteralPath $target }
     if ($sourceHash -ne $targetHash) {
         throw "发布资产校验失败：$target"
     }
@@ -754,19 +878,6 @@ $sourcesMetadata = Join-Path $applicationAssetsOutput 'floating-plush\SOURCES.md
 if (Test-Path -LiteralPath $sourcesMetadata) {
     throw "发布不得包含资产来源说明：$sourcesMetadata"
 }
-
-$payloadFiles = @(
-    Get-ChildItem -LiteralPath $applicationOutput -File -Recurse |
-        Where-Object { $_.Name -ne 'published-payload.json' } |
-        ForEach-Object {
-            $relative = [System.IO.Path]::GetRelativePath($applicationOutput, $_.FullName)
-            [pscustomobject]@{
-                path = ('app\' + ($relative -replace '/', '\'))
-                sha256 = Get-FastFileSha256 -LiteralPath $_.FullName
-            }
-        } |
-        Sort-Object -Property path
-)
 $payloadAggregateBuilder = [System.Text.StringBuilder]::new()
 foreach ($payloadFile in $payloadFiles) {
     [void]$payloadAggregateBuilder.Append($payloadFile.path)
@@ -807,7 +918,12 @@ foreach ($contentRoot in $windowVerificationContentRoots) {
         -Destination $contentRoot -Force
 }
 
-$applicationDllSha256 = Get-FastFileSha256 -LiteralPath $applicationDllPath
+$applicationDllSha256 = if ($payloadHashByPath.ContainsKey('app\MinminCountdown.dll')) {
+    $payloadHashByPath['app\MinminCountdown.dll']
+}
+else {
+    Get-FastFileSha256 -LiteralPath $applicationDllPath
+}
 $cacheRecord = [ordered]@{
     SchemaVersion = 1
     InputFingerprint = $currentInputFingerprint

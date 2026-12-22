@@ -132,6 +132,24 @@ internal static partial class ValidationReport
         ValidationHostOptions options,
         string assetRoot)
     {
+        // 完整报告在 t=0 同时拉起：
+        // - A 批次：先跑 ~20s 纯 1.2s 睡眠（~0.08 核），随后零 CPU 等门禁；
+        // - B 批次：与父进程 2-way 并行跑完 8 项独立 300ms 弹层/160ms 动效门禁（Core 此时零 CPU 让行），
+        //   双路门禁全部通过后同步放行 A/B 尾段并拉起 C 批次，四路并行收尾非动效探针。
+        var initialRestoreUtc = desktopWorkspace.Snapshot.UtcNow;
+        var initialRestoreUtcIso = initialRestoreUtc.ToString("O");
+        var batchAGateFile = !options.NightMigrationOnly && !options.ExerciseNoteAdd
+            ? Path.Combine(Path.GetTempPath(), $"minmin-valbatch-gate-{Environment.ProcessId}-{Guid.NewGuid():N}.flag")
+            : null;
+        var batchBPopupsDoneFile = batchAGateFile is not null
+            ? Path.Combine(Path.GetTempPath(), $"minmin-valbatch-bpopups-{Environment.ProcessId}-{Guid.NewGuid():N}.flag")
+            : null;
+        IsolatedStandaloneBatchProcess? standaloneBatchAProcess = null;
+        using var standaloneBatchBProcess = batchAGateFile is not null && batchBPopupsDoneFile is not null
+            ? IsolatedStandaloneBatchProcess.TryStart("b", "--validate-standalone-batch-b", assetRoot, initialRestoreUtcIso, batchBPopupsDoneFile, batchAGateFile)
+            : null;
+        try
+        {
         var mainScenarios = new MainWindowValidationScenariosRunner(main, desktopWorkspace);
         var floatingScenarios = new FloatingWindowValidationScenariosRunner(floating, desktopWorkspace, main, calendar);
         using var anchorObservation = floatingScenarios.ObserveAnchoringForValidation();
@@ -190,12 +208,134 @@ internal static partial class ValidationReport
             theme,
             floating,
             desktopWorkspace);
-        var floatingQuickAddThemeResourceIsolationBehavior =
-            ValidationExercises.RunFloatingQuickAddThemeResourceIsolationBehavior();
-        var floatingQuickAddPaletteBindingIsolationBehavior =
-            ValidationExercises.RunFloatingQuickAddPaletteBindingIsolationBehavior();
 
         var mainWindowScenarios = mainScenarios.RunValidationScenarios(options.ExerciseNoteAdd, theme);
+        // 父进程跨过全部 floating/mainScenarios 300ms 弹层关闭后再拉起纯睡眠 Batch A，
+        // 避免高负载主机（~90% CPU）下 t=0..25s 同时存在 3 路 WPF 进程挤占空闲核。
+        if (batchAGateFile is not null)
+        {
+            standaloneBatchAProcess = IsolatedStandaloneBatchProcess.TryStart(
+                "a", "--validate-standalone-batch-a", assetRoot, batchAGateFile);
+        }
+        var savePreferencesButton = Required<Button>(main, "SavePreferencesButton");
+        var preferencesPopup = Required<Popup>(main, "PreferencesPopup");
+        preferencesPopup.IsOpen = true;
+        PumpDispatcher();
+        var savePreferencesButtonFit = MeasureButtonFit(savePreferencesButton);
+        var savePreferencesButtonRight = savePreferencesButton
+            .TranslatePoint(new Point(savePreferencesButton.ActualWidth, 0), main)
+            .X;
+        var savePreferencesButtonIsVisible =
+            savePreferencesButton.IsVisible &&
+            savePreferencesButton.TranslatePoint(new Point(0, 0), main).X >= 0 &&
+            savePreferencesButtonRight <= main.ActualWidth;
+        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
+        var originalMainWidth = main.Width;
+        main.Width = main.MinWidth;
+        main.UpdateLayout();
+        // #211/#221/#389：最小 720 宽下紧凑工作台直接容纳齿轮且无横向溢出，打开弹层后保存按钮完整落入视口。
+        var mainScrollHost = Required<ScrollViewer>(main, "MainWindowScrollHost");
+        Required<Button>(main, "PreferencesButton").BringIntoView();
+        PumpDispatcher();
+        preferencesPopup.IsOpen = true;
+        PumpDispatcher();
+        main.UpdateLayout();
+        var savePreferencesButtonLeftInViewport =
+            savePreferencesButton.TranslatePoint(new Point(0, 0), mainScrollHost).X;
+        var savePreferencesButtonIsVisibleAtMinimumWidth =
+            savePreferencesButton.IsVisible &&
+            mainScrollHost.ScrollableWidth <= 0.5 &&
+            savePreferencesButtonLeftInViewport >= -0.5 &&
+            savePreferencesButtonLeftInViewport + savePreferencesButton.ActualWidth <=
+                mainScrollHost.ViewportWidth + 0.5;
+        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
+        mainScrollHost.ScrollToLeftEnd();
+        mainScrollHost.ScrollToTop();
+        main.Width = originalMainWidth;
+        main.UpdateLayout();
+        // 紧随 mainWindowScenarios 在低并发窗口内完成全部依赖当前 main/floating 的 300ms 弹层关闭探针
+        // （8 项独立弹层与 160ms 动效探针已在 B 批次同步并发完成）。
+        var productionDatePickers = ValidateProductionDatePickers(main, floating);
+        var comboBoxTextClick = ValidateComboBoxTextClick(main);
+        var mainKeyboardBehavior = ValidateMainKeyboardBehavior(
+            main,
+            floating,
+            floatingTrayController,
+            desktopWorkspace,
+            initialFocusedAutomationId);
+        var countdownName = Required<TextBox>(main, "CountdownName");
+        var countdownDate = Required<DatePicker>(main, "CountdownDate");
+        var countdownTime = Required<TextBox>(main, "CountdownTime");
+        var displayPrecision = Required<ComboBox>(main, "DisplayPrecision");
+        var monthlySalary = Required<TextBox>(main, "MonthlySalary");
+        var workStart = Required<TextBox>(main, "WorkStart");
+        var workEnd = Required<TextBox>(main, "WorkEnd");
+        var compactOriginalWorkspace = main.CurrentWorkspace;
+        var compactWasExpanded = Required<FrameworkElement>(main, "MainCountdownTimeTagRow").Visibility == Visibility.Visible;
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
+        if (!compactWasExpanded)
+            Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        preferencesPopup.IsOpen = true;
+        PumpDispatcher();
+        // 管理窗等比收缩（1165→864，×0.74）：宽度区间与 56→41 的高度窗随之换算；
+        // 偏好字段的宽度下限是内容兜底，不随缩放。日期框例外（#237）：共享模板的 38 DIP 下拉列不缩，
+        // 完整中文日期连同 36/12 留白约需 237 DIP，区间按 242 而不是按比例的 222 收。
+        // #328：截止时刻收口为单一可键入 HH:mm:ss 文本框（宽 200 DIP，高 41 DIP）。
+        var compactSelection =
+            countdownDate.Width is >= 237 and <= 250 &&
+            countdownTime.Width is >= 160 and <= 242 &&
+            displayPrecision.ActualWidth is >= 185 and <= 208 &&
+            new Control[]
+            {
+                countdownName,
+                countdownDate,
+                countdownTime
+            }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
+        var compactPreferences =
+            displayPrecision.ActualWidth >= 96 &&
+            monthlySalary.ActualWidth >= 112 &&
+            workStart.ActualWidth >= 96 &&
+            workEnd.ActualWidth >= 96 &&
+            new Control[]
+            {
+                displayPrecision,
+                monthlySalary,
+                workStart,
+                workEnd
+            }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
+        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
+        if (!compactWasExpanded)
+            Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        main.ShowWorkspace(compactOriginalWorkspace);
+        PumpDispatcher();
+        // 无论是否启用主窗参考帧，都将这两项轻量独立探针与含 300ms 切页动效等待的 RunMainReferenceCapture
+        // 放在父进程门禁前（严格 2-way 保护窗内），消除门禁后并发期的 300ms 选中指示条超时风险。
+        var parentReminderCenterCustomSnoozeCalendarBehavior =
+            ValidationExercises.RunReminderCenterCustomSnoozeCalendarBehavior();
+        var parentDisclosureArrowMotion = ValidationExercises.RunDisclosureArrowMotionBehavior();
+        var legacyMainReferenceCapture =
+            RunMainReferenceCapture(theme, main, desktopWorkspace.Snapshot, assetRoot);
+        if (standaloneBatchBProcess is not null && batchBPopupsDoneFile is not null)
+        {
+            var batchBGateWait = System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(batchBPopupsDoneFile) && batchBGateWait.Elapsed.TotalSeconds < 95)
+            {
+                Thread.Sleep(50);
+            }
+        }
+        if (batchAGateFile is not null)
+        {
+            try { File.WriteAllText(batchAGateFile, "go"); } catch { }
+        }
+        using var standaloneBatchCProcess = IsolatedStandaloneBatchProcess.TryStart(
+            "c",
+            "--validate-standalone-batch-c",
+            assetRoot);
+        var mainPopupsDoneFile = Environment.GetEnvironmentVariable("MINMIN_VALIDATION_MAIN_POPUPS_DONE_FILE");
+        if (!string.IsNullOrWhiteSpace(mainPopupsDoneFile))
+        {
+            try { File.WriteAllText(mainPopupsDoneFile, "done"); } catch { }
+        }
         var countdownReadability = mainWindowScenarios.CountdownReadability;
         var countdownEditing = mainWindowScenarios.CountdownEditing;
         var interactionStates = mainWindowScenarios.InteractionStates;
@@ -236,14 +376,6 @@ internal static partial class ValidationReport
                     mainNoteCompletionValidation.Floating.TickWidth is >= 9.5 and <= 10.5 &&
                     mainNoteCompletionValidation.Floating.TickHeight is >= 6.5 and <= 7.5 &&
                     !mainNoteCompletionValidation.Floating.UsesDedicatedStyle));
-        var mainNoteCompletionGateIsolationBehavior =
-            ValidationExercises.RunMainNoteCompletionGateIsolationBehavior();
-        var accessibleNameWhitespaceIsolationBehavior =
-            ValidationExercises.RunAccessibleNameWhitespaceIsolationBehavior();
-        var mainShortcutGateIsolationBehavior =
-            ValidationExercises.RunMainShortcutGateIsolationBehavior();
-        var mainKeyboardNavigationGateIsolationBehavior =
-            ValidationExercises.RunMainKeyboardNavigationGateIsolationBehavior();
         // #153：便签列表排版 / 芯片 / 空态 / 筛选标签 / 键盘与间距 token 探针消费与门禁评估。
         var noteListPolish = mainUiPolish.NoteListPolish;
         // #154/#200：视觉铬探针消费——漏斗/图标描边/矢量窗铬/胶囊圆角/装饰层/
@@ -256,43 +388,6 @@ internal static partial class ValidationReport
                 noteListPolish.FilterPopupTabCyclesInsideLayer,
                 noteListPolish.TagManagerPopupTabCyclesInsideLayer,
                 noteListPolish.TagSelectorPopupTabCyclesInsideLayer));
-        var popupFocusTabGateIsolationBehavior =
-            ValidationExercises.RunPopupFocusTabGateIsolationBehavior();
-        var countdownListFirst = ValidationExercises.RunCountdownListFirstBehavior();
-        var mainTopmostStateSynchronization = ValidationExercises.RunMainTopmostStateSynchronization();
-        var mainRedundancyCleanup = ValidationExercises.RunMainRedundancyCleanup();
-        var mainNoteEditorSeparation = ValidationExercises.RunMainNoteEditorSeparation();
-        var mainTextShortcutBehavior = ValidationExercises.RunMainTextShortcutBehavior();
-        var singleLineEnterSubmission = ValidationExercises.RunSingleLineEnterSubmission();
-        var floatingNoteKeyboardSubmission = ValidationExercises.RunFloatingNoteKeyboardSubmission();
-        var listDeleteKeyboardBehavior = ValidationExercises.RunListDeleteKeyboardBehavior();
-        var mainNoteRowsSimplified = ValidationExercises.RunMainNoteRowsSimplified();
-        var countdownPreferencesPopup = ValidationExercises.RunCountdownPreferencesPopupBehavior();
-        var countdownEditorExpansion = ValidationExercises.RunCountdownEditorExpansionBehavior();
-        var countdownRowPresentation = ValidationExercises.RunCountdownRowDeadlineAndSecondaryDeleteBehavior();
-        var noteRowContentGeometry = ValidationExercises.RunNoteRowContentGeometryBehavior();
-        var sharedSurfaceRadii = ValidationExercises.RunSharedSurfaceRadiusBehavior();
-        var mainStructuralAnnouncements = ValidateMainStructuralAnnouncements(assetRoot);
-        var mainStructuralAnnouncementGates =
-            ValidationExercises.EvaluateMainStructuralAnnouncementGates(
-                new MainStructuralAnnouncementGateInputs(
-                    mainStructuralAnnouncements.CountdownWorkspaceSelectionIsAccessible &&
-                        mainStructuralAnnouncements.NotesWorkspaceSelectionIsAccessible,
-                    mainStructuralAnnouncements.FilterResultAnnounced,
-                    mainStructuralAnnouncements.CountdownFirstUseEmptyAnnounced &&
-                        mainStructuralAnnouncements.NotesFirstUseEmptyAnnounced &&
-                        mainStructuralAnnouncements.CountdownFilterEmptyAnnounced &&
-                        mainStructuralAnnouncements.NotesFilterEmptyAnnounced));
-        var mainStructuralAnnouncementGateIsolationBehavior =
-            ValidationExercises.RunMainStructuralAnnouncementGateIsolationBehavior();
-        var countdownIncrementalRefreshGateIsolationBehavior =
-            ValidationExercises.RunCountdownIncrementalRefreshGateIsolationBehavior();
-        var floatingRenderSignatureGateIsolationBehavior =
-            ValidationExercises.RunFloatingRenderSignatureGateIsolationBehavior();
-        var remainingBlocksOnDemand = ValidationExercises.RunRemainingBlocksOnDemand();
-        var floatingNextReminderCache = ValidationExercises.RunFloatingNextReminderCache();
-        var floatingEmptyStateTextIsolationBehavior =
-            ValidationExercises.RunFloatingEmptyStateTextIsolationBehavior();
         var floatingUiPolish = floatingWindowScenarios.UiPolish;
         var tagExercise = options.ExerciseTagInteractions
             ? ValidationExercises.RunTagInteractions(desktopWorkspace)
@@ -376,7 +471,6 @@ internal static partial class ValidationReport
         datePicker.IsDropDownOpen = false;
 
         var dateBehaviorAttached = PickerTemplateParts.HasDatePickerContract(datePicker);
-        var productionDatePickers = ValidateProductionDatePickers(main, floating);
         var dateTextMetrics = MeasureDatePickerTextFit(datePicker);
         var calendarHeaderMetrics = MeasureTextFit(datePicker, "2031年12月");
         var workspaceDraftsRetained = mainWindowScenarios.WorkspaceDraftsRetained;
@@ -413,103 +507,9 @@ internal static partial class ValidationReport
         var createAppears = selector.ProbeCreateAction("验证新标签");
         var createCollapsed = !selector.ProbeCreateAction(string.Empty);
         var tagSearchDoesNotSubmit = !selector.CreateButtonIsDefault;
-        var reminderBehavior = ValidateReminderDispatch();
-        var oneTimeReminderBehavior = ValidateOneTimeReminderLifecycle();
-        var repeatingReminderDelivery = ValidateRepeatingReminderDeliveryCoordinator();
-        var reminderDispositionAndSnooze =
-            ValidationExercises.RunReminderDispositionAndSnoozeBehavior();
-        var reminderCompletionAndReopen =
-            ValidationExercises.RunReminderCompletionAndReopenBehavior();
-        var reminderCenterCustomSnoozeControlsVisibility =
-            ValidationExercises.RunReminderCenterCustomSnoozeControlsVisibilityBehavior();
-        var reminderCenterCustomSnoozeCalendarBehavior =
-            ValidationExercises.RunReminderCenterCustomSnoozeCalendarBehavior();
-        var reminderCenterSnoozeClick =
-            ValidationExercises.RunReminderCenterSnoozeClickBehavior();
-        var reminderCenterExpiredCustomSnoozeRetry =
-            ValidationExercises.RunReminderCenterExpiredCustomSnoozeRetryBehavior();
-        var reminderCenterStaleRetryAfterCompleteReopen =
-            ValidationExercises.RunReminderCenterStaleRetryAfterCompleteReopenBehavior();
-        var reminderSnoozeSuppressesBaseCycles =
-            ValidationExercises.RunReminderSnoozeSuppressesBaseCyclesBehavior();
-        var reminderCenterCompleteClick =
-            ValidationExercises.RunReminderCenterCompleteClickBehavior();
-        var reminderCenterCompleteRequiresConfirmation =
-            ValidationExercises.RunReminderCenterCompleteRequiresConfirmationBehavior();
-        var deleteUndoOffer =
-            ValidationExercises.RunDeleteUndoOfferBehavior() &&
-            ValidationExercises.RunDeleteUndoInPlaceBehavior();
-        var dirtyExitConfirmation =
-            ValidationExercises.RunDirtyExitConfirmationBehavior();
-        var assistiveNarration =
-            ValidationExercises.RunAssistiveNarrationBehavior();
-        var narratorLiveRegions =
-            ValidationExercises.RunNarratorLiveRegionBehavior();
-        var windowPositionReset =
-            ValidationExercises.RunWindowPositionResetBehavior();
-        var mainWindowWorkAreaFit =
-            ValidationExercises.RunMainWindowWorkAreaFitBehavior();
-        var mainWorkbenchDensity =
-            ValidationExercises.RunMainWorkbenchDensityBehavior(CreateWorkbenchDensityEvidenceWriter());
-        var floatingScrollContextHint =
-            ValidationExercises.RunFloatingScrollContextHintBehavior(CreateFloatingScrollContextEvidenceWriter());
-        floatingScenarios.TraceAnchoringForValidation("before-disclosure-probe");
-        var disclosureArrowMotion = ValidationExercises.RunDisclosureArrowMotionBehavior();
-        floatingScenarios.TraceAnchoringForValidation("after-disclosure-probe");
-        var mainWindowIdentityZoneDrag =
-            ValidationExercises.RunMainWindowIdentityZoneDragBehavior();
-        var floatingSecondaryMonitor = MonitorGeometryValidation.FloatingWindowStaysOnSecondaryMonitor();
-        var ownerDialogsFitSecondaryMonitor = MonitorGeometryValidation.OwnerDialogsFitSecondaryMonitor();
-        var reminderUsesSourceMonitor = MonitorGeometryValidation.ReminderUsesSourceMonitor();
-        var openWindowsFollowMonitorChanges = MonitorGeometryValidation.OpenWindowsFollowMonitorChanges();
-        var mixedDpiPhysicalGeometry = MonitorGeometryValidation.MixedDpiUsesPhysicalMonitorGeometry();
-        var productManifestPerMonitorV2 = MonitorGeometryValidation.ProductManifestDeclaresPerMonitorV2();
-        var runtimeDpiLayout = MonitorGeometryValidation.RuntimeDpiChangeUpdatesWindowLayout();
-        floatingScenarios.TraceAnchoringForValidation("after-monitor-probes");
-        var mainWindowHiddenRefresh =
-            ValidationExercises.RunMainWindowHiddenRefreshBehavior();
-        var mainWindowNoteMinuteRefresh =
-            ValidationExercises.RunMainWindowNoteMinuteRefreshBehavior();
-        var reminderCenterDeliveryFailureActionGate =
-            ValidationExercises.RunReminderCenterDeliveryFailureActionGateBehavior();
-        var reminderCenterEnterUsesNativeButtonActivation =
-            ValidationExercises.RunReminderCenterEnterUsesNativeButtonActivationBehavior();
-        var reminderCenterArrivalKeepsForegroundAndFlashesTaskbar =
-            ValidationExercises.RunReminderCenterArrivalKeepsForegroundAndFlashesTaskbarBehavior();
-        var reminderCenterMinimizeToTaskbarPreservesEntries =
-            ValidationExercises.RunReminderCenterMinimizeToTaskbarPreservesEntriesBehavior();
-        var reminderCenterSnoozeGatedDuringCompletionRetry =
-            ValidationExercises.RunReminderCenterSnoozeGatedDuringCompletionRetryBehavior();
-        var reminderCenterCustomSnoozeErrorRoutesByCode =
-            ValidationExercises.RunReminderCenterCustomSnoozeErrorRoutesByCodeBehavior();
-        var reminderCenterShowFailureRollsBack =
-            ValidationExercises.RunReminderCenterShowFailureRollsBackBehavior();
-        var reminderCenterShowFailureRollbackSurvivesEntryFailure =
-            ValidationExercises.RunReminderCenterShowFailureRollbackSurvivesEntryFailureBehavior();
-        var reminderCenterOpenSourcePreservesNoteGroupState =
-            ValidationExercises.RunReminderCenterOpenSourcePreservesNoteGroupStateBehavior();
-        var reminderCenterAcknowledgeAll =
-            ValidationExercises.RunReminderCenterAcknowledgeAllBehavior();
-        var reminderCenterRepresentativeCapture =
-            ValidateReminderCenterRepresentativeCapture();
-        var validateOnlySettingsIsolation =
-            ValidationExercises.RunValidateOnlySettingsIsolationBehavior();
-        var lazyManagerLifecycle =
-            ValidationExercises.RunLazyManagerLifecycleBehavior();
-        var mainDecorationOnDemandDecode =
-            ValidationExercises.RunMainDecorationOnDemandDecodeBehavior();
-        var countdownReminderWpf =
-            ValidationExercises.RunCountdownReminderWpfBehavior();
-        var reminderDelivery = ValidateReminderDeliveryCoordinator();
-        var reminderCenter = ValidateReminderCenterBehavior(theme, assetRoot);
-        var reminderCenterAppendsAfterOpen = ValidateReminderCenterAppendsAfterOpen();
-        var reminderCenterSourceLifecycle = ValidateReminderCenterSourceLifecycle();
-        var reminderPersistenceFailureDisposeWorks =
-            ValidateReminderPersistenceFailureDispose();
         var crossDayReminderBehavior = mainWindowScenarios.CrossDayReminderBehavior;
         var reminderSummaryAdvances = mainWindowScenarios.ReminderSummaryAdvances;
         var roundTrip = ValidateRoundTrip(workspaceSnapshot.Settings);
-        var legacyMigration = ValidateLegacyMigration();
         var duplicateRejected = RejectsDuplicateCountdowns(workspaceSnapshot.Settings);
         var invalidNotesRejected = RejectsInvalidNotes(workspaceSnapshot.Settings);
         var invalidTagReferencesRejected = RejectsDanglingTag(workspaceSnapshot.Settings);
@@ -544,7 +544,6 @@ internal static partial class ValidationReport
         var toolTip = new ToolTip { Content = "主题提示" };
         toolTip.ApplyTemplate();
         var toolTipMaterializes = toolTip.Template is not null;
-        var contrast = ValidateThemeContrast(theme, workspaceSnapshot.UtcNow);
         var mainIdleTextInputBoundaryContrast = ValidateMainIdleTextInputBoundaryContrast(main);
         var idleControlBoundaries = ValidateIdleControlBoundaries(main);
         var selectedControlSignals = ValidateSelectedControlSignals(main);
@@ -656,42 +655,6 @@ internal static partial class ValidationReport
             .ToArray();
         var tagChipsUseUid = tagChips.All(chip => chip.Uid.Length > 0);
 
-        var savePreferencesButton = Required<Button>(main, "SavePreferencesButton");
-        var preferencesPopup = Required<Popup>(main, "PreferencesPopup");
-        preferencesPopup.IsOpen = true;
-        PumpDispatcher();
-        var savePreferencesButtonFit = MeasureButtonFit(savePreferencesButton);
-        var savePreferencesButtonRight = savePreferencesButton
-            .TranslatePoint(new Point(savePreferencesButton.ActualWidth, 0), main)
-            .X;
-        var savePreferencesButtonIsVisible =
-            savePreferencesButton.IsVisible &&
-            savePreferencesButton.TranslatePoint(new Point(0, 0), main).X >= 0 &&
-            savePreferencesButtonRight <= main.ActualWidth;
-        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
-        var originalMainWidth = main.Width;
-        main.Width = main.MinWidth;
-        main.UpdateLayout();
-        // #211/#221/#389：最小 720 宽下紧凑工作台直接容纳齿轮且无横向溢出，打开弹层后保存按钮完整落入视口。
-        var mainScrollHost = Required<ScrollViewer>(main, "MainWindowScrollHost");
-        Required<Button>(main, "PreferencesButton").BringIntoView();
-        PumpDispatcher();
-        preferencesPopup.IsOpen = true;
-        PumpDispatcher();
-        main.UpdateLayout();
-        var savePreferencesButtonLeftInViewport =
-            savePreferencesButton.TranslatePoint(new Point(0, 0), mainScrollHost).X;
-        var savePreferencesButtonIsVisibleAtMinimumWidth =
-            savePreferencesButton.IsVisible &&
-            mainScrollHost.ScrollableWidth <= 0.5 &&
-            savePreferencesButtonLeftInViewport >= -0.5 &&
-            savePreferencesButtonLeftInViewport + savePreferencesButton.ActualWidth <=
-                mainScrollHost.ViewportWidth + 0.5;
-        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
-        mainScrollHost.ScrollToLeftEnd();
-        mainScrollHost.ScrollToTop();
-        main.Width = originalMainWidth;
-        main.UpdateLayout();
         theme.Apply();
         main.ApplyTheme();
         PumpDispatcher();
@@ -867,62 +830,22 @@ internal static partial class ValidationReport
         PumpDispatcher();
         var floatingReanchorsAfterContentChanges = floatingBottomAnchored;
         var floatingReferenceExercise = RunFloatingReferenceExercise(main, assetRoot);
-        var visualReferenceBaselineInterfaceBehavior =
-            ValidationExercises.RunVisualReferenceBaselineInterfaceBehavior();
-        var floatingReferenceBaselineGateIsolationBehavior =
-            ValidationExercises.RunFloatingReferenceManifestGateIsolationBehavior() &&
-            visualReferenceBaselineInterfaceBehavior;
-        var floatingReferenceFreshnessGateIsolationBehavior =
-            ValidationExercises.RunFloatingReferenceFreshnessGateIsolationBehavior();
-        var floatingPrimaryCountdownContrastGateIsolationBehavior =
-            ValidationExercises.RunFloatingPrimaryCountdownContrastGateIsolationBehavior();
-        var floatingSecondaryRemainingGateIsolationBehavior =
-            ValidationExercises.RunFloatingSecondaryRemainingGateIsolationBehavior();
-        var floatingScrollBarGateIsolationBehavior =
-            ValidationExercises.RunFloatingScrollBarGateIsolationBehavior();
         var mainThemeExercise = RunMainThemeExercise(theme, main, workspaceSnapshot.UtcNow);
         var floatingThemeExercise = floatingWindowScenarios.ThemeExercise;
         var tagPopupFollowsDayTheme =
             ValidateTagPopupThemeTransition(theme, selector, workspaceSnapshot.UtcNow);
-        var warmYellowPaletteMatchesLegacy =
-            ValidateWarmYellowPalette(theme, workspaceSnapshot.UtcNow);
-        var noteDisclosureThemeTokens =
-            ValidateNoteDisclosureThemeTokens(theme, workspaceSnapshot.UtcNow);
-        var primaryButtonHoverTextContrast =
-            ValidatePrimaryButtonHoverTextContrast(theme, workspaceSnapshot.UtcNow);
         var mainActionTextContrast =
             ValidateMainActionTextContrast(theme, main, workspaceSnapshot.UtcNow);
-        var toolTipThemeTextContrast =
-            ValidateToolTipThemeTextContrast(theme, workspaceSnapshot.UtcNow);
         var tagChipTextContrast =
             ValidateTagChipTextContrast(theme, main, workspaceSnapshot.UtcNow);
-        var reminderCenterSourceLabelContrast =
-            ValidateReminderCenterSourceLabelContrast(theme, workspaceSnapshot.UtcNow);
-        var systemDialogPrimaryButtonContrast = ValidateSystemDialogPrimaryButtonContrast();
         var keyboardFocusRingContrast =
             ValidateKeyboardFocusRingContrast(theme, main, floating, workspaceSnapshot.UtcNow);
-        var comboBoxTextClick = ValidateComboBoxTextClick(main);
         var secondaryWindowDrag = ValidateSecondaryWindowDrag(main);
         var calendarNavigationNames = ValidateCalendarNavigationNames(main, datePicker);
         var countdownCardActionsIncludeRecordName =
             ValidateCountdownCardActionNames(main, desktopWorkspace);
-        var settingsRecoveryFailureExitIsDefault =
-            ValidationExercises.ProbeSettingsRecoveryFailureExitIsDefault();
-        var ruleEditorInlineDeleteUsesDangerButton =
-            ValidationExercises.ProbeRuleEditorInlineDeleteUsesDangerButton();
-        var inlineActionContract = ValidationExercises.ProbeInlineActionContract();
-        var tagManagerInlineActionBehavior = ValidationExercises.RunTagManagerInlineActionBehavior();
-        var settingsRecoverySecondaryUsesCanvas =
-            ValidationExercises.ProbeSettingsRecoverySecondaryUsesCanvas();
-        var reminderCenterTwoRowActionsLayout =
-            ValidationExercises.ProbeReminderCenterTwoRowActionsLayout();
-        var reminderCenterEntryVisualIdentity =
-            ValidationExercises.ProbeReminderCenterEntryVisualIdentity();
-        var reminderCenterTypographyWeightWhitelist =
-            ValidationExercises.ProbeReminderCenterTypographyWeightWhitelist();
         var popupAnimationIsInstant =
             ValidationExercises.ProbeFivePopupsUseInstantAnimation(main);
-        var motionTokensMatch = ValidationExercises.ProbeMotionTokens();
         var actionForegroundsUseMainActionText =
             ValidationExercises.ProbeActionForegroundsUseMainActionText(main);
         var disabledSelectionControlsUseButtonOpacity =
@@ -953,8 +876,6 @@ internal static partial class ValidationReport
             ValidationExercises.ProbeFloatingQuickAddAlignsWithNoteCards(floating, desktopWorkspace);
         var floatingCheckboxHitCoversSlot =
             ValidationExercises.ProbeFloatingCheckboxHitCoversSlot(floating, desktopWorkspace);
-        var auditContrastGateIsolationBehavior =
-            ValidationExercises.RunAuditContrastGateIsolationBehavior();
         var floatingManualPlacement = floatingWindowScenarios.ManualPlacement;
         var mainReferenceDecorationValidation = ValidateMainReferenceDecorationScaling(main);
         var mainWorkspaceThemeValidation =
@@ -976,10 +897,6 @@ internal static partial class ValidationReport
                 floatingReferenceExercise.TitleUsesSemiBoldWeight,
                 floatingReferenceExercise.NoteInputWraps,
                 floatingReferenceExercise.NoteInputScrolls));
-        var uiQualityGateIsolationBehavior =
-            ValidationExercises.RunUiQualityGateIsolationBehavior();
-        var countdownEmptyStateGateIsolationBehavior =
-            ValidationExercises.RunCountdownEmptyStateGateIsolationBehavior();
         var countdownEmptyStateContrast =
             ValidateCountdownEmptyStateContrast(theme, main);
         var countdownEmptyStateGates = ValidationExercises.EvaluateCountdownEmptyStateGates(
@@ -988,14 +905,6 @@ internal static partial class ValidationReport
                 mainUiPolish.CountdownEmptyPointerResetRestoresResults,
                 mainUiPolish.CountdownEmptyKeyboardResetRestoresResults,
                 countdownEmptyStateContrast.TextContrast));
-        var mainCountdownRemainingGateIsolationBehavior =
-            ValidationExercises.RunMainCountdownRemainingGateIsolationBehavior();
-        var countdownReadabilityGateIsolationBehavior =
-            ValidationExercises.RunCountdownReadabilityGateIsolationBehavior();
-        var floatingViewportGeometryGateIsolationBehavior =
-            ValidationExercises.RunFloatingViewportGeometryGateIsolationBehavior();
-        var countdownEditingGateIsolationBehavior =
-            ValidationExercises.RunCountdownEditingGateIsolationBehavior();
         var countdownEditingGates = ValidationExercises.EvaluateCountdownEditingGates(
             new CountdownEditingGateInputs(
                 countdownEditing.FieldErrorsAtSourceWithFocus,
@@ -1030,33 +939,14 @@ internal static partial class ValidationReport
                     mainCountdownRemainingSamples[4].FontSize is >= 13 and < 20 &&
                     mainCountdownRemainingSamples[5].IsPrimary &&
                     mainCountdownRemainingSamples[5].ValueFontSize > mainCountdownRemainingSamples[5].TitleFontSize));
-        var legacyMainReferenceCapture =
-            RunMainReferenceCapture(theme, main, workspaceSnapshot, assetRoot);
-        var mainReferenceMode = VisualReferenceBaseline.Main.ModeFromEnvironment();
-        var mainReferenceScenes = mainReferenceMode.Requested
-            ? CaptureMainReferenceScenarios(theme, assetRoot)
-            : MainReferenceScenes.NotCaptured;
-        var mainReferenceBaseline = VisualReferenceBaseline.Main.Run(
-            mainReferenceMode,
-            mainReferenceScenes.Captures);
-        // #213 退出探针会再开窗口。放在参考帧捕获之后，避免打乱 v33 像素。
-        dirtyExitConfirmation = dirtyExitConfirmation &&
-            ValidationExercises.RunAlwaysConfirmExitKeepsReminderBehavior();
         var floatingTrayInteraction = RunFloatingTrayInteractionExercise(
             main,
             floating,
             minimizeToTrayButton,
             floatingTrayController,
             desktopWorkspace);
-        var mainKeyboardBehavior = ValidateMainKeyboardBehavior(
-            main,
-            floating,
-            floatingTrayController,
-            desktopWorkspace,
-            initialFocusedAutomationId);
         var mainShortcutScopeIsSafe = main.MainShortcutScopeIsSafe;
-        var mainKeyboardPathNegativeFixtures =
-            ValidateMainKeyboardPathNegativeFixtures() && MainFocusVisualNegativeFixturesRejected(main);
+        var mainFocusVisualNegativeFixturesRejected = MainFocusVisualNegativeFixturesRejected(main);
         var mainShortcutGates = ValidationExercises.EvaluateMainShortcutGates(
             new MainShortcutGateInputs(
                 new[]
@@ -1073,35 +963,17 @@ internal static partial class ValidationReport
                 mainKeyboardBehavior.InitialFocusSafe,
                 mainKeyboardBehavior.CountdownTabPath.AllPassed &&
                     mainKeyboardBehavior.NotesTabPath.AllPassed));
-        var daySingleBorder = ValidateDaySingleBorder(mainReferenceScenes.Captures);
-        var daySingleBorderGateIsolationBehavior = RunDaySingleBorderGateIsolationBehavior();
-        var mainReferenceBaselineGateIsolationBehavior =
-            ValidationExercises.RunMainReferenceManifestGateIsolationBehavior() &&
-            visualReferenceBaselineInterfaceBehavior;
-        var mainStressCountdownTitleGateIsolationBehavior =
-            ValidationExercises.RunMainStressCountdownTitleGateIsolationBehavior();
 
         var reminderCenterWindow = new ReminderCenterWindow();
         var reminderThemed =
             reminderCenterWindow.WindowStyle == WindowStyle.None &&
             reminderCenterWindow.Content is Border reminderBorder &&
             Equals(reminderBorder.Background, reminderCenterWindow.FindResource("ReminderPageBrush"));
-        var reminderKeyboardExercise = ValidateReminderCenterKeyboardNavigation();
-        var reminderCenterKeyboardGates = ValidationExercises.EvaluateReminderCenterKeyboardGates(
-            new ReminderCenterKeyboardGateInputs(
-                reminderKeyboardExercise.TabTraversalWorks,
-                reminderKeyboardExercise.CloseGuardWorks,
-                reminderKeyboardExercise.ShowPreservesFocusAndAccessibleName,
-                reminderKeyboardExercise.EscapeFocusesAcknowledge));
-        var reminderCenterKeyboardGateIsolationBehavior =
-            ValidationExercises.RunReminderCenterKeyboardGateIsolationBehavior();
         var confirmationValidation = ValidateConfirmationDialog(
             theme,
             main,
             workspaceSnapshot.UtcNow);
         var confirmationThemed = confirmationValidation.Themed;
-        var confirmationDialogGateIsolationBehavior =
-            ValidationExercises.RunConfirmationDialogGateIsolationBehavior();
         var confirmationButtonsVisible = confirmationValidation.Gates.ButtonsVisible;
         var confirmationBodyReachable = confirmationValidation.Gates.BodyReachable;
         var confirmationCancelSafeDefault = confirmationValidation.Gates.CancelIsSafeDefault;
@@ -1111,56 +983,8 @@ internal static partial class ValidationReport
             floatingReferenceExercise.LongNotes.TypographyMatches,
             floatingTypographyMeasurements.FirstOrDefault()?.BodyFontSize ?? 0,
             floatingTypographyMeasurements.FirstOrDefault()?.ReminderFontSize ?? 0);
-        var secondaryWindowTypographyGateIsolationBehavior =
-            ValidationExercises.RunSecondaryWindowTypographyGateIsolationBehavior();
         var keyboardFocusPolicyChecks = KeyboardFocusPolicyFixtures.Run();
         var secondaryWindowKeyboardFocus = ValidateSecondaryWindowKeyboardFocus(main);
-
-        var countdownName = Required<TextBox>(main, "CountdownName");
-        var countdownDate = Required<DatePicker>(main, "CountdownDate");
-        var countdownTime = Required<TextBox>(main, "CountdownTime");
-        var displayPrecision = Required<ComboBox>(main, "DisplayPrecision");
-        var monthlySalary = Required<TextBox>(main, "MonthlySalary");
-        var workStart = Required<TextBox>(main, "WorkStart");
-        var workEnd = Required<TextBox>(main, "WorkEnd");
-        var compactOriginalWorkspace = main.CurrentWorkspace;
-        var compactWasExpanded = Required<FrameworkElement>(main, "MainCountdownTimeTagRow").Visibility == Visibility.Visible;
-        main.ShowWorkspace(WorkspaceKind.Countdowns);
-        if (!compactWasExpanded)
-            Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        preferencesPopup.IsOpen = true;
-        PumpDispatcher();
-        // 管理窗等比收缩（1165→864，×0.74）：宽度区间与 56→41 的高度窗随之换算；
-        // 偏好字段的宽度下限是内容兜底，不随缩放。日期框例外（#237）：共享模板的 38 DIP 下拉列不缩，
-        // 完整中文日期连同 36/12 留白约需 237 DIP，区间按 242 而不是按比例的 222 收。
-        // #328：截止时刻收口为单一可键入 HH:mm:ss 文本框（宽 200 DIP，高 41 DIP）。
-        var compactSelection =
-            countdownDate.Width is >= 237 and <= 250 &&
-            countdownTime.Width is >= 160 and <= 242 &&
-            displayPrecision.ActualWidth is >= 185 and <= 208 &&
-            new Control[]
-            {
-                countdownName,
-                countdownDate,
-                countdownTime
-            }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
-        var compactPreferences =
-            displayPrecision.ActualWidth >= 96 &&
-            monthlySalary.ActualWidth >= 112 &&
-            workStart.ActualWidth >= 96 &&
-            workEnd.ActualWidth >= 96 &&
-            new Control[]
-            {
-                displayPrecision,
-                monthlySalary,
-                workStart,
-                workEnd
-            }.All(control => control.IsVisible && control.ActualHeight is >= 40 and <= 42);
-        WindowValidationInput.ClosePopupForCleanup(preferencesPopup);
-        if (!compactWasExpanded)
-            Required<Button>(main, "CountdownEditorExpandButton").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        main.ShowWorkspace(compactOriginalWorkspace);
-        PumpDispatcher();
         var coast = WindowVerification.MainCoastScenario.InspectSharedScene(main);
         var countdownInputsUseProjectTheme = new Control[]
             {
@@ -1197,18 +1021,6 @@ internal static partial class ValidationReport
                 compactInputHorizontalPaddingAligned,
                 noteStatusBadgeTokensFollowState,
                 noteEmptyStateContrast.TextContrast));
-        var noteVisualTokenGateIsolationBehavior =
-            ValidationExercises.RunNoteVisualTokenGateIsolationBehavior();
-        var reminderEditingInterfaceBehavior =
-            ValidationExercises.RunReminderEditingInterfaceBehavior();
-        var calendarReminderBehavior =
-            ValidationExercises.RunCalendarReminderBehavior();
-        var runtimeReceiptInterfaceBehavior =
-            ValidationExercises.RunRuntimeReceiptInterfaceBehavior();
-        var holidayCalendarInterfaceBehavior =
-            ValidationExercises.RunHolidayCalendarInterfaceBehavior();
-        var interactiveClockCadenceBehavior =
-            ValidationExercises.RunInteractiveClockCadenceBehavior();
         var reminderRulesEditorSharedEntryWorks =
             ValidationExercises.ExerciseReminderRulesEntry(
                 main,
@@ -1230,6 +1042,204 @@ internal static partial class ValidationReport
         var surfaceEvidence = CaptureSurfaceStateEvidence(
             assetRoot,
             legacyMainReferenceCapture.CountdownCapturePath);
+        // 依赖现有 main/floating 的系统对比度探针在 join 批次前于父进程跑完，
+        // 随后顺带承接原 Batch B 尾段的主题对比度与独立探针以平衡三路收口时刻。
+        var systemContrastUpdatesOpenWindows = ValidateSystemContrastUpdatesOpenWindows(main, floating);
+        var systemContrastAccessibleStates = ValidateSystemContrastAccessibleStates(main, floating);
+        var contrast = ValidateThemeContrast(theme, workspaceSnapshot.UtcNow);
+        var reminderCenterSourceLabelContrast = ValidateReminderCenterSourceLabelContrast(theme, workspaceSnapshot.UtcNow);
+        var systemDialogPrimaryButtonContrast = ValidateSystemDialogPrimaryButtonContrast();
+        var reminderCenterRepresentativeCapture = ValidateReminderCenterRepresentativeCapture();
+        var reminderDelivery = ValidateReminderDeliveryCoordinator();
+        var reminderCenterAppendsAfterOpen = ValidateReminderCenterAppendsAfterOpen();
+        var reminderCenterSourceLifecycle = ValidateReminderCenterSourceLifecycle();
+        var reminderPersistenceFailureDisposeWorks = ValidateReminderPersistenceFailureDispose();
+        var deleteUndoOffer =
+            ValidationExercises.RunDeleteUndoOfferBehavior() &&
+            ValidationExercises.RunDeleteUndoInPlaceBehavior();
+        var floatingSecondaryMonitor = MonitorGeometryValidation.FloatingWindowStaysOnSecondaryMonitor();
+        var ownerDialogsFitSecondaryMonitor = MonitorGeometryValidation.OwnerDialogsFitSecondaryMonitor();
+
+        var standaloneBatchA = standaloneBatchAProcess is not null
+            ? standaloneBatchAProcess.WaitAndReadResult<StandaloneBatchAResult>()
+            : ExecuteStandaloneBatchA(theme, assetRoot, null);
+        var standaloneBatchB = standaloneBatchBProcess is not null
+            ? standaloneBatchBProcess.WaitAndReadResult<StandaloneBatchBResult>()
+            : ExecuteStandaloneBatchB(theme, assetRoot, workspaceSnapshot.UtcNow, null, null);
+        var standaloneBatchC = standaloneBatchCProcess is not null
+            ? standaloneBatchCProcess.WaitAndReadResult<StandaloneBatchCResult>()
+            : ExecuteStandaloneBatchC(theme, assetRoot);
+        var reminderUsesSourceMonitor = standaloneBatchB.ReminderUsesSourceMonitor;
+        var openWindowsFollowMonitorChanges = standaloneBatchB.OpenWindowsFollowMonitorChanges;
+        var mixedDpiPhysicalGeometry = standaloneBatchB.MixedDpiPhysicalGeometry;
+        var productManifestPerMonitorV2 = standaloneBatchB.ProductManifestPerMonitorV2;
+        var runtimeDpiLayout = standaloneBatchB.RuntimeDpiLayout;
+        if (!standaloneBatchC.SettingsRecoveryWindowBehavior)
+        {
+            throw new InvalidOperationException("设置恢复窗口或失败呈现路由验证失败。");
+        }
+        if (!standaloneBatchC.InstanceActivationFailurePromptBehavior)
+        {
+            throw new InvalidOperationException("实例激活失败提示窗口验证失败。");
+        }
+        if (!standaloneBatchC.InstanceActivationStateEqualityBehavior)
+        {
+            throw new InvalidOperationException("实例激活状态相等性验证失败。");
+        }
+        if (!standaloneBatchB.LazyManagerLifecycle)
+        {
+            throw new InvalidOperationException("懒加载管理窗口生命周期验证失败。");
+        }
+        if (!standaloneBatchB.MainDecorationOnDemandDecode)
+        {
+            throw new InvalidOperationException("管理窗口装饰图按需与按显示尺寸解码验证失败（#231）。");
+        }
+        var countdownListFirst = standaloneBatchA.CountdownListFirst;
+        var mainTopmostStateSynchronization = standaloneBatchA.MainTopmostStateSynchronization;
+        var mainRedundancyCleanup = standaloneBatchA.MainRedundancyCleanup;
+        var mainNoteEditorSeparation = standaloneBatchA.MainNoteEditorSeparation;
+        var listDeleteKeyboardBehavior = standaloneBatchA.ListDeleteKeyboardBehavior;
+        var mainNoteRowsSimplified = standaloneBatchA.MainNoteRowsSimplified;
+        var countdownEditorExpansion = standaloneBatchA.CountdownEditorExpansion;
+        var countdownRowPresentation = standaloneBatchA.CountdownRowPresentation;
+        var noteRowContentGeometry = standaloneBatchA.NoteRowContentGeometry;
+        var sharedSurfaceRadii = standaloneBatchA.SharedSurfaceRadii;
+        var mainStructuralAnnouncements = standaloneBatchA.MainStructuralAnnouncements;
+        var mainStructuralAnnouncementGates =
+            ValidationExercises.EvaluateMainStructuralAnnouncementGates(
+                new MainStructuralAnnouncementGateInputs(
+                    mainStructuralAnnouncements.CountdownWorkspaceSelectionIsAccessible &&
+                        mainStructuralAnnouncements.NotesWorkspaceSelectionIsAccessible,
+                    mainStructuralAnnouncements.FilterResultAnnounced,
+                    mainStructuralAnnouncements.CountdownFirstUseEmptyAnnounced &&
+                        mainStructuralAnnouncements.NotesFirstUseEmptyAnnounced &&
+                        mainStructuralAnnouncements.CountdownFilterEmptyAnnounced &&
+                        mainStructuralAnnouncements.NotesFilterEmptyAnnounced));
+        var mainStructuralAnnouncementGateIsolationBehavior =
+            standaloneBatchA.MainStructuralAnnouncementGateIsolationBehavior;
+        var countdownIncrementalRefreshGateIsolationBehavior =
+            standaloneBatchA.CountdownIncrementalRefreshGateIsolationBehavior;
+        var floatingRenderSignatureGateIsolationBehavior =
+            standaloneBatchA.FloatingRenderSignatureGateIsolationBehavior;
+        var remainingBlocksOnDemand = standaloneBatchA.RemainingBlocksOnDemand;
+        var floatingNextReminderCache = standaloneBatchA.FloatingNextReminderCache;
+        var floatingEmptyStateTextIsolationBehavior = standaloneBatchA.FloatingEmptyStateTextIsolationBehavior;
+        var mainWorkbenchDensity = standaloneBatchA.MainWorkbenchDensity;
+        var floatingScrollContextHint = standaloneBatchA.FloatingScrollContextHint;
+        var mainTextShortcutBehavior = standaloneBatchB.MainTextShortcutBehavior;
+        var singleLineEnterSubmission = standaloneBatchB.SingleLineEnterSubmission;
+        var floatingNoteKeyboardSubmission = standaloneBatchB.FloatingNoteKeyboardSubmission;
+        var countdownPreferencesPopup = standaloneBatchB.CountdownPreferencesPopup;
+        var reminderCenterCustomSnoozeCalendarBehavior = parentReminderCenterCustomSnoozeCalendarBehavior;
+        var disclosureArrowMotion = parentDisclosureArrowMotion;
+        var noteCompletionExitTransition = standaloneBatchB.NoteCompletionExitTransition;
+        var noteCompletionFlipTransition = standaloneBatchB.NoteCompletionFlipTransition;
+        var mainReferenceBaseline = standaloneBatchB.MainReferenceBaseline;
+        var daySingleBorder = standaloneBatchB.DaySingleBorder;
+        var mainReferenceScenes = new MainReferenceScenes(
+            Array.Empty<MainReferenceActualCapture>(),
+            standaloneBatchB.StressCountdownTitleMeasurements,
+            standaloneBatchB.NoteCardReminderFontMeasurements);
+        var reminderCenter = standaloneBatchC.ReminderCenter;
+        var reminderKeyboardExercise = standaloneBatchC.ReminderKeyboardExercise;
+        var reminderBehavior = standaloneBatchC.ReminderBehavior;
+        var oneTimeReminderBehavior = standaloneBatchC.OneTimeReminderBehavior;
+        var repeatingReminderDelivery = standaloneBatchC.RepeatingReminderDelivery;
+        var reminderDispositionAndSnooze = standaloneBatchC.ReminderDispositionAndSnooze;
+        var reminderCompletionAndReopen = standaloneBatchC.ReminderCompletionAndReopen;
+        var reminderCenterCustomSnoozeControlsVisibility = standaloneBatchC.ReminderCenterCustomSnoozeControlsVisibility;
+        var reminderCenterSnoozeClick = standaloneBatchC.ReminderCenterSnoozeClick;
+        var reminderCenterExpiredCustomSnoozeRetry = standaloneBatchC.ReminderCenterExpiredCustomSnoozeRetry;
+        var reminderCenterStaleRetryAfterCompleteReopen = standaloneBatchC.ReminderCenterStaleRetryAfterCompleteReopen;
+        var reminderSnoozeSuppressesBaseCycles = standaloneBatchC.ReminderSnoozeSuppressesBaseCycles;
+        var reminderCenterCompleteClick = standaloneBatchC.ReminderCenterCompleteClick;
+        var reminderCenterCompleteRequiresConfirmation = standaloneBatchC.ReminderCenterCompleteRequiresConfirmation;
+        var dirtyExitConfirmation = standaloneBatchA.DirtyExitConfirmation;
+        var assistiveNarration = standaloneBatchC.AssistiveNarration;
+        var narratorLiveRegions = standaloneBatchC.NarratorLiveRegions;
+        var legacyMigration = standaloneBatchB.LegacyMigration;
+        var warmYellowPaletteMatchesLegacy = standaloneBatchB.WarmYellowPaletteMatchesLegacy;
+        var noteDisclosureThemeTokens = standaloneBatchB.NoteDisclosureThemeTokens;
+        var primaryButtonHoverTextContrast = standaloneBatchB.PrimaryButtonHoverTextContrast;
+        var toolTipThemeTextContrast = standaloneBatchB.ToolTipThemeTextContrast;
+        var windowPositionReset = standaloneBatchB.WindowPositionReset;
+        var mainWindowWorkAreaFit = standaloneBatchB.MainWindowWorkAreaFit;
+        var mainWindowIdentityZoneDrag = standaloneBatchB.MainWindowIdentityZoneDrag;
+        var mainWindowHiddenRefresh = standaloneBatchB.MainWindowHiddenRefresh;
+        var mainWindowNoteMinuteRefresh = standaloneBatchB.MainWindowNoteMinuteRefresh;
+        var systemContrastCustomSurfaces = standaloneBatchB.SystemContrastCustomSurfaces;
+        var dualWindowValidationFixtureLifecycle = standaloneBatchC.DualWindowValidationFixtureLifecycle;
+        var reminderCenterDeliveryFailureActionGate = standaloneBatchC.ReminderCenterDeliveryFailureActionGate;
+        var reminderCenterEnterUsesNativeButtonActivation = standaloneBatchC.ReminderCenterEnterUsesNativeButtonActivation;
+        var reminderCenterArrivalKeepsForegroundAndFlashesTaskbar = standaloneBatchC.ReminderCenterArrivalKeepsForegroundAndFlashesTaskbar;
+        var reminderCenterMinimizeToTaskbarPreservesEntries = standaloneBatchC.ReminderCenterMinimizeToTaskbarPreservesEntries;
+        var reminderCenterSnoozeGatedDuringCompletionRetry = standaloneBatchC.ReminderCenterSnoozeGatedDuringCompletionRetry;
+        var reminderCenterCustomSnoozeErrorRoutesByCode = standaloneBatchC.ReminderCenterCustomSnoozeErrorRoutesByCode;
+        var reminderCenterShowFailureRollsBack = standaloneBatchC.ReminderCenterShowFailureRollsBack;
+        var reminderCenterShowFailureRollbackSurvivesEntryFailure = standaloneBatchC.ReminderCenterShowFailureRollbackSurvivesEntryFailure;
+        var reminderCenterOpenSourcePreservesNoteGroupState = standaloneBatchC.ReminderCenterOpenSourcePreservesNoteGroupState;
+        var reminderCenterAcknowledgeAll = standaloneBatchC.ReminderCenterAcknowledgeAll;
+        var validateOnlySettingsIsolation = standaloneBatchB.ValidateOnlySettingsIsolation;
+        var lazyManagerLifecycle = standaloneBatchB.LazyManagerLifecycle;
+        var mainDecorationOnDemandDecode = standaloneBatchB.MainDecorationOnDemandDecode;
+        var countdownReminderWpf = standaloneBatchB.CountdownReminderWpf;
+        var holidayCalendarInterfaceBehavior = standaloneBatchB.HolidayCalendarInterfaceBehavior;
+        var interactiveClockCadenceBehavior = standaloneBatchB.InteractiveClockCadenceBehavior;
+        var settingsRecoveryFailureExitIsDefault = standaloneBatchB.SettingsRecoveryFailureExitIsDefault;
+        var ruleEditorInlineDeleteUsesDangerButton = standaloneBatchB.RuleEditorInlineDeleteUsesDangerButton;
+        var inlineActionContract = standaloneBatchB.InlineActionContract;
+        var tagManagerInlineActionBehavior = standaloneBatchB.TagManagerInlineActionBehavior;
+        var settingsRecoverySecondaryUsesCanvas = standaloneBatchB.SettingsRecoverySecondaryUsesCanvas;
+        var reminderCenterTwoRowActionsLayout = standaloneBatchB.ReminderCenterTwoRowActionsLayout;
+        var reminderCenterEntryVisualIdentity = standaloneBatchB.ReminderCenterEntryVisualIdentity;
+        var reminderCenterTypographyWeightWhitelist = standaloneBatchB.ReminderCenterTypographyWeightWhitelist;
+        var motionTokensMatch = standaloneBatchB.MotionTokensMatch;
+        var mainKeyboardPathNegativeFixturesStandalone = standaloneBatchB.MainKeyboardPathNegativeFixturesStandalone;
+        var daySingleBorderGateIsolationBehavior = standaloneBatchB.DaySingleBorderGateIsolationBehavior;
+        var reminderCenterRelativeTimeBehavior = standaloneBatchB.ReminderCenterRelativeTimeBehavior;
+        var visualReferenceBaselineInterfaceBehavior = standaloneBatchB.VisualReferenceBaselineInterfaceBehavior;
+        var floatingReferenceManifestGateIsolationBehavior = standaloneBatchB.FloatingReferenceManifestGateIsolationBehavior;
+        var mainReferenceManifestGateIsolationBehavior = standaloneBatchB.MainReferenceManifestGateIsolationBehavior;
+        var reminderEditingInterfaceBehavior = standaloneBatchB.ReminderEditingInterfaceBehavior;
+        var calendarReminderBehavior = standaloneBatchB.CalendarReminderBehavior;
+        var runtimeReceiptInterfaceBehavior = standaloneBatchB.RuntimeReceiptInterfaceBehavior;
+        var floatingReferenceBaselineGateIsolationBehavior =
+            floatingReferenceManifestGateIsolationBehavior &&
+            visualReferenceBaselineInterfaceBehavior;
+        var mainReferenceBaselineGateIsolationBehavior =
+            mainReferenceManifestGateIsolationBehavior &&
+            visualReferenceBaselineInterfaceBehavior;
+        var mainKeyboardPathNegativeFixtures =
+            mainKeyboardPathNegativeFixturesStandalone && mainFocusVisualNegativeFixturesRejected;
+        var reminderCenterKeyboardGates = ValidationExercises.EvaluateReminderCenterKeyboardGates(
+            new ReminderCenterKeyboardGateInputs(
+                reminderKeyboardExercise.TabTraversalWorks,
+                reminderKeyboardExercise.CloseGuardWorks,
+                reminderKeyboardExercise.ShowPreservesFocusAndAccessibleName,
+                reminderKeyboardExercise.EscapeFocusesAcknowledge));
+        var floatingQuickAddThemeResourceIsolationBehavior = standaloneBatchA.FloatingQuickAddThemeResourceIsolationBehavior;
+        var floatingQuickAddPaletteBindingIsolationBehavior = standaloneBatchA.FloatingQuickAddPaletteBindingIsolationBehavior;
+        var mainNoteCompletionGateIsolationBehavior = standaloneBatchA.MainNoteCompletionGateIsolationBehavior;
+        var accessibleNameWhitespaceIsolationBehavior = standaloneBatchA.AccessibleNameWhitespaceIsolationBehavior;
+        var mainShortcutGateIsolationBehavior = standaloneBatchA.MainShortcutGateIsolationBehavior;
+        var mainKeyboardNavigationGateIsolationBehavior = standaloneBatchA.MainKeyboardNavigationGateIsolationBehavior;
+        var popupFocusTabGateIsolationBehavior = standaloneBatchA.PopupFocusTabGateIsolationBehavior;
+        var floatingReferenceFreshnessGateIsolationBehavior = standaloneBatchA.FloatingReferenceFreshnessGateIsolationBehavior;
+        var floatingPrimaryCountdownContrastGateIsolationBehavior = standaloneBatchA.FloatingPrimaryCountdownContrastGateIsolationBehavior;
+        var floatingSecondaryRemainingGateIsolationBehavior = standaloneBatchA.FloatingSecondaryRemainingGateIsolationBehavior;
+        var floatingScrollBarGateIsolationBehavior = standaloneBatchA.FloatingScrollBarGateIsolationBehavior;
+        var auditContrastGateIsolationBehavior = standaloneBatchA.AuditContrastGateIsolationBehavior;
+        var uiQualityGateIsolationBehavior = standaloneBatchA.UiQualityGateIsolationBehavior;
+        var countdownEmptyStateGateIsolationBehavior = standaloneBatchA.CountdownEmptyStateGateIsolationBehavior;
+        var mainCountdownRemainingGateIsolationBehavior = standaloneBatchA.MainCountdownRemainingGateIsolationBehavior;
+        var countdownReadabilityGateIsolationBehavior = standaloneBatchA.CountdownReadabilityGateIsolationBehavior;
+        var floatingViewportGeometryGateIsolationBehavior = standaloneBatchA.FloatingViewportGeometryGateIsolationBehavior;
+        var countdownEditingGateIsolationBehavior = standaloneBatchA.CountdownEditingGateIsolationBehavior;
+        var mainStressCountdownTitleGateIsolationBehavior = standaloneBatchA.MainStressCountdownTitleGateIsolationBehavior;
+        var reminderCenterKeyboardGateIsolationBehavior = standaloneBatchA.ReminderCenterKeyboardGateIsolationBehavior;
+        var confirmationDialogGateIsolationBehavior = standaloneBatchA.ConfirmationDialogGateIsolationBehavior;
+        var secondaryWindowTypographyGateIsolationBehavior = standaloneBatchA.SecondaryWindowTypographyGateIsolationBehavior;
+        var noteVisualTokenGateIsolationBehavior = standaloneBatchA.NoteVisualTokenGateIsolationBehavior;
 
         var report = new ValidationReportProjection
         {
@@ -1498,17 +1508,17 @@ internal static partial class ValidationReport
             ["MainIdleTextInputBoundaryContrast"] = Must(mainIdleTextInputBoundaryContrast, "未聚焦名称框的真实模板使用 InputSlotBrush 纯白槽、1 DIP InputSlotBorderBrush 玫瑰边及 ≥4.5:1 浓墨文字（#357）"),
             ["IdleControlBoundariesVisible"] = Must(idleControlBoundaries.Values.All(value => value), "选择控件保留 ControlBorder 语义；输入与次级按钮真实常态边分别使用 InputSlotBorder/SecondaryCapsuleBorder 分层语义（#357）"),
             ["IdleControlBoundaryChecks"] = idleControlBoundaries,
-            ["NoteCompletionUndoFeedback"] = Must(ValidationExercises.RunNoteCompletionUndoFeedback(), "#233 两窗真实完成、重新打开事务、失败回滚、唯一撤销槽及10秒到期行为"),
-            ["NoteBatchKeyboardCompletion"] = Must(ValidationExercises.RunNoteBatchKeyboardCompletion(), "#235 键盘多选与原子完成，推进cursor并移除对应中心条目，失败整批保留"),
-            ["NoteBatchDeleteUndo"] = Must(ValidationExercises.RunNoteBatchDeleteUndo(), "#235 一次安全确认与撤销，恢复全部记录和规则状态，写盘失败或ID冲突原子拒绝"),
-            ["NoteSelectionAccessibility"] = Must(ValidationExercises.RunNoteSelectionAccessibility(), "#235 选中数量直播区、行peer、刷新保留与筛选折叠清理"),
-            ["NoteCompletionExitTransition"] = Must(ValidationExercises.RunNoteCompletionExitTransition(), "#233 完成卡片160ms透明度离场、动画开关与撤销/切页/隐藏中断"),
-            ["DualWindowValidationFixtureLifecycle"] = Must(ValidationExercises.RunDualWindowValidationFixtureLifecycle(), "#256 双窗fixture独立状态、完整清理、部分构造回滚与失败归因"),
-            ["NoteCompletionFlipTransition"] = Must(ValidationExercises.RunNoteCompletionFlipTransition(), "#243 两窗卡片尺寸快照、稳定身份FLIP补位（捕获后新出现的条目不补位）、同步时钟及全部中断清零"),
-            ["SystemContrastUpdatesOpenWindows"] = Must(ValidateSystemContrastUpdatesOpenWindows(main, floating), "#220 已打开主窗口与浮窗随系统对比度开关立即更新并恢复"),
-            ["SystemContrastAccessibleStates"] = Must(ValidateSystemContrastAccessibleStates(main, floating), "#220 五窗文字、背景、边界、焦点、选中和禁用态映射系统颜色并保留草稿"),
+            ["NoteCompletionUndoFeedback"] = Must(standaloneBatchC.NoteCompletionUndoFeedback, "#233 两窗真实完成、重新打开事务、失败回滚、唯一撤销槽及10秒到期行为"),
+            ["NoteBatchKeyboardCompletion"] = Must(standaloneBatchC.NoteBatchKeyboardCompletion, "#235 键盘多选与原子完成，推进cursor并移除对应中心条目，失败整批保留"),
+            ["NoteBatchDeleteUndo"] = Must(standaloneBatchC.NoteBatchDeleteUndo, "#235 一次安全确认与撤销，恢复全部记录和规则状态，写盘失败或ID冲突原子拒绝"),
+            ["NoteSelectionAccessibility"] = Must(standaloneBatchC.NoteSelectionAccessibility, "#235 选中数量直播区、行peer、刷新保留与筛选折叠清理"),
+            ["NoteCompletionExitTransition"] = Must(noteCompletionExitTransition, "#233 完成卡片160ms透明度离场、动画开关与撤销/切页/隐藏中断"),
+            ["DualWindowValidationFixtureLifecycle"] = Must(dualWindowValidationFixtureLifecycle, "#256 双窗fixture独立状态、完整清理、部分构造回滚与失败归因"),
+            ["NoteCompletionFlipTransition"] = Must(noteCompletionFlipTransition, "#243 两窗卡片尺寸快照、稳定身份FLIP补位（捕获后新出现的条目不补位）、同步时钟及全部中断清零"),
+            ["SystemContrastUpdatesOpenWindows"] = Must(systemContrastUpdatesOpenWindows, "#220 已打开主窗口与浮窗随系统对比度开关立即更新并恢复"),
+            ["SystemContrastAccessibleStates"] = Must(systemContrastAccessibleStates, "#220 五窗文字、背景、边界、焦点、选中和禁用态映射系统颜色并保留草稿"),
             ["SystemContrastColorChangesAndCustomSurfaces"] = Must(
-                ValidateSystemContrastCustomSurfaces(assetRoot),
+                systemContrastCustomSurfaces,
                 "#220 系统配色运行中变化更新弹层、自选标签和日期印记并恢复日间原色"),
             ["SelectedControlSignalsVisible"] = Must(
                 selectedControlSignals.Values.All(value => value) &&
@@ -1524,7 +1534,7 @@ internal static partial class ValidationReport
                 reminderCenterSourceLabelContrast.TextContrast,
                 "#223 提醒正文为H2标题、来源为caption且可访问名称保来源"),
             ["ReminderCenterRelativeTimeUpdatesInPlace"] = Must(
-                ValidationExercises.RunReminderCenterRelativeTimeBehavior() &&
+                reminderCenterRelativeTimeBehavior &&
                 reminderCenterSourceLabelContrast.RelativeTimeTextContrast,
                 "#223 相对时间按分钟/小时原位更新，保条目、焦点、滚动与失败信息且对比至少4.5"),
             ["SystemDialogPrimaryButtonContrast"] = systemDialogPrimaryButtonContrast,
@@ -2454,7 +2464,7 @@ internal static partial class ValidationReport
         var settingsHashAtValidationExit = File.Exists(settingsConservationPath)
             ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(settingsConservationPath)))
             : null;
-        var crossInterfaceAiReferencePriority = ValidateCrossInterfaceAiReferencePriority();
+        var crossInterfaceAiReferencePriority = standaloneBatchC.CrossInterfaceAiReferencePriority;
         var crossInterfacePageSpecificComposition =
             mainUiPolish.MinimumSizeMatchesDefault &&
             switchesToCountdown &&
@@ -2521,7 +2531,7 @@ internal static partial class ValidationReport
             validateOnlySettingsIsolation &&
             floatingReferenceBaselineGateIsolationBehavior &&
             floatingReferenceFreshnessGateIsolationBehavior &&
-            RunCrossInterfaceFixtureDeterminismProbe() &&
+            standaloneBatchB.CrossInterfaceFixtureDeterminismProbe &&
             (!crossInterfaceSourceTreeMode ||
                 (mainReferenceBaselineGateIsolationBehavior &&
                  legacyMainReferenceCapture.Requested &&
@@ -2564,5 +2574,18 @@ internal static partial class ValidationReport
         floating.Hide();
         main.Hide();
         return report.Seal(ReferenceBaselineDeferral.FromEnvironment());
+        }
+        finally
+        {
+            standaloneBatchAProcess?.Dispose();
+            if (batchAGateFile is not null)
+            {
+                try { TryDeleteFile(batchAGateFile); } catch { }
+            }
+            if (batchBPopupsDoneFile is not null)
+            {
+                try { TryDeleteFile(batchBPopupsDoneFile); } catch { }
+            }
+        }
     }
 }

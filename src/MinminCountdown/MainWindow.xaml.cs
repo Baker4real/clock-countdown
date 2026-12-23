@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _displayedCompletedNotes;
     private bool _committingNoteBatch;
     private bool _committingMainUndo;
+    private bool _committingResetCountdownOrder;
     private bool _committingDelete;
     private bool _committingNoteCompletion;
     private CheckBox? _keyboardCompletionCheckBox;
@@ -353,6 +354,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _countdownSourceFocusTargets =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Button> _countdownSourceDeleteTargets =
+        new(StringComparer.OrdinalIgnoreCase);
+    private Border? _countdownHeroBadge;
     private readonly Dictionary<string, FrameworkElement> _noteSourceRows =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _noteSourceFocusTargets =
@@ -901,6 +905,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownTab.IsChecked = showCountdowns;
         NotesTab.IsChecked = !showCountdowns;
         FilterButton.ToolTip = showCountdowns ? "筛选倒计时（Ctrl+F）" : "筛选便签";
+        UpdateResetCountdownOrderButtonVisibility();
         UpdateWorkspaceTabIndicator(immediateIndicator);
         CountdownFilterOptions.Visibility = showCountdowns ? Visibility.Visible : Visibility.Collapsed;
         NoteFilterOptions.Visibility = showCountdowns ? Visibility.Collapsed : Visibility.Visible;
@@ -1355,6 +1360,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ApplyCoastPalette();
         ApplyTheme();
         SyncNotePaperSheens();
+        SyncHeroBadgeHighContrastOutline();
         if (!ApplicationTheme.ClientAreaAnimationEnabled && _statusSuccessFadeClock is not null)
         {
             CompleteStatusSuccess();
@@ -1444,7 +1450,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private FrameworkElement[] KeyboardPathControls =>
     [
         MinimizeButton, CloseButton,
-        CountdownTab, NotesTab, PreferencesButton, FilterButton, TagManagerButton,
+        CountdownTab, NotesTab, PreferencesButton, ResetCountdownOrderButton, FilterButton, TagManagerButton,
         CountdownName, CountdownDate, CountdownTime,
         CountdownTags.PopupTrigger, CountdownReminderHelp,
         CountdownReminderNoRadio, CountdownReminderTimeRadio, CountdownReminderCustomRadio,
@@ -1498,10 +1504,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         AutomationProperties.SetName(NotesEmptyMascot, string.Empty);
         NameControl(CountdownTab, "倒计时工作区");
         NameControl(NotesTab, "便签工作区");
+        ResetCountdownOrderButton.ToolTip = "恢复按截止时间排序";
+        NameControl(ResetCountdownOrderButton, "恢复时间排序");
         NameControl(FilterButton, "打开筛选");
         NameControl(TagManagerButton, "管理标签");
         AutomationProperties.SetAutomationId(CountdownTab, "CountdownTab");
         AutomationProperties.SetAutomationId(NotesTab, "NotesTab");
+        AutomationProperties.SetAutomationId(ResetCountdownOrderButton, "ResetCountdownOrderButton");
         AutomationProperties.SetAutomationId(FilterButton, "FilterButton");
         AutomationProperties.SetAutomationId(TagManagerButton, "TagManagerButton");
         foreach (var element in KeyboardPathControls)
@@ -1732,6 +1741,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
         BindWorkspaceTab(CountdownTab, WorkspaceKind.Countdowns);
         BindWorkspaceTab(NotesTab, WorkspaceKind.Notes);
+        SuppressRepeatActivation(ResetCountdownOrderButton);
+        ResetCountdownOrderButton.Click += (_, _) => ResetCountdownOrder();
         BindKeyboardAwareClick(FilterButton, immediate => PopupMotionBehavior.ToggleWithMode(FilterPopup, immediate));
         BindKeyboardAwareClick(TagManagerButton, immediate =>
         {
@@ -2373,10 +2384,212 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         RenderStatusFilterSummary();
     }
 
+    private void UpdateResetCountdownOrderButtonVisibility()
+    {
+        var shouldShow = _workspace == WorkspaceKind.Countdowns &&
+            _desktopWorkspace.Snapshot.Settings.CountdownOrderMode == CountdownOrderMode.Custom;
+        var nextVisibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
+        if (ResetCountdownOrderButton.Visibility == nextVisibility)
+        {
+            return;
+        }
+
+        var hadKeyboardFocus = !shouldShow &&
+            ResetCountdownOrderButton.IsKeyboardFocused &&
+            FocusVisualState.GetIsKeyboardFocusVisible(ResetCountdownOrderButton);
+        ResetCountdownOrderButton.Visibility = nextVisibility;
+        if (hadKeyboardFocus)
+        {
+            ReturnFocusToFilterTrigger();
+            if (ReferenceEquals(Keyboard.FocusedElement, FilterButton))
+            {
+                KeyboardFocusPolicy.ShowForKeyboardInput(FilterButton);
+            }
+        }
+    }
+
+    private void ResetCountdownOrder()
+    {
+        if (_committingResetCountdownOrder ||
+            _workspace != WorkspaceKind.Countdowns ||
+            _desktopWorkspace.Snapshot.Settings.CountdownOrderMode != CountdownOrderMode.Custom)
+        {
+            return;
+        }
+
+        _countdownDragController.CancelDrag();
+        _committingResetCountdownOrder = true;
+        try
+        {
+            var result = _desktopWorkspace.ApplyWithUndo(
+                new ResetCountdownOrderChange(),
+                WorkspaceUndoSurface.Main);
+            if (!result.Succeeded)
+            {
+                SetMessage(StatusText, $"恢复时间排序失败：{result.Error}", true);
+            }
+        }
+        finally
+        {
+            _committingResetCountdownOrder = false;
+        }
+    }
+
+    private void AttachCountdownRowReorderShortcut(Border row, string countdownId, Button edit, Button delete)
+    {
+        row.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Handled)
+            {
+                return;
+            }
+
+            var effectiveKey = args.Key == Key.System ? args.SystemKey : args.Key;
+            if (effectiveKey is not (Key.Up or Key.Down or Key.Home) ||
+                MainShortcutInput.ResolveModifiers(args) != ModifierKeys.Alt)
+            {
+                return;
+            }
+
+            var focused = Keyboard.FocusedElement;
+            if (IsTextEntryFocus(focused))
+            {
+                return;
+            }
+
+            var focusEdit = ReferenceEquals(focused, edit) || edit.IsKeyboardFocusWithin;
+            var focusDelete = !focusEdit && (ReferenceEquals(focused, delete) || delete.IsKeyboardFocusWithin);
+            if (!focusEdit && !focusDelete)
+            {
+                return;
+            }
+
+            if (!_countdownActiveStates.TryGetValue(countdownId, out var rowWasActive) || !rowWasActive)
+            {
+                return;
+            }
+
+            var snapshot = _desktopWorkspace.Snapshot;
+            var nowUtc = snapshot.UtcNow;
+            if (_countdownDragController.IsDragging || !CanReorderCountdowns(snapshot, nowUtc))
+            {
+                return;
+            }
+
+            args.Handled = true;
+            if (args.IsRepeat)
+            {
+                return;
+            }
+
+            TryKeyboardReorderCountdown(
+                countdownId,
+                effectiveKey,
+                focusDelete ? InlineActionIntent.Delete : InlineActionIntent.Edit);
+        };
+    }
+
+    private void TryKeyboardReorderCountdown(
+        string countdownId,
+        Key direction,
+        InlineActionIntent focusIntent)
+    {
+        var snapshot = _desktopWorkspace.Snapshot;
+        var nowUtc = snapshot.UtcNow;
+        if (_countdownDragController.IsDragging || !CanReorderCountdowns(snapshot, nowUtc))
+        {
+            return;
+        }
+
+        var currentActiveRecords = CountdownOrdering.Sort(
+                snapshot.Settings.Countdowns,
+                snapshot.Settings.CountdownOrderMode,
+                snapshot.Settings.CustomCountdownOrderIds,
+                nowUtc)
+            .Where(record => record.TargetUtc > nowUtc)
+            .ToList();
+        var currentIndex = currentActiveRecords.FindIndex(record =>
+            string.Equals(record.Id, countdownId, StringComparison.OrdinalIgnoreCase));
+        if (currentIndex < 0)
+        {
+            RenderCountdowns(nowUtc);
+            RenderStatusFilterSummary();
+            return;
+        }
+
+        var targetIndex = direction switch
+        {
+            Key.Up => currentIndex - 1,
+            Key.Down => currentIndex + 1,
+            Key.Home => 0,
+            _ => currentIndex
+        };
+        if (targetIndex < 0 || targetIndex >= currentActiveRecords.Count || targetIndex == currentIndex)
+        {
+            return;
+        }
+
+        var movedRecord = currentActiveRecords[currentIndex];
+        var reorderedIds = currentActiveRecords.Select(static record => record.Id).ToList();
+        reorderedIds.RemoveAt(currentIndex);
+        reorderedIds.Insert(targetIndex, movedRecord.Id);
+
+        var result = _desktopWorkspace.Apply(new ReorderCountdownsChange(reorderedIds));
+        if (!result.Succeeded)
+        {
+            SetMessage(StatusText, $"倒计时排序保存失败：{result.Error}", true);
+            RestoreCountdownRowActionFocus(movedRecord.Id, focusIntent);
+            return;
+        }
+
+        RestoreCountdownRowActionFocus(movedRecord.Id, focusIntent);
+        SetMessage(
+            StatusText,
+            $"已将「{movedRecord.Name}」移至第 {targetIndex + 1} 位（共 {reorderedIds.Count} 个未到期倒计时）。",
+            isError: false);
+    }
+
+    private void RestoreCountdownRowActionFocus(string countdownId, InlineActionIntent focusIntent)
+    {
+        UpdateLayout();
+        if (_countdownSourceRows.TryGetValue(countdownId, out var row))
+        {
+            row.BringIntoView();
+            UpdateLayout();
+        }
+
+        var target = focusIntent == InlineActionIntent.Delete
+            ? (_countdownSourceDeleteTargets.TryGetValue(countdownId, out var deleteButton)
+                ? deleteButton
+                : _countdownSourceFocusTargets.TryGetValue(countdownId, out var fallbackEdit) ? fallbackEdit : null)
+            : (_countdownSourceFocusTargets.TryGetValue(countdownId, out var editButton)
+                ? editButton
+                : null);
+        if (target is { IsVisible: true, IsEnabled: true, Focusable: true })
+        {
+            FocusManager.SetFocusedElement(this, target);
+            target.Focus();
+            Keyboard.Focus(target);
+            KeyboardFocusPolicy.ShowForKeyboardInput(target);
+        }
+    }
+
+    private void SyncHeroBadgeHighContrastOutline()
+    {
+        if (_countdownHeroBadge is null)
+        {
+            return;
+        }
+
+        _countdownHeroBadge.BorderThickness = new Thickness(ApplicationTheme.HighContrastEnabled ? 1 : 0);
+        _countdownHeroBadge.SetResourceReference(Border.BorderBrushProperty, "ControlBorderBrush");
+    }
+
     private void RenderCountdowns(DateTimeOffset? nowUtc = null)
     {
         var snapshot = _desktopWorkspace.Snapshot;
         _lastRenderedCountdownSnapshot = snapshot;
+        UpdateResetCountdownOrderButtonVisibility();
         var effectiveNowUtc = (nowUtc ?? snapshot.UtcNow).ToUniversalTime();
         if (_reminderSourceCountdownId is not null &&
             !snapshot.Settings.Countdowns.Any(countdown =>
@@ -2441,6 +2654,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 CountdownRows.Children.Clear();
                 _countdownSourceRows.Clear();
                 _countdownSourceFocusTargets.Clear();
+                _countdownSourceDeleteTargets.Clear();
+                _countdownHeroBadge = null;
                 _countdownRemainingTexts.Clear();
                 _countdownTagChips.Clear();
                 _countdownActiveStates.Clear();
@@ -2539,6 +2754,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownRows.Children.Clear();
         _countdownSourceRows.Clear();
         _countdownSourceFocusTargets.Clear();
+        _countdownSourceDeleteTargets.Clear();
+        _countdownHeroBadge = null;
         _countdownRemainingTexts.Clear();
         _countdownTagChips.Clear();
         _countdownActiveStates.Clear();
@@ -2689,7 +2906,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 var badgeText = new TextBlock
                 {
-                    Text = "最近期待",
+                    Text = snapshot.Settings.CountdownOrderMode == CountdownOrderMode.Custom
+                        ? "优先关注"
+                        : "最近期待",
+                    TextWrapping = TextWrapping.NoWrap,
                     FontSize = (double)FindResource("TypeCaptionFontSize"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -2705,6 +2925,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 };
                 badge.SetResourceReference(Border.BackgroundProperty, "MainCoastTintBrush");
                 badge.SetResourceReference(Border.CornerRadiusProperty, "RadiusPill");
+                _countdownHeroBadge = badge;
+                SyncHeroBadgeHighContrastOutline();
                 DockPanel.SetDock(badge, Dock.Right);
                 title.Children.Add(badge);
             }
@@ -2728,8 +2950,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             layout.VerticalAlignment = VerticalAlignment.Center;
             CountdownDragReorderController.SetCardMetadata(card, record.Id, active);
             AttachRowDeleteShortcut(card, delete);
+            AttachCountdownRowReorderShortcut(card, record.Id, edit, delete);
             _countdownSourceRows[record.Id] = card;
             _countdownSourceFocusTargets[record.Id] = edit;
+            _countdownSourceDeleteTargets[record.Id] = delete;
             _countdownRemainingTexts[record.Id] = remaining;
             _countdownTagChips[record.Id] = tagChips;
             _countdownActiveStates[record.Id] = active;
@@ -4604,6 +4828,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
+        var undoButtonHadKeyboardFocus =
+            MainStatusUndoButton.IsKeyboardFocused &&
+            FocusVisualState.GetIsKeyboardFocusVisible(MainStatusUndoButton);
         _committingMainUndo = true;
         try
         {
@@ -4615,6 +4842,22 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             SetMessage(StatusText, offer.Payload.RestoredMessage, false);
+            if (undoButtonHadKeyboardFocus)
+            {
+                FrameworkElement? fallbackFocus = offer.Payload is ResetCountdownOrderUndo &&
+                    ResetCountdownOrderButton is { IsVisible: true, IsEnabled: true, Focusable: true }
+                        ? ResetCountdownOrderButton
+                        : StatusText is { IsVisible: true, Focusable: true }
+                            ? StatusText
+                            : null;
+                if (fallbackFocus is not null)
+                {
+                    FocusManager.SetFocusedElement(this, fallbackFocus);
+                    fallbackFocus.Focus();
+                    Keyboard.Focus(fallbackFocus);
+                    KeyboardFocusPolicy.ShowForKeyboardInput(fallbackFocus);
+                }
+            }
         }
         finally
         {
@@ -6678,6 +6921,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         yield return NoteDate;
         yield return SaveNoteButton;
         yield return NoteSearch;
+        yield return ResetCountdownOrderButton;
         yield return FilterButton;
         yield return TagManagerButton;
     }

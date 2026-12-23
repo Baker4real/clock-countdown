@@ -3607,6 +3607,7 @@ exit 23
         MotionInterruptionReducedMotionAndIdleGateParity = '在全应用暮蓝金霞候选上实测连续切页(160/110ms)、按钮悬停按压(120/100ms)、菜单与弹层(140/90ms)、悬浮窗快速新增(180/130ms)与单项勾选邻项补位(100/160ms)的原生中间帧连续反向续接与最终命中，核对全部场景在键盘触发与减弱动画模式及中途切换减弱动画下的首帧到位与零残余动画时钟，并验证秒位跳动/批量操作/稳定刷新零演出、工作日下班到站(180ms)唯一一次点亮与全反例不重播，以及 WPF/Win32 隐藏与最小化停止视觉更新、恢复首帧直出当前准确时间且零补播（#409）'
         ColorEmojiRenderingAcrossInputsAndDisplays = 'DirectWrite/Direct2D 彩色字体管线把 🌸/🎉/❤️/⭐/👨‍👩‍👧‍👦/1️⃣/🖤/♠️/✈️ 等彩色非文字字符按原色渲染，同时保持 ♡/✓/✕/→/普通中文与 U+FE0E 文本变体单色及零 Emoji 快路径；真实管理窗 TextBox（含 🌸hua、选区与高对比）、渐变倒计时标题、便签正文、标签芯片、悬浮窗与确认框均实测彩色像素，截断省略号隐藏溢出 Emoji 且保留完整可访问名'
         CountdownPointerDragReorder = '管理窗口未到期倒计时支持整卡任意非按钮区域指针拖拽排序（含主角卡与边缘自动滚动）、已到期不可拖且边界夹紧、取消与零位移不写盘、拖拽期每秒刷新不打断及到期/保存失败安全回退，并在筛选/提醒来源/内联编辑/少于两条时禁用且适配系统对比度与减弱动画（#413）'
+        CountdownKeyboardBadgeAndReset = '管理窗口未到期倒计时支持行内焦点 Alt+↑/↓/Home 键盘调序（抑制长按连发、边界静默无写盘、重建后焦点留在原触发按钮并礼貌播报新位次、拖拽或筛选/提醒来源/内联编辑/少于两条时禁用）、主角卡「最近期待」与「优先关注」徽章切换（含 864/720 DIP 30 字长标题零裁切不侵入剩余列）、命令栏「恢复时间排序」条件显隐与 10 秒撤销（含悬停/聚焦暂停计时、自定义序下删除再撤销还原位次及写盘失败原子保留）及系统对比度与减弱动画往返（#414）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))

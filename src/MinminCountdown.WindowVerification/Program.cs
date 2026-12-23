@@ -1222,6 +1222,10 @@ internal static class Program
                 CountdownPointerDragReorderScenario.FactName,
                 CountdownPointerDragReorderScenario.FactMeaning,
                 () => CountdownPointerDragReorderScenario.Run(theme), 6000);
+            Register(
+                CountdownKeyboardBadgeAndResetScenario.FactName,
+                CountdownKeyboardBadgeAndResetScenario.FactMeaning,
+                () => CountdownKeyboardBadgeAndResetScenario.Run(theme), 6000);
 
             var selected = factFilter is not null
                 ? registered.Where(entry => string.Equals(entry.Name, factFilter, StringComparison.Ordinal)).ToList()

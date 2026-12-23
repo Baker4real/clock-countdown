@@ -1454,31 +1454,41 @@
                         Data="{StaticResource IconMainGearGeometry}"
                         Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
                 </Button>
-                <Button x:Name="FilterButton"
-                        Grid.Column="2"
-                        Width="99"
-                        MinWidth="99"
-                        Height="36"
-                        VerticalAlignment="Center"
-                        Style="{StaticResource MainSecondaryButton}">
-                  <StackPanel Orientation="Horizontal">
-                    <!-- #154：漏斗改实心填充（InkBrush）——1.8px 描边漏斗在现役 Aliased 确定性捕获口径下
-                         对角笔画消失、按钮只剩「筛选」两字（v22 实证）；实心字形任何栅格化下都可识别。
-                         同色描边只做边缘平滑。 -->
-                    <Path Width="16"
-                          Height="16"
-                          Data="{StaticResource IconFilterFunnelGeometry}"
-                          Fill="{DynamicResource InkBrush}"
-                          Stroke="{DynamicResource InkBrush}"
-                          StrokeThickness="1.8"
-                          StrokeLineJoin="Round"
-                          VerticalAlignment="Center" />
-                    <TextBlock Margin="7,0,0,0"
-                               x:Name="FilterButtonText"
-                               Text="筛选"
-                               VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="2"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                  <Button x:Name="ResetCountdownOrderButton"
+                          Height="36"
+                          Margin="{local:SpacingThickness Right=SpacingUnit}"
+                          VerticalAlignment="Center"
+                          Content="恢复时间排序"
+                          Style="{StaticResource MainSecondaryButton}"
+                          Visibility="Collapsed" />
+                  <Button x:Name="FilterButton"
+                          Width="99"
+                          MinWidth="99"
+                          Height="36"
+                          VerticalAlignment="Center"
+                          Style="{StaticResource MainSecondaryButton}">
+                    <StackPanel Orientation="Horizontal">
+                      <!-- #154：漏斗改实心填充（InkBrush）——1.8px 描边漏斗在现役 Aliased 确定性捕获口径下
+                           对角笔画消失、按钮只剩「筛选」两字（v22 实证）；实心字形任何栅格化下都可识别。
+                           同色描边只做边缘平滑。 -->
+                      <Path Width="16"
+                            Height="16"
+                            Data="{StaticResource IconFilterFunnelGeometry}"
+                            Fill="{DynamicResource InkBrush}"
+                            Stroke="{DynamicResource InkBrush}"
+                            StrokeThickness="1.8"
+                            StrokeLineJoin="Round"
+                            VerticalAlignment="Center" />
+                      <TextBlock Margin="7,0,0,0"
+                                 x:Name="FilterButtonText"
+                                 Text="筛选"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
                 <Button x:Name="TagManagerButton"
                         Grid.Column="4"
                         Width="98"

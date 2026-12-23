@@ -127,7 +127,7 @@ internal static class CliApplication
 
         if (!string.Equals(canonical, Encoding.UTF8.GetString(written), StringComparison.Ordinal))
         {
-            throw new VerificationException("round-trip 输出不是稳定的 canonical v10 JSON。");
+            throw new VerificationException($"round-trip 输出不是稳定的 canonical v{SettingsSchema.CurrentVersion} JSON。");
         }
 
         var summary = new RoundTripSummary(

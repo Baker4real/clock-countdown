@@ -31,14 +31,15 @@ public static class SettingsDeploymentEquivalence
             var afterJson = Decode(after);
             var beforeVersion = ReadSchemaVersion(beforeJson);
             var afterVersion = ReadSchemaVersion(afterJson);
-            if (beforeVersion is < 3 or > 9 || afterVersion != SettingsSchema.CurrentVersion)
+            if (beforeVersion is < 3 or >= SettingsSchema.CurrentVersion ||
+                afterVersion != SettingsSchema.CurrentVersion)
             {
                 return new SettingsDeploymentEquivalenceResult(false, UnsupportedSchemaReason);
             }
 
             var expected = SettingsContract.SerializeCanonical(
                 SettingsContract.Deserialize(beforeJson, migrationUtc: migrationUtc).Settings);
-            // Validate the actual v10 payload as well as comparing it with the expected
+            // Validate the actual v11 payload as well as comparing it with the expected
             // migration; invalid or foreign fields cannot be hidden by the comparer.
             _ = SettingsContract.Deserialize(afterJson, migrationUtc: migrationUtc);
             using var expectedDocument = JsonDocument.Parse(expected);

@@ -1582,10 +1582,10 @@ exit $LASTEXITCODE
     [void] [System.IO.Directory]::CreateDirectory($installerTestRoot)
     # 用真实的候选 EXE 走通演练与判定（#282）。包是本次构建输出 app\（与下面只读一侧的实测同一份），候选 EXE 的无界面命令经
     # 生产 port 真的运行，在创建窗口之前返回、不开窗口；交互会话、进程、计划任务与目录改名仍是测试 port，新版本不会真的启动。
-    # 设置都是夹具：等价的旧版本夹具是 schema v9（循环提醒已经开始，迁移出的 cursor 取决于迁移时刻）带两代备份，安装继续并
-    # 提交；不等价反例是 schema v2，产品迁移得了，等价判定却只认 v3-v9 到 v10（unsupported-schema），安装失败、旧版本重新运行。
+    # 设置都是夹具：等价的旧版本夹具是 schema v9（循环提醒已经开始，迁移出的 cursor 取决于迁移时刻）和 schema v10（含规则与状态）
+    # 带两代备份，安装继续并提交；不等价反例是 schema v2，产品迁移得了，等价判定却只认 v3-v10 到 v11（unsupported-schema），安装失败、旧版本重新运行。
     # 另一个不等价反例（#282 AC5）是同一份 v9 在倒计时名称后多一个不是 UTF-8 的字节 0xFF：迁移命令宽松解码（读成 U+FFFD）照常
-    # 迁移，等价判定严格解码，判为 invalid-settings，安装同样失败。v3-v9 两侧的迁移算法相同（同一迁移时刻），真实演练里走不到
+    # 迁移，等价判定严格解码，判为 invalid-settings，安装同样失败。v3-v10 两侧的迁移算法相同（同一迁移时刻），真实演练里走不到
     # data-mismatch。第三例的候选 EXE 不是可执行文件（测试包里的文本），演练没能完成，同样不换程序。各例现役设置与两代备份都与
     # 安装前逐字节相同。
     $installerCommandPorts = $installerPorts.PSObject.Copy()
@@ -1604,6 +1604,7 @@ exit $LASTEXITCODE
         } $PSScriptRoot $installerBuiltCommit $installerBuiltPackageZip)
     [System.IO.Compression.ZipFile]::ExtractToDirectory($installerBuiltPackageZip, $installerBuiltPackageRoot)
     $installerFixtureV9 = '{"schemaVersion":9,"timeZoneId":"China Standard Time","displayPrecision":"Second","monthlySalary":20000.50,"workStart":"09:00","workEnd":"18:30","themePreference":"Night","tags":[],"countdowns":[{"id":"countdown-v9","name":"版本九倒计时","targetUtc":"2031-09-10T11:12:13.0000000+00:00","tagIds":[]}],"notes":[{"id":"note-v9-pending","text":"待送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T01:30:00.0000000+00:00","delivery":"pending"}},{"id":"note-v9-delivered","text":"已送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T02:30:00.0000000+00:00","delivery":"delivered"}},{"id":"note-v9-repeat","text":"已开始循环提醒 settings-sentinel-282","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"repeat","firstDueUtc":"2026-01-01T00:00:00.0000000+00:00","intervalMinutes":30}}]}'
+    $installerFixtureV10 = '{"schemaVersion":10,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":18000,"workStart":"08:30","workEnd":"17:30","themePreference":"Day","tags":[{"id":"tag-office","name":"办公","color":"#FF8A70"}],"countdowns":[{"id":"countdown-v10","name":"版本十倒计时","targetUtc":"2032-10-11T12:13:14.0000000+00:00","tagIds":["tag-office"],"reminderRules":[{"id":"rule-countdown-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T10:00:00.0000000+00:00"}]}],"notes":[{"id":"note-v10","text":"版本十便签 settings-sentinel-412","date":"2032-10-11","isCompleted":false,"tagIds":["tag-office"],"reminderRules":[{"id":"rule-note-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T01:30:00.0000000+00:00"}]}],"reminderStates":{"rule-note-once":{"handledThroughUtc":"2032-10-11T01:30:00.0000000+00:00","lastDeliveredOccurrenceKey":"rule-note-once|2032-10-11T01:30:00.0000000+00:00","lastDispositionOccurrenceKey":null,"activeSnooze":null}}}'
     $installerFixtureV2 = '{"schemaVersion":2,"timeZoneId":"China Standard Time","countdowns":[{"id":"countdown-v2","name":"倒计时 settings-sentinel-282","targetUtc":"2030-02-03T04:05:06.0000000+00:00"}]}'
     $installerFixtureBackups = @(
         '{"schemaVersion":10,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":0,"workStart":"09:00","workEnd":"18:00","themePreference":"Day","tags":[],"countdowns":[],"notes":[],"reminderStates":{}}'
@@ -1613,6 +1614,7 @@ exit $LASTEXITCODE
     $installerFixtureV9InvalidUtf8 = [byte[]] @([System.Text.Encoding]::UTF8.GetBytes($installerFixtureV9.Substring(0, $installerFixtureCut)) + [byte] 0xFF + [System.Text.Encoding]::UTF8.GetBytes($installerFixtureV9.Substring($installerFixtureCut)))
     foreach ($realRehearsal in @(
             [pscustomobject]@{ Name = 'real-exe-v9-equivalent'; BuiltPackage = $true; Settings = $installerFixtureV9; Outcome = 'True||'; Report = 'equivalent|migrated|migrated' }
+            [pscustomobject]@{ Name = 'real-exe-v10-equivalent'; BuiltPackage = $true; Settings = $installerFixtureV10; Outcome = 'True||'; Report = 'equivalent|migrated|migrated' }
             [pscustomobject]@{ Name = 'real-exe-v2-not-equivalent'; BuiltPackage = $true; Settings = $installerFixtureV2; Outcome = 'False|settings-rehearsal|settings-not-equivalent'; Report = 'not-equivalent|migrated|unsupported-schema' }
             [pscustomobject]@{ Name = 'real-exe-v9-invalid-utf8-not-equivalent'; BuiltPackage = $true; Settings = $installerFixtureV9InvalidUtf8; Outcome = 'False|settings-rehearsal|settings-not-equivalent'; Report = 'not-equivalent|migrated|invalid-settings' }
             [pscustomobject]@{ Name = 'real-port-unrunnable-candidate'; BuiltPackage = $false; Settings = $installerFixtureV9; Outcome = 'False|settings-rehearsal|settings-rehearsal-failed'; Report = 'failed||' }

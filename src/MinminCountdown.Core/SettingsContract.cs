@@ -23,6 +23,11 @@ public static class SettingsContract
         nameof(ThemePreferenceMode.Day),
         nameof(ThemePreferenceMode.Night)
     };
+    private static readonly HashSet<string> ValidCountdownOrderModes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        nameof(CountdownOrderMode.ByDeadline),
+        nameof(CountdownOrderMode.Custom)
+    };
 
     public static SettingsLoadResult Deserialize(
         string json,
@@ -93,6 +98,7 @@ public static class SettingsContract
                         migratedStates);
                     break;
                 case 10:
+                case 11:
                     var currentTags = ReadTags(root);
                     var currentKnownTagIds = currentTags.Select(static tag => tag.Id).ToArray();
                     var currentCountdowns = ReadCountdowns(root, schemaVersion, currentKnownTagIds);
@@ -105,12 +111,20 @@ public static class SettingsContract
                     var currentRules = currentCountdowns.SelectMany(static record => record.ReminderRules)
                         .Concat(currentNotes.SelectMany(static note => note.ReminderRules))
                         .ToArray();
+                    var countdownOrderMode = schemaVersion >= 11
+                        ? ReadCountdownOrderMode(root)
+                        : CountdownOrderMode.ByDeadline;
+                    var customCountdownOrderIds = schemaVersion >= 11
+                        ? ReadCustomCountdownOrderIds(root)
+                        : Array.Empty<string>();
                     settings = new CountdownSettings(
                         currentCountdowns,
                         currentNotes,
                         currentTags,
                         ReadPreferences(root, schemaVersion),
-                        ReadReminderStates(root, currentRules));
+                        ReadReminderStates(root, currentRules),
+                        countdownOrderMode,
+                        customCountdownOrderIds);
                     break;
                 default:
                     throw new SettingsValidationException("设置文件版本无效。");
@@ -145,7 +159,18 @@ public static class SettingsContract
             .Concat(notes.SelectMany(static note => note.ReminderRules))
             .ToDictionary(static rule => rule.Id, IdentifierComparer);
         var reminderStates = NormalizeReminderStates(settings.ReminderStates, rules);
-        return new CountdownSettings(countdowns, notes, tags, preferences, reminderStates);
+        var (countdownOrderMode, customCountdownOrderIds) = NormalizeCountdownOrder(
+            settings.CountdownOrderMode,
+            settings.CustomCountdownOrderIds,
+            countdowns);
+        return new CountdownSettings(
+            countdowns,
+            notes,
+            tags,
+            preferences,
+            reminderStates,
+            countdownOrderMode,
+            customCountdownOrderIds);
     }
 
     public static string SerializeCanonical(CountdownSettings settings)
@@ -274,6 +299,15 @@ public static class SettingsContract
         }
 
         writer.WriteEndObject();
+        writer.WriteString("countdownOrderMode", canonical.CountdownOrderMode.ToString());
+        writer.WritePropertyName("customCountdownOrderIds");
+        writer.WriteStartArray();
+        foreach (var countdownId in canonical.CustomCountdownOrderIds)
+        {
+            writer.WriteStringValue(countdownId);
+        }
+
+        writer.WriteEndArray();
         writer.WriteEndObject();
         writer.Flush();
         return Utf8NoBom.GetString(buffer.WrittenSpan);
@@ -344,6 +378,12 @@ public static class SettingsContract
                     "schemaVersion", "timeZoneId", "displayPrecision", "monthlySalary",
                     "workStart", "workEnd", "themePreference", "tags", "countdowns", "notes",
                     "reminderStates");
+                break;
+            case 11:
+                root.EnsureOnly(
+                    "schemaVersion", "timeZoneId", "displayPrecision", "monthlySalary",
+                    "workStart", "workEnd", "themePreference", "tags", "countdowns", "notes",
+                    "reminderStates", "countdownOrderMode", "customCountdownOrderIds");
                 break;
         }
     }
@@ -511,7 +551,7 @@ public static class SettingsContract
                 case 8 or 9:
                     properties.EnsureOnly("id", "text", "date", "isCompleted", "tagIds", "reminder");
                     break;
-                case 10:
+                case >= 10:
                     properties.EnsureOnly("id", "text", "date", "isCompleted", "tagIds", "reminderRules");
                     break;
             }
@@ -1613,6 +1653,76 @@ public static class SettingsContract
         }
 
         return tagIds;
+    }
+
+    private static CountdownOrderMode ReadCountdownOrderMode(JsonObjectProperties root)
+    {
+        var value = ReadRequiredString(root.Require("countdownOrderMode"), "倒计时排序模式");
+        if (ValidCountdownOrderModes.TryGetValue(value, out var canonical) &&
+            Enum.TryParse<CountdownOrderMode>(canonical, out var mode))
+        {
+            return mode;
+        }
+
+        throw new SettingsValidationException("设置中包含无效的倒计时排序模式。");
+    }
+
+    private static IReadOnlyList<string> ReadCustomCountdownOrderIds(JsonObjectProperties root)
+    {
+        var ids = new List<string>();
+        foreach (var item in ReadArray(root.Require("customCountdownOrderIds"), "自定义倒计时顺序列表"))
+        {
+            ids.Add(ReadRequiredString(item, "自定义倒计时顺序 ID"));
+        }
+
+        return ids;
+    }
+
+    private static (CountdownOrderMode Mode, IReadOnlyList<string> CustomOrderIds) NormalizeCountdownOrder(
+        CountdownOrderMode orderMode,
+        IReadOnlyList<string>? customOrderIds,
+        IReadOnlyList<CountdownRecord> countdowns)
+    {
+        if (!Enum.IsDefined(orderMode))
+        {
+            throw new SettingsValidationException("设置中包含无效的倒计时排序模式。");
+        }
+
+        if (customOrderIds is null)
+        {
+            throw new SettingsValidationException("设置状态缺少自定义倒计时顺序列表。");
+        }
+
+        if (orderMode == CountdownOrderMode.ByDeadline)
+        {
+            if (customOrderIds.Count > 0)
+            {
+                throw new SettingsValidationException("按截止时间排序模式下自定义倒计时顺序列表必须为空。");
+            }
+
+            return (CountdownOrderMode.ByDeadline, Array.Empty<string>());
+        }
+
+        var knownById = countdowns.ToDictionary(static record => record.Id, static record => record.Id, IdentifierComparer);
+        var normalized = new List<string>(customOrderIds.Count);
+        var seen = new HashSet<string>(IdentifierComparer);
+        foreach (var countdownId in customOrderIds)
+        {
+            var trimmed = NormalizeRequired(countdownId, "自定义倒计时顺序 ID");
+            if (!knownById.TryGetValue(trimmed, out var canonicalId))
+            {
+                throw new SettingsValidationException("自定义倒计时顺序包含不存在的倒计时 ID。");
+            }
+
+            if (!seen.Add(canonicalId))
+            {
+                throw new SettingsValidationException("自定义倒计时顺序包含重复的倒计时 ID。");
+            }
+
+            normalized.Add(canonicalId);
+        }
+
+        return (CountdownOrderMode.Custom, normalized);
     }
 
     private static IEnumerable<JsonElement> ReadArray(JsonElement element, string subject)

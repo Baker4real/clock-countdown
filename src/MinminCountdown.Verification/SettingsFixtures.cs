@@ -347,6 +347,121 @@ internal static class SettingsFixtures
         }
         """;
 
+    public const string VersionEleven = """
+        {
+          "schemaVersion": 11,
+          "timeZoneId": "China Standard Time",
+          "displayPrecision": "Minute",
+          "monthlySalary": 18000,
+          "workStart": "08:30",
+          "workEnd": "17:30",
+          "themePreference": "Day",
+          "tags": [],
+          "countdowns": [
+            {
+              "id": "countdown-v11",
+              "name": "版本十一倒计时",
+              "targetUtc": "2032-10-11T12:13:14.0000000+00:00",
+              "tagIds": [],
+              "reminderRules": [
+                {
+                  "id": "rule-countdown-once",
+                  "type": "absoluteOnce",
+                  "scheduledUtc": "2032-10-11T10:00:00.0000000+00:00"
+                },
+                {
+                  "id": "rule-countdown-repeat",
+                  "type": "fixedInterval",
+                  "firstDueUtc": "2032-10-10T10:00:00.0000000+00:00",
+                  "intervalMinutes": 60
+                }
+              ]
+            }
+          ],
+          "notes": [
+            {
+              "id": "note-v11",
+              "text": "版本十一便签",
+              "date": "2032-10-11",
+              "isCompleted": false,
+              "tagIds": [],
+              "reminderRules": [
+                {
+                  "id": "rule-note-once",
+                  "type": "absoluteOnce",
+                  "scheduledUtc": "2032-10-11T01:30:00.0000000+00:00"
+                },
+                {
+                  "id": "rule-note-repeat",
+                  "type": "fixedInterval",
+                  "firstDueUtc": "2032-10-11T02:00:00.0000000+00:00",
+                  "intervalMinutes": 30
+                }
+              ]
+            }
+          ],
+          "reminderStates": {
+            "rule-note-once": {
+              "handledThroughUtc": "2032-10-11T01:30:00.0000000+00:00",
+              "lastDeliveredOccurrenceKey": "rule-note-once|2032-10-11T01:30:00.0000000+00:00",
+              "lastDispositionOccurrenceKey": "rule-note-once|2032-10-11T01:30:00.0000000+00:00",
+              "activeSnooze": null
+            },
+            "rule-note-repeat": {
+              "handledThroughUtc": "2032-10-11T03:00:00.0000000+00:00",
+              "lastDeliveredOccurrenceKey": "rule-note-repeat|2032-10-11T03:00:00.0000000+00:00",
+              "lastDispositionOccurrenceKey": null,
+              "activeSnooze": null
+            }
+          },
+          "countdownOrderMode": "ByDeadline",
+          "customCountdownOrderIds": []
+        }
+        """;
+
+    public const string VersionElevenCustomOrder = """
+        {
+          "schemaVersion": 11,
+          "timeZoneId": "China Standard Time",
+          "displayPrecision": "Second",
+          "monthlySalary": 18000,
+          "workStart": "09:00",
+          "workEnd": "18:00",
+          "themePreference": "Day",
+          "tags": [],
+          "countdowns": [
+            {
+              "id": "Countdown-Sooner",
+              "name": "较近倒计时",
+              "targetUtc": "2034-05-07T00:00:00.0000000+00:00",
+              "tagIds": [],
+              "reminderRules": []
+            },
+            {
+              "id": "Countdown-Later",
+              "name": "较远重点倒计时",
+              "targetUtc": "2034-12-31T00:00:00.0000000+00:00",
+              "tagIds": [],
+              "reminderRules": []
+            },
+            {
+              "id": "Countdown-Expired",
+              "name": "已到期倒计时",
+              "targetUtc": "2020-01-01T00:00:00.0000000+00:00",
+              "tagIds": [],
+              "reminderRules": []
+            }
+          ],
+          "notes": [],
+          "reminderStates": {},
+          "countdownOrderMode": "Custom",
+          "customCountdownOrderIds": [
+            "Countdown-Later",
+            "Countdown-Sooner"
+          ]
+        }
+        """;
+
     public static IReadOnlyList<(int Version, string Json)> AllVersions { get; } =
     [
         (1, VersionOne),
@@ -357,6 +472,7 @@ internal static class SettingsFixtures
         (6, VersionSix),
         (7, VersionSeven),
         (8, VersionEight),
-        (9, VersionNine)
+        (9, VersionNine),
+        (10, VersionTen)
     ];
 }

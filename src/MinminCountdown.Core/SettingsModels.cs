@@ -6,7 +6,7 @@ using System.Text;
 
 public static class SettingsSchema
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     public const string ChinaStandardTimeZoneId = "China Standard Time";
 }
 
@@ -18,6 +18,12 @@ public enum ThemePreferenceMode
     Auto,
     Day,
     Night
+}
+
+public enum CountdownOrderMode
+{
+    ByDeadline,
+    Custom
 }
 
 public sealed record CountdownPreferences(
@@ -450,8 +456,27 @@ public sealed record CountdownSettings(
     IReadOnlyList<NoteRecord> Notes,
     IReadOnlyList<TagRecord> Tags,
     CountdownPreferences Preferences,
-    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates)
+    IReadOnlyDictionary<string, ReminderRuleState> ReminderStates,
+    CountdownOrderMode CountdownOrderMode,
+    IReadOnlyList<string> CustomCountdownOrderIds)
 {
+    public CountdownSettings(
+        IReadOnlyList<CountdownRecord> countdowns,
+        IReadOnlyList<NoteRecord> notes,
+        IReadOnlyList<TagRecord> tags,
+        CountdownPreferences preferences,
+        IReadOnlyDictionary<string, ReminderRuleState> reminderStates)
+        : this(
+            countdowns,
+            notes,
+            tags,
+            preferences,
+            reminderStates,
+            CountdownOrderMode.ByDeadline,
+            Array.Empty<string>())
+    {
+    }
+
     public CountdownSettings(
         IReadOnlyList<CountdownRecord> countdowns,
         IReadOnlyList<NoteRecord> notes,
@@ -462,7 +487,9 @@ public sealed record CountdownSettings(
             notes,
             tags,
             preferences,
-            new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase))
+            new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase),
+            CountdownOrderMode.ByDeadline,
+            Array.Empty<string>())
     {
     }
 
@@ -471,7 +498,9 @@ public sealed record CountdownSettings(
         Array.Empty<NoteRecord>(),
         Array.Empty<TagRecord>(),
         new CountdownPreferences("Second", 0m, TimeSpan.FromHours(9), TimeSpan.FromHours(18)),
-        new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase));
+        new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase),
+        CountdownOrderMode.ByDeadline,
+        Array.Empty<string>());
 }
 
 public enum SettingsRecoveryOutcome

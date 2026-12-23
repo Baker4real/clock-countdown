@@ -11,6 +11,7 @@ internal static class VerificationSuite
     {
         var results = new List<VerificationResult>();
         Run(results, "notes-share-status-date-and-reverse-insertion-order-without-mutation", VerifyNoteOrdering);
+        Run(results, "countdown-ordering-respects-active-expired-partition-and-custom-fallback", VerifyCountdownOrdering);
         Run(results, "visible-date-full-moments-use-beijing-and-spaced-chinese-dates", VerifyVisibleFullDates);
         Run(results, "visible-date-note-groups-preserve-relative-labels-and-years", VerifyVisibleNoteGroups);
         Run(results, "confirmation-copy-uses-chinese-corner-quotes", VerifyConfirmationCopyUsesChineseCornerQuotes);
@@ -18,17 +19,19 @@ internal static class VerificationSuite
         {
             Run(
                 results,
-                $"schema-v{fixture.Version}-migrates-to-canonical-v10",
+                $"schema-v{fixture.Version}-migrates-to-canonical-v11",
                 () => VerifySchemaMigration(fixture.Version, fixture.Json));
         }
 
-        Run(results, "legacy-theme-preference-defaults-to-auto-and-v9-is-preserved", VerifyLegacyThemePreferenceDefaultsToAuto);
+        Run(results, "legacy-theme-preference-defaults-to-auto-and-v9-v10-are-preserved", VerifyLegacyThemePreferenceDefaultsToAuto);
         Run(results, "any-theme-preference-value-loads-without-error", VerifyAnyThemePreferenceValueLoadsWithoutError);
-        Run(results, "canonical-v10-is-stable", VerifyCanonicalVersionSevenIsStable);
-        Run(results, "schema-v7-reminder-migrates-to-v10-fixed-interval", VerifyVersionSevenReminderMigration);
+        Run(results, "canonical-v11-is-stable", VerifyCanonicalVersionSevenIsStable);
+        Run(results, "schema-v7-reminder-migrates-to-v11-fixed-interval", VerifyVersionSevenReminderMigration);
         Run(results, "schema-v8-reminder-branches-reject-foreign-fields", VerifyVersionEightReminderBranchesAreStrict);
-        Run(results, "schema-v9-reminders-migrate-to-stable-v10-rules", VerifyVersionNineReminderMigration);
-        Run(results, "schema-v10-multiple-rules-round-trip-stably", VerifyVersionTenRoundTrip);
+        Run(results, "schema-v9-reminders-migrate-to-stable-v11-rules", VerifyVersionNineReminderMigration);
+        Run(results, "schema-v10-multiple-rules-migrate-to-v11-with-deadline-order", VerifyVersionTenMigration);
+        Run(results, "schema-v11-custom-countdown-order-round-trips-stably", VerifyVersionElevenRoundTrip);
+        Run(results, "v11-countdown-order-negative-cases-are-rejected", VerifyVersionElevenOrderNegativeCases);
         Run(results, "deployment-equivalence-unchanged-settings-match-pinned-expectation", VerifyDeploymentEquivalenceUnchanged);
         foreach (var fixture in DeploymentEquivalenceFixtures.Versions)
         {
@@ -60,7 +63,8 @@ internal static class VerificationSuite
         Run(results, "dangling-reminder-state-is-rejected", VerifyDanglingReminderStateIsRejected);
         Run(results, "legacy-case-insensitive-values-are-canonicalized", VerifyLegacyCaseInsensitiveValuesAreCanonicalized);
         Run(results, "invalid-settings-are-rejected", VerifyInvalidSettingsAreRejected);
-        Run(results, "save-writes-canonical-v10-as-utf8-no-bom", VerifySaveWritesUtf8NoBom);
+        Run(results, "save-writes-canonical-v11-as-utf8-no-bom", VerifySaveWritesUtf8NoBom);
+        Run(results, "startup-restores-v10-and-v11-backups-preserving-countdown-order", VerifyStartupRestoresV10AndV11BackupsPreservingOrder);
         Run(results, "save-keeps-two-prior-legal-settings-generations", VerifySaveKeepsTwoPriorLegalGenerations);
         Run(results, "save-history-preflight-does-not-consume-domain-clock", VerifySaveHistoryPreflightDoesNotConsumeDomainClock);
         Run(results, "first-save-retries-transient-temporary-file-lock", VerifyFirstSaveRetriesTransientTemporaryFileLock);
@@ -97,13 +101,17 @@ internal static class VerificationSuite
         Run(results, "desktop-workspace-undo-hold-pauses-only-offering-surface", VerifyDesktopWorkspaceUndoHoldPausesOnlyOfferingSurface);
         Run(results, "desktop-workspace-undo-failures-keep-offer-and-timing", VerifyDesktopWorkspaceUndoFailuresKeepOfferAndTiming);
         Run(results, "desktop-workspace-batch-undo-restores-order-and-states", VerifyDesktopWorkspaceBatchUndoRestoresOrderAndStates);
+        Run(results, "desktop-workspace-countdown-reorder-baseline-noop-and-dynamic-placement", VerifyDesktopWorkspaceCountdownReorderAndDynamicPlacement);
+        Run(results, "desktop-workspace-reset-countdown-order-undo-slot-and-atomic-rollback", VerifyDesktopWorkspaceResetCountdownOrderUndoAndRollback);
         Run(results, "desktop-workspace-snapshot-caches-time-independent-projections-and-invalidates-on-mutations", VerifyDesktopWorkspaceSnapshotTimeIndependentCaching);
         Run(results, "desktop-workspace-snapshot-cache-matches-uncached-oracle-across-mutations-filters-and-expiry", VerifyDesktopWorkspaceSnapshotEquivalenceAndExpiryInvalidation);
         Run(results, "reminder-scheduler-next-due-gating-skips-idle-calendar-scans-and-realigns-immediately", VerifyReminderSchedulerNextDueGating);
         Run(results, "reminder-due-scan-matches-uncached-oracle-across-all-rule-types-and-clock-transitions", VerifyReminderDueScanMatchesUncachedOracle);
+        Run(results, "reminder-occurrences-keep-base-tie-break-order-across-custom-ordering", VerifyReminderTieBreakInvarianceAcrossCustomOrdering);
         Run(results, "floating-countdown-projection-rows-and-primary", VerifyFloatingCountdownProjectionRowsAndPrimary);
         Run(results, "floating-countdown-projection-filter-scopes", VerifyFloatingCountdownProjectionFilterScopes);
         Run(results, "floating-countdown-projection-keys-and-signature", VerifyFloatingCountdownProjectionKeysAndSignature);
+        Run(results, "floating-countdown-projection-follows-custom-order-and-workday-precedence", VerifyFloatingCountdownProjectionCustomOrdering);
         Run(results, "reminder-rule-preview-builder-and-plain-errors", VerifyReminderRulePreviewBuilderAndPlainErrors);
         if (externalSettingsPath is not null)
         {
@@ -148,9 +156,45 @@ internal static class VerificationSuite
         Equal(expected, string.Join(",", NoteOrdering.Sort(notes).Select(note => note.Id)), "正文编辑不改变同日顺序");
     }
 
+    private static void VerifyCountdownOrdering()
+    {
+        var nowUtc = new DateTimeOffset(2034, 5, 6, 1, 0, 0, TimeSpan.Zero);
+        var records = new[]
+        {
+            new CountdownRecord("exp-late", "较晚到期", nowUtc.AddMinutes(-5), []),
+            new CountdownRecord("act-far", "最远目标", nowUtc.AddDays(10), []),
+            new CountdownRecord("act-soon", "最近目标", nowUtc.AddHours(1), []),
+            new CountdownRecord("exp-early", "较早到期", nowUtc.AddHours(-2), []),
+            new CountdownRecord("act-mid", "中间目标", nowUtc.AddDays(3), []),
+            new CountdownRecord("act-exact-now", "恰好此刻到期", nowUtc, [])
+        };
+        var snapshotBefore = records.ToArray();
+
+        // 按截止时间模式：未到期严格在已到期之前，各自按截止时刻升序。
+        var byDeadline = CountdownOrdering.Sort(records, CountdownOrderMode.ByDeadline, [], nowUtc);
+        SequenceEqual(
+            ["act-soon", "act-mid", "act-far", "exp-early", "exp-late", "act-exact-now"],
+            byDeadline.Select(static r => r.Id).ToArray(),
+            "按截止时间排序硬分区");
+        Equal(true, records.SequenceEqual(snapshotBefore), "排序不改变基础数组存储顺序");
+
+        // 自定义模式：已列入的未到期按自定义序（忽略大小写），未列入的未到期按截止时刻附在未到期末尾；
+        // 自定义列表中残留的已到期项仍强制落回已到期分区按截止时刻升序。
+        var custom = CountdownOrdering.Sort(
+            records,
+            CountdownOrderMode.Custom,
+            ["exp-early", "ACT-FAR", "act-exact-now"],
+            nowUtc);
+        SequenceEqual(
+            ["act-far", "act-soon", "act-mid", "exp-early", "exp-late", "act-exact-now"],
+            custom.Select(static r => r.Id).ToArray(),
+            "自定义模式硬分区与未列入兜底");
+        Equal(true, records.SequenceEqual(snapshotBefore), "自定义排序仍不改变基础数组存储顺序");
+    }
+
     private static void VerifyDeploymentEquivalenceUnchanged()
     {
-        var settings = Encoding.UTF8.GetBytes(SettingsFixtures.VersionTen);
+        var settings = Encoding.UTF8.GetBytes(SettingsFixtures.VersionEleven);
         var result = SettingsDeploymentEquivalence.Evaluate(
             settings,
             settings,
@@ -195,13 +239,17 @@ internal static class VerificationSuite
 
         Equal(version, result.SourceSchemaVersion, "来源 schema 版本");
         Equal(version != SettingsSchema.CurrentVersion, result.Migrated, "迁移标志");
+        Equal(CountdownOrderMode.ByDeadline, result.Settings.CountdownOrderMode, $"v{version} 迁移默认排序模式");
+        Equal(0, result.Settings.CustomCountdownOrderIds.Count, $"v{version} 迁移默认自定义顺序为空");
         var canonicalJson = SettingsContract.SerializeCanonical(result.Settings);
         using var canonical = JsonDocument.Parse(canonicalJson);
-        Equal(10, canonical.RootElement.GetProperty("schemaVersion").GetInt32(), "规范 schema 版本");
+        Equal(11, canonical.RootElement.GetProperty("schemaVersion").GetInt32(), "规范 schema 版本");
         Equal(
             SettingsSchema.ChinaStandardTimeZoneId,
             canonical.RootElement.GetProperty("timeZoneId").GetString(),
             "规范时区");
+        Equal("ByDeadline", canonical.RootElement.GetProperty("countdownOrderMode").GetString(), $"v{version} 规范排序模式");
+        Equal(0, canonical.RootElement.GetProperty("customCountdownOrderIds").GetArrayLength(), $"v{version} 规范自定义列表");
 
         var expectedCountdown = version switch
         {
@@ -250,6 +298,11 @@ internal static class VerificationSuite
                 "版本九倒计时",
                 "2031-09-10T11:12:13.0000000+00:00",
                 []),
+            10 => new ExpectedCountdown(
+                "countdown-v10",
+                "版本十倒计时",
+                "2032-10-11T12:13:14.0000000+00:00",
+                []),
             _ => throw new VerificationException($"测试不支持 schema v{version}。")
         };
         VerifyCountdown(result.Settings.Countdowns.Single(), expectedCountdown, version);
@@ -257,8 +310,10 @@ internal static class VerificationSuite
         VerifyNotesAndTags(result.Settings, version);
 
         var canonicalReload = SettingsContract.Deserialize(canonicalJson);
-        Equal(10, canonicalReload.SourceSchemaVersion, $"v{version} canonical reload schema");
+        Equal(11, canonicalReload.SourceSchemaVersion, $"v{version} canonical reload schema");
         Equal(false, canonicalReload.Migrated, $"v{version} canonical reload 迁移标志");
+        Equal(CountdownOrderMode.ByDeadline, canonicalReload.Settings.CountdownOrderMode, $"v{version} canonical reload 排序模式");
+        Equal(0, canonicalReload.Settings.CustomCountdownOrderIds.Count, $"v{version} canonical reload 自定义顺序");
         VerifyCountdown(canonicalReload.Settings.Countdowns.Single(), expectedCountdown, version);
         VerifyPreferences(canonicalReload.Settings.Preferences, version);
         VerifyNotesAndTags(canonicalReload.Settings, version);
@@ -289,6 +344,7 @@ internal static class VerificationSuite
             6 => new ExpectedPreferences("Day", 15000m, "08:00", "17:00"),
             7 => new ExpectedPreferences("Second", 20000.50m, "09:00", "18:30"),
             8 or 9 => new ExpectedPreferences("Second", 20000.50m, "09:00", "18:30"),
+            10 => new ExpectedPreferences("Minute", 18000m, "08:30", "17:30"),
             _ => throw new VerificationException($"测试不支持 schema v{version}。")
         };
         Equal(expected.DisplayPrecision, actual.DisplayPrecision, $"v{version} 显示精度");
@@ -299,6 +355,19 @@ internal static class VerificationSuite
 
     private static void VerifyNotesAndTags(CountdownSettings actual, int version)
     {
+        if (version == 10)
+        {
+            var note = actual.Notes.Single();
+            Equal("note-v10", note.Id, "v10 便签 ID");
+            Equal("版本十便签", note.Text, "v10 便签正文");
+            Equal("2032-10-11", note.Date, "v10 便签日期");
+            Equal(false, note.IsCompleted, "v10 便签完成状态");
+            Equal(0, note.TagIds.Count, "v10 便签空标签关联");
+            Equal(2, note.ReminderRules.Count, "v10 便签提醒规则数量");
+            Equal(0, actual.Tags.Count, "v10 空标签库");
+            return;
+        }
+
         if (version == 9)
         {
             Equal(4, actual.Notes.Count, "v9 便签数量");
@@ -381,10 +450,15 @@ internal static class VerificationSuite
         foreach (var fixture in SettingsFixtures.AllVersions)
         {
             var loaded = SettingsContract.Deserialize(fixture.Json);
-            var expected = fixture.Version == 9 ? ThemePreferenceMode.Night : ThemePreferenceMode.Auto;
+            var expected = fixture.Version switch
+            {
+                9 => ThemePreferenceMode.Night,
+                10 => ThemePreferenceMode.Day,
+                _ => ThemePreferenceMode.Auto
+            };
             Equal(expected, loaded.Settings.Preferences.ThemePreference, $"v{fixture.Version} 主题偏好");
             using var canonical = JsonDocument.Parse(SettingsContract.SerializeCanonical(loaded.Settings));
-            Equal(10, canonical.RootElement.GetProperty("schemaVersion").GetInt32(), $"v{fixture.Version} 规范 schema");
+            Equal(11, canonical.RootElement.GetProperty("schemaVersion").GetInt32(), $"v{fixture.Version} 规范 schema");
             Equal(expected.ToString(), canonical.RootElement.GetProperty("themePreference").GetString(), $"v{fixture.Version} 规范主题偏好");
         }
     }
@@ -392,7 +466,7 @@ internal static class VerificationSuite
     private static void VerifyAnyThemePreferenceValueLoadsWithoutError()
     {
         // 主题迁移：Auto/Night 及未知值都按日间解释，启动不报错、不丢数据。
-        var settings = SettingsFixtures.VersionTen;
+        var settings = SettingsFixtures.VersionEleven;
         foreach (var preference in new[] { "Auto", "Day", "Night", "Nightfall", "" })
         {
             var json = SetThemePreference(settings, preference);
@@ -440,7 +514,7 @@ internal static class VerificationSuite
 
         using var document = JsonDocument.Parse(first);
         var root = document.RootElement;
-        Equal(10, root.GetProperty("schemaVersion").GetInt32(), "schemaVersion");
+        Equal(11, root.GetProperty("schemaVersion").GetInt32(), "schemaVersion");
         Equal(1, root.GetProperty("tags").GetArrayLength(), "标签数量");
         Equal(1, root.GetProperty("countdowns").GetArrayLength(), "倒计时数量");
         Equal(1, root.GetProperty("notes").GetArrayLength(), "便签数量");
@@ -451,7 +525,7 @@ internal static class VerificationSuite
         var loaded = SettingsContract.Deserialize(SettingsFixtures.VersionSeven);
         using var canonical = JsonDocument.Parse(SettingsContract.SerializeCanonical(loaded.Settings));
         var root = canonical.RootElement;
-        Equal(10, root.GetProperty("schemaVersion").GetInt32(), "v7 提醒迁移后的 schemaVersion");
+        Equal(11, root.GetProperty("schemaVersion").GetInt32(), "v7 提醒迁移后的 schemaVersion");
         var note = root.GetProperty("notes")[0];
         var reminder = note.GetProperty("reminderRules")[0];
         Equal("fixedInterval", reminder.GetProperty("type").GetString(), "v7 提醒迁移后的模式");
@@ -511,7 +585,7 @@ internal static class VerificationSuite
 
         using var canonical = JsonDocument.Parse(first);
         var root = canonical.RootElement;
-        Equal(10, root.GetProperty("schemaVersion").GetInt32(), "v9 迁移后的 schemaVersion");
+        Equal(11, root.GetProperty("schemaVersion").GetInt32(), "v9 迁移后的 schemaVersion");
         Equal(0, root.GetProperty("countdowns")[0].GetProperty("reminderRules").GetArrayLength(), "倒计时空规则");
         var notes = root.GetProperty("notes");
         Equal(0, notes[0].GetProperty("reminderRules").GetArrayLength(), "none 迁移为空规则");
@@ -542,11 +616,13 @@ internal static class VerificationSuite
             "v9 delivered once migration does not invent snooze");
     }
 
-    private static void VerifyVersionTenRoundTrip()
+    private static void VerifyVersionTenMigration()
     {
         var loaded = SettingsContract.Deserialize(SettingsFixtures.VersionTen);
         Equal(10, loaded.SourceSchemaVersion, "v10 来源 schema");
-        Equal(false, loaded.Migrated, "v10 不迁移");
+        Equal(true, loaded.Migrated, "v10 迁移到 v11");
+        Equal(CountdownOrderMode.ByDeadline, loaded.Settings.CountdownOrderMode, "v10 迁移默认按截止时间排序");
+        Equal(0, loaded.Settings.CustomCountdownOrderIds.Count, "v10 迁移自定义顺序为空");
         Equal(2, loaded.Settings.Countdowns.Single().ReminderRules.Count, "倒计时规则数量");
         Equal(2, loaded.Settings.Notes.Single().ReminderRules.Count, "便签规则数量");
         Equal(2, loaded.Settings.ReminderStates.Count, "规则状态数量");
@@ -556,8 +632,248 @@ internal static class VerificationSuite
             "v10 处置 occurrence 往返");
 
         var first = SettingsContract.SerializeCanonical(loaded.Settings);
-        var second = SettingsContract.SerializeCanonical(SettingsContract.Deserialize(first).Settings);
-        Equal(first, second, "v10 多规则规范往返");
+        var reloaded = SettingsContract.Deserialize(first);
+        Equal(11, reloaded.SourceSchemaVersion, "v10 迁移后复读 schema 为 v11");
+        Equal(false, reloaded.Migrated, "v11 复读不再迁移");
+        Equal(first, SettingsContract.SerializeCanonical(reloaded.Settings), "v10 迁移后多规则规范往返");
+    }
+
+    private static void VerifyVersionElevenRoundTrip()
+    {
+        var defaultLoaded = SettingsContract.Deserialize(SettingsFixtures.VersionEleven);
+        Equal(11, defaultLoaded.SourceSchemaVersion, "v11 默认态来源 schema");
+        Equal(false, defaultLoaded.Migrated, "v11 默认态不迁移");
+        Equal(CountdownOrderMode.ByDeadline, defaultLoaded.Settings.CountdownOrderMode, "v11 默认态排序模式");
+        Equal(0, defaultLoaded.Settings.CustomCountdownOrderIds.Count, "v11 默认态自定义顺序为空");
+        var defaultCanonical = SettingsContract.SerializeCanonical(defaultLoaded.Settings);
+        Equal(
+            defaultCanonical,
+            SettingsContract.SerializeCanonical(SettingsContract.Deserialize(defaultCanonical).Settings),
+            "v11 默认态规范往返");
+
+        var caseInsensitiveCustomJson = SettingsFixtures.VersionElevenCustomOrder
+            .Replace("\"countdownOrderMode\": \"Custom\"", "\"countdownOrderMode\": \"custom\"", StringComparison.Ordinal)
+            .Replace(
+                """
+                  "customCountdownOrderIds": [
+                    "Countdown-Later",
+                    "Countdown-Sooner"
+                  ]
+                """,
+                """
+                  "customCountdownOrderIds": [
+                    "countdown-later",
+                    "COUNTDOWN-SOONER"
+                  ]
+                """,
+                StringComparison.Ordinal);
+        var customLoaded = SettingsContract.Deserialize(caseInsensitiveCustomJson);
+        Equal(11, customLoaded.SourceSchemaVersion, "v11 自定义顺序来源 schema");
+        Equal(false, customLoaded.Migrated, "v11 自定义顺序不迁移");
+        Equal(CountdownOrderMode.Custom, customLoaded.Settings.CountdownOrderMode, "v11 自定义排序模式");
+        SequenceEqual(
+            ["Countdown-Sooner", "Countdown-Later", "Countdown-Expired"],
+            customLoaded.Settings.Countdowns.Select(static record => record.Id).ToArray(),
+            "基础倒计时数组保持原存储顺序不变");
+        SequenceEqual(
+            ["Countdown-Later", "Countdown-Sooner"],
+            customLoaded.Settings.CustomCountdownOrderIds,
+            "自定义倒计时顺序 ID 规范化为原倒计时 ID 拼写");
+
+        var customCanonical = SettingsContract.SerializeCanonical(customLoaded.Settings);
+        using (var doc = JsonDocument.Parse(customCanonical))
+        {
+            Equal(11, doc.RootElement.GetProperty("schemaVersion").GetInt32(), "v11 规范版本");
+            Equal("Custom", doc.RootElement.GetProperty("countdownOrderMode").GetString(), "v11 规范排序模式拼写");
+            SequenceEqual(
+                ["Countdown-Later", "Countdown-Sooner"],
+                doc.RootElement.GetProperty("customCountdownOrderIds").EnumerateArray().Select(static e => e.GetString()!).ToArray(),
+                "v11 规范自定义顺序数组");
+        }
+
+        Equal(
+            customCanonical,
+            SettingsContract.SerializeCanonical(SettingsContract.Deserialize(customCanonical).Settings),
+            "v11 自定义顺序规范往返");
+
+        // 自定义模式下允许空列表（如删空全部倒计时后）及包含已到期倒计时 ID（自然到期不触发写盘）。
+        var emptyCustom = CountdownSettings.Empty with
+        {
+            CountdownOrderMode = CountdownOrderMode.Custom,
+            CustomCountdownOrderIds = Array.Empty<string>()
+        };
+        var emptyCustomJson = SettingsContract.SerializeCanonical(emptyCustom);
+        var emptyCustomReloaded = SettingsContract.Deserialize(emptyCustomJson);
+        Equal(CountdownOrderMode.Custom, emptyCustomReloaded.Settings.CountdownOrderMode, "自定义模式空列表往返");
+        Equal(0, emptyCustomReloaded.Settings.CustomCountdownOrderIds.Count, "自定义模式空列表长度");
+
+        var withExpiredId = customLoaded.Settings with
+        {
+            CustomCountdownOrderIds = ["Countdown-Expired", "Countdown-Later"]
+        };
+        var withExpiredJson = SettingsContract.SerializeCanonical(withExpiredId);
+        SequenceEqual(
+            ["Countdown-Expired", "Countdown-Later"],
+            SettingsContract.Deserialize(withExpiredJson).Settings.CustomCountdownOrderIds,
+            "自定义模式允许保留已到期倒计时 ID 实现确定性往返");
+    }
+
+    private static void VerifyVersionElevenOrderNegativeCases()
+    {
+        var invalidCases = new (string Name, string Json)[]
+        {
+            (
+                "invalid-order-mode",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"countdownOrderMode\": \"ByDeadline\"",
+                    "\"countdownOrderMode\": \"Manual\"",
+                    StringComparison.Ordinal)),
+            (
+                "blank-order-mode",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"countdownOrderMode\": \"ByDeadline\"",
+                    "\"countdownOrderMode\": \"\"",
+                    StringComparison.Ordinal)),
+            (
+                "non-string-order-mode",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"countdownOrderMode\": \"ByDeadline\"",
+                    "\"countdownOrderMode\": 1",
+                    StringComparison.Ordinal)),
+            (
+                "missing-order-mode",
+                SettingsFixtures.VersionEleven.Replace(
+                    "  \"countdownOrderMode\": \"ByDeadline\",\n",
+                    string.Empty,
+                    StringComparison.Ordinal).Replace(
+                    "  \"countdownOrderMode\": \"ByDeadline\",\r\n",
+                    string.Empty,
+                    StringComparison.Ordinal)),
+            (
+                "missing-custom-order-ids",
+                SettingsFixtures.VersionEleven.Replace(
+                    ",\n  \"customCountdownOrderIds\": []",
+                    string.Empty,
+                    StringComparison.Ordinal).Replace(
+                    ",\r\n  \"customCountdownOrderIds\": []",
+                    string.Empty,
+                    StringComparison.Ordinal)),
+            (
+                "non-array-custom-order-ids",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"customCountdownOrderIds\": []",
+                    "\"customCountdownOrderIds\": \"countdown-v11\"",
+                    StringComparison.Ordinal)),
+            (
+                "by-deadline-with-non-empty-custom-ids",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"customCountdownOrderIds\": []",
+                    "\"customCountdownOrderIds\": [\"countdown-v11\"]",
+                    StringComparison.Ordinal)),
+            (
+                "custom-mode-blank-id",
+                SettingsFixtures.VersionElevenCustomOrder.Replace(
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "Countdown-Sooner"
+                      ]
+                    """,
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "   "
+                      ]
+                    """,
+                    StringComparison.Ordinal)),
+            (
+                "custom-mode-null-id",
+                SettingsFixtures.VersionElevenCustomOrder.Replace(
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "Countdown-Sooner"
+                      ]
+                    """,
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        null
+                      ]
+                    """,
+                    StringComparison.Ordinal)),
+            (
+                "custom-mode-duplicate-id",
+                SettingsFixtures.VersionElevenCustomOrder.Replace(
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "Countdown-Sooner"
+                      ]
+                    """,
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "countdown-later"
+                      ]
+                    """,
+                    StringComparison.Ordinal)),
+            (
+                "custom-mode-dangling-id",
+                SettingsFixtures.VersionElevenCustomOrder.Replace(
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "Countdown-Sooner"
+                      ]
+                    """,
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "countdown-non-existent"
+                      ]
+                    """,
+                    StringComparison.Ordinal)),
+            (
+                "v10-carrying-v11-order-fields",
+                SettingsFixtures.VersionTen.Replace(
+                    "\"schemaVersion\": 10,",
+                    "\"schemaVersion\": 10,\n  \"countdownOrderMode\": \"ByDeadline\",\n  \"customCountdownOrderIds\": [],",
+                    StringComparison.Ordinal)),
+            (
+                "v11-note-foreign-field",
+                SettingsFixtures.VersionEleven.Replace(
+                    "\"text\": \"版本十一便签\",",
+                    "\"text\": \"版本十一便签\",\n      \"unexpectedField\": true,",
+                    StringComparison.Ordinal))
+        };
+
+        foreach (var (name, json) in invalidCases)
+        {
+            Throws<SettingsValidationException>(
+                () => SettingsContract.Deserialize(json),
+                $"v11 排序负例 {name}");
+        }
+
+        // Canonicalize 内存负例也必须严格拒绝
+        Throws<SettingsValidationException>(
+            () => SettingsContract.Canonicalize(CountdownSettings.Empty with { CountdownOrderMode = (CountdownOrderMode)99 }),
+            "Canonicalize 拒绝非法枚举值");
+        Throws<SettingsValidationException>(
+            () => SettingsContract.Canonicalize(
+                SettingsContract.Deserialize(SettingsFixtures.VersionEleven).Settings with
+                {
+                    CountdownOrderMode = CountdownOrderMode.ByDeadline,
+                    CustomCountdownOrderIds = ["countdown-v11"]
+                }),
+            "Canonicalize 拒绝按截止时间模式夹带非空自定义列表");
+        Throws<SettingsValidationException>(
+            () => SettingsContract.Canonicalize(
+                SettingsContract.Deserialize(SettingsFixtures.VersionElevenCustomOrder).Settings with
+                {
+                    CustomCountdownOrderIds = null!
+                }),
+            "Canonicalize 拒绝 null 自定义列表");
     }
 
     private static void VerifyCountdownRelativeRulesRoundTrip()
@@ -1222,7 +1538,7 @@ internal static class VerificationSuite
         var invalidCases = new[]
         {
             ("malformed-json", "{"),
-            ("unsupported-schema", """{"schemaVersion":11,"timeZoneId":"China Standard Time"}"""),
+            ("unsupported-schema", """{"schemaVersion":12,"timeZoneId":"China Standard Time"}"""),
             ("wrong-time-zone", """{"schemaVersion":1,"timeZoneId":"UTC","targetUtc":"2030-01-02T03:04:05.0000000+00:00"}"""),
             (
                 "duplicate-countdown-id",
@@ -1267,8 +1583,76 @@ internal static class VerificationSuite
             Equal(false, HasUtf8Bom(content), "UTF-8 BOM");
             Equal(false, File.Exists(settingsPath + ".tmp"), "临时文件残留");
             using var document = JsonDocument.Parse(content);
-            Equal(10, document.RootElement.GetProperty("schemaVersion").GetInt32(), "保存后的 schemaVersion");
+            Equal(11, document.RootElement.GetProperty("schemaVersion").GetInt32(), "保存后的 schemaVersion");
             Equal("版本七便签", document.RootElement.GetProperty("notes")[0].GetProperty("text").GetString(), "便签正文");
+        });
+    }
+
+    private static void VerifyStartupRestoresV10AndV11BackupsPreservingOrder()
+    {
+        // 1. 损坏主设置从 v10 backup1 恢复：迁移到 v11 且保留全部倒计时、便签、规则和提醒状态。
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            File.WriteAllText(settingsPath, "{corrupt-main", new UTF8Encoding(false));
+            File.WriteAllText(settingsPath + ".backup1", SettingsFixtures.VersionTen, new UTF8Encoding(false));
+
+            var loaded = new SettingsStore().LoadForStartup(
+                settingsPath,
+                prompt =>
+                {
+                    Equal(1, prompt.BackupGeneration, "从 v10 backup1 恢复");
+                    return SettingsRecoveryDecision.RecoverBackup;
+                });
+            Equal(11, loaded.SourceSchemaVersion, "恢复后回读主设置为 v11");
+            Equal(CountdownOrderMode.ByDeadline, loaded.Settings.CountdownOrderMode, "v10 备份恢复默认按截止时间排序");
+            Equal("countdown-v10", loaded.Settings.Countdowns.Single().Id, "v10 备份恢复保留倒计时");
+            Equal("note-v10", loaded.Settings.Notes.Single().Id, "v10 备份恢复保留便签");
+            Equal(2, loaded.Settings.ReminderStates.Count, "v10 备份恢复保留提醒状态");
+            Equal(SettingsRecoveryOutcome.RestoredWithOriginalPreserved, loaded.Recovery, "v10 备份恢复另存原文件");
+        });
+
+        // 2. 损坏主设置跳过非法 v11 backup1 并从合法 v11 backup2 恢复自定义排序与全部数据。
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            File.WriteAllText(settingsPath, "{corrupt-main", new UTF8Encoding(false));
+            File.WriteAllText(
+                settingsPath + ".backup1",
+                SettingsFixtures.VersionElevenCustomOrder.Replace(
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "Countdown-Sooner"
+                      ]
+                    """,
+                    """
+                      "customCountdownOrderIds": [
+                        "Countdown-Later",
+                        "missing-id"
+                      ]
+                    """,
+                    StringComparison.Ordinal),
+                new UTF8Encoding(false));
+            File.WriteAllText(settingsPath + ".backup2", SettingsFixtures.VersionElevenCustomOrder, new UTF8Encoding(false));
+
+            var loaded = new SettingsStore().LoadForStartup(
+                settingsPath,
+                prompt =>
+                {
+                    Equal(2, prompt.BackupGeneration, "跳过非法 v11 backup1 改用合法 v11 backup2");
+                    return SettingsRecoveryDecision.RecoverBackup;
+                });
+            Equal(11, loaded.SourceSchemaVersion, "v11 备份恢复后版本");
+            Equal(CountdownOrderMode.Custom, loaded.Settings.CountdownOrderMode, "v11 备份恢复保留自定义排序模式");
+            SequenceEqual(
+                ["Countdown-Later", "Countdown-Sooner"],
+                loaded.Settings.CustomCountdownOrderIds,
+                "v11 备份恢复保留自定义顺序");
+            SequenceEqual(
+                ["Countdown-Sooner", "Countdown-Later", "Countdown-Expired"],
+                loaded.Settings.Countdowns.Select(static c => c.Id).ToArray(),
+                "v11 备份恢复保留基础倒计时存储顺序");
         });
     }
 
@@ -3092,6 +3476,9 @@ internal static class VerificationSuite
             RejectsWrite(
                 () => ((IDictionary<string, ReminderRuleState>)second.Settings.ReminderStates).Clear(),
                 "缓存快照 ReminderStates 字典");
+            RejectsWrite(
+                () => ((IList<string>)second.Settings.CustomCountdownOrderIds).Clear(),
+                "缓存快照 CustomCountdownOrderIds 列表");
             var frozenWeekly = second.Settings.Notes
                 .SelectMany(static note => note.ReminderRules)
                 .OfType<CalendarReminderRule>()
@@ -3477,9 +3864,497 @@ internal static class VerificationSuite
             Applied(workspace, new DeleteTagChange(tagAlpha.Id), "删除当前筛选标签");
             AssertMatchesOracle("删除当前筛选标签后");
 
+            // 自定义排序 + 跨秒自然到期缓存失效：验证缓存投影与无缓存对照始终一致。
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+            clock.UtcNow = baseUtc;
+            var customFarTarget = baseUtc.AddHours(6);
+            var customSoonTarget = baseUtc.AddMinutes(3);
+            Applied(workspace, new SaveCountdownChange(null, "远期自定义首位", customFarTarget, []), "保存远期自定义倒计时");
+            Applied(workspace, new SaveCountdownChange(null, "近期自定义次位", customSoonTarget, []), "保存近期自定义倒计时");
+            var activeIdsBefore = workspace.Snapshot.AllCountdowns
+                .Where(c => c.TargetUtc > clock.UtcNow)
+                .Select(c => c.Id)
+                .ToArray();
+            Applied(
+                workspace,
+                new ReorderCountdownsChange(activeIdsBefore.Reverse().ToArray()),
+                "切入自定义倒计时顺序");
+            AssertMatchesOracle("自定义排序后");
+            clock.UtcNow = customSoonTarget.AddSeconds(-1);
+            AssertMatchesOracle("自定义排序近期项到期前一秒");
+            clock.UtcNow = customSoonTarget;
+            AssertMatchesOracle("自定义排序近期项恰好到期");
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "带撤销恢复时间排序");
+            AssertMatchesOracle("恢复时间排序后");
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "撤销恢复时间排序");
+            AssertMatchesOracle("撤销恢复时间排序后");
+
             // 直接读 workspace.Clock.UtcNow 与快照时刻一致，不依赖快照生成。
             clock.UtcNow = baseUtc.AddMinutes(5);
             Equal(baseUtc.AddMinutes(5), workspace.Clock.UtcNow, "直接读取工作区时钟");
+        });
+    }
+
+    private static void VerifyDesktopWorkspaceCountdownReorderAndDynamicPlacement()
+    {
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var baseUtc = new DateTimeOffset(2035, 6, 1, 1, 0, 0, TimeSpan.Zero);
+            var clock = new SettableClock(baseUtc);
+            var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+
+            // 故意按倒序截止时间写入，使基础存储顺序与按截止时间展示顺序不同。
+            Applied(workspace, new SaveCountdownChange(null, "远期目标", baseUtc.AddDays(30), []), "保存远期目标");
+            Applied(workspace, new SaveCountdownChange(null, "已到期旧项", baseUtc.AddHours(-1), []), "保存已到期旧项");
+            Applied(workspace, new SaveCountdownChange(null, "中期目标", baseUtc.AddDays(7), []), "保存中期目标");
+            Applied(workspace, new SaveCountdownChange(null, "近期目标", baseUtc.AddHours(2), []), "保存近期目标");
+
+            string IdOf(string name) => workspace.Snapshot.Settings.Countdowns.Single(c => c.Name == name).Id;
+            var farId = IdOf("远期目标");
+            var expiredId = IdOf("已到期旧项");
+            var midId = IdOf("中期目标");
+            var soonId = IdOf("近期目标");
+
+            SequenceEqual(
+                [farId, expiredId, midId, soonId],
+                workspace.Snapshot.Settings.Countdowns.Select(static c => c.Id).ToArray(),
+                "初始基础存储顺序");
+            SequenceEqual(
+                [soonId, midId, farId, expiredId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "按截止时间初始展示顺序");
+            Equal(CountdownOrderMode.ByDeadline, workspace.Snapshot.Settings.CountdownOrderMode, "初始默认按截止时间模式");
+
+            // 1. 零位移（拖回原位）在按截止时间模式下不切入自定义顺序、不写盘、不发 StateChanged。
+            var diskBytesBeforeNoop = File.ReadAllBytes(settingsPath);
+            var stateChangedCount = 0;
+            workspace.StateChanged += (_, _) => stateChangedCount++;
+            Applied(workspace, new ReorderCountdownsChange([soonId, midId, farId]), "按截止时间零位移重排");
+            Equal(CountdownOrderMode.ByDeadline, workspace.Snapshot.Settings.CountdownOrderMode, "零位移保持按截止时间模式");
+            Equal(0, workspace.Snapshot.Settings.CustomCountdownOrderIds.Count, "零位移保持空自定义列表");
+            Equal(0, stateChangedCount, "零位移不触发 StateChanged");
+            Equal(true, diskBytesBeforeNoop.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "零位移不写盘");
+
+            // 2. 非法集合（含已到期项、缺失项、重复项、不存在项）严格拒绝且不写盘。
+            Equal(false, workspace.Apply(new ReorderCountdownsChange([farId, midId, soonId, expiredId])).Succeeded, "拒绝混入已到期项");
+            Equal(false, workspace.Apply(new ReorderCountdownsChange([farId, soonId])).Succeeded, "拒绝缺失未到期项");
+            Equal(false, workspace.Apply(new ReorderCountdownsChange([farId, farId, soonId])).Succeeded, "拒绝重复项");
+            Equal(false, workspace.Apply(new ReorderCountdownsChange([farId, midId, "non-existent"])).Succeeded, "拒绝不存在项");
+            Equal(CountdownOrderMode.ByDeadline, workspace.Snapshot.Settings.CountdownOrderMode, "非法重排不切模式");
+            Equal(true, diskBytesBeforeNoop.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "非法重排不写盘");
+
+            // 3. 首次从按截止时间重排：把「远期目标」拖至首位，其余未到期按原截止时间基线 [近期, 中期] 保持相对顺序（绝不暴露基础存储序 [中期, 近期]）。
+            Applied(workspace, new ReorderCountdownsChange([farId, soonId, midId]), "首次重排把远期目标放首位");
+            Equal(CountdownOrderMode.Custom, workspace.Snapshot.Settings.CountdownOrderMode, "首次位移切入自定义顺序");
+            SequenceEqual(
+                [farId, soonId, midId],
+                workspace.Snapshot.Settings.CustomCountdownOrderIds,
+                "首次重排后的自定义顺序列表");
+            SequenceEqual(
+                [farId, soonId, midId, expiredId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "首次重排后的展示顺序");
+            SequenceEqual(
+                [farId, expiredId, midId, soonId],
+                workspace.Snapshot.Settings.Countdowns.Select(static c => c.Id).ToArray(),
+                "重排保持基础倒计时存储顺序不变");
+
+            // 自定义模式下再次零位移也不写盘。
+            var diskBytesCustom = File.ReadAllBytes(settingsPath);
+            var changesBeforeCustomNoop = stateChangedCount;
+            Applied(workspace, new ReorderCountdownsChange([farId, soonId, midId]), "自定义模式零位移重排");
+            Equal(changesBeforeCustomNoop, stateChangedCount, "自定义模式零位移不触发 StateChanged");
+            Equal(true, diskBytesCustom.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "自定义模式零位移不写盘");
+
+            // 4. 跨重启保留自定义顺序与基础数组顺序。
+            var reloaded = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+            Equal(CountdownOrderMode.Custom, reloaded.Snapshot.Settings.CountdownOrderMode, "重启后保留自定义模式");
+            SequenceEqual(
+                [farId, soonId, midId],
+                reloaded.Snapshot.Settings.CustomCountdownOrderIds,
+                "重启后保留自定义顺序");
+            SequenceEqual(
+                [farId, soonId, midId, expiredId],
+                reloaded.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "重启后展示顺序一致");
+
+            // 5. 自定义模式下新增倒计时（即使截止时刻比首位更近）追加到未到期末尾，不顶掉首位。
+            Applied(workspace, new SaveCountdownChange(null, "新建很近目标", baseUtc.AddMinutes(30), []), "自定义模式下新建很近目标");
+            var newSoonId = IdOf("新建很近目标");
+            SequenceEqual(
+                [farId, soonId, midId, newSoonId, expiredId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "新建倒计时追加到未到期末尾");
+
+            // 6. 自定义模式下编辑仍未到期倒计时的截止时刻（推后或提前），保留其原自定义位次。
+            Applied(workspace, new SaveCountdownChange(soonId, "近期目标改很远", baseUtc.AddDays(90), []), "编辑未到期倒计时推远截止时刻");
+            SequenceEqual(
+                [farId, soonId, midId, newSoonId, expiredId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "编辑未到期倒计时保留原自定义位次");
+
+            // 7. 自定义顺序靠前项跨过当前北京时间自然到期：缓存立即失效，落入已到期区并退出悬浮窗投影。
+            var expiringHeroId = newSoonId;
+            Applied(workspace, new ReorderCountdownsChange([expiringHeroId, farId, soonId, midId]), "把即将到期项排到首位");
+            Equal(expiringHeroId, workspace.Snapshot.AllCountdowns[0].Id, "到期前位于首位");
+            clock.UtcNow = baseUtc.AddMinutes(30);
+            SequenceEqual(
+                [farId, soonId, midId, expiredId, expiringHeroId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "自然到期后立即落入已到期分区按截止时刻升序");
+            var floatingAfterExpiry = FloatingCountdownProjection.Project(workspace.Snapshot, clock.UtcNow, null, false);
+            Equal(
+                false,
+                floatingAfterExpiry.Rows.Any(row => row.Key == "countdown:" + expiringHeroId),
+                "自然到期项立即退出悬浮窗投影");
+            Equal("countdown:" + farId, floatingAfterExpiry.Rows[0].Key, "次位立即升为悬浮窗首位");
+
+            // 8. 自定义模式下重新激活已到期项（含曾排首位后自然到期、自定义列表仍残留其旧 ID 的项）：清理旧 ID 并追加到未到期末尾。
+            Applied(workspace, new SaveCountdownChange(expiringHeroId, "重新激活原首位", baseUtc.AddDays(1), []), "重新激活曾排首位的已到期项");
+            SequenceEqual(
+                [farId, soonId, midId, expiringHeroId, expiredId],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "重新激活已到期项追加到未到期末尾而非跳回前排");
+            SequenceEqual(
+                [farId, soonId, midId, expiringHeroId],
+                workspace.Snapshot.Settings.CustomCountdownOrderIds,
+                "重新激活后自定义列表去重并置尾");
+
+            // 9. 自定义模式下删除倒计时（带提醒状态）并在 10 秒内撤销：同时恢复基础索引、自定义位次与提醒状态。
+            var relRule = new CountdownRelativeReminderRule("undo-order-rel-rule", 60);
+            Applied(
+                workspace,
+                new SaveCountdownChange(midId, "带提醒中期目标", baseUtc.AddDays(7), [], [relRule]),
+                "为中期目标添加提醒规则");
+            var reminderDueUtc = baseUtc.AddDays(7).AddMinutes(-60);
+            var savedClock = clock.UtcNow;
+            clock.UtcNow = reminderDueUtc;
+            Equal(
+                true,
+                workspace.ConfirmReminderDisplayed(ReminderSourceKind.Countdown, midId, relRule.Id, reminderDueUtc).Succeeded,
+                "确认送达中期目标提醒");
+            var expectedRuleState = workspace.Snapshot.Settings.ReminderStates[relRule.Id];
+            clock.UtcNow = savedClock;
+
+            var baseOrderBeforeDelete = workspace.Snapshot.Settings.Countdowns.Select(static c => c.Id).ToArray();
+            var customOrderBeforeDelete = workspace.Snapshot.Settings.CustomCountdownOrderIds.ToArray();
+            var expectedBaseIndex = Array.IndexOf(baseOrderBeforeDelete, midId);
+            var expectedCustomIndex = Array.IndexOf(customOrderBeforeDelete, midId);
+            Equal(
+                true,
+                workspace.ApplyWithUndo(new DeleteCountdownChange(midId), WorkspaceUndoSurface.Main).Succeeded,
+                "自定义模式下带撤销删除倒计时");
+            var deleteOffer = workspace.UndoOffer?.Payload as DeletedRecordUndo;
+            Equal(true, deleteOffer is not null, "删除捕获 DeletedRecordUndo");
+            Equal(expectedBaseIndex, deleteOffer!.OriginalIndex, "删除撤销记录基础数组原索引");
+            Equal(expectedCustomIndex, deleteOffer.OriginalCustomOrderIndex, "删除撤销记录自定义顺序原索引");
+            Equal(false, workspace.Snapshot.Settings.CustomCountdownOrderIds.Contains(midId), "删除后从自定义列表移除");
+
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "撤销删除倒计时");
+            SequenceEqual(
+                baseOrderBeforeDelete,
+                workspace.Snapshot.Settings.Countdowns.Select(static c => c.Id).ToArray(),
+                "撤销删除精确恢复基础存储顺序");
+            SequenceEqual(
+                customOrderBeforeDelete,
+                workspace.Snapshot.Settings.CustomCountdownOrderIds,
+                "撤销删除精确恢复自定义顺序位次");
+            Equal(expectedRuleState, workspace.Snapshot.Settings.ReminderStates[relRule.Id], "撤销删除同时恢复提醒状态");
+
+            // 10. 自定义模式下删光全部倒计时：保持自定义模式与空列表，合法落盘且可正常往返。
+            foreach (var item in workspace.Snapshot.Settings.Countdowns.ToArray())
+            {
+                Applied(workspace, new DeleteCountdownChange(item.Id), $"删除倒计时 {item.Name}");
+            }
+
+            Equal(CountdownOrderMode.Custom, workspace.Snapshot.Settings.CountdownOrderMode, "删空后保持自定义模式");
+            Equal(0, workspace.Snapshot.Settings.CustomCountdownOrderIds.Count, "删空后自定义列表为空");
+            var emptyReloaded = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+            Equal(CountdownOrderMode.Custom, emptyReloaded.Snapshot.Settings.CountdownOrderMode, "删空重启后自定义模式有效");
+        });
+    }
+
+    private static void VerifyDesktopWorkspaceResetCountdownOrderUndoAndRollback()
+    {
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var baseUtc = new DateTimeOffset(2035, 7, 1, 1, 0, 0, TimeSpan.Zero);
+            var clock = new SettableClock(baseUtc);
+            var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+
+            Applied(workspace, new SaveCountdownChange(null, "甲", baseUtc.AddHours(1), []), "保存甲");
+            Applied(workspace, new SaveCountdownChange(null, "乙", baseUtc.AddHours(2), []), "保存乙");
+            Applied(workspace, new SaveCountdownChange(null, "丙", baseUtc.AddHours(3), []), "保存丙");
+            Applied(workspace, new SaveNoteChange(null, "测试便签", null, false, [], Array.Empty<ReminderRule>()), "保存测试便签");
+
+            string IdOf(string name) => workspace.Snapshot.Settings.Countdowns.Single(c => c.Name == name).Id;
+            var idA = IdOf("甲");
+            var idB = IdOf("乙");
+            var idC = IdOf("丙");
+            var noteId = workspace.Snapshot.Settings.Notes.Single().Id;
+
+            // 1. 已处于按截止时间模式时重置：无写盘、不提供撤销载荷。
+            var bytesBeforeAlreadyDefault = File.ReadAllBytes(settingsPath);
+            Equal(
+                true,
+                workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded,
+                "默认模式重置无变化成功");
+            Equal<WorkspaceUndoOffer?>(null, workspace.UndoOffer, "默认模式重置不弹撤销槽");
+            Equal(true, bytesBeforeAlreadyDefault.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "默认模式重置不写盘");
+
+            // 切入自定义顺序 [丙, 甲, 乙]。
+            Applied(workspace, new ReorderCountdownsChange([idC, idA, idB]), "自定义排序 [丙, 甲, 乙]");
+
+            // 2. 落盘失败时的原子回滚：先放一个便签完成撤销在槽里，再让重置排序落盘失败 -> 排序、模式、磁盘和既有撤销槽与计时均不变。
+            Equal(true, workspace.ApplyWithUndo(new SetNoteCompletionChange(noteId, true), WorkspaceUndoSurface.Main).Succeeded, "完成便签占用撤销槽");
+            var existingOffer = workspace.UndoOffer;
+            var diskBeforeFail = File.ReadAllBytes(settingsPath);
+            clock.UtcNow = baseUtc.AddSeconds(4);
+
+            Directory.CreateDirectory(settingsPath + ".tmp");
+            var failedReorder = workspace.Apply(new ReorderCountdownsChange([idB, idC, idA]));
+            Equal(false, failedReorder.Succeeded, "重排落盘失败返回 false");
+            SequenceEqual([idC, idA, idB], workspace.Snapshot.Settings.CustomCountdownOrderIds, "重排失败内存自定义顺序回滚");
+
+            var failedReset = workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main);
+            Equal(false, failedReset.Succeeded, "重置排序落盘失败返回 false");
+            Equal(CountdownOrderMode.Custom, workspace.Snapshot.Settings.CountdownOrderMode, "重置失败保持自定义模式");
+            SequenceEqual([idC, idA, idB], workspace.Snapshot.Settings.CustomCountdownOrderIds, "重置失败保持原自定义顺序");
+            Equal(existingOffer, workspace.UndoOffer, "重置失败保留原有撤销槽");
+            Equal(true, diskBeforeFail.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "失败时磁盘原样保留");
+            Directory.Delete(settingsPath + ".tmp");
+
+            // 3. 重置排序成功：切回按截止时间并清空自定义列表，同时互斥替换旧撤销槽并开启 10 秒计时。
+            var undoEvents = new List<WorkspaceUndoChangedEventArgs>();
+            workspace.UndoChanged += (_, args) => undoEvents.Add(args);
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "重置为按截止时间排序");
+            Equal(CountdownOrderMode.ByDeadline, workspace.Snapshot.Settings.CountdownOrderMode, "重置后切换为按截止时间模式");
+            Equal(0, workspace.Snapshot.Settings.CustomCountdownOrderIds.Count, "重置后清空自定义列表");
+            SequenceEqual([idA, idB, idC], workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(), "重置后按截止时间展示");
+            Equal(WorkspaceUndoEnd.Superseded, undoEvents.Last().EndReason, "重置撤销替换旧撤销槽");
+            Equal(true, workspace.UndoOffer?.Payload is ResetCountdownOrderUndo, "槽内为 ResetCountdownOrderUndo");
+            Equal("已恢复按截止时间排序。", workspace.UndoOffer?.Payload.OfferedMessage, "重置撤销提示文案");
+            Equal("撤销恢复按截止时间排序", workspace.UndoOffer?.Payload.AccessibleName, "重置撤销无障碍名");
+            Equal("已恢复自定义倒计时顺序。", workspace.UndoOffer?.Payload.RestoredMessage, "重置撤销恢复文案");
+
+            // 悬停主窗撤销暂停计时，移开按剩余时间继续；若撤销时落盘失败，保留槽与原状态。
+            clock.UtcNow = baseUtc.AddSeconds(10); // 已走 6 秒，剩 4 秒
+            workspace.SetUndoHovered(WorkspaceUndoSurface.Main, true);
+            clock.UtcNow = baseUtc.AddSeconds(25); // 悬停 15 秒不应到期
+            workspace.ExpireUndoIfDue();
+            Equal(true, workspace.UndoOffer is not null, "悬停期间撤销槽不超时");
+            workspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
+
+            // 撤销期间模拟落盘失败：保持 ByDeadline 与撤销槽。
+            Directory.CreateDirectory(settingsPath + ".tmp");
+            Equal(false, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "撤销重置落盘失败");
+            Equal(CountdownOrderMode.ByDeadline, workspace.Snapshot.Settings.CountdownOrderMode, "撤销失败保持按截止时间模式");
+            Equal(true, workspace.UndoOffer?.Payload is ResetCountdownOrderUndo, "撤销失败保留撤销槽");
+            Directory.Delete(settingsPath + ".tmp");
+
+            // 4. 在撤销重置之前：删除乙（失效 ID）、让甲自然到期（过期 ID）、并新增丁与戊（期间新增未到期项）。
+            // 使用直接 Apply 避免替换当前重置撤销槽。
+            Applied(workspace, new DeleteCountdownChange(idB), "期间删除乙");
+            Applied(workspace, new SaveCountdownChange(null, "丁", baseUtc.AddHours(5), []), "期间新增丁");
+            Applied(workspace, new SaveCountdownChange(null, "戊", baseUtc.AddHours(2), []), "期间新增戊");
+            var idD = IdOf("丁");
+            var idE = IdOf("戊");
+            // 推进 3 秒（仍在剩余 4 秒内）撤销重置：先让基础场景正常撤销，再验证容忍失效/到期/新增。
+            clock.UtcNow = baseUtc.AddSeconds(28);
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "十秒内撤销重置排序");
+            Equal<WorkspaceUndoOffer?>(null, workspace.UndoOffer, "撤销后清空撤销槽");
+            Equal(CountdownOrderMode.Custom, workspace.Snapshot.Settings.CountdownOrderMode, "撤销后恢复自定义模式");
+            SequenceEqual(
+                [idC, idA, idE, idD],
+                workspace.Snapshot.Settings.CustomCountdownOrderIds,
+                "撤销重置恢复存活项原序 [丙, 甲] 并将期间新增未到期项 [戊, 丁] 按截止时刻附在末尾、忽略已删乙");
+            SequenceEqual(
+                [idC, idA, idE, idD],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "撤销重置后展示顺序一致");
+
+            // 5. 再次验证：原列表中自然到期项在撤销重置时也被忽略（仍落入已到期区），且十秒过期自动收起槽。
+            Applied(workspace, new ReorderCountdownsChange([idA, idC, idE, idD]), "重排把甲排首位");
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "再次重置");
+            // 让撤销槽满 10 秒自然过期。
+            clock.UtcNow = clock.UtcNow.AddSeconds(10);
+            workspace.ExpireUndoIfDue();
+            Equal<WorkspaceUndoOffer?>(null, workspace.UndoOffer, "十秒到期自动收起重置撤销槽");
+
+            // 再次进入自定义顺序，验证自然到期项在撤销重置时被跳过。
+            Applied(workspace, new ReorderCountdownsChange([idA, idC, idE, idD]), "再次自定义排序");
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "重置准备测试到期忽略");
+            clock.UtcNow = baseUtc.AddHours(1); // 甲恰好到期
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "甲到期后撤销重置");
+            SequenceEqual(
+                [idC, idE, idD],
+                workspace.Snapshot.Settings.CustomCountdownOrderIds,
+                "撤销重置跳过已到期项甲");
+            SequenceEqual(
+                [idC, idE, idD, idA],
+                workspace.Snapshot.AllCountdowns.Select(static c => c.Id).ToArray(),
+                "甲落回已到期分区");
+
+            // 6. 重置撤销槽可被新的删除操作互斥替换。
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "重置进入槽");
+            Equal(true, workspace.ApplyWithUndo(new DeleteCountdownChange(idD), WorkspaceUndoSurface.Main).Succeeded, "删除替换重置撤销槽");
+            Equal(true, workspace.UndoOffer?.Payload is DeletedRecordUndo, "删除载荷互斥替换重置载荷");
+        });
+    }
+
+    private static void VerifyReminderTieBreakInvarianceAcrossCustomOrdering()
+    {
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var baseUtc = new DateTimeOffset(2035, 8, 1, 1, 0, 0, TimeSpan.Zero);
+            var clock = new SettableClock(baseUtc);
+            var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+
+            // 同一计划触发时刻 t+1h，三条倒计时基础存储顺序为 [C1(远), C2(中), C3(近)]，混合绝对一次与相对规则。
+            var triggerUtc = baseUtc.AddHours(1);
+            var rule1 = new AbsoluteOnceReminderRule("tie-rule-1", triggerUtc);
+            var rule2 = new CountdownRelativeReminderRule("tie-rule-2", 240); // target = t+5h -> t+1h
+            var rule3 = new CountdownRelativeReminderRule("tie-rule-3", 60);  // target = t+2h -> t+1h
+            Applied(workspace, new SaveCountdownChange(null, "倒计时一", baseUtc.AddHours(10), [], [rule1]), "保存倒计时一");
+            Applied(workspace, new SaveCountdownChange(null, "倒计时二", baseUtc.AddHours(5), [], [rule2]), "保存倒计时二");
+            Applied(workspace, new SaveCountdownChange(null, "倒计时三", baseUtc.AddHours(2), [], [rule3]), "保存倒计时三");
+
+            string IdOf(string name) => workspace.Snapshot.Settings.Countdowns.Single(c => c.Name == name).Id;
+            var id1 = IdOf("倒计时一");
+            var id2 = IdOf("倒计时二");
+            var id3 = IdOf("倒计时三");
+            string[] expectedBaseOrder = [id1, id2, id3];
+            string[] expectedDueSignature =
+            [
+                $"{id1}|{rule1.Id}|{triggerUtc:O}",
+                $"{id2}|{rule2.Id}|{triggerUtc:O}",
+                $"{id3}|{rule3.Id}|{triggerUtc:O}"
+            ];
+
+            void AssertReminderOrderUnchanged(string phase)
+            {
+                SequenceEqual(
+                    expectedBaseOrder,
+                    workspace.Snapshot.Settings.Countdowns.Select(static c => c.Id).ToArray(),
+                    $"{phase} - 基础倒计时存储顺序不变");
+                var due = workspace.GetDueReminderOccurrences(triggerUtc);
+                SequenceEqual(
+                    expectedDueSignature,
+                    due.Select(d => $"{d.SourceId}|{d.Rule.Id}|{d.ScheduledUtc:O}").ToArray(),
+                    $"{phase} - 同计划时刻提醒触发集合与平局顺序不变");
+            }
+
+            AssertReminderOrderUnchanged("默认按截止时间");
+
+            Applied(workspace, new ReorderCountdownsChange([id3, id2, id1]), "自定义倒序 [3, 2, 1]");
+            AssertReminderOrderUnchanged("自定义倒序后");
+
+            Applied(workspace, new ReorderCountdownsChange([id2, id3, id1]), "自定义排列 [2, 3, 1]");
+            AssertReminderOrderUnchanged("自定义排列后");
+
+            Equal(true, workspace.ApplyWithUndo(new ResetCountdownOrderChange(), WorkspaceUndoSurface.Main).Succeeded, "恢复时间排序");
+            AssertReminderOrderUnchanged("恢复时间排序后");
+
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "撤销恢复时间排序");
+            AssertReminderOrderUnchanged("撤销恢复时间排序后");
+
+            Equal(true, workspace.ApplyWithUndo(new DeleteCountdownChange(id2), WorkspaceUndoSurface.Main).Succeeded, "删除中间倒计时");
+            Equal(true, workspace.Undo(WorkspaceUndoSurface.Main).Succeeded, "撤销删除中间倒计时");
+            AssertReminderOrderUnchanged("删除并撤销恢复后");
+        });
+    }
+
+    private static void VerifyFloatingCountdownProjectionCustomOrdering()
+    {
+        WithTemporaryDirectory(directory =>
+        {
+            var savedUtc = new DateTimeOffset(2034, 5, 6, 1, 30, 0, TimeSpan.Zero);
+            var clock = new SettableClock(savedUtc);
+            var workspace = DesktopWorkspace.Load(
+                Path.Combine(directory, "settings.json"),
+                new SettingsStore(clock: clock));
+            var tagFocus = Applied(workspace, new CreateTagChange("重点", "#FF8A70"), "创建重点标签").CreatedTag!;
+            Applied(workspace, new SaveCountdownChange(null, "一小时后", savedUtc.AddHours(1), []), "保存一小时后");
+            Applied(workspace, new SaveCountdownChange(null, "五天后", savedUtc.AddDays(5), [tagFocus.Id]), "保存五天后");
+            Applied(workspace, new SaveCountdownChange(null, "一天后", savedUtc.AddDays(1), [tagFocus.Id]), "保存一天后");
+
+            string IdOf(string name) => workspace.Snapshot.Settings.Countdowns.Single(c => c.Name == name).Id;
+            var id1h = IdOf("一小时后");
+            var id5d = IdOf("五天后");
+            var id1d = IdOf("一天后");
+
+            var nowUtc = savedUtc.AddHours(2); // 一小时后已到期
+            clock.UtcNow = nowUtc;
+            var workdayEndUtc = new DateTimeOffset(2034, 5, 6, 10, 0, 0, TimeSpan.Zero);
+
+            var deadlineView = FloatingCountdownProjection.Project(workspace.Snapshot, nowUtc, null, false);
+            SequenceEqual(["countdown:" + id1d, "countdown:" + id5d], deadlineView.Rows.Select(r => r.Key).ToArray(), "默认悬浮顺序");
+
+            // 切入自定义顺序：五天后排在一天后前面。
+            Applied(workspace, new ReorderCountdownsChange([id5d, id1d]), "悬浮窗自定义顺序把五天后放首位");
+            var customSnapshot = workspace.Snapshot;
+
+            // 1. 无筛选有效工作日（下班前）：距离下班固定首位为主项，自定义倒计时紧跟其后。
+            var workdayView = FloatingCountdownProjection.Project(customSnapshot, nowUtc, workdayEndUtc, false);
+            Equal(
+                "WorkdayEnd/距离下班/主/0 天 06 小时 30 分钟 00 秒 | " +
+                "Countdown/五天后/次/4 天 22 小时 00 分钟 00 秒 | " +
+                "Countdown/一天后/次/0 天 22 小时 00 分钟 00 秒",
+                DescribeFloatingRows(workdayView),
+                "工作日下班前距离下班置顶且个人倒计时按自定义序紧跟");
+
+            // 2. 无筛选有效工作日下班收尾：收尾卡占主位，自定义倒计时作为次项按自定义序跟随。
+            var completionView = FloatingCountdownProjection.Project(customSnapshot, nowUtc, null, true);
+            Equal(true, completionView.ShowsWorkdayCompletion, "工作日收尾卡显示");
+            Equal(
+                "Countdown/五天后/次/4 天 22 小时 00 分钟 00 秒 | " +
+                "Countdown/一天后/次/0 天 22 小时 00 分钟 00 秒",
+                DescribeFloatingRows(completionView),
+                "工作日收尾卡后个人倒计时按自定义序作为次项");
+
+            // 3. 非工作日或节假日日历未就绪：自定义顺序首位自动成为唯一大主项。
+            var nonWorkdayView = FloatingCountdownProjection.Project(customSnapshot, nowUtc, null, false);
+            Equal(
+                "Countdown/五天后/主/4 天 22 小时 00 分钟 00 秒 | " +
+                "Countdown/一天后/次/0 天 22 小时 00 分钟 00 秒",
+                DescribeFloatingRows(nonWorkdayView),
+                "非工作日或日历未就绪时自定义首位升为大主项");
+
+            // 4. 筛选激活：系统卡退出，自定义顺序首位可见未到期倒计时成为大主项。
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty with { SelectedTagIds = [tagFocus.Id] });
+            var filteredView = FloatingCountdownProjection.Project(workspace.Snapshot, nowUtc, workdayEndUtc, false);
+            Equal(
+                "Countdown/五天后/主/4 天 22 小时 00 分钟 00 秒 | " +
+                "Countdown/一天后/次/0 天 22 小时 00 分钟 00 秒",
+                DescribeFloatingRows(filteredView),
+                "筛选激活时自定义首位可见倒计时成为大主项");
+            workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
+
+            // 5. 渲染签名：排序变化刷新签名，常规逐秒刷新签名不变。
+            Equal(
+                false,
+                deadlineView.SignatureEntries.SequenceEqual(nonWorkdayView.SignatureEntries),
+                "切入自定义排序改变悬浮窗渲染签名");
+            var nextSecondView = FloatingCountdownProjection.Project(customSnapshot, nowUtc.AddSeconds(1), null, false);
+            SequenceEqual(
+                nonWorkdayView.SignatureEntries,
+                nextSecondView.SignatureEntries,
+                "自定义顺序下常规逐秒刷新保持渲染签名不变");
+
+            // 6. 恢复按截止时间排序立即改变签名并还原顺序。
+            Applied(workspace, new ResetCountdownOrderChange(), "恢复按截止时间排序");
+            var resetView = FloatingCountdownProjection.Project(workspace.Snapshot, nowUtc, null, false);
+            Equal(
+                false,
+                nonWorkdayView.SignatureEntries.SequenceEqual(resetView.SignatureEntries),
+                "恢复时间排序改变悬浮窗渲染签名");
+            SequenceEqual(
+                deadlineView.SignatureEntries,
+                resetView.SignatureEntries,
+                "恢复时间排序后签名与原按截止时间一致");
         });
     }
 
@@ -3497,15 +4372,28 @@ internal static class VerificationSuite
                 .ToArray()),
             NoteDate = filter.UndatedNotesOnly ? null : filter.NoteDate
         };
-        var allCountdowns = loaded.Settings.Countdowns
-            .OrderBy(record => record.TargetUtc > nowUtc ? 0 : 1)
-            .ThenBy(record => record.TargetUtc)
-            .ToArray();
-        var visibleCountdowns = loaded.Settings.Countdowns
-            .Where(record => normalizedFilter.Matches(record, nowUtc))
-            .OrderBy(record => record.TargetUtc > nowUtc ? 0 : 1)
-            .ThenBy(record => record.TargetUtc)
-            .ToArray();
+        var customRanks = loaded.Settings.CountdownOrderMode == CountdownOrderMode.Custom
+            ? loaded.Settings.CustomCountdownOrderIds
+                .Select((id, rank) => (id, rank))
+                .ToDictionary(static pair => pair.id, static pair => pair.rank, StringComparer.OrdinalIgnoreCase)
+            : null;
+        CountdownRecord[] OrderCountdowns(IEnumerable<CountdownRecord> source)
+        {
+            var active = source.Where(record => record.TargetUtc > nowUtc);
+            var orderedActive = customRanks is null
+                ? active.OrderBy(record => record.TargetUtc)
+                : active
+                    .OrderBy(record => customRanks.TryGetValue(record.Id, out var rank) ? rank : int.MaxValue)
+                    .ThenBy(record => record.TargetUtc);
+            var orderedExpired = source
+                .Where(record => record.TargetUtc <= nowUtc)
+                .OrderBy(record => record.TargetUtc);
+            return orderedActive.Concat(orderedExpired).ToArray();
+        }
+
+        var allCountdowns = OrderCountdowns(loaded.Settings.Countdowns);
+        var visibleCountdowns = OrderCountdowns(
+            loaded.Settings.Countdowns.Where(record => normalizedFilter.Matches(record, nowUtc)));
         var allNotes = NoteOrdering.Sort(loaded.Settings.Notes).ToArray();
         var visibleNotes = allNotes.Where(note => normalizedFilter.Matches(note)).ToArray();
         var visibleActiveNotes = visibleNotes.Where(static note => !note.IsCompleted).ToArray();
@@ -3551,6 +4439,8 @@ internal static class VerificationSuite
             SettingsContract.SerializeCanonical(actual.Settings),
             $"{step} - Settings 规范 JSON");
         Equal(expected.Settings.Preferences, actual.Settings.Preferences, $"{step} - Settings.Preferences");
+        Equal(expected.Settings.CountdownOrderMode, actual.Settings.CountdownOrderMode, $"{step} - Settings.CountdownOrderMode");
+        SequenceEqual(expected.Settings.CustomCountdownOrderIds, actual.Settings.CustomCountdownOrderIds, $"{step} - Settings.CustomCountdownOrderIds");
         SequenceEqual(expected.Settings.Tags, actual.Settings.Tags, $"{step} - Settings.Tags");
         AssertReminderStatesEqual(expected.Settings.ReminderStates, actual.Settings.ReminderStates, $"{step} - Settings.ReminderStates");
         AssertCountdownsEqual(expected.Settings.Countdowns, actual.Settings.Countdowns, $"{step} - Settings.Countdowns");

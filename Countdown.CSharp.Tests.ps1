@@ -2256,7 +2256,7 @@ function Invoke-InstanceActivationProcessTests {
         $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
         $settingsJson = @'
 {
-  "schemaVersion": 10,
+  "schemaVersion": 11,
   "timeZoneId": "China Standard Time",
   "displayPrecision": "Minute",
   "monthlySalary": 0,
@@ -2266,7 +2266,9 @@ function Invoke-InstanceActivationProcessTests {
   "tags": [],
   "countdowns": [],
   "notes": [],
-  "reminderStates": {}
+  "reminderStates": {},
+  "countdownOrderMode": "ByDeadline",
+  "customCountdownOrderIds": []
 }
 '@
         [System.IO.File]::WriteAllText($settingsPath, $settingsJson, $utf8NoBom)
@@ -3625,7 +3627,7 @@ exit 23
     )
     $populatedCanonicalOutput | ConvertFrom-Json | Out-Null
     Assert-Equal $populatedFixtureHash (Get-FileHash -LiteralPath $populatedFixturePath -Algorithm SHA256).Hash 'populated C# canonical 输入生成保持来源 fixture 不变'
-    Assert-Equal 10 ([int] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).schemaVersion) 'Ui populated fixture 经 C# canonical schema-v10 合同生成'
+    Assert-Equal 11 ([int] (Get-Content -LiteralPath $themeExercisePath -Raw -Encoding UTF8 | ConvertFrom-Json).schemaVersion) 'Ui populated fixture 经 C# canonical schema-v11 合同生成'
     $themeExerciseHash = (Get-FileHash -LiteralPath $themeExercisePath -Algorithm SHA256).Hash
 
     # 先并发运行 2-way 门禁（含 Batch B 主窗参考帧）+ 4-way 尾段 ApplicationValidationRun：
@@ -3821,10 +3823,10 @@ exit 23
         throw "C# round-trip 未生成显式输出：$roundTripPath"
     }
     $canonicalSettings = Get-Content -LiteralPath $roundTripPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    Assert-Equal 10 $canonicalSettings.schemaVersion 'C# round-trip 输出 schemaVersion'
+    Assert-Equal 11 $canonicalSettings.schemaVersion 'C# round-trip 输出 schemaVersion'
     Assert-Equal 'China Standard Time' $canonicalSettings.timeZoneId 'C# round-trip 输出时区'
     Assert-Equal 'Auto' $canonicalSettings.themePreference 'C# round-trip 为旧设置补齐自动主题偏好'
-    Assert-Equal $canonicalInputHash (& $hashSingleFileSha256 $roundTripPath) 'C# canonical v10 复读后字节稳定'
+    Assert-Equal $canonicalInputHash (& $hashSingleFileSha256 $roundTripPath) 'C# canonical v11 复读后字节稳定'
     & $syncCSharpPopupsGate
     Write-TestSegmentTiming -Name 'FixtureRoundTrip'
 
@@ -3884,7 +3886,7 @@ exit 23
         [pscustomobject]@{ FilePath = $application; WorkingDirectory = $equivalenceRoot; ArgumentList = $equivalenceCorruptArgs }
     )
     $equivalenceMigrationResult = $equivalenceBatch[0]
-    Assert-Equal 0 $equivalenceMigrationResult.ExitCode '设置等价命令接受严格 v7→v10 迁移'
+    Assert-Equal 0 $equivalenceMigrationResult.ExitCode '设置等价命令接受严格 v7→v11 迁移'
     Assert-Equal '' $equivalenceMigrationResult.Stderr '设置等价命令成功路径不写 stderr'
     $equivalenceMigration = $equivalenceMigrationResult.Stdout | ConvertFrom-Json
     Assert-Equal $true ([bool] $equivalenceMigration.equivalent) '设置等价命令输出等价=true'
@@ -3997,7 +3999,8 @@ exit 23
         [pscustomobject]@{ Version = 8; Json = '{"schemaVersion":8,"timeZoneId":"China Standard Time","displayPrecision":"Second","monthlySalary":20000.50,"workStart":"09:00","workEnd":"18:30","tags":[{"id":"tag-focus","name":"专注","color":"#FFD36B"}],"countdowns":[{"id":"countdown-v8","name":"版本八倒计时","targetUtc":"2030-08-09T10:11:12.0000000+00:00","tagIds":["tag-focus"]}],"notes":[{"id":"note-v8","text":"版本八便签","date":"2030-08-09","isCompleted":false,"tagIds":["tag-focus"],"reminder":{"type":"none"}}]}' },
         # v9 的循环提醒已经开始：迁移出的 cursor 取决于迁移时刻，演练链必须把命令报告的时刻原样交给等价判定。
         [pscustomobject]@{ Version = 9; Json = '{"schemaVersion":9,"timeZoneId":"China Standard Time","displayPrecision":"Second","monthlySalary":20000.50,"workStart":"09:00","workEnd":"18:30","themePreference":"Night","tags":[],"countdowns":[{"id":"countdown-v9","name":"版本九倒计时","targetUtc":"2031-09-10T11:12:13.0000000+00:00","tagIds":[]}],"notes":[{"id":"note-v9-pending","text":"待送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T01:30:00.0000000+00:00","delivery":"pending"}},{"id":"note-v9-delivered","text":"已送达一次提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"once","firstDueUtc":"2031-09-10T02:30:00.0000000+00:00","delivery":"delivered"}},{"id":"note-v9-repeat","text":"已开始循环提醒","date":"2031-09-10","isCompleted":false,"tagIds":[],"reminder":{"type":"repeat","firstDueUtc":"2026-01-01T00:00:00.0000000+00:00","intervalMinutes":30}}]}' },
-        [pscustomobject]@{ Version = 10; Json = '{"schemaVersion":10,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":18000,"workStart":"08:30","workEnd":"17:30","themePreference":"Day","tags":[],"countdowns":[{"id":"countdown-v10","name":"版本十倒计时","targetUtc":"2032-10-11T12:13:14.0000000+00:00","tagIds":[],"reminderRules":[{"id":"rule-countdown-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T10:00:00.0000000+00:00"},{"id":"rule-countdown-repeat","type":"fixedInterval","firstDueUtc":"2032-10-10T10:00:00.0000000+00:00","intervalMinutes":60}]}],"notes":[{"id":"note-v10","text":"版本十便签","date":"2032-10-11","isCompleted":false,"tagIds":[],"reminderRules":[{"id":"rule-note-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T01:30:00.0000000+00:00"},{"id":"rule-note-repeat","type":"fixedInterval","firstDueUtc":"2032-10-11T02:00:00.0000000+00:00","intervalMinutes":30}]}],"reminderStates":{"rule-note-once":{"handledThroughUtc":"2032-10-11T01:30:00.0000000+00:00","lastDeliveredOccurrenceKey":"rule-note-once|2032-10-11T01:30:00.0000000+00:00","lastDispositionOccurrenceKey":"rule-note-once|2032-10-11T01:30:00.0000000+00:00","activeSnooze":null},"rule-note-repeat":{"handledThroughUtc":"2032-10-11T03:00:00.0000000+00:00","lastDeliveredOccurrenceKey":"rule-note-repeat|2032-10-11T03:00:00.0000000+00:00","lastDispositionOccurrenceKey":null,"activeSnooze":null}}}' }
+        [pscustomobject]@{ Version = 10; Json = '{"schemaVersion":10,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":18000,"workStart":"08:30","workEnd":"17:30","themePreference":"Day","tags":[],"countdowns":[{"id":"countdown-v10","name":"版本十倒计时","targetUtc":"2032-10-11T12:13:14.0000000+00:00","tagIds":[],"reminderRules":[{"id":"rule-countdown-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T10:00:00.0000000+00:00"},{"id":"rule-countdown-repeat","type":"fixedInterval","firstDueUtc":"2032-10-10T10:00:00.0000000+00:00","intervalMinutes":60}]}],"notes":[{"id":"note-v10","text":"版本十便签","date":"2032-10-11","isCompleted":false,"tagIds":[],"reminderRules":[{"id":"rule-note-once","type":"absoluteOnce","scheduledUtc":"2032-10-11T01:30:00.0000000+00:00"},{"id":"rule-note-repeat","type":"fixedInterval","firstDueUtc":"2032-10-11T02:00:00.0000000+00:00","intervalMinutes":30}]}],"reminderStates":{"rule-note-once":{"handledThroughUtc":"2032-10-11T01:30:00.0000000+00:00","lastDeliveredOccurrenceKey":"rule-note-once|2032-10-11T01:30:00.0000000+00:00","lastDispositionOccurrenceKey":"rule-note-once|2032-10-11T01:30:00.0000000+00:00","activeSnooze":null},"rule-note-repeat":{"handledThroughUtc":"2032-10-11T03:00:00.0000000+00:00","lastDeliveredOccurrenceKey":"rule-note-repeat|2032-10-11T03:00:00.0000000+00:00","lastDispositionOccurrenceKey":null,"activeSnooze":null}}}' },
+        [pscustomobject]@{ Version = 11; Json = '{"schemaVersion":11,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":18000,"workStart":"08:30","workEnd":"17:30","themePreference":"Day","tags":[],"countdowns":[{"id":"countdown-v11-a","name":"版本十一较近","targetUtc":"2032-10-11T12:13:14.0000000+00:00","tagIds":[],"reminderRules":[]},{"id":"countdown-v11-b","name":"版本十一较远","targetUtc":"2033-10-11T12:13:14.0000000+00:00","tagIds":[],"reminderRules":[]}],"notes":[],"reminderStates":{},"countdownOrderMode":"Custom","customCountdownOrderIds":["countdown-v11-b","countdown-v11-a"]}' }
     )
     # 每份副本都带两代既有备份：合法的 backup 1 迁移后应轮转为 backup 2。
     $migrationPreviousBackup = '{"schemaVersion":10,"timeZoneId":"China Standard Time","displayPrecision":"Minute","monthlySalary":0,"workStart":"09:00","workEnd":"18:00","themePreference":"Day","tags":[],"countdowns":[],"notes":[],"reminderStates":{}}'
@@ -4121,13 +4124,13 @@ exit 23
             ) "${migrationCase}：迁移时刻取自本次运行的时钟"
             $migrationAfter = & $readSettingsFamily -SettingsPath $migrationSettingsPath
             $entry.After = $migrationAfter
-            if ($migrationVersion -lt 10) {
+            if ($migrationVersion -lt 11) {
                 Assert-Equal $true ([bool] $migrationRun.Report.migrated) "${migrationCase}：报告发生迁移"
                 Assert-Equal 'migrated' ([string] $migrationRun.Report.reasonCategory) "${migrationCase}：原因类别"
                 Assert-Equal $migrationBefore.Main $migrationAfter.Backup1 "${migrationCase}：backup1 是迁移前主文件的原始字节"
                 Assert-Equal $migrationBefore.Backup1 $migrationAfter.Backup2 "${migrationCase}：合法的旧 backup1 轮转为 backup2"
                 $migrationWritten = Get-Content -LiteralPath $migrationSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json -DateKind String
-                Assert-Equal 10 ([int] $migrationWritten.schemaVersion) "${migrationCase}：落盘为当前 schema v10"
+                Assert-Equal 11 ([int] $migrationWritten.schemaVersion) "${migrationCase}：落盘为当前 schema v11"
                 $migrationReloadTargets.Add($entry)
                 $migrationReloadSpecs.Add([pscustomobject]@{
                     FilePath = $migrationApplicationPath
@@ -4614,7 +4617,7 @@ exit 23
             $legacyCase = $Entry.Case
             Assert-DirectProgramLaunchReady -Launch $Entry.Launch -DecoyRoot $Entry.DecoyRoot -Name $legacyCase.Name
             $legacySettings = Get-Content -LiteralPath $Entry.SettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            Assert-Equal 10 ([int] $legacySettings.schemaVersion) "$($legacyCase.Name) 不阻止旧设置迁移保存"
+            Assert-Equal 11 ([int] $legacySettings.schemaVersion) "$($legacyCase.Name) 不阻止旧设置迁移保存"
             Assert-Equal $Entry.StartupHash (Get-FileHash -LiteralPath $Entry.StartupPath -Algorithm SHA256).Hash `
                 "$($legacyCase.Name) 不被正常启动改写"
             $unexpectedAcceptanceCreated = $null -eq $legacyCase.AcceptanceStatus -and
@@ -4641,7 +4644,7 @@ exit 23
             Assert-Equal $false ($unexpectedEvent -in $directEvents) "直接启动不出现 $unexpectedEvent"
         }
         $directSettings = Get-Content -LiteralPath $directSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        Assert-Equal 10 ([int] $directSettings.schemaVersion) '直接启动可编辑：安装根的旧版设置被迁移并写回原处'
+        Assert-Equal 11 ([int] $directSettings.schemaVersion) '直接启动可编辑：安装根的旧版设置被迁移并写回原处'
         Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'startup-request.json')) `
             '缺少启动请求的正常启动不创建启动请求'
         Assert-Equal $false (Test-Path -LiteralPath (Join-Path $directInstallRoot 'acceptance-status.json')) `
@@ -6383,7 +6386,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $interactiveMigratedHash = (Get-FileHash -LiteralPath $interactiveSettingsPath -Algorithm SHA256).Hash
     $interactiveMigratedSettings = $interactiveMigratedJson | ConvertFrom-Json
     $interactiveMigrationFinishedUtc = [DateTimeOffset]::UtcNow
-    Assert-Equal 10 ([int] $interactiveMigratedSettings.schemaVersion) '正常启动把 schema v9 写回 canonical v10'
+    Assert-Equal 11 ([int] $interactiveMigratedSettings.schemaVersion) '正常启动把 schema v9 写回 canonical v11'
     Assert-Equal 'Auto' ([string] $interactiveMigratedSettings.themePreference) '正常启动保留 schema v9 自动主题偏好'
     Assert-Equal $false ($interactiveLegacyHash -eq $interactiveMigratedHash) '正常启动实际写回迁移后的设置'
     $interactiveRuleId = [string] $interactiveMigratedSettings.notes[0].reminderRules[0].id
@@ -6564,7 +6567,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     $ordinaryActivationResult = Complete-IsolatedCSharpBackgroundRunner -Handle $script:ordinaryActivationHandle
     [Console]::Error.WriteLine(('[test-segment] name=OrdinaryActivationWall seconds={0:F3}' -f $ordinaryActivationResult.ElapsedSeconds))
     if ($ordinaryActivationResult.ExitCode -ne 0) {
-        throw "使用独立 canonical v10 设置验证普通实例激活 失败，退出码：$($ordinaryActivationResult.ExitCode)。$([Environment]::NewLine)$($ordinaryActivationResult.Stdout)$([Environment]::NewLine)$($ordinaryActivationResult.Stderr)"
+        throw "使用独立 canonical v11 设置验证普通实例激活 失败，退出码：$($ordinaryActivationResult.ExitCode)。$([Environment]::NewLine)$($ordinaryActivationResult.Stdout)$([Environment]::NewLine)$($ordinaryActivationResult.Stderr)"
     }
     $ordinaryActivation = $ordinaryActivationResult.Stdout | ConvertFrom-Json
     Assert-Equal 0 ([int] $ordinaryActivation.Failed) '独立普通激活场景全部通过'

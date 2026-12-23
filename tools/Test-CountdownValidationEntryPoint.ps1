@@ -16,7 +16,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $checks = [Collections.Generic.List[object]]::new()
 $settingsJson = @'
 {
-  "schemaVersion": 10,
+  "schemaVersion": 11,
   "timeZoneId": "China Standard Time",
   "displayPrecision": "Minute",
   "monthlySalary": 0,
@@ -26,7 +26,9 @@ $settingsJson = @'
   "tags": [],
   "countdowns": [],
   "notes": [],
-  "reminderStates": {}
+  "reminderStates": {},
+  "countdownOrderMode": "ByDeadline",
+  "customCountdownOrderIds": []
 }
 '@
 

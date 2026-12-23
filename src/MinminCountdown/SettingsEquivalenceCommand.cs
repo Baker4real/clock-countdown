@@ -25,7 +25,8 @@ internal static class SettingsEquivalenceCommand
             {
                 SettingsDeploymentEquivalence.UnchangedReason => "设置字节未变化。",
                 SettingsDeploymentEquivalence.MigratedReason => "部署后设置是部署前设置的严格等价迁移。",
-                SettingsDeploymentEquivalence.UnsupportedSchemaReason => "只允许 schema v3-v9 到 v10 的部署迁移。",
+                SettingsDeploymentEquivalence.UnsupportedSchemaReason =>
+                    $"只允许 schema v3-v{SettingsSchema.CurrentVersion - 1} 到 v{SettingsSchema.CurrentVersion} 的部署迁移。",
                 SettingsDeploymentEquivalence.InvalidSettingsReason => "输入设置损坏或不满足设置契约。",
                 SettingsDeploymentEquivalence.DataMismatchReason => "部署后设置超出允许的数据等价范围。",
                 _ => "设置等价判定返回未知原因。"

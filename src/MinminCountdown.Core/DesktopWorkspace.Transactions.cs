@@ -54,9 +54,15 @@ public sealed partial class DesktopWorkspace
             existing?.ReminderRules,
             candidateRules,
             commitNow);
+        var customOrderIds = CountdownOrdering.BuildOrderAfterSave(_current, existing, record, commitNow);
         errorTarget = ReminderRuleEditingErrorTarget.None;
         return TryCommit(
-            _current with { Countdowns = records, ReminderStates = states },
+            _current with
+            {
+                Countdowns = records,
+                ReminderStates = states,
+                CustomCountdownOrderIds = customOrderIds
+            },
             commitNow,
             out error);
     }
@@ -80,7 +86,81 @@ public sealed partial class DesktopWorkspace
         var states = _current.ReminderStates
             .Where(pair => !removedRuleIds.Contains(pair.Key))
             .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-        return TryCommit(_current with { Countdowns = records, ReminderStates = states }, out error);
+        var customOrderIds = CountdownOrdering.BuildOrderAfterDelete(_current, id);
+        return TryCommit(
+            _current with
+            {
+                Countdowns = records,
+                ReminderStates = states,
+                CustomCountdownOrderIds = customOrderIds
+            },
+            out error);
+    }
+
+    private bool TryReorderCountdowns(IReadOnlyList<string> orderedActiveIds, out string error)
+    {
+        var commitNow = _store.Clock.UtcNow;
+        if (!CountdownOrdering.TryPlanReorder(
+                _current,
+                orderedActiveIds,
+                commitNow,
+                out var canonicalOrderIds,
+                out var changed,
+                out error))
+        {
+            return false;
+        }
+
+        if (!changed)
+        {
+            return true;
+        }
+
+        return TryCommit(
+            _current with
+            {
+                CountdownOrderMode = CountdownOrderMode.Custom,
+                CustomCountdownOrderIds = canonicalOrderIds
+            },
+            commitNow,
+            out error);
+    }
+
+    private bool TryResetCountdownOrder(out string error)
+    {
+        if (_current.CountdownOrderMode == CountdownOrderMode.ByDeadline &&
+            _current.CustomCountdownOrderIds.Count == 0)
+        {
+            error = string.Empty;
+            return true;
+        }
+
+        return TryCommit(
+            _current with
+            {
+                CountdownOrderMode = CountdownOrderMode.ByDeadline,
+                CustomCountdownOrderIds = Array.Empty<string>()
+            },
+            out error);
+    }
+
+    private bool TryRestoreCustomCountdownOrder(
+        IReadOnlyList<string> previousCustomOrderIds,
+        out string error)
+    {
+        var commitNow = _store.Clock.UtcNow;
+        var restoredOrderIds = CountdownOrdering.BuildOrderAfterRestoreCustomOrder(
+            _current,
+            previousCustomOrderIds,
+            commitNow);
+        return TryCommit(
+            _current with
+            {
+                CountdownOrderMode = CountdownOrderMode.Custom,
+                CustomCountdownOrderIds = restoredOrderIds
+            },
+            commitNow,
+            out error);
     }
 
     private bool TrySaveNote(
@@ -570,6 +650,7 @@ public sealed partial class DesktopWorkspace
         CountdownRecord record,
         IReadOnlyDictionary<string, ReminderRuleState> reminderStates,
         int? index,
+        int? customOrderIndex,
         out string error)
     {
         if (_current.Countdowns.Any(item =>
@@ -590,8 +671,14 @@ public sealed partial class DesktopWorkspace
         }
 
         var states = MergeRestoredReminderStates(_current.ReminderStates, reminderStates);
+        var customOrderIds = CountdownOrdering.BuildOrderAfterRestoreCountdown(_current, record, customOrderIndex);
         return TryCommit(
-            _current with { Countdowns = restored.ToArray(), ReminderStates = states },
+            _current with
+            {
+                Countdowns = restored.ToArray(),
+                ReminderStates = states,
+                CustomCountdownOrderIds = customOrderIds
+            },
             out error);
     }
 

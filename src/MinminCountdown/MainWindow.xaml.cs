@@ -407,6 +407,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private long _lastRenderedNowSecond = long.MinValue;
     private DateTime _lastRenderedCalendarDate = DateTime.MinValue;
     private DesktopWorkspaceSnapshot? _lastRenderedCountdownSnapshot;
+    private CountdownSettings? _renderedCountdownStructureSettings;
     private string? _noteTimeRenderSignature;
     private string? _renderedNoteRevealId;
     private string? _reminderSourceCountdownId;
@@ -731,7 +732,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         !TagManagerPopup.IsOpen &&
         !CountdownTags.IsPopupOpen &&
         !NoteTags.IsPopupOpen &&
-        !CountdownDate.IsDropDownOpen && !NoteDate.IsDropDownOpen;
+        !CountdownDate.IsDropDownOpen && !NoteDate.IsDropDownOpen &&
+        !(_countdownDragController?.IsDragging ?? false);
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs args)
     {
@@ -2201,7 +2203,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         _needsRefresh = false;
         var snapshot = _desktopWorkspace.Snapshot;
-        if (_countdownDragController.IsDragging && snapshot.HasFilterConstraints)
+        if (_countdownDragController?.IsDragging == true &&
+            (snapshot.HasFilterConstraints ||
+             HasCountdownStructureChanged(_renderedCountdownStructureSettings, snapshot.Settings)))
         {
             _countdownDragController.CancelDrag();
         }
@@ -2349,8 +2353,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
         }
 
+        var activeSetShrank = currentActiveIds.Length != proposedOrderedActiveIds.Count ||
+            proposedOrderedActiveIds.Any(id => !activeSet.Contains(id));
         if (resolved.SequenceEqual(currentActiveIds, StringComparer.OrdinalIgnoreCase))
         {
+            if (_pendingCountdownRebuildAfterDrag || activeSetShrank)
+            {
+                _pendingCountdownRebuildAfterDrag = false;
+                RenderCountdowns(nowUtc);
+                RenderStatusFilterSummary();
+            }
+
             return false;
         }
 
@@ -2358,7 +2371,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         if (!result.Succeeded)
         {
             SetMessage(StatusText, $"倒计时排序保存失败：{result.Error}", true);
-            if (_pendingCountdownRebuildAfterDrag)
+            if (_pendingCountdownRebuildAfterDrag || activeSetShrank)
             {
                 _pendingCountdownRebuildAfterDrag = false;
                 RenderCountdowns(nowUtc);
@@ -2374,14 +2387,85 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnCountdownDragReorderEnded()
     {
-        if (!_pendingCountdownRebuildAfterDrag)
+        var snapshot = _desktopWorkspace.Snapshot;
+        if (!_pendingCountdownRebuildAfterDrag && !HasNewlyExpiredRenderedCountdown(snapshot))
         {
             return;
         }
 
         _pendingCountdownRebuildAfterDrag = false;
-        RenderCountdowns(_desktopWorkspace.Snapshot.UtcNow);
+        RenderCountdowns(snapshot.UtcNow);
         RenderStatusFilterSummary();
+    }
+
+    private bool HasNewlyExpiredRenderedCountdown(DesktopWorkspaceSnapshot snapshot)
+    {
+        if (_countdownActiveStates.Count == 0)
+        {
+            return false;
+        }
+
+        var nowUtc = snapshot.UtcNow;
+        foreach (var record in snapshot.Settings.Countdowns)
+        {
+            if (record.TargetUtc <= nowUtc &&
+                _countdownActiveStates.TryGetValue(record.Id, out var wasActive) &&
+                wasActive)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasCountdownStructureChanged(CountdownSettings? rendered, CountdownSettings current)
+    {
+        if (rendered is null || ReferenceEquals(rendered, current))
+        {
+            return false;
+        }
+
+        if (rendered.CountdownOrderMode != current.CountdownOrderMode ||
+            rendered.CustomCountdownOrderIds.Count != current.CustomCountdownOrderIds.Count ||
+            rendered.Countdowns.Count != current.Countdowns.Count)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < rendered.CustomCountdownOrderIds.Count; i++)
+        {
+            if (!string.Equals(
+                    rendered.CustomCountdownOrderIds[i],
+                    current.CustomCountdownOrderIds[i],
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        for (var i = 0; i < rendered.Countdowns.Count; i++)
+        {
+            var before = rendered.Countdowns[i];
+            var after = current.Countdowns[i];
+            if (!string.Equals(before.Id, after.Id, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(before.Name, after.Name, StringComparison.Ordinal) ||
+                before.TargetUtc.UtcTicks != after.TargetUtc.UtcTicks ||
+                before.TagIds.Count != after.TagIds.Count)
+            {
+                return true;
+            }
+
+            for (var j = 0; j < before.TagIds.Count; j++)
+            {
+                if (!string.Equals(before.TagIds[j], after.TagIds[j], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private void UpdateResetCountdownOrderButtonVisibility()
@@ -2394,16 +2478,23 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
-        var hadKeyboardFocus = !shouldShow &&
-            ResetCountdownOrderButton.IsKeyboardFocused &&
+        var hadFocus = !shouldShow && ResetCountdownOrderButton.IsKeyboardFocused;
+        var hadKeyboardFocusVisible = hadFocus &&
             FocusVisualState.GetIsKeyboardFocusVisible(ResetCountdownOrderButton);
         ResetCountdownOrderButton.Visibility = nextVisibility;
-        if (hadKeyboardFocus)
+        if (hadFocus && FilterButton is { IsVisible: true, IsEnabled: true, Focusable: true })
         {
-            ReturnFocusToFilterTrigger();
-            if (ReferenceEquals(Keyboard.FocusedElement, FilterButton))
+            if (hadKeyboardFocusVisible)
             {
-                KeyboardFocusPolicy.ShowForKeyboardInput(FilterButton);
+                ReturnFocusToFilterTrigger();
+                if (ReferenceEquals(Keyboard.FocusedElement, FilterButton))
+                {
+                    KeyboardFocusPolicy.ShowForKeyboardInput(FilterButton);
+                }
+            }
+            else
+            {
+                KeyboardFocusPolicy.FocusFromPointer(FilterButton);
             }
         }
     }
@@ -2514,6 +2605,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             RenderCountdowns(nowUtc);
             RenderStatusFilterSummary();
+            RestoreCountdownRowActionFocus(countdownId, focusIntent);
             return;
         }
 
@@ -2603,7 +2695,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var records = _reminderSourceCountdownId is null
             ? snapshot.VisibleCountdowns
-            : snapshot.Settings.Countdowns
+            : snapshot.AllCountdowns
                 .Where(countdown =>
                     visibleIds.Contains(countdown.Id) ||
                     string.Equals(
@@ -2641,6 +2733,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
             return;
         }
+
+        _renderedCountdownStructureSettings = snapshot.Settings;
 
         if (records.Count == 0)
         {
@@ -4828,8 +4922,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
-        var undoButtonHadKeyboardFocus =
-            MainStatusUndoButton.IsKeyboardFocused &&
+        var undoButtonHadFocus = MainStatusUndoButton.IsKeyboardFocused;
+        var undoButtonHadKeyboardFocusVisible = undoButtonHadFocus &&
             FocusVisualState.GetIsKeyboardFocusVisible(MainStatusUndoButton);
         _committingMainUndo = true;
         try
@@ -4842,7 +4936,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             SetMessage(StatusText, offer.Payload.RestoredMessage, false);
-            if (undoButtonHadKeyboardFocus)
+            if (undoButtonHadFocus)
             {
                 FrameworkElement? fallbackFocus = offer.Payload is ResetCountdownOrderUndo &&
                     ResetCountdownOrderButton is { IsVisible: true, IsEnabled: true, Focusable: true }
@@ -4852,10 +4946,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                             : null;
                 if (fallbackFocus is not null)
                 {
-                    FocusManager.SetFocusedElement(this, fallbackFocus);
-                    fallbackFocus.Focus();
-                    Keyboard.Focus(fallbackFocus);
-                    KeyboardFocusPolicy.ShowForKeyboardInput(fallbackFocus);
+                    if (undoButtonHadKeyboardFocusVisible)
+                    {
+                        FocusManager.SetFocusedElement(this, fallbackFocus);
+                        fallbackFocus.Focus();
+                        Keyboard.Focus(fallbackFocus);
+                        KeyboardFocusPolicy.ShowForKeyboardInput(fallbackFocus);
+                    }
+                    else
+                    {
+                        KeyboardFocusPolicy.FocusFromPointer(fallbackFocus);
+                    }
                 }
             }
         }

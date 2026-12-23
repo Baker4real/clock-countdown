@@ -369,42 +369,84 @@ internal sealed class CountdownDragReorderController : IDisposable
             return false;
         }
 
-        if (!Mouse.Capture(_rowsPanel))
-        {
-            return false;
-        }
-
         var snapshot = CaptureCardSnapshot(card);
         var cardBounds = GetCardBoundsInViewport(card);
         var previousOpacity = card.ReadLocalValue(UIElement.OpacityProperty);
-        card.SetCurrentValue(UIElement.OpacityProperty, SourceCardDragOpacity);
+        var captured = false;
+        var opacityMutated = false;
+        CountdownDragAdorner? adorner = null;
 
-        var adorner = new CountdownDragAdorner(
-            _scrollViewer,
-            layer,
-            snapshot,
-            cardBounds.Left,
-            cardBounds.Width,
-            cardBounds.Height);
-        adorner.Attach();
-
-        _active = new ActiveDrag(
-            pending.CountdownId,
-            card,
-            previousOpacity,
-            sourceIndex,
-            pending.PointerOffsetInCard,
-            activeCards,
-            adorner)
+        try
         {
-            LastPointerInViewport = currentInViewport,
-            CurrentSlot = sourceIndex
-        };
+            if (!Mouse.Capture(_rowsPanel))
+            {
+                return false;
+            }
 
-        UpdatePaletteSubscription();
-        UpdateActiveDrag(currentInViewport, animateSlotChange: false);
-        _autoScrollTimer.Start();
-        return true;
+            captured = true;
+            card.SetCurrentValue(UIElement.OpacityProperty, SourceCardDragOpacity);
+            opacityMutated = true;
+
+            adorner = new CountdownDragAdorner(
+                _scrollViewer,
+                layer,
+                snapshot,
+                cardBounds.Left,
+                cardBounds.Width,
+                cardBounds.Height);
+            adorner.Attach();
+
+            _active = new ActiveDrag(
+                pending.CountdownId,
+                card,
+                previousOpacity,
+                sourceIndex,
+                pending.PointerOffsetInCard,
+                activeCards,
+                adorner)
+            {
+                LastPointerInViewport = currentInViewport,
+                CurrentSlot = sourceIndex
+            };
+
+            UpdatePaletteSubscription();
+            UpdateActiveDrag(currentInViewport, animateSlotChange: false);
+            _autoScrollTimer.Start();
+            return true;
+        }
+        catch
+        {
+            _autoScrollTimer.Stop();
+            if (_active is not null)
+            {
+                TeardownActiveDrag();
+            }
+            else
+            {
+                adorner?.Detach();
+                if (opacityMutated)
+                {
+                    RestoreSourceOpacity(card, previousOpacity);
+                }
+
+                if (captured && ReferenceEquals(Mouse.Captured, _rowsPanel))
+                {
+                    _suppressLostCaptureCancel = true;
+                    try
+                    {
+                        Mouse.Capture(null);
+                    }
+                    finally
+                    {
+                        _suppressLostCaptureCancel = false;
+                    }
+                }
+
+                UpdatePaletteSubscription();
+            }
+
+            throw;
+        }
     }
 
     private void UpdateActiveDrag(Point pointerInViewport, bool animateSlotChange)

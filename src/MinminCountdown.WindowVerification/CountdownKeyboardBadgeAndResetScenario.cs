@@ -328,6 +328,42 @@ internal static class CountdownKeyboardBadgeAndResetScenario
                 SendMessage(source.Handle, WmMouseLeave, IntPtr.Zero, IntPtr.Zero);
                 fixture.Settle();
             }
+
+            // 8) 聚焦中的未到期卡片在按 Alt+Up 前恰好到期（早于下一次 UpdateTime 刷新）-> 重建落入已到期区且焦点留在重建行按钮
+            using (var expiryFocusFixture = ScenarioFixture.Create(FixtureUtc))
+            {
+                var expA = expiryFocusFixture.AddCountdown("到期保焦甲", FixtureUtc.AddDays(1));
+                var expTarget = expiryFocusFixture.AddCountdown("到期保焦目标", FixtureUtc.AddSeconds(5));
+                var expB = expiryFocusFixture.AddCountdown("到期保焦乙", FixtureUtc.AddDays(3));
+                expiryFocusFixture.Settle();
+
+                Apply(
+                    expiryFocusFixture.Workspace,
+                    new ReorderCountdownsChange([expA, expTarget, expB]),
+                    expiryFocusFixture.Main.Dispatcher);
+                expiryFocusFixture.Settle();
+
+                var expTargetEdit = FindRowButton(expiryFocusFixture.Main, expTarget, "编辑");
+                FocusElement(expiryFocusFixture.Main, expTargetEdit);
+                var commitsBeforeExpiredKey = expiryFocusFixture.Files.CommitCount;
+
+                // 推进时钟使聚焦卡片立即过期，但不先调用 UpdateTime，随后直接按 Alt+Up。
+                expiryFocusFixture.Clock.UtcNow = expiryFocusFixture.Clock.UtcNow.AddSeconds(10);
+                var expiredUpHandled = RaiseAltKey(expTargetEdit, Key.Up, useSystemKey: true);
+                expiryFocusFixture.Settle();
+
+                var rebuiltExpiredEdit = FindRowButton(expiryFocusFixture.Main, expTarget, "编辑");
+                Check(
+                    failures,
+                    "AC1 获焦未到期卡片在 Alt+Up 触发前恰好到期时，重建后焦点必须留在已到期行的原动作按钮且不写盘",
+                    expiredUpHandled &&
+                    expiryFocusFixture.Files.CommitCount == commitsBeforeExpiredKey &&
+                    VisibleAllIds(expiryFocusFixture.Main).SequenceEqual([expA, expB, expTarget]) &&
+                    !ReferenceEquals(rebuiltExpiredEdit, expTargetEdit) &&
+                    ReferenceEquals(Keyboard.FocusedElement, rebuiltExpiredEdit) &&
+                    KeyboardFocusPolicy.KeyboardFocusDrawnOnce(rebuiltExpiredEdit),
+                    $"handled={expiredUpHandled}, commits={expiryFocusFixture.Files.CommitCount - commitsBeforeExpiredKey}, order=[{string.Join(',', VisibleAllIds(expiryFocusFixture.Main))}], focused={DescribeFocused(expiryFocusFixture.Main)}, drawn={KeyboardFocusPolicy.KeyboardFocusDrawnOnce(rebuiltExpiredEdit)}");
+            }
         }
         finally
         {
@@ -931,6 +967,60 @@ internal static class CountdownKeyboardBadgeAndResetScenario
             resetButton.Visibility == Visibility.Visible &&
             !undoButton.IsVisible,
             $"mode={fixture.Workspace.Snapshot.Settings.CountdownOrderMode}, order=[{string.Join(',', VisibleActiveIds(fixture.Main, fixture.Workspace))}]");
+
+        // 6) 指针/UIA 激活「恢复时间排序」与底栏「撤销」（无键盘焦点环态）-> 焦点平稳移交不落 null，且不冒出残留键盘焦点环
+        fixture.Main.Activate();
+        KeyboardFocusPolicy.FocusFromPointer(resetButton);
+        fixture.Settle();
+        var pointerFocusedResetBefore = ReferenceEquals(Keyboard.FocusedElement, resetButton) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(resetButton);
+        WindowValidationInput.InvokeButton(resetButton);
+        fixture.Settle();
+        Check(
+            failures,
+            "AC5 指针/UIA 激活「恢复时间排序」隐藏按钮后焦点不得落空，且不得显示残留键盘焦点环",
+            pointerFocusedResetBefore &&
+            resetButton.Visibility == Visibility.Collapsed &&
+            ReferenceEquals(Keyboard.FocusedElement, fixture.Main.FilterButton) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(fixture.Main.FilterButton) &&
+            !KeyboardFocusPolicy.KeyboardFocusDrawnOnce(fixture.Main.FilterButton),
+            $"before={pointerFocusedResetBefore}, focused={DescribeFocused(fixture.Main)}, focusVis={FocusVisualState.GetIsKeyboardFocusVisible(fixture.Main.FilterButton)}, drawn={KeyboardFocusPolicy.KeyboardFocusDrawnOnce(fixture.Main.FilterButton)}");
+
+        KeyboardFocusPolicy.FocusFromPointer(undoButton);
+        fixture.Settle();
+        var pointerFocusedUndoBefore = ReferenceEquals(Keyboard.FocusedElement, undoButton) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(undoButton);
+        WindowValidationInput.InvokeButton(undoButton);
+        fixture.Settle();
+        Check(
+            failures,
+            "AC5 指针/UIA 激活底栏「撤销」恢复自定义排序后焦点必须落回「恢复时间排序」且不显示残留键盘焦点环",
+            pointerFocusedUndoBefore &&
+            !undoButton.IsVisible &&
+            resetButton.Visibility == Visibility.Visible &&
+            ReferenceEquals(Keyboard.FocusedElement, resetButton) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(resetButton) &&
+            !KeyboardFocusPolicy.KeyboardFocusDrawnOnce(resetButton),
+            $"before={pointerFocusedUndoBefore}, focused={DescribeFocused(fixture.Main)}, focusVis={FocusVisualState.GetIsKeyboardFocusVisible(resetButton)}, drawn={KeyboardFocusPolicy.KeyboardFocusDrawnOnce(resetButton)}");
+
+        // 指针/UIA 激活删除倒计时撤销 -> 焦点平稳落回 StatusText 且不显示残留键盘焦点环
+        var deleteBForPointerUndo = FindRowButton(fixture.Main, idB, "删除");
+        ConfirmNextDialogAndInvoke(fixture.Main, deleteBForPointerUndo, confirm: true);
+        fixture.Settle();
+        KeyboardFocusPolicy.FocusFromPointer(undoButton);
+        fixture.Settle();
+        var pointerFocusedDeleteUndoBefore = ReferenceEquals(Keyboard.FocusedElement, undoButton) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(undoButton);
+        WindowValidationInput.InvokeButton(undoButton);
+        fixture.Settle();
+        Check(
+            failures,
+            "AC5 指针/UIA 激活删除撤销后焦点必须平稳落回状态文本且不显示残留键盘焦点环",
+            pointerFocusedDeleteUndoBefore &&
+            !undoButton.IsVisible &&
+            ReferenceEquals(Keyboard.FocusedElement, fixture.Main.StatusText) &&
+            !FocusVisualState.GetIsKeyboardFocusVisible(fixture.Main.StatusText),
+            $"before={pointerFocusedDeleteUndoBefore}, focused={DescribeFocused(fixture.Main)}, focusVis={FocusVisualState.GetIsKeyboardFocusVisible(fixture.Main.StatusText)}");
     }
 
     // =========================================================================

@@ -43,6 +43,8 @@ internal static class CountdownPointerDragReorderScenario
             VerifyEdgeAutoScrollExpiredProtectionAndClamping(failures);
             VerifySafeCancellationsAndDropAtOrigin(failures);
             VerifyConcurrentTicksMidDragExpiryAndSaveFailure(failures);
+            VerifyDragBlocksGlobalShortcutsAndCancelsOnExternalMutation(failures);
+            VerifyReminderSourceRevealPreservesCustomOrderHeroAndPartition(failures);
             VerifyGuardsHighContrastAndReducedMotion(theme, failures);
         }
         catch (Exception exception)
@@ -677,6 +679,257 @@ internal static class CountdownPointerDragReorderScenario
                 diskBytesAfter.SequenceEqual(diskBytesBefore),
                 $"status='{statusText}', colorMatch={statusColor == dangerColor}, mode={fixture.Workspace.Snapshot.Settings.CountdownOrderMode}, commitsDelta={fixture.Files.CommitCount - commitsBefore}, order=[{string.Join(',', VisibleActiveIds(fixture.Main, fixture.Workspace))}]");
         }
+
+        // 4) 无关倒计时在拖拽期间到期（尚未触发下一次 UpdateTime tick）且松手结果为无位移 no-op -> 松手瞬间立即刷新将其移入已到期区。
+        using (var fixture = ScenarioFixture.Create(FixtureUtc))
+        {
+            var idSoon = fixture.AddCountdown("无关将到期", FixtureUtc.AddSeconds(3));
+            var idA = fixture.AddCountdown("有效甲", FixtureUtc.AddDays(1));
+            var idB = fixture.AddCountdown("有效乙", FixtureUtc.AddDays(3));
+            fixture.Settle();
+
+            var commitsBefore = fixture.Files.CommitCount;
+            fixture.RunCustomPointerSession(session =>
+            {
+                var cardA = FindCard(fixture.Main, idA);
+                var start = ElementCenterInRoot(fixture.Main, cardA);
+                var topSlot = TopSlotPoint(fixture.Main, idSoon);
+                session.MoveHover(start);
+                session.PressLeft(start);
+                session.DragTo(topSlot);
+
+                // 时钟推进让无关项 idSoon 到期，但故意不调用 UpdateTime（模拟松手早于下一次 1s tick）。
+                fixture.Clock.UtcNow = fixture.Clock.UtcNow.AddSeconds(5);
+                session.ReleaseLeft(topSlot);
+            });
+
+            var allIdsAfterNoOp = VisibleAllIds(fixture.Main);
+            var activeIdsAfterNoOp = VisibleActiveIds(fixture.Main, fixture.Workspace);
+            var expiredText = fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text;
+            var newHeroCard = FindCard(fixture.Main, idA);
+            Check(
+                failures,
+                "AC5 无关倒计时拖拽中到期且落点收敛为无变化时，松手瞬间必须立即刷新并将其移入已到期区",
+                !HasDragAdorner(fixture.Main) &&
+                fixture.Files.CommitCount == commitsBefore &&
+                fixture.Workspace.Snapshot.Settings.CountdownOrderMode == CountdownOrderMode.ByDeadline &&
+                activeIdsAfterNoOp.SequenceEqual([idA, idB]) &&
+                allIdsAfterNoOp.SequenceEqual([idA, idB, idSoon]) &&
+                string.Equals(expiredText, "已到期", StringComparison.Ordinal) &&
+                Math.Abs(newHeroCard.MinHeight - 158) <= 0.5,
+                $"commitsDelta={fixture.Files.CommitCount - commitsBefore}, mode={fixture.Workspace.Snapshot.Settings.CountdownOrderMode}, all=[{string.Join(',', allIdsAfterNoOp)}], remaining='{expiredText}', heroMinH={newHeroCard.MinHeight}");
+        }
+
+        // 5) 无关倒计时在拖拽期间到期（尚未触发 UpdateTime）且提交写盘失败 -> 展示错误并立即刷新将其移入已到期区。
+        using (var fixture = ScenarioFixture.Create(FixtureUtc))
+        {
+            var idSoon = fixture.AddCountdown("失败场景无关将到期", FixtureUtc.AddSeconds(3));
+            var idA = fixture.AddCountdown("失败场景有效甲", FixtureUtc.AddDays(1));
+            var idB = fixture.AddCountdown("失败场景有效乙", FixtureUtc.AddDays(3));
+            fixture.Settle();
+
+            var commitsBefore = fixture.Files.CommitCount;
+            fixture.RunCustomPointerSession(session =>
+            {
+                var cardB = FindCard(fixture.Main, idB);
+                var start = ElementCenterInRoot(fixture.Main, cardB);
+                var topSlot = TopSlotPoint(fixture.Main, idSoon);
+                session.MoveHover(start);
+                session.PressLeft(start);
+                session.DragTo(topSlot);
+
+                fixture.Clock.UtcNow = fixture.Clock.UtcNow.AddSeconds(5);
+                fixture.Files.FailNextWrite = true;
+                try
+                {
+                    session.ReleaseLeft(topSlot);
+                }
+                finally
+                {
+                    fixture.Files.FailNextWrite = false;
+                }
+            });
+
+            var allIdsAfterFail = VisibleAllIds(fixture.Main);
+            var expiredText = fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text;
+            Check(
+                failures,
+                "AC5 无关倒计时拖拽中到期且保存失败时，必须提示失败并立即刷新将其移入已到期区",
+                !HasDragAdorner(fixture.Main) &&
+                fixture.Files.CommitCount == commitsBefore &&
+                fixture.Main.StatusText.Text.Contains("失败", StringComparison.Ordinal) &&
+                fixture.Workspace.Snapshot.Settings.CountdownOrderMode == CountdownOrderMode.ByDeadline &&
+                allIdsAfterFail.SequenceEqual([idA, idB, idSoon]) &&
+                string.Equals(expiredText, "已到期", StringComparison.Ordinal),
+                $"commitsDelta={fixture.Files.CommitCount - commitsBefore}, status='{fixture.Main.StatusText.Text}', all=[{string.Join(',', allIdsAfterFail)}], remaining='{expiredText}'");
+        }
+    }
+
+    private static void VerifyDragBlocksGlobalShortcutsAndCancelsOnExternalMutation(List<string> failures)
+    {
+        // a) 拖拽激活期间阻断全局快捷键（Ctrl+Z / Ctrl+2 / Ctrl+F），不执行撤销、切页或打开筛选弹层。
+        using (var fixture = ScenarioFixture.Create(FixtureUtc))
+        {
+            var idA = fixture.AddCountdown("快捷阻断甲", FixtureUtc.AddDays(1));
+            var idB = fixture.AddCountdown("快捷阻断乙", FixtureUtc.AddDays(3));
+            var idC = fixture.AddCountdown("快捷阻断丙", FixtureUtc.AddDays(6));
+            var idDeleted = fixture.AddCountdown("可撤销删除项", FixtureUtc.AddDays(9));
+            fixture.Settle();
+
+            var deleteResult = fixture.Workspace.ApplyWithUndo(
+                new DeleteCountdownChange(idDeleted),
+                WorkspaceUndoSurface.Main);
+            fixture.Settle();
+            Check(
+                failures,
+                "快捷阻断前置应已激活主窗口删除撤销槽",
+                deleteResult.Succeeded &&
+                fixture.Workspace.UndoOffer is { Surface: WorkspaceUndoSurface.Main } &&
+                fixture.Main.MainStatusUndoButton.IsVisible,
+                $"succeeded={deleteResult.Succeeded}, offer={fixture.Workspace.UndoOffer}");
+
+            var commitsBeforeDrag = fixture.Files.CommitCount;
+            var scopeUnsafeDuringDrag = false;
+            var ctrlZBlocked = false;
+            var ctrl2Blocked = false;
+            var ctrlFBlocked = false;
+            var stillDraggingAfterShortcuts = false;
+
+            fixture.RunCustomPointerSession(session =>
+            {
+                var cardC = FindCard(fixture.Main, idC);
+                var start = ElementCenterInRoot(fixture.Main, cardC);
+                var topSlot = TopSlotPoint(fixture.Main, idA);
+                session.MoveHover(start);
+                session.PressLeft(start);
+                session.DragTo(topSlot);
+
+                scopeUnsafeDuringDrag = !fixture.Main.MainShortcutScopeIsSafe;
+
+                var zHandled = WindowValidationInput.RaisePreviewKey(fixture.Main, Key.Z, ModifierKeys.Control);
+                fixture.Settle();
+                ctrlZBlocked = !zHandled &&
+                    fixture.Workspace.UndoOffer is { Surface: WorkspaceUndoSurface.Main } &&
+                    !fixture.Workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == idDeleted);
+
+                var tab2Handled = WindowValidationInput.RaisePreviewKey(fixture.Main, Key.D2, ModifierKeys.Control);
+                fixture.Settle();
+                ctrl2Blocked = !tab2Handled &&
+                    fixture.Main.CountdownWorkspace.Visibility == Visibility.Visible &&
+                    fixture.Main.NotesWorkspace.Visibility != Visibility.Visible;
+
+                var filterHandled = WindowValidationInput.RaisePreviewKey(fixture.Main, Key.F, ModifierKeys.Control);
+                fixture.Settle();
+                ctrlFBlocked = !filterHandled && !fixture.Main.FilterPopup.IsOpen;
+
+                stillDraggingAfterShortcuts = HasDragAdorner(fixture.Main);
+
+                _ = WindowValidationInput.RaisePreviewKey(fixture.Main, Key.Escape);
+                fixture.Settle();
+                session.ReleaseLeft(topSlot);
+            });
+
+            Check(
+                failures,
+                "拖拽激活期间必须阻断 Ctrl+Z / Ctrl+2 / Ctrl+F 全局快捷键且不触发撤销、切页、弹层或写盘",
+                scopeUnsafeDuringDrag &&
+                ctrlZBlocked &&
+                ctrl2Blocked &&
+                ctrlFBlocked &&
+                stillDraggingAfterShortcuts &&
+                fixture.Files.CommitCount == commitsBeforeDrag &&
+                fixture.Workspace.Snapshot.Settings.CountdownOrderMode == CountdownOrderMode.ByDeadline &&
+                VisibleActiveIds(fixture.Main, fixture.Workspace).SequenceEqual([idA, idB, idC]),
+                $"scopeUnsafe={scopeUnsafeDuringDrag}, ctrlZ={ctrlZBlocked}, ctrl2={ctrl2Blocked}, ctrlF={ctrlFBlocked}, stillDragging={stillDraggingAfterShortcuts}, commitsDelta={fixture.Files.CommitCount - commitsBeforeDrag}");
+        }
+
+        // b) 拖拽激活期间发生外部/后台工作区倒计时结构变化 -> 立即取消拖拽，随后松手不得以过期拖拽卡片覆盖最新工作区提交。
+        using (var fixture = ScenarioFixture.Create(FixtureUtc))
+        {
+            var idA = fixture.AddCountdown("外部变更甲", FixtureUtc.AddDays(1));
+            var idB = fixture.AddCountdown("外部变更乙", FixtureUtc.AddDays(3));
+            var idC = fixture.AddCountdown("外部变更丙", FixtureUtc.AddDays(6));
+            fixture.Settle();
+
+            var canceledOnExternalMutation = false;
+            var opacityRestoredOnExternalMutation = false;
+            var commitsAfterExternalBeforeRelease = 0;
+            string? externalId = null;
+
+            fixture.RunCustomPointerSession(session =>
+            {
+                var cardC = FindCard(fixture.Main, idC);
+                var start = ElementCenterInRoot(fixture.Main, cardC);
+                var topSlot = TopSlotPoint(fixture.Main, idA);
+                session.MoveHover(start);
+                session.PressLeft(start);
+                session.DragTo(topSlot);
+
+                // 外部工作区提交一条新倒计时并写入自定义顺序，触发 RefreshAll 结构变化保护。
+                externalId = fixture.AddCountdown("外部插入丁", FixtureUtc.AddDays(2));
+                fixture.Settle();
+
+                canceledOnExternalMutation = !HasDragAdorner(fixture.Main);
+                opacityRestoredOnExternalMutation = Math.Abs(cardC.Opacity - 1.0) < 0.01;
+                commitsAfterExternalBeforeRelease = fixture.Files.CommitCount;
+
+                // 松手时拖拽已被取消，绝不可覆盖外部提交。
+                session.ReleaseLeft(topSlot);
+            });
+
+            Check(
+                failures,
+                "拖拽期间发生外部工作区结构变化必须立即取消拖拽，且后续松手不得产生过期覆盖提交",
+                externalId is not null &&
+                canceledOnExternalMutation &&
+                opacityRestoredOnExternalMutation &&
+                fixture.Files.CommitCount == commitsAfterExternalBeforeRelease &&
+                fixture.Workspace.Snapshot.Settings.CountdownOrderMode == CountdownOrderMode.ByDeadline &&
+                VisibleActiveIds(fixture.Main, fixture.Workspace).SequenceEqual([idA, externalId, idB, idC]),
+                $"canceled={canceledOnExternalMutation}, opacity={opacityRestoredOnExternalMutation}, commitsAfterRelease={fixture.Files.CommitCount - commitsAfterExternalBeforeRelease}, mode={fixture.Workspace.Snapshot.Settings.CountdownOrderMode}, order=[{string.Join(',', VisibleActiveIds(fixture.Main, fixture.Workspace))}]");
+        }
+    }
+
+    private static void VerifyReminderSourceRevealPreservesCustomOrderHeroAndPartition(List<string> failures)
+    {
+        using var fixture = ScenarioFixture.Create(FixtureUtc);
+        // 故意先创建已到期倒计时，使其位于底层存储数组索引 0，验证来源揭示绝不退化为未排序存储数组。
+        var idExpiredEarlier = fixture.AddCountdown("早建已到期", FixtureUtc.AddDays(-2));
+        var idA = fixture.AddCountdown("揭示甲", FixtureUtc.AddDays(1));
+        var idB = fixture.AddCountdown("揭示乙", FixtureUtc.AddDays(3));
+        var idC = fixture.AddCountdown("揭示丙", FixtureUtc.AddDays(6));
+        fixture.Settle();
+
+        Apply(
+            fixture.Workspace,
+            new ReorderCountdownsChange([idC, idA, idB]),
+            fixture.Main.Dispatcher);
+        fixture.Settle();
+
+        var revealed = fixture.Main.OpenReminderSource(ReminderSourceKind.Countdown, idB);
+        fixture.Settle();
+
+        var allIds = VisibleAllIds(fixture.Main);
+        var activeIds = VisibleActiveIds(fixture.Main, fixture.Workspace);
+        var heroCard = FindCard(fixture.Main, idC);
+        var demotedCard = FindCard(fixture.Main, idA);
+        var expiredCard = FindCard(fixture.Main, idExpiredEarlier);
+        var heroHasCustomBadge = VisualDescendants<TextBlock>(heroCard)
+            .Any(block => string.Equals(block.Text, "优先关注", StringComparison.Ordinal));
+        var expiredHasHeroBadge = VisualDescendants<TextBlock>(expiredCard)
+            .Any(block => block.Text is "优先关注" or "最近期待");
+
+        Check(
+            failures,
+            "提醒中心来源揭示必须在底层含更早创建的已到期项时仍严格保持自定义顺序、主角卡归属与未到期优先于已到期硬分区",
+            revealed &&
+            activeIds.SequenceEqual([idC, idA, idB]) &&
+            allIds.SequenceEqual([idC, idA, idB, idExpiredEarlier]) &&
+            Math.Abs(heroCard.MinHeight - 158) <= 0.5 &&
+            Math.Abs(demotedCard.MinHeight - 100) <= 0.5 &&
+            heroHasCustomBadge &&
+            !expiredHasHeroBadge,
+            $"revealed={revealed}, all=[{string.Join(',', allIds)}], heroMinH={heroCard.MinHeight}, demotedMinH={demotedCard.MinHeight}, heroBadge={heroHasCustomBadge}, expiredBadge={expiredHasHeroBadge}");
     }
 
     private static void VerifyGuardsHighContrastAndReducedMotion(ApplicationTheme theme, List<string> failures)

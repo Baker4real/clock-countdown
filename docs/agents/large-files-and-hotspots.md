@@ -27,7 +27,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown/ReminderRulesEditorWindow.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class\s+|\S+\s+\w+\s*\()' src/MinminCountdown/ReminderRulesEditorWindow.cs` |
 | `src/MinminCountdown/FloatingWindow.Notes.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.Notes.cs` |
 | `src/MinminCountdown/MotionBehavior.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?class\s+|^\s*(public|internal)\s+' src/MinminCountdown/MotionBehavior.cs` |
-| `src/MinminCountdown.WindowVerification/Program.cs` | `rg -n '^\s*(internal|private)\s+static\s+|FactRegistration|ExecuteFact|^\s*RunFact\(' src/MinminCountdown.WindowVerification/Program.cs`（含 `--fact-shard` 分片桶分配与全量 81 项事实注册） |
+| `src/MinminCountdown.WindowVerification/Program.cs` | `rg -n '^\s*(internal|private)\s+static\s+|FactRegistration|ExecuteFact|^\s*RunFact\(' src/MinminCountdown.WindowVerification/Program.cs`（含 `--fact-shard` 分片桶分配与全量 84 项事实注册） |
 | `src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` | `rg -n '^\s*(private|internal)\s+.*\b(Probe|Run|Observe|Validate)' src/MinminCountdown.WindowVerification/WindowValidationScenarios.cs` |
 | `src/MinminCountdown.WindowVerification/ValidationExercises.*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationExercises*.cs'` |
 | `src/MinminCountdown.WindowVerification/ReminderCenterCreamPolishAndRightAxisScenario*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ReminderCenterCreamPolishAndRightAxisScenario*.cs'` |

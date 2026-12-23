@@ -3521,7 +3521,7 @@ exit 23
         }
     }
 
-    # #273/#274/...：独立窗口验证 81 项事实按 4 路 LPT 分片并发运行在 4 个专属隔离桌面（MinminSuiteIso-CSharp-S0..S3），
+    # #273/#274/...：独立窗口验证 84 项事实按 4 路 LPT 分片并发运行在 4 个专属隔离桌面（MinminSuiteIso-CSharp-S0..S3），
     # 同时在独立隔离桌面（MinminSuiteIso-CSharp-Val）并发运行 --validate-only；主桌面同时推进直接启动、迁移与交互测试，
     # 全部断言覆盖率 100% 不变。
     $windowVerificationFacts = [ordered]@{
@@ -3608,6 +3608,7 @@ exit 23
         ColorEmojiRenderingAcrossInputsAndDisplays = 'DirectWrite/Direct2D 彩色字体管线把 🌸/🎉/❤️/⭐/👨‍👩‍👧‍👦/1️⃣/🖤/♠️/✈️ 等彩色非文字字符按原色渲染，同时保持 ♡/✓/✕/→/普通中文与 U+FE0E 文本变体单色及零 Emoji 快路径；真实管理窗 TextBox（含 🌸hua、选区与高对比）、渐变倒计时标题、便签正文、标签芯片、悬浮窗与确认框均实测彩色像素，截断省略号隐藏溢出 Emoji 且保留完整可访问名'
         CountdownPointerDragReorder = '管理窗口未到期倒计时支持整卡任意非按钮区域指针拖拽排序（含主角卡与边缘自动滚动）、已到期不可拖且边界夹紧、取消与零位移不写盘、拖拽期每秒刷新不打断及到期/保存失败安全回退，并在筛选/提醒来源/内联编辑/少于两条时禁用且适配系统对比度与减弱动画（#413）'
         CountdownKeyboardBadgeAndReset = '管理窗口未到期倒计时支持行内焦点 Alt+↑/↓/Home 键盘调序（抑制长按连发、边界静默无写盘、重建后焦点留在原触发按钮并礼貌播报新位次、拖拽或筛选/提醒来源/内联编辑/少于两条时禁用）、主角卡「最近期待」与「优先关注」徽章切换（含 864/720 DIP 30 字长标题零裁切不侵入剩余列）、命令栏「恢复时间排序」条件显隐与 10 秒撤销（含悬停/聚焦暂停计时、自定义序下删除再撤销还原位次及写盘失败原子保留）及系统对比度与减弱动画往返（#414）'
+        CountdownCrossWindowSyncAndRestart = '管理窗口与悬浮窗实时同步倒计时排序（指针拖拽、键盘 Alt+↑/↓/Home、自定义序删除与10秒撤销、恢复时间排序与10秒撤销）；工作日无筛选下「距离下班」与「下班啦」系统卡保持首位而自定义个人倒计时紧随其后，休息日/节假日/日历未就绪/筛选态下自定义首项自动升为主项；悬浮窗无卡片拖拽手势且整窗拖动与工作区夹取正常；跨重启保留自定义顺序、恢复按钮与「优先关注」徽章，且同计划时刻倒计时在提醒中心触发与渲染顺序不变（#415）'
     }
     $windowVerificationProgressPath = Join-Path $PSScriptRoot 'logs\window-verification-progress.log'
     [void] [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($windowVerificationProgressPath))
@@ -3634,7 +3635,7 @@ exit 23
 
     # 先并发运行 2-way 门禁（含 Batch B 主窗参考帧）+ 4-way 尾段 ApplicationValidationRun：
     # 1) 门禁期（仅 2 路 WPF 活跃、零 GPU 争抢）主进程以单路零 WPF 无头 CLI 消化 FixtureRoundTrip / SettingsEquivalenceCli / SettingsMigrationCli 无头段，
-    # 三波错峰低争核排程（全 81 项事实 100% 不变）：
+    # 三波错峰低争核排程（全 84 项事实 100% 不变）：
     # 1) 阶段 1（t=0..gate≈44s）：仅 ApplicationValidation 2-way 跑满弹层/主窗参考帧门禁，CSharp 主线程与 Core 零 CPU 让行；
     # 4 分片四波错峰排程（守住 85% CPU + 100% GPU 满载下全部 100/160/200/300ms 动效与弹层门禁）：
     # 1) 早发波（t≈44s）：ApplicationValidation 跨过弹层预门闸后同步唤醒 Core 与唯一纯睡眠 Shard 0；
@@ -6678,7 +6679,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     . $runSettingsMigrationCli
     Pump-CSharpBackgroundWpfPool
 
-    # 收拢 4 路并发 WindowVerification 分片，先将池中剩余分片全部排空，再还原 81 项完整注册事实与合并进度日志。
+    # 收拢 4 路并发 WindowVerification 分片，先将池中剩余分片全部排空，再还原 84 项完整注册事实与合并进度日志。
     while ($windowShardEarly0Specs.Count -gt 0 -or $windowShardPhase2Specs.Count -gt 0 -or $windowShardPhase3Specs.Count -gt 0 -or @($activeBackgroundWpf | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         Pump-CSharpBackgroundWpfPool
         Start-Sleep -Milliseconds 150

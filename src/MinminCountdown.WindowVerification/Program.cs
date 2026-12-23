@@ -1226,6 +1226,10 @@ internal static class Program
                 CountdownKeyboardBadgeAndResetScenario.FactName,
                 CountdownKeyboardBadgeAndResetScenario.FactMeaning,
                 () => CountdownKeyboardBadgeAndResetScenario.Run(theme), 6000);
+            Register(
+                CountdownCrossWindowSyncAndRestartScenario.FactName,
+                CountdownCrossWindowSyncAndRestartScenario.FactMeaning,
+                () => CountdownCrossWindowSyncAndRestartScenario.Run(theme), 7000);
 
             var selected = factFilter is not null
                 ? registered.Where(entry => string.Equals(entry.Name, factFilter, StringComparison.Ordinal)).ToList()

@@ -104,6 +104,8 @@ Assert-Guard (-not (Test-SuiteDesktopLeakWindow -ProcessId 200 -ProcessName 'not
 Assert-Guard (-not (Test-SuiteDesktopLeakWindow -ProcessId 300 -ProcessName 'devenv' -ClassName 'HwndWrapper[devenv.exe;;1]' -Title 'Microsoft Visual Studio' -Visible:$true -SuiteProcessIds @(42))) '其他 WPF 应用不是泄漏'
 Assert-Guard (Test-SuiteDesktopLeakWindow -ProcessId 400 -ProcessName 'minmin-countdown-slice' -ClassName 'Chrome_WidgetWin_1' -Title '' -Visible:$true -SuiteProcessIds @()) 'Tauri 切片无标题可见窗是泄漏'
 Assert-Guard (-not (Test-SuiteDesktopLeakWindow -ProcessId 400 -ProcessName 'minmin-countdown-slice' -ClassName 'Chrome_WidgetWin_1' -Title '' -Visible:$false -SuiteProcessIds @())) 'Tauri 切片不可见窗不是泄漏'
+Assert-Guard (-not (Test-SuiteDesktopLeakWindow -ProcessId 67316 -ProcessName 'Antigravity' -ClassName 'Chrome_WidgetWin_1' -Title '实现提醒事项拖拽排序 - 敏敏子倒计时 - Antigravity' -Visible:$true -SuiteProcessIds @(42))) '非套件 Antigravity IDE 宿主窗含项目标题不是泄漏'
+Assert-Guard (Test-SuiteDesktopLeakWindow -ProcessId 67316 -ProcessName 'Antigravity' -ClassName 'Chrome_WidgetWin_1' -Title '实现提醒事项拖拽排序 - 敏敏子倒计时 - Antigravity' -Visible:$true -SuiteProcessIds @(67316)) '处于套件 PID 集合内的同名窗仍是泄漏'
 
 # --- 源码合同：启动器 / watcher / 内层脚本 / 收口 runner / 生产进程清理 ---
 $launcherSource = Get-Content -LiteralPath $launcherPath -Raw -Encoding UTF8

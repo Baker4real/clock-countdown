@@ -145,10 +145,13 @@ function Test-SuiteDesktopLeakWindow {
         return $false
     }
 
-    $titleHit = $Title -match '敏敏子'
     $processHit = $ProcessName -in @('MinminCountdown', 'minmin-countdown-slice')
     $pidHit = @($SuiteProcessIds) -contains $ProcessId
     $classHit = $ClassName -match 'MinminCountdown'
+    $isNonSuiteHostIdeWindow = (-not $pidHit) -and
+        ($ProcessName -ieq 'Antigravity') -and
+        ($ClassName -ieq 'Chrome_WidgetWin_1')
+    $titleHit = (-not $isNonSuiteHostIdeWindow) -and ($Title -match '敏敏子')
     return [bool] ($titleHit -or $processHit -or $pidHit -or $classHit)
 }
 

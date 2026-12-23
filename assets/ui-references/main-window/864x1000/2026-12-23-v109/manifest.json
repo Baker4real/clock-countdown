@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-12-22-v108",
+  "baselineVersion": "2026-12-23-v109",
   "captureKind": "actual-wpf-main-window",
   "canvas": {
     "width": 864,
@@ -17,7 +17,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84",
+    "aggregateSha256": "AE02CB4A95471172256EE2670F8335FC07D49FBA31480D50E8A6EF05FB8A418B",
     "files": [
       {
         "path": "assets/floating-plush/dusk-bay.png",
@@ -48,16 +48,20 @@
         "sha256": "7DBE0C9FC72D805E7447C01542B5572ED9BD9E1806E0CFE26D4D74C7FB602641"
       },
       {
+        "path": "src/MinminCountdown.Core/CountdownOrdering.cs",
+        "sha256": "6E5F19244F5D47A06C1DC3095C7FF3A9A9BC9D401397D47E98EA310A1033CAAF"
+      },
+      {
         "path": "src/MinminCountdown.Core/DateDisplay.cs",
         "sha256": "3BC5FE54FB160068D9335271BC1202EE4A9700E9128242D3F35AE44C7957E820"
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
-        "sha256": "82A4CA7984067B5DD78922190775ECBC064CE44AF3DDE64CF78A692F3C098CAE"
+        "sha256": "0026BC4244777CCAAAC13651D92C12EDB72F75A4F7EE2E3685F15CD51D460364"
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.cs",
-        "sha256": "B8AC4E97CA36BD91EEFA901A5E512D1F8649BFA5D95205110D74C153A348B1C3"
+        "sha256": "393589957DAEDCF24835BBF9CB9FC9D7D37181D243207EEC97F903E416267FBD"
       },
       {
         "path": "src/MinminCountdown.Core/DomainLogic.cs",
@@ -69,11 +73,11 @@
       },
       {
         "path": "src/MinminCountdown.Core/SettingsContract.cs",
-        "sha256": "2CB0870BD0A9D8CF55621CE181C94B64A8267926DA2A49090D326BD41DAF5779"
+        "sha256": "2F44CEF478E3A14E0FF56FC5832F877FFB470362C0779EE39C35814660EB1559"
       },
       {
         "path": "src/MinminCountdown.Core/SettingsModels.cs",
-        "sha256": "8DAEEF60AEE1E67E744452043155F110DDE1E6947A2EED7F004F5F2AA63B9B28"
+        "sha256": "59A97320A74F31B2771AE2FA6FCD42BFD477B9919E8BEB188E8A43A8A53D5282"
       },
       {
         "path": "src/MinminCountdown/App.xaml",
@@ -93,11 +97,11 @@
       },
       {
         "path": "src/MinminCountdown/MainWindow.xaml",
-        "sha256": "8FFD0ED2AB7B85C28DA910658D4FD9A69BDDBCB7DDC7FE8B88DFCFFED8158F1C"
+        "sha256": "FA337E3367289EBBEF3E9BD4D235F591A7C918A63B5B5DBA6688398D83889EC4"
       },
       {
         "path": "src/MinminCountdown/MainWindow.xaml.cs",
-        "sha256": "2CE713F24B7DE4691A8F874AFA5C768781F7B0ACC91B32C72E63AEF683C69E9C"
+        "sha256": "C8A5009C1E66BF9345EF33C46831B473E5D528FB907A52D383CFD206C3250B94"
       },
       {
         "path": "src/MinminCountdown/MainCountdownBlockRenderer.cs",
@@ -143,7 +147,7 @@
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "0BF14F649FD8F3E6453CD35D4FD5A7FBD5C89716CB7B201CB79EEF0D104F82B3",
+    "sha256": "94A251FA87314280758FBD5DA4C2F9610ED9351A8E3BA9DAABDB012273BBD76F",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -159,19 +163,19 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Empty",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-countdowns-empty.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-countdowns-empty.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "5BE752CC4C64635C7A4D360F97D16F863D710509B887EA173F9F0B13451BDC77",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "C06E5103A75A468A5876D2D2D265175DEF8D756026577D6D055F6B90A76F23DB",
+        "sha256": "464BA53F62FB01B93A939C7FF39C34A0A0512519F18802FFE9EA344E20E2CF5C",
         "theme": "Day",
         "workspace": "Countdowns",
         "state": "Empty",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "937224AFDE91AE2139C26FB02458C2EF5CD1040F068B751E301DAB8561B34521",
+        "settingsSha256": "2EBACA58EF1FEDDC5BBF46DE24C273B4A18B17606DE80295468A88E578BF5CED",
         "countdownCount": 0,
         "noteCount": 0,
         "activeNoteCount": 0,
@@ -204,19 +208,19 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Representative",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-countdowns-representative.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-countdowns-representative.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "E9F62A2F05DD681C951F747DC737CD9EC9E0F31D60EAA9A73CE12AD740D80BFC",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "0977D897956D2AEC9E1D43EA418FC76B67A10C736176FB353A438B74D130772F",
+        "sha256": "A451624CB4A9418D125AA0DBC0F32184F5D5DF56CE6EFB0256D4C0A0FD25BE64",
         "theme": "Day",
         "workspace": "Countdowns",
         "state": "Representative",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "71BFF3BF7E8A7713A9C473935CFF0A4539B8169EB85247D0400D285BD9975960",
+        "settingsSha256": "0D11E1DD143FF0BB726C53D2105370C9B4D452474E125CD3B86D0F05B95AD82E",
         "countdownCount": 3,
         "noteCount": 3,
         "activeNoteCount": 3,
@@ -249,19 +253,19 @@
       "theme": "Day",
       "workspace": "Countdowns",
       "state": "Stress",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-countdowns-stress.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-countdowns-stress.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "640501FA00681A7F110CE2013D7F281D45F4B5057AA1AC1324F288CE201DC74A",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "4B1FD68D569D44B0552851A78760559D18ACAEAFAD98B2DF94716ABFDCAD55D9",
+        "sha256": "B8A1DAEE1B9AA8BA3B6E83DBCB007511D002E43C927F3215D0BCC75E106284FE",
         "theme": "Day",
         "workspace": "Countdowns",
         "state": "Stress",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "A2F31CCC0CB71E8A21366B5277204E160CBF22DEAF5EE7F019D94A7DA6E254DF",
+        "settingsSha256": "C6497356BAF1223A9658B4E686EB7D0CDA10B595F6213A0F4A579DB0A7F44475",
         "countdownCount": 9,
         "noteCount": 8,
         "activeNoteCount": 4,
@@ -294,19 +298,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Empty",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-empty.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-empty.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "9B00B6A67B67C3FEF5A778D8BEF5AE1D47DDA4D3F86CF826CFEAA44D01D110D6",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "1112E894381C16494AB340056D47ED615DF736F955D6D82C78B250F945F2E6E7",
+        "sha256": "C4C4F8C654EB099A132A396550622E5DC9384F1C76A4182A008661795716E387",
         "theme": "Day",
         "workspace": "Notes",
         "state": "Empty",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "937224AFDE91AE2139C26FB02458C2EF5CD1040F068B751E301DAB8561B34521",
+        "settingsSha256": "2EBACA58EF1FEDDC5BBF46DE24C273B4A18B17606DE80295468A88E578BF5CED",
         "countdownCount": 0,
         "noteCount": 0,
         "activeNoteCount": 0,
@@ -339,19 +343,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Representative",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-representative.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-representative.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "2B97CE461910A07DE203927BC981AE41C5F6F91081EA24D5980A619A5F655A03",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "F447D5D695A4047119EB295789C8E8386225C9E7C76C3FECFF941E614C79284A",
+        "sha256": "03D1567FFF107DF598C4102F1DDE4053515227AA46EDFB791C980B3B6B4FF6D4",
         "theme": "Day",
         "workspace": "Notes",
         "state": "Representative",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "71BFF3BF7E8A7713A9C473935CFF0A4539B8169EB85247D0400D285BD9975960",
+        "settingsSha256": "0D11E1DD143FF0BB726C53D2105370C9B4D452474E125CD3B86D0F05B95AD82E",
         "countdownCount": 3,
         "noteCount": 3,
         "activeNoteCount": 3,
@@ -384,19 +388,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Stress",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-stress.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-stress.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "29E6EF479C0AB9F6AEA1A46D8E1C0EBC6D8EBEE89FBEE51C36BE76CFB12B1FB4",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "5C0E665178F0F03653A775B7D5B42DAFCE0EC09911E4058E13835882B5481CE5",
+        "sha256": "07BEBED2D6DE7A3CC14CF90D1CEB2AA123BD17FC1EA2D66B0E9E9C26EA98E2FC",
         "theme": "Day",
         "workspace": "Notes",
         "state": "Stress",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "A2F31CCC0CB71E8A21366B5277204E160CBF22DEAF5EE7F019D94A7DA6E254DF",
+        "settingsSha256": "C6497356BAF1223A9658B4E686EB7D0CDA10B595F6213A0F4A579DB0A7F44475",
         "countdownCount": 9,
         "noteCount": 8,
         "activeNoteCount": 4,
@@ -429,19 +433,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Edit",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-edit.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-edit.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "CE7FB13A1D3BBED53142403A81BD43F214044EF5E99549C39721CF423981CD6A",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "75922BACD2DA68B4A1EA65CE3320F376122C70AF5D7289B4A0D0DED1D3A8B656",
+        "sha256": "628F2A5D6264BF0A31CCC1C93DD3C784969D3E210472E6DC9D37FA6C711A065A",
         "theme": "Day",
         "workspace": "Notes",
         "state": "Edit",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "71BFF3BF7E8A7713A9C473935CFF0A4539B8169EB85247D0400D285BD9975960",
+        "settingsSha256": "0D11E1DD143FF0BB726C53D2105370C9B4D452474E125CD3B86D0F05B95AD82E",
         "countdownCount": 3,
         "noteCount": 3,
         "activeNoteCount": 3,
@@ -474,19 +478,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "FilterOpen",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-filter-open.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-filter-open.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "FDE69E38A1582A6EADBA87A281B9D792723C200CB94156DB9D44A983577D5143",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "E1BDD0C3849A982FC26C1A74073975690886F2E447A52584256FC68F197FC10D",
+        "sha256": "A0DF88A0D9F97FEF560BC60D65B7FF33CAA571063798EE85CAEDFD02AB0AB971",
         "theme": "Day",
         "workspace": "Notes",
         "state": "FilterOpen",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "71BFF3BF7E8A7713A9C473935CFF0A4539B8169EB85247D0400D285BD9975960",
+        "settingsSha256": "0D11E1DD143FF0BB726C53D2105370C9B4D452474E125CD3B86D0F05B95AD82E",
         "countdownCount": 3,
         "noteCount": 3,
         "activeNoteCount": 3,
@@ -519,19 +523,19 @@
       "theme": "Day",
       "workspace": "Notes",
       "state": "Selected",
-      "path": "assets/ui-references/main-window/864x1000/2026-12-22-v108/main-day-notes-selected.png",
+      "path": "assets/ui-references/main-window/864x1000/2026-12-23-v109/main-day-notes-selected.png",
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
       "pngSha256": "D73B1E2EF1CBE9BF40EC19356B0F6249FE606BF7937C4F933FA018E547BE5AE2",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
-        "sha256": "83E9A564D4D543DEECB64FB19698A8DEC77B6FC51E77D9654E0BD1AE820B312A",
+        "sha256": "D1476811FB53AB3C4B2003EDC6A6D19778B971322C3BFD99F8F72AF99A7B2CB5",
         "theme": "Day",
         "workspace": "Notes",
         "state": "Selected",
         "beijingTime": "2032-05-18T10:15:30+08:00",
-        "settingsSha256": "71BFF3BF7E8A7713A9C473935CFF0A4539B8169EB85247D0400D285BD9975960",
+        "settingsSha256": "0D11E1DD143FF0BB726C53D2105370C9B4D452474E125CD3B86D0F05B95AD82E",
         "countdownCount": 3,
         "noteCount": 3,
         "activeNoteCount": 3,

@@ -13,18 +13,18 @@
   "run_artifact_surface_manifest_sha256": "D8E9FB915A0742D5490BCD2D38EDA713BA53235C9ACBF91BA875C0F091E38BC2",
   "current_source_bindings": {
     "main-window": {
-      "manifest": "assets/ui-references/main-window/864x1000/2026-12-22-v108/manifest.json",
-      "manifest_sha256": "92B0A47055051E914568233AEC743AA44327121CCA4EA2153F5F9DC7D6502A4B",
-      "aggregate_sha256": "28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84"
+      "manifest": "assets/ui-references/main-window/864x1000/2026-12-23-v109/manifest.json",
+      "manifest_sha256": "DE1628B901DF802E7A857C8F8C22F0BDA1D350A987140330C1E605FAAB4A06CF",
+      "aggregate_sha256": "AE02CB4A95471172256EE2670F8335FC07D49FBA31480D50E8A6EF05FB8A418B"
     },
     "floating-window": {
-      "manifest": "assets/ui-references/floating-window/520x390/2026-12-22-v108/manifest.json",
-      "manifest_sha256": "2A93CD39406B8A4A935611058D8DEE1011BA77F793419AAFB2D1B50F278E5349",
-      "aggregate_sha256": "9ADFD5C4D669A11E2C159B1D738500D57DB3DF12B2D13D8119AC39EC09CD14E2"
+      "manifest": "assets/ui-references/floating-window/520x390/2026-12-23-v109/manifest.json",
+      "manifest_sha256": "9D9702A2A4D0EC69C8362AD3EFB54383540A7BE23429E524A3937BDE12336389",
+      "aggregate_sha256": "4A53A658495D83F8A929B2B13A958A059ABEE47CAA245C65D96EBA50D3F3275C"
     }
   },
-  "current_baseline_version": "2026-12-22-v108",
-  "source_scope_note": "baseline_version、build/baseline run、candidate_dll_sha256 与六张复制图均保留 v86 捕获身份；current_source_bindings 按发布证据合同跟随现役 2026-12-22-v108，历史 v86 manifest 继续由 HEAD 45f6ddc5bfa48a42c6e1f54e320542fc992ee25e 保存。",
+  "current_baseline_version": "2026-12-23-v109",
+  "source_scope_note": "baseline_version、build/baseline run、candidate_dll_sha256 与六张复制图均保留 v86 捕获身份；current_source_bindings 按发布证据合同跟随现役 2026-12-23-v109，历史 v86 manifest 继续由 HEAD 45f6ddc5bfa48a42c6e1f54e320542fc992ee25e 保存。",
   "required_count": 6,
   "copied_and_verified": 6,
   "entries": [

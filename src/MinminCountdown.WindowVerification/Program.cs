@@ -313,6 +313,26 @@ internal static class Program
         bool SleepHeavy = false,
         bool TimingSensitive = false);
 
+    private static string? ParseFactFilterArgument(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!string.Equals(args[i], "--fact", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+            {
+                throw new ArgumentException("--fact 需要指定独立验证事实名称。");
+            }
+
+            return args[i + 1].Trim();
+        }
+
+        return null;
+    }
+
     private static (int Index, int Total) ParseShardArguments(string[] args)
     {
         for (var i = 0; i < args.Length; i++)
@@ -702,12 +722,14 @@ internal static class Program
             return ValidationReport.RunStandaloneBatchCCli(args[1]);
         }
 
-        if (!args.Any(a => string.Equals(a, "--fact-shard", StringComparison.Ordinal)) &&
+        if (!args.Any(a => string.Equals(a, "--fact-shard", StringComparison.Ordinal) ||
+                           string.Equals(a, "--fact", StringComparison.Ordinal)) &&
             ValidationEntryPoint.IsRequested(args))
         {
             return ValidationEntryPoint.Run(args);
         }
 
+        var factFilter = ParseFactFilterArgument(args);
         var (shardIndex, shardTotal) = ParseShardArguments(args);
         ApplicationValidation.PrepareRuntime();
         var facts = new Dictionary<string, bool>();
@@ -1196,8 +1218,18 @@ internal static class Program
                 ColorEmojiRenderingScenario.FactName,
                 ColorEmojiRenderingScenario.FactMeaning,
                 () => ColorEmojiRenderingScenario.Run(theme), 4000);
+            Register(
+                CountdownPointerDragReorderScenario.FactName,
+                CountdownPointerDragReorderScenario.FactMeaning,
+                () => CountdownPointerDragReorderScenario.Run(theme), 6000);
 
-            var selected = SelectShardFacts(registered, shardIndex, shardTotal);
+            var selected = factFilter is not null
+                ? registered.Where(entry => string.Equals(entry.Name, factFilter, StringComparison.Ordinal)).ToList()
+                : SelectShardFacts(registered, shardIndex, shardTotal);
+            if (factFilter is not null && selected.Count == 0)
+            {
+                failures.Add($"未找到指定独立验证事实：{factFilter}");
+            }
             foreach (var entry in selected)
             {
                 facts[entry.Name] = false;

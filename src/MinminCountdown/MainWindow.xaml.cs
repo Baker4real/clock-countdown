@@ -426,6 +426,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string _newTagErrorMessage = string.Empty;
     private string? _lastSyncedFilterNoteSearch;
     private NoteCompletionExit? _noteCompletionExit;
+    private readonly CountdownDragReorderController _countdownDragController;
+    private bool _pendingCountdownRebuildAfterDrag;
 
     internal bool CountdownRowsWereRebuiltForValidation { get; private set; }
     internal long CountdownRowRebuildGenerationForValidation { get; private set; }
@@ -545,6 +547,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ConfigureControls();
         _ = new ScrollContextHint(CountdownListRegion, presenter => ScrollContextHint.RowSpan(presenter, CountdownRows));
         _ = new ScrollContextHint(NotesListRegion, NoteListContentSpan);
+        _countdownDragController = new CountdownDragReorderController(
+            this,
+            CountdownListRegion,
+            CountdownRows,
+            CanStartCountdownDragReorder,
+            CommitCountdownDragReorder,
+            OnCountdownDragReorderEnded);
         WireEvents();
         SizeChanged += (_, _) => UpdateCountdownListHeight();
         DpiChanged += (_, _) => UpdateCountdownListHeight();
@@ -861,6 +870,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         bool preserveReminderSourceReveal = false)
     {
         var workspaceChanged = _workspace != workspace;
+        if (workspaceChanged)
+        {
+            _countdownDragController.CancelDrag();
+            _countdownDragController.ClearDropSettleAnimation();
+        }
         if (workspaceChanged && !preserveReminderSourceReveal)
         {
             ClearReminderSourceReveal();
@@ -1244,6 +1258,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _openingReminderSource = true;
         try
         {
+            _countdownDragController.CancelDrag();
             _reminderSourceNoteId = null;
             _reminderSourceNoteWasCompleted = false;
             _reminderSourceCountdownId = countdown.Id;
@@ -1861,6 +1876,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             _noteSearchDebounceTimer.Stop();
             CancelStatusSuccess();
+            _countdownDragController.Dispose();
             _desktopWorkspace.StateChanged -= OnWorkspaceStateChanged;
             ApplicationTheme.PaletteChanged -= OnPaletteChanged;
             _desktopWorkspace.UndoChanged -= OnMainUndoChanged;
@@ -2174,6 +2190,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         _needsRefresh = false;
         var snapshot = _desktopWorkspace.Snapshot;
+        if (_countdownDragController.IsDragging && snapshot.HasFilterConstraints)
+        {
+            _countdownDragController.CancelDrag();
+        }
         if (!_openingReminderSource && !AreFiltersEqual(snapshot.Filter, _lastRenderedFilter))
         {
             ClearReminderSourceReveal();
@@ -2229,6 +2249,130 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         UpdateFilterSummary();
     }
 
+    internal bool CanReorderCountdowns(DesktopWorkspaceSnapshot snapshot, DateTimeOffset effectiveNowUtc)
+    {
+        if (_workspace != WorkspaceKind.Countdowns ||
+            !MainShortcutScopeIsSafe ||
+            _savingCountdown ||
+            _committingDelete ||
+            snapshot.HasFilterConstraints ||
+            _reminderSourceCountdownId is not null ||
+            _editingCountdownId is not null)
+        {
+            return false;
+        }
+
+        var activeCount = 0;
+        foreach (var record in snapshot.VisibleCountdowns)
+        {
+            if (record.TargetUtc > effectiveNowUtc && ++activeCount >= 2)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool CanStartCountdownDragReorder()
+    {
+        var snapshot = _desktopWorkspace.Snapshot;
+        return CanReorderCountdowns(snapshot, snapshot.UtcNow);
+    }
+
+    private bool CommitCountdownDragReorder(string draggedId, IReadOnlyList<string> proposedOrderedActiveIds)
+    {
+        var snapshot = _desktopWorkspace.Snapshot;
+        var nowUtc = snapshot.UtcNow;
+        var draggedRecord = snapshot.Settings.Countdowns.FirstOrDefault(record =>
+            string.Equals(record.Id, draggedId, StringComparison.OrdinalIgnoreCase));
+        if (draggedRecord is null || draggedRecord.TargetUtc <= nowUtc)
+        {
+            // 被拖倒计时在松手前已自然到期或移除：中止重排并立即刷新列表将其落回已到期区。
+            _pendingCountdownRebuildAfterDrag = false;
+            RenderCountdowns(nowUtc);
+            RenderStatusFilterSummary();
+            return false;
+        }
+
+        if (!CanReorderCountdowns(snapshot, nowUtc))
+        {
+            _pendingCountdownRebuildAfterDrag = false;
+            RenderCountdowns(nowUtc);
+            RenderStatusFilterSummary();
+            return false;
+        }
+
+        var currentActiveIds = CountdownOrdering.Sort(
+                snapshot.Settings.Countdowns,
+                snapshot.Settings.CountdownOrderMode,
+                snapshot.Settings.CustomCountdownOrderIds,
+                nowUtc)
+            .Where(record => record.TargetUtc > nowUtc)
+            .Select(static record => record.Id)
+            .ToArray();
+        if (currentActiveIds.Length < 2)
+        {
+            _pendingCountdownRebuildAfterDrag = false;
+            RenderCountdowns(nowUtc);
+            RenderStatusFilterSummary();
+            return false;
+        }
+
+        var activeSet = new HashSet<string>(currentActiveIds, StringComparer.OrdinalIgnoreCase);
+        var resolved = new List<string>(currentActiveIds.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidateId in proposedOrderedActiveIds)
+        {
+            if (activeSet.Contains(candidateId) && seen.Add(candidateId))
+            {
+                resolved.Add(candidateId);
+            }
+        }
+
+        foreach (var remainingId in currentActiveIds)
+        {
+            if (seen.Add(remainingId))
+            {
+                resolved.Add(remainingId);
+            }
+        }
+
+        if (resolved.SequenceEqual(currentActiveIds, StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var result = _desktopWorkspace.Apply(new ReorderCountdownsChange(resolved));
+        if (!result.Succeeded)
+        {
+            SetMessage(StatusText, $"倒计时排序保存失败：{result.Error}", true);
+            if (_pendingCountdownRebuildAfterDrag)
+            {
+                _pendingCountdownRebuildAfterDrag = false;
+                RenderCountdowns(nowUtc);
+                RenderStatusFilterSummary();
+            }
+
+            return false;
+        }
+
+        _pendingCountdownRebuildAfterDrag = false;
+        return true;
+    }
+
+    private void OnCountdownDragReorderEnded()
+    {
+        if (!_pendingCountdownRebuildAfterDrag)
+        {
+            return;
+        }
+
+        _pendingCountdownRebuildAfterDrag = false;
+        RenderCountdowns(_desktopWorkspace.Snapshot.UtcNow);
+        RenderStatusFilterSummary();
+    }
+
     private void RenderCountdowns(DateTimeOffset? nowUtc = null)
     {
         var snapshot = _desktopWorkspace.Snapshot;
@@ -2255,7 +2399,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                         StringComparison.OrdinalIgnoreCase))
                 .ToArray();
         SetRecordCountText(RecordCountText, $"{snapshot.VisibleCountdowns.Count} 个倒计时");
-        var signature = $"{_reminderSourceCountdownId ?? string.Empty}||" + string.Join(
+        var signature = $"{snapshot.Settings.CountdownOrderMode}|{_reminderSourceCountdownId ?? string.Empty}||" + string.Join(
             "|",
             records.Select(record =>
                 $"{record.Id}:{record.Name}:{record.TargetUtc.UtcTicks}:{string.Join(',', record.TagIds)}:{record.TargetUtc > effectiveNowUtc}:{snapshot.Settings.Preferences.DisplayPrecision}"));
@@ -2264,10 +2408,32 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             signature,
             _countdownRenderSignature,
             StringComparison.Ordinal);
+        if (_countdownDragController.IsDragging)
+        {
+            if (shouldRebuild)
+            {
+                _pendingCountdownRebuildAfterDrag = true;
+            }
+
+            foreach (var record in records)
+            {
+                if (_countdownRemainingTexts.TryGetValue(record.Id, out var remaining))
+                {
+                    SetCountdownRemainingText(remaining, CountdownFormatting.FormatRemaining(
+                        record.TargetUtc,
+                        effectiveNowUtc,
+                        snapshot.Settings.Preferences.DisplayPrecision));
+                }
+            }
+
+            return;
+        }
+
         if (records.Count == 0)
         {
             if (shouldRebuild)
             {
+                _countdownDragController.ClearDropSettleAnimation();
                 var (hadFocusInEditor, previousFocused) = DetachInlineCountdownEditorBeforeClear();
                 CountdownRowsWereRebuiltForValidation = true;
                 CountdownRowRebuildGenerationForValidation++;
@@ -2364,6 +2530,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             ReferenceEquals(Keyboard.FocusedElement, focusedEditButton)
                 ? focusedId
                 : null;
+        _countdownDragController.ClearDropSettleAnimation();
         var (hadInlineFocus, previousInlineFocused) = DetachInlineCountdownEditorBeforeClear();
         CountdownRowsWereRebuiltForValidation = true;
         CountdownRowRebuildGenerationForValidation++;
@@ -2559,6 +2726,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             card.Margin = new Thickness(0, 0, 0, isHero ? 16 : 8);
             card.Padding = new Thickness(23, 6, 11, 6);
             layout.VerticalAlignment = VerticalAlignment.Center;
+            CountdownDragReorderController.SetCardMetadata(card, record.Id, active);
             AttachRowDeleteShortcut(card, delete);
             _countdownSourceRows[record.Id] = card;
             _countdownSourceFocusTargets[record.Id] = edit;
@@ -4108,6 +4276,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void BeginEditCountdown(CountdownRecord record)
     {
+        _countdownDragController.CancelDrag();
         if (_reminderSourceCountdownId is not null &&
             !string.Equals(_reminderSourceCountdownId, record.Id, StringComparison.OrdinalIgnoreCase))
         {

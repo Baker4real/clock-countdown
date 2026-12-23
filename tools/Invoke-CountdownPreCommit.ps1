@@ -46,6 +46,7 @@ if (Test-Path -LiteralPath $bomScript -PathType Leaf) {
         else {
             [Console]::Error.WriteLine("  $($bomRaw -join ' ')")
         }
+        [Console]::Error.WriteLine('  修法：运行 pwsh -NoLogo -NoProfile -File ./tools/Test-CountdownUtf8BomDrift.ps1 -Fix 剥除工作树新增 BOM 后重新 git add。')
         exit 1
     }
 }

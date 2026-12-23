@@ -9,7 +9,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string[]] $Stage,
+    [string[]] $Stage = @(),
     [switch] $IsolatedDesktop,
     [switch] $AllowUnisolatedDesktop,
     [ValidateRange(1, 5)] [int] $MaxParallel = 2,
@@ -36,8 +36,11 @@ Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteStages.psm1') -Force
 
 $allowedStages = @('Build', 'IncrementalBuild', 'GeometryPreflight', 'SourceValidation', 'Core', 'CSharp', 'InstallValidate', 'ExternalClose', 'ValidationHarness', 'Tooling', 'BaselineGenerate', 'IdleProcessorMeasurement', 'TauriGate')
 $Stage = @($Stage | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+if ($Stage.Count -eq 0) {
+    throw "缺少必选参数 -Stage。允许值：$($allowedStages -join ', ')"
+}
 $invalid = @($Stage | Where-Object { $_ -notin $allowedStages })
-if ($Stage.Count -eq 0 -or $invalid.Count -gt 0) {
+if ($invalid.Count -gt 0) {
     throw "无效 Stage：$($invalid -join ', ')。允许值：$($allowedStages -join ', ')"
 }
 if ('BaselineGenerate' -in $Stage -and $Stage.Count -ne 1) {

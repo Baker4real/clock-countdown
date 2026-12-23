@@ -1880,6 +1880,114 @@ $retryBudgetProblems = @($retryBudgetSelfTestFailures) + @($retryBudgetFailures)
 $retryBudgetDetail = if ($retryBudgetProblems.Count -eq 0) { "Countdown.Core.Tests.Installer.ps1 瞬时占用重试预算 >= 250ms；自检 $($retryBudgetSelfTestCases.Count) 例通过" } else { $retryBudgetProblems -join ' | ' }
 Add-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Passed ($retryBudgetProblems.Count -eq 0) -Detail $retryBudgetDetail
 
+# 2026-12-23 /retro 守卫 1：Invoke-CountdownSuiteLowImpact.ps1 的 -Stage 禁止使用 [Parameter(Mandatory)]，
+# 否则非交互/无 TTY 子进程漏传 -Stage 会挂死在交互提示等待 stdin；须在参数校验中立即非零报错。
+function Get-SuiteLauncherMandatoryStageIssues {
+    param([Parameter(Mandatory)] [System.Management.Automation.Language.ScriptBlockAst] $Ast)
+    $issues = [System.Collections.Generic.List[string]]::new()
+    if ($null -eq $Ast.ParamBlock) {
+        $issues.Add('缺少 param 块')
+        return @($issues)
+    }
+    $stageParam = $Ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Stage' } | Select-Object -First 1
+    if ($null -eq $stageParam) {
+        $issues.Add('未找到 $Stage 参数')
+        return @($issues)
+    }
+    foreach ($attr in $stageParam.Attributes) {
+        if ($attr -is [System.Management.Automation.Language.AttributeAst] -and $attr.TypeName.Name -ieq 'Parameter') {
+            foreach ($named in $attr.NamedArguments) {
+                if ($named.ArgumentName -ieq 'Mandatory') {
+                    $issues.Add('第 ' + $attr.Extent.StartLineNumber + ' 行 $Stage 带有 Mandatory 属性，无 TTY 漏传参数时会挂死等待 stdin；请改为默认空数组并在正文立即 throw')
+                }
+            }
+        }
+    }
+    @($issues)
+}
+
+$stageGuardSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($case in @(
+        @{ Name = 'mandatory-rejected'; Issues = 1; Source = 'param([Parameter(Mandatory)] [string[]] $Stage)' },
+        @{ Name = 'non-mandatory-allowed'; Issues = 0; Source = 'param([string[]] $Stage = @())' }
+    )) {
+    $t = $null; $e = $null
+    $cnt = @(Get-SuiteLauncherMandatoryStageIssues -Ast ([System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $t, [ref] $e))).Count
+    if ($cnt -ne $case.Issues) { $stageGuardSelfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $cnt") }
+}
+$suiteLauncherPath = Join-Path $PSScriptRoot 'Invoke-CountdownSuiteLowImpact.ps1'
+$slTokens = $null; $slErrors = $null
+$slAst = [System.Management.Automation.Language.Parser]::ParseFile($suiteLauncherPath, [ref] $slTokens, [ref] $slErrors)
+$stageGuardIssues = @(Get-SuiteLauncherMandatoryStageIssues -Ast $slAst)
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $fastFailOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $suiteLauncherPath 2>&1 | ForEach-Object { "$_" })
+    $fastFailExit = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $prevEap
+}
+if ($fastFailExit -eq 0 -or -not (($fastFailOut -join "`n") -match '缺少必选参数 -Stage')) {
+    $stageGuardIssues += "无 -Stage 非交互运行未快速报缺参错（exit=$fastFailExit）"
+}
+$stageGuardProblems = @($stageGuardSelfTestFailures) + @($stageGuardIssues)
+$stageGuardDetail = if ($stageGuardProblems.Count -eq 0) { 'Invoke-CountdownSuiteLowImpact.ps1 漏传 -Stage 立即非零退出（无 Mandatory stdin 挂起）；自检 2 例通过' } else { $stageGuardProblems -join ' | ' }
+Add-ToolingCheck -Name 'suite:non-interactive-stage-validation' -Passed ($stageGuardProblems.Count -eq 0) -Detail $stageGuardDetail
+
+# 2026-12-23 /retro 守卫 2：src/MinminCountdown.Core/*.cs 每个源码文件必须显式归类为
+# VisualReferenceBaseline.CanonicalSourcePaths（主窗或悬浮窗）或非视觉核心豁免表，防止新增排序/投影文件漏绑基线。
+function Get-CoreVisualBaselineCoverageIssues {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $CoreFiles,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $BoundCorePaths,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $NonVisualExemptPaths
+    )
+    $bound = [System.Collections.Generic.HashSet[string]]::new([string[]] $BoundCorePaths, [System.StringComparer]::OrdinalIgnoreCase)
+    $exempt = [System.Collections.Generic.HashSet[string]]::new([string[]] $NonVisualExemptPaths, [System.StringComparer]::OrdinalIgnoreCase)
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($path in $CoreFiles) {
+        if (-not $bound.Contains($path) -and -not $exempt.Contains($path)) {
+            $issues.Add("新增核心源码 $path 未登记在 VisualReferenceBaseline.CanonicalSourcePaths 或非视觉核心豁免表")
+        }
+    }
+    foreach ($path in $NonVisualExemptPaths) {
+        if ($bound.Contains($path)) {
+            $issues.Add("$path 已在 VisualReferenceBaseline 绑定，不应同时保留在非视觉豁免表")
+        }
+    }
+    @($issues)
+}
+
+$coreCoverageSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($case in @(
+        @{ Name = 'unbound-new-core-file'; Issues = 1; Core = @('src/MinminCountdown.Core/NewOrdering.cs'); Bound = @(); Exempt = @() },
+        @{ Name = 'bound-core-file-passes'; Issues = 0; Core = @('src/MinminCountdown.Core/CountdownOrdering.cs'); Bound = @('src/MinminCountdown.Core/CountdownOrdering.cs'); Exempt = @() },
+        @{ Name = 'duplicate-bound-and-exempt'; Issues = 1; Core = @('src/MinminCountdown.Core/CountdownOrdering.cs'); Bound = @('src/MinminCountdown.Core/CountdownOrdering.cs'); Exempt = @('src/MinminCountdown.Core/CountdownOrdering.cs') }
+    )) {
+    $cnt = @(Get-CoreVisualBaselineCoverageIssues -CoreFiles $case.Core -BoundCorePaths $case.Bound -NonVisualExemptPaths $case.Exempt).Count
+    if ($cnt -ne $case.Issues) { $coreCoverageSelfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $cnt") }
+}
+$nonVisualCoreExempt = @(
+    'src/MinminCountdown.Core/CalendarOccurrenceCalculator.cs',     # 纯提醒日历发生项计算，不直接渲染双窗基线帧
+    'src/MinminCountdown.Core/ConfirmationCopy.cs',                 # 仅确认对话框文案
+    'src/MinminCountdown.Core/ReminderEditing.cs',                  # 仅提醒规则编辑器校验逻辑
+    'src/MinminCountdown.Core/SettingsDeploymentEquivalence.cs',    # 仅无界面部署等价比较 CLI
+    'src/MinminCountdown.Core/SettingsFileOperations.cs',           # 仅磁盘原子写与备份 I/O
+    'src/MinminCountdown.Core/SettingsRecovery.cs',                 # 仅启动损坏设置备份恢复流
+    'src/MinminCountdown.Core/SettingsStore.cs',                    # 仅设置文件读写锁编排
+    'src/MinminCountdown.Core/SettingsSynchronization.cs'           # 仅跨进程命名互斥体同步
+)
+$actualCoreFiles = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'src\MinminCountdown.Core') -Filter '*.cs' -File |
+    Sort-Object Name | ForEach-Object { "src/MinminCountdown.Core/$($_.Name)" })
+$baselineSourceText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'src\MinminCountdown.WindowVerification\VisualReferenceBaseline.cs'))
+$boundCoreMatches = @([regex]::Matches($baselineSourceText, '"(src/MinminCountdown\.Core/[^"]+\.cs)"') |
+    ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$coreCoverageIssues = @(Get-CoreVisualBaselineCoverageIssues -CoreFiles $actualCoreFiles -BoundCorePaths $boundCoreMatches -NonVisualExemptPaths $nonVisualCoreExempt)
+$coreCoverageProblems = @($coreCoverageSelfTestFailures) + @($coreCoverageIssues)
+$coreCoverageDetail = if ($coreCoverageProblems.Count -eq 0) { "src/MinminCountdown.Core $($actualCoreFiles.Count) 个源码已全部归类（绑定 $($boundCoreMatches.Count) + 非视觉豁免 $($nonVisualCoreExempt.Count)）；自检 3 例通过" } else { $coreCoverageProblems -join ' | ' }
+Add-ToolingCheck -Name 'visual-baseline:core-source-coverage' -Passed ($coreCoverageProblems.Count -eq 0) -Detail $coreCoverageDetail
+
 if ([string]::IsNullOrWhiteSpace($BaseCommit)) { $BaseCommit = 'origin/main' }
 if ([string]::IsNullOrWhiteSpace($CandidateCommit)) { $CandidateCommit = 'HEAD' }
 $diffCheck = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.ps1') -RepositoryRoot $repoRoot -BaseCommit $BaseCommit -CandidateCommit $CandidateCommit -Json | ConvertFrom-Json -Depth 10

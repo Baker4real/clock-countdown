@@ -12,7 +12,7 @@ intent: "记录现行 WPF 生产栈、按 #189 执行的渐进升级路线，以
 - 状态：#189 WPF 渐进升级批次已全部完成并合入 main；#209 闸门已于 2026-10-09 执行并决定停止全面重写，WPF 保持唯一生产路径。
 - 记录日期：2026-10-09（闸门收口后修订）。
 - 父级 PRD：[GitHub #189：WPF 渐进式 UI 精致化与现代化（替代全面重写为先）](https://github.com/Baker4real/clock-countdown/issues/189)。
-- 现行生产基线：C# / .NET 10 WPF + PowerShell 7。C# 拥有用户界面、Windows 生命周期和 schema v10 设置实现；PowerShell 7 只负责安装、计划任务、验证和办公室发布路径。
+- 现行生产基线：C# / .NET 10 WPF + PowerShell 7。C# 拥有用户界面、Windows 生命周期和 schema v11 设置实现；PowerShell 7 只负责安装、计划任务、验证和办公室发布路径。
 - 当前目标栈：在不改变数据、安装和部署合同的前提下维护现行 WPF 基线；#189 渐进升级批次已全部交付，当前没有已批准的替代运行时。
 - 闸门结果：#209 已于 2026-10-09 用隔离的 `520 x 390` Tauri 切片完成与 WPF 改版的对比，决定停止全面重写，WPF 保持唯一生产路径；证据见 [架构与语言迁移](架构与语言迁移.md) 与 `docs/evidence/clock-countdown-issue-209-tauri-candidate/`。
 
@@ -28,7 +28,7 @@ intent: "记录现行 WPF 生产栈、按 #189 执行的渐进升级路线，以
 | 目标平台 | Windows 10/11；办公室设备可能存在离线或受管网络 |
 | 视觉 | 暖粉日间主题、装饰 raster、分格倒计时、圆角卡片、高自由度动效和视觉回归 |
 | Windows 能力 | 单实例、托盘、开机启动、窗口位置、拖动、焦点恢复、独立多窗口 |
-| 数据 | 兼容 schema v1-v10，只写 canonical schema v10；保留两代合法设置备份 |
+| 数据 | 兼容 schema v1-v11，只写 canonical schema v11；保留两代合法设置备份 |
 | 发布 | 继续使用现行 Windows 安装包、哈希清单、远端事务验收和独立回读；Tauri 离线 WebView2 只属于闸门成本评估 |
 | 仓库拓扑 | WPF 与 PowerShell 是生产路径；已有 Tauri 候选目录和隔离工作树不代表生产栈已切换 |
 | 供应链 | 现行依赖按精确版本和发布契约管理；闸门候选依赖必须在切片前另行锁定、审查许可证并纳入闭包 |
@@ -39,7 +39,7 @@ intent: "记录现行 WPF 生产栈、按 #189 执行的渐进升级路线，以
 | --- | --- | --- |
 | 应用宿主与 UI | C# / .NET 10 WPF | 继续负责主窗口、悬浮窗、提醒中心、Windows 交互和真实渲染 |
 | 运维与发布 | PowerShell 7 | 继续负责薄启动 adapter、安装事务、验证、办公室部署和传输账本 |
-| 数据 | schema v1-v10，规范写出 schema v10 JSON | 设置读写、两代备份、恢复证据和原子替换合同不变 |
+| 数据 | schema v1-v11，规范写出 schema v11 JSON | 设置读写、两代备份、恢复证据和原子替换合同不变 |
 | 验证 | 现有低影响六阶段套件、真实 WPF 验收与发布契约 | 低影响启动器是本机验证入口；不因本票新建第二套框架 |
 
 ## 已评估、决定保留
@@ -83,7 +83,7 @@ intent: "记录现行 WPF 生产栈、按 #189 执行的渐进升级路线，以
 - 不把 Rust 作为当前生产宿主。旧比较表中的“不推荐”结论仍适用；#209 闸门已验证不值得继续投入。
 - 不改用 Electron、WinUI 3、Avalonia 或 MAUI 作为本票目标。
 - 不按 shadcn/ui Nova、Lucide、Motion、react-resizable-panels、dnd-kit、Zustand 这套 React 前端栈改造（2026-10-22 评估）：除 Lucide 外都须先把 WPF 换成 WebView 宿主，且补不上 #209 列出的缺口；Nova 默认按钮与图标按钮为 32px，低于悬浮窗 36 DIP 命中下限，其通用设计语言也与 `DESIGN.md` 冲突；Motion 与现有动效 token 重复；可拖分栏与拖拽排序没有使用场景；状态继续由 `DesktopWorkspace` 与 CommunityToolkit.Mvvm 承担。Lucide 只可作为新增图标的几何参考（ISC），须服从 `DESIGN.md` 图标规格，不整体替换现有图标。
-- 不把 JSON 换成 SQLite；现有 schema v10 和事务边界继续有效。
+- 不把 JSON 换成 SQLite；现有 schema v11 和事务边界继续有效。
 - 不因闸门准备提前修改生产入口、计划任务、安装目录、办公室部署链或用户设置路径。
 
 ## 版本与升级策略

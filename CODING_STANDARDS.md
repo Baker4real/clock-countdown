@@ -107,3 +107,12 @@ WPF 内置文本引擎会把 `Segoe UI Emoji` 的彩色字体层退化成前景�
 - diff 新增或修改展示用户输入文本的 `TextBlock`（标题、便签正文、标签芯片、筛选/搜索摘要、撤销条、提示语、确认框或提醒标题）时，确认走 `ColorEmojiText.SetText` / `ColorEmojiText.Content` 与 `ColorEmojiText.TruncateSafe`，不用裸 `TextBlock.Text` 赋值或按 UTF-16 `char` 下标 `Substring` 拆裂代理对；纯 UI 装饰符号（`♡`、`✓`、`✕`、`→`）与 `U+FE0E` 文本变体保持单色。
 - 对已接入 `ColorEmojiText` 的 `TextBlock` 做空态隐藏、文本比较或屏幕阅读器播报时，读取 `ColorEmojiText.GetSourceText` 或同时在 XAML 触发器检查 `ColorEmojiText.HasColorEmoji == False`（不能只看 `TextBlock.Text == ""`）；`UiAccessibility.Announce` 的纯文本路径须保留字面 `target.Text = text` 以满足 `#216` 合同。
 - 在 `TextBox` 上叠加 `Adorner`（如 `ColorEmojiTextBoxBehavior`）时，直接装饰 `PART_ScrollContentPresenter` 内的 `TextBoxView`，并在 `ApplicationTheme.PaletteChanged` 后核对装饰器存活状态（`AdornerLayer.GetAdorners`）加 `DispatcherPriority.Render` 延迟重同步，防止高对比度切换静默丢层（反例：2026-12-18 `ColorEmojiRenderingScenario` 高对比度实拍初版装饰 `ScrollContentPresenter` 致 `pinkPixels=0`）。
+
+## 列表渲染与来源揭示消费已排序投影，拖拽期间阻断并发快捷键与结构刷新
+
+基础设置数组（`Settings.Countdowns` / `Settings.Notes`）保留稳定存储顺序，用于提醒中心同计划时刻平局排序和删除撤销原位索引；所有面向用户的列表渲染——包括提醒中心「打开来源」临时揭示分支——必须消费工作区已排序投影（`snapshot.AllCountdowns` / `snapshot.VisibleCountdowns` / `snapshot.AllNotes`），禁止直接从原始 `Settings.Countdowns` 筛选渲染，否则在自定义排序或存在早建已到期记录时会打乱顺序并破坏「未到期总在已到期之前」硬分区。
+
+- diff 修改列表渲染或临时来源揭示逻辑时，核对数据源是否为工作区已排序投影，并用「基础存储序含更早创建的已到期项 + 自定义未到期顺序」反例验证硬分区与主角归属不退化。
+- diff 在列表上引入多步指针拖拽（暂缓每秒刷新重建）时，核对全局快捷键守卫（`MainShortcutScopeIsSafe`）在拖拽活跃期返回 `false`，且工作区变更回调（`RefreshAll`）对非 tick 的列表结构变化（新增/删除/改名/改期/改序/筛选）立即取消拖拽，防止陈旧拖拽预览在松手时覆盖刚撤销或后台提交的数据；同时保留单纯每秒时间 tick 不打断拖拽的契约。
+
+反例：PRD #411 独立代码审查发现 `MainWindow.xaml.cs` 的 `RenderCountdowns` 在 `_reminderSourceCountdownId != null` 时从 `snapshot.Settings.Countdowns` 筛选，导致自定义顺序下点「打开来源」退回创建顺序并把早建已到期项排到未到期之前；同次审查发现拖拽期间 `Ctrl+Z` / `Ctrl+2` / `Ctrl+F` 未被 `MainShortcutScopeIsSafe` 拦截且外部新增倒计时未取消拖拽，已于 `352d0d6` 修复并补齐实窗回归。

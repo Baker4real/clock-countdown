@@ -5,6 +5,7 @@ param(
     [string] $BaseCommit,
     [string] $CandidateCommit = 'HEAD',
     [switch] $StagedOnly,
+    [switch] $Fix,
     [switch] $SelfTest,
     [switch] $Json
 )
@@ -213,6 +214,70 @@ function Test-RepositoryBomDrift {
     }
 }
 
+function Repair-RepositoryBomDrift {
+    param(
+        [Parameter(Mandatory)] [string] $Root,
+        [string] $Base = 'HEAD'
+    )
+
+    $resolvedRoot = (Resolve-Path -LiteralPath $Root).Path
+    $headCheck = Invoke-GitRaw -Root $resolvedRoot -Arguments @('rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}')
+    $headSpec = if ($headCheck.ExitCode -eq 0) { [System.Text.Encoding]::UTF8.GetString($headCheck.Bytes).Trim() } else { '' }
+    $fixed = [System.Collections.Generic.List[string]]::new()
+    $candidatePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($diffArgs in @(
+            @('diff', '--no-renames', '--name-status', '-z', '--diff-filter=AM', '--'),
+            $(if (-not [string]::IsNullOrWhiteSpace($headSpec)) {
+                    @('diff', '--cached', '--no-renames', '--name-status', '-z', '--diff-filter=AM', $headSpec, '--')
+                }
+                else {
+                    @('diff', '--cached', '--no-renames', '--name-status', '-z', '--diff-filter=AM', '--')
+                })
+        )) {
+        foreach ($entry in @(Get-NameStatusEntries -Root $resolvedRoot -DiffArguments $diffArgs)) {
+            [void] $candidatePaths.Add($entry.Path)
+        }
+    }
+
+    $untracked = Invoke-GitRaw -Root $resolvedRoot -Arguments @('ls-files', '--others', '--exclude-standard', '-z')
+    if ($untracked.ExitCode -eq 0) {
+        $rawUntracked = [System.Text.Encoding]::UTF8.GetString($untracked.Bytes)
+        foreach ($rel in $rawUntracked.Split([char] 0, [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            if (Test-TrackedTextPath -RelativePath $rel) {
+                [void] $candidatePaths.Add($rel)
+            }
+        }
+    }
+
+    foreach ($relPath in ($candidatePaths | Sort-Object)) {
+        $fullPath = Join-Path $resolvedRoot ($relPath -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }
+        $bytes = [System.IO.File]::ReadAllBytes($fullPath)
+        if (-not (Test-BytesHaveUtf8Bom -Bytes $bytes)) { continue }
+
+        $hadBomInHead = $false
+        if (-not [string]::IsNullOrWhiteSpace($headSpec)) {
+            $headBlob = Invoke-GitRaw -Root $resolvedRoot -Arguments @('cat-file', 'blob', "${headSpec}:${relPath}")
+            if ($headBlob.ExitCode -eq 0 -and (Test-BytesHaveUtf8Bom -Bytes $headBlob.Bytes)) {
+                $hadBomInHead = $true
+            }
+        }
+        if ($hadBomInHead) { continue }
+
+        $stripped = [byte[]]::new($bytes.Length - 3)
+        [System.Array]::Copy($bytes, 3, $stripped, 0, $stripped.Length)
+        [System.IO.File]::WriteAllBytes($fullPath, $stripped)
+        $fixed.Add($relPath)
+    }
+
+    [pscustomobject]@{
+        Valid = $true
+        Fixed = @($fixed)
+        Failures = @()
+    }
+}
+
 function Invoke-Utf8BomSelfTest {
     $fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("clock-countdown-bom-drift-" + [guid]::NewGuid().ToString('N'))
     [void] [System.IO.Directory]::CreateDirectory($fixtureRoot)
@@ -275,6 +340,22 @@ function Invoke-Utf8BomSelfTest {
         [void] (Invoke-GitRaw -Root $fixtureRoot -Arguments @('add', 'added-bom.ps1'))
         $r5Staged = Test-RepositoryBomDrift -Root $fixtureRoot -OnlyStaged
         Assert-Case 'added-file-with-bom-detected' (-not $r5Staged.Valid) "expected failure on added BOM file"
+
+        # 6. -Fix strips BOM only from drifted/added files and preserves legacy-BOM file byte-for-byte.
+        [System.IO.File]::WriteAllText((Join-Path $fixtureRoot 'clean.ps1'), "Write-Output 'drifted'`n", $utf8Bom)
+        [System.IO.File]::WriteAllText((Join-Path $fixtureRoot 'legacy-bom.ps1'), "Write-Output 'legacy-kept'`n", $utf8Bom)
+        $fixResult = Repair-RepositoryBomDrift -Root $fixtureRoot
+        [void] (Invoke-GitRaw -Root $fixtureRoot -Arguments @('add', 'clean.ps1', 'added-bom.ps1', 'legacy-bom.ps1'))
+        $r6Staged = Test-RepositoryBomDrift -Root $fixtureRoot -OnlyStaged
+        $legacyStillBom = Test-BytesHaveUtf8Bom -Bytes ([System.IO.File]::ReadAllBytes((Join-Path $fixtureRoot 'legacy-bom.ps1')))
+        Assert-Case 'fix-strips-drifted-bom-and-preserves-legacy-bom' (
+            $fixResult.Valid -and
+            $r6Staged.Valid -and
+            $legacyStillBom -and
+            ($fixResult.Fixed -contains 'clean.ps1') -and
+            ($fixResult.Fixed -contains 'added-bom.ps1') -and
+            (-not ($fixResult.Fixed -contains 'legacy-bom.ps1'))
+        ) "fixed=$($fixResult.Fixed -join ',') staged=$($r6Staged.Valid) legacyBom=$legacyStillBom"
     }
     finally {
         if (Test-Path -LiteralPath $fixtureRoot) {
@@ -292,6 +373,9 @@ function Invoke-Utf8BomSelfTest {
 try {
     $result = if ($SelfTest) {
         Invoke-Utf8BomSelfTest
+    }
+    elseif ($Fix) {
+        Repair-RepositoryBomDrift -Root $RepositoryRoot
     }
     else {
         Test-RepositoryBomDrift -Root $RepositoryRoot -Base $BaseCommit -Candidate $CandidateCommit -OnlyStaged:$StagedOnly

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [switch] $Json,
-    [ValidateSet('All', 'ValidationDiagnostics')] [string] $Check = 'All',
+    [ValidateSet('All')] [string] $Check = 'All',
     [string] $BaseCommit = $env:COUNTDOWN_DIFF_BASE,
     [string] $CandidateCommit = $env:COUNTDOWN_DIFF_CANDIDATE,
     [ValidateSet('Index','Commit')][string] $EvidenceSource = $(if ($env:GITHUB_ACTIONS -eq 'true') { 'Commit' } else { 'Index' }),
@@ -38,60 +38,6 @@ function Add-ToolingCheck {
     if (-not $Passed) { $failures.Add("$Name：$Detail") }
 }
 
-function Invoke-ToolingValidationDiagnostics {
-    $pwsh = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1 -ExpandProperty Source)
-    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
-    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'Test-CountdownValidationDiagnostics.ps1'), '-Json')) {
-        $startInfo.ArgumentList.Add($argument)
-    }
-    $startInfo.UseShellExecute = $false
-    $startInfo.CreateNoWindow = $true
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    $startInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $startInfo.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
-    $process = [System.Diagnostics.Process]::Start($startInfo)
-    try {
-        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-        $stderrTask = $process.StandardError.ReadToEndAsync()
-        $process.WaitForExit()
-        $exitCode = $process.ExitCode
-        $text = $stdoutTask.GetAwaiter().GetResult()
-        $stderr = $stderrTask.GetAwaiter().GetResult().Trim()
-    }
-    finally {
-        $process.Dispose()
-    }
-    $report = try { $text | ConvertFrom-Json -Depth 12 -ErrorAction Stop } catch { $null }
-    $passed = $exitCode -eq 0 -and $null -ne $report -and [bool] $report.Valid
-    $detail = if ($null -ne $report) {
-        $report | ConvertTo-Json -Compress -Depth 12
-    }
-    else {
-        $combined = if ([string]::IsNullOrWhiteSpace($stderr)) { $text } else { "$text | stderr: $stderr" }
-        $combined -replace '\s+', ' '
-    }
-    if (-not $passed -and $null -ne $report -and -not [string]::IsNullOrWhiteSpace($stderr)) {
-        $detail = "$detail | stderr: $($stderr -replace '\s+', ' ')"
-    }
-    [pscustomobject]@{
-        Passed = $passed
-        Detail = $detail
-    }
-}
-
-if ($Check -eq 'ValidationDiagnostics') {
-    $selected = Invoke-ToolingValidationDiagnostics
-    $selectedResult = [pscustomobject]@{
-        Valid = $selected.Passed
-        Checks = @([pscustomobject]@{ Name = 'deployment:Test-CountdownValidationDiagnostics.ps1'; Status = if ($selected.Passed) { 'processed' } else { 'failed' }; Detail = $selected.Detail })
-        Failures = @(if ($selected.Passed) { } else { "deployment:Test-CountdownValidationDiagnostics.ps1：$($selected.Detail)" })
-    }
-    $selectedResult | ConvertTo-Json -Depth 10
-    if (-not $selected.Passed) { exit 1 }
-    exit 0
-}
-
 function Test-RequiredPath {
     param([Parameter(Mandatory)] [string] $RelativePath)
     $path = Join-Path $repoRoot $RelativePath
@@ -117,10 +63,13 @@ foreach ($requiredPath in @(
         'tools/Invoke-CountdownPreCommit.ps1',
         'tools/Test-DesignTokenDrift.ps1',
         'tools/Test-CountdownBuildPreflight.ps1',
+        'tools/Test-BuildPreflightContract.ps1',
         'tools/Countdown.BuildPreflight.psm1',
         'tools/Invoke-CountdownCoreSegment.ps1',
         'tools/Test-CountdownCoreSegment.ps1',
         'tools/Countdown.SuiteRun.psm1',
+        'tools/Test-SuiteRunLifecycle.ps1',
+        'tools/Test-SuiteIsolationGuard.ps1',
         'tools/Get-CountdownSuiteEvidence.ps1',
         'tools/Test-SuiteInspection.ps1',
         'tools/Countdown.SuiteStages.psm1',
@@ -166,8 +115,6 @@ $idleChildReportPersisted = -not [string]::IsNullOrWhiteSpace($idleChildReportPa
 Add-ToolingCheck -Name 'idle-processor:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $idleProcessorReport.Valid) -Detail (($idleProcessorReport.Failures -join '; ') + "; childReport=$idleChildReportPath")
 Add-ToolingCheck -Name 'idle-processor:child-report-persisted' -Passed $idleChildReportPersisted -Detail "childReport=$idleChildReportPath"
 
-$validationDiagnostics = Invoke-ToolingValidationDiagnostics
-Add-ToolingCheck -Name 'deployment:Test-CountdownValidationDiagnostics.ps1' -Passed $validationDiagnostics.Passed -Detail $validationDiagnostics.Detail
 $windowPreflightContract = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownWindowPreflightContract.ps1') -Json | ConvertFrom-Json -Depth 12 -ErrorAction Stop
 Add-ToolingCheck -Name 'deployment:Test-CountdownWindowPreflightContract.ps1' -Passed ($LASTEXITCODE -eq 0 -and [bool]$windowPreflightContract.Valid) -Detail ($windowPreflightContract | ConvertTo-Json -Compress -Depth 12)
 $validationExtraction = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownValidationExtraction.ps1') | ConvertFrom-Json -Depth 8 -ErrorAction Stop
@@ -366,14 +313,86 @@ $captureProblems = @($captureSelfTestFailures) + @($captureGaps)
 $captureDetail = if ($captureProblems.Count -eq 0) { "$($capturePaths.Count) 个测试与 tools 脚本；自检 4 例通过" } else { $captureProblems -join ' | ' }
 Add-ToolingCheck -Name 'process-capture:explicit-encoding' -Passed ($captureProblems.Count -eq 0) -Detail $captureDetail
 
-# 日间纯装饰图的生成器与仓库 PNG 契约（纯净度、装饰带不变、重建不动点、确定性）只用 System.Drawing、
-# 不开窗口；放在这里随每次 Tooling 与 CI 执行，避免它再次无人运行而静默失效。
-$ornamentScene = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-MainDayOrnamentScene.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
-Add-ToolingCheck -Name 'ornament:day-scene' -Passed ($LASTEXITCODE -eq 0) -Detail (($ornamentScene -join ' ') -replace '\s+', ' ')
+# 工具链与 CI dotnet 版本钉值一致性、safe-tree-delete 深度/denylist 契约，不开窗口。
+$buildPreflightContract = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-BuildPreflightContract.ps1') -RepositoryRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'build-preflight:contract' -Passed ($LASTEXITCODE -eq 0) -Detail (($buildPreflightContract -join ' ') -replace '\s+', ' ')
 
-# #359：外壳白槽、标题暗斑、双管理图极边/耳尖/16px羽化的独立像素采样与负控制，不开窗口。
-$issue359SceneAssets = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-Issue359SceneAssets.ps1') -ProjectRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
-Add-ToolingCheck -Name 'ornament:issue-359-scene-assets' -Passed ($LASTEXITCODE -eq 0) -Detail (($issue359SceneAssets -join ' ') -replace '\s+', ' ')
+# 套件生命周期（成功、非零、退出码 75 延后、启动失败、超时、取消与 owner 硬中断回读），不开窗口。
+$suiteRunLifecycle = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteRunLifecycle.ps1') 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'suite-run:lifecycle' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteRunLifecycle -join ' ') -replace '\s+', ' ')
+
+# 套件桌面隔离门禁（默认隔离、fail-closed、泄漏匹配、已退役旧入口防回流与隔离桌面活探针），不开窗口。
+$suiteIsolationGuard = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteIsolationGuard.ps1') 2>&1 | ForEach-Object { "$_" })
+Add-ToolingCheck -Name 'isolation:guard' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteIsolationGuard -join ' ') -replace '\s+', ' ')
+
+# 防孤儿测试脚本守卫：tools/Test-*.ps1 必须纳入本脚本、低影响启动器阶段表、经由两者可达的嵌套验证入口，
+# 或显式登记的手工探针白名单；避免新增或改名后的测试脚本无人运行而静默腐烂。
+function Get-OrphanToolTestScriptIssues {
+    param(
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ActualTestScripts,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ReachableScripts,
+        [Parameter(Mandatory)] [AllowEmptyCollection()] [string[]] $ManualProbeAllowlist
+    )
+    $actualSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $ActualTestScripts, [System.StringComparer]::OrdinalIgnoreCase)
+    $reachableSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $ReachableScripts, [System.StringComparer]::OrdinalIgnoreCase)
+    $allowSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $ManualProbeAllowlist, [System.StringComparer]::OrdinalIgnoreCase)
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($scriptName in ($ActualTestScripts | Sort-Object -Unique)) {
+        if (-not $reachableSet.Contains($scriptName) -and -not $allowSet.Contains($scriptName)) {
+            $issues.Add("未登记孤儿测试脚本 tools/$scriptName：请接入 tools/Test-CountdownTooling.ps1、tools/Invoke-CountdownSuiteLowImpact.ps1 阶段表，或明确列入受管手工探针白名单")
+        }
+    }
+    foreach ($allowed in ($ManualProbeAllowlist | Sort-Object -Unique)) {
+        if (-not $actualSet.Contains($allowed)) {
+            $issues.Add("手工探针白名单项 tools/$allowed 已不存在：请从白名单移除")
+        }
+        elseif ($reachableSet.Contains($allowed)) {
+            $issues.Add("手工探针白名单项 tools/$allowed 已被正式入口覆盖：请从白名单移除以收紧棘轮")
+        }
+    }
+    @($issues)
+}
+
+function Get-ReachableToolTestScripts {
+    param([Parameter(Mandatory)] [string] $ToolsDirectory)
+    $reachable = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $queue = [System.Collections.Generic.Queue[string]]::new()
+    foreach ($rootLeaf in @('Test-CountdownTooling.ps1', 'Invoke-CountdownSuiteLowImpact.ps1')) {
+        if ($reachable.Add($rootLeaf)) { $queue.Enqueue($rootLeaf) }
+    }
+    while ($queue.Count -gt 0) {
+        $currentLeaf = $queue.Dequeue()
+        $currentPath = Join-Path $ToolsDirectory $currentLeaf
+        if (-not (Test-Path -LiteralPath $currentPath -PathType Leaf)) { continue }
+        foreach ($leaf in @(Get-JoinPathScriptLeaves -Path $currentPath)) {
+            $candidatePath = Join-Path $ToolsDirectory $leaf
+            if ((Test-Path -LiteralPath $candidatePath -PathType Leaf) -and $reachable.Add($leaf)) {
+                $queue.Enqueue($leaf)
+            }
+        }
+    }
+    @($reachable | Sort-Object)
+}
+
+$orphanTestSelfTestFailures = [System.Collections.Generic.List[string]]::new()
+foreach ($case in @(
+        @{ Name = 'unregistered-orphan'; Issues = 1; Actual = @('Test-Covered.ps1', 'Test-SyntheticOrphan.ps1'); Reachable = @('Test-Covered.ps1'); Allow = @() },
+        @{ Name = 'all-covered'; Issues = 0; Actual = @('Test-Covered.ps1', 'Test-ManualProbe.ps1'); Reachable = @('Test-Covered.ps1'); Allow = @('Test-ManualProbe.ps1') },
+        @{ Name = 'stale-allowlist-missing'; Issues = 1; Actual = @('Test-Covered.ps1'); Reachable = @('Test-Covered.ps1'); Allow = @('Test-Gone.ps1') },
+        @{ Name = 'stale-allowlist-covered'; Issues = 1; Actual = @('Test-Covered.ps1'); Reachable = @('Test-Covered.ps1'); Allow = @('Test-Covered.ps1') }
+    )) {
+    $caseCount = @(Get-OrphanToolTestScriptIssues -ActualTestScripts $case.Actual -ReachableScripts $case.Reachable -ManualProbeAllowlist $case.Allow).Count
+    if ($caseCount -ne $case.Issues) { $orphanTestSelfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $caseCount") }
+}
+$manualProbeTestAllowlist = @()
+$actualToolTestScripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*.ps1' -File | Sort-Object Name | ForEach-Object { $_.Name })
+$reachableToolTestScripts = @(Get-ReachableToolTestScripts -ToolsDirectory $PSScriptRoot)
+$orphanTestIssues = @(Get-OrphanToolTestScriptIssues -ActualTestScripts $actualToolTestScripts -ReachableScripts $reachableToolTestScripts -ManualProbeAllowlist $manualProbeTestAllowlist)
+$orphanTestProblems = @($orphanTestSelfTestFailures) + @($orphanTestIssues)
+$orphanTestDetail = if ($orphanTestProblems.Count -eq 0) {
+    "tools/Test-*.ps1 共 $($actualToolTestScripts.Count) 个脚本全部纳入正式入口或受管白名单（白名单 $($manualProbeTestAllowlist.Count) 项）；自检 4 例通过"
+} else { $orphanTestProblems -join ' | ' }
+Add-ToolingCheck -Name 'tooling:no-orphan-test-scripts' -Passed ($orphanTestProblems.Count -eq 0) -Detail $orphanTestDetail
 
 # 隔离启动器遇到崩溃对话框要立即结束进程，不挂到阶段超时；对话框只弹在自建的隔离桌面上。
 $crashDialogWatchdog = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-IsolatedCrashDialogWatchdog.ps1') 2>&1 | ForEach-Object { "$_" })

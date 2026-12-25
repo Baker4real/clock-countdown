@@ -4,9 +4,11 @@
 param(
     [switch] $ReleaseContractOnly,
     [switch] $ValidationOnly,
-    [ValidateSet('', 'Validation', 'InstallerValidation', 'DeployEntry', 'RealInstallCheck', 'DeployAndValidation', 'RealInstallCheckAndValidation', 'RealInstallCheckAndDeployEntry', 'CoreHeavyWorker', 'CoreAuxAndRealExe', 'InstallerRealExe', 'InstallStatusAndValidation', 'InstallerFakePorts')]
+    [ValidateSet('', 'Validation', 'InstallerValidation', 'DeployEntry', 'RealInstallCheck', 'DeployAndValidation', 'RealInstallCheckAndValidation', 'RealInstallCheckAndDeployEntry', 'CoreAuxAndRealExe', 'InstallerRealExe', 'InstallStatusAndValidation', 'InstallerFakePorts')]
     [string] $Segment = ''
 )
+
+Set-StrictMode -Version Latest
 
 # CI 环境检测
 $isCIEnvironment = $env:GITHUB_ACTIONS -eq 'true' -or $env:CI -eq 'true'
@@ -20,8 +22,7 @@ if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) {
     $env:DOTNET_ROOT = Split-Path -Parent (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
 }
 
-# #126 分段计时插桩：计时行只走 stderr，保持 stdout 单一 JSON 报告契约
-# （Countdown.Validation.psm1 的 Invoke-CountdownValidationProcess 严格解析整个 stdout）。
+# #126 分段计时插桩：计时行只走 stderr，保持 stdout 单一 JSON 报告契约。
 $script:testClock = [System.Diagnostics.Stopwatch]::StartNew()
 $script:segmentClock = [System.Diagnostics.Stopwatch]::StartNew()
 function Write-TestSegmentTiming {
@@ -149,36 +150,6 @@ function Test-CountdownTestLockFree {
     [bool] (Receive-CountdownTestThreadJob -Job $job)
 }
 
-function Get-CountdownValidationSettingsArtifactPaths {
-    param([Parameter(Mandatory)] [string] $SettingsPath)
-
-    @(
-        $SettingsPath,
-        "$SettingsPath.tmp",
-        "$SettingsPath.backup1",
-        "$SettingsPath.backup1.tmp",
-        "$SettingsPath.backup1.rollback",
-        "$SettingsPath.backup2",
-        "$SettingsPath.backup2.tmp",
-        "$SettingsPath.backup2.rollback"
-    )
-}
-
-function Remove-CountdownValidationSettingsArtifactFixture {
-    param([Parameter(Mandatory)] [string] $SettingsPath)
-
-    foreach ($path in Get-CountdownValidationSettingsArtifactPaths -SettingsPath $SettingsPath) {
-        if (Test-Path -LiteralPath $path -PathType Leaf) {
-            Remove-Item -LiteralPath $path -Force
-        }
-    }
-    foreach ($path in Get-CountdownValidationSettingsArtifactPaths -SettingsPath $SettingsPath) {
-        if (Test-Path -LiteralPath $path -PathType Container) {
-            Remove-Item -LiteralPath $path -Force
-        }
-    }
-}
-
 Write-TestSegmentTiming -Name 'Setup'
 if (-not [string]::IsNullOrWhiteSpace($Segment)) {
     switch ($Segment) {
@@ -232,23 +203,6 @@ if (-not [string]::IsNullOrWhiteSpace($Segment)) {
             finally {
                 if ($null -eq $prevSegConcurrency) { Remove-Item Env:COUNTDOWN_CORE_CONCURRENCY -ErrorAction SilentlyContinue }
                 else { $env:COUNTDOWN_CORE_CONCURRENCY = $prevSegConcurrency }
-            }
-        }
-        'CoreHeavyWorker' {
-            # 与重型 WPF 同轮并发时的唯一配对子进程（全程 COUNTDOWN_CORE_CONCURRENCY=1，零嵌套扇出，纯小文件零 WPF）：
-            # 仅在主进程完成 InstallerFakePorts（即 ApplicationValidation 尾段基本收口）后拉起，单路跑完 MainDomain + DeployEntry，
-            # 避免 ApplicationValidation 尾段出现额外重 IO 与 Defender 扫描竞争。
-            $prevWorkerConcurrency = $env:COUNTDOWN_CORE_CONCURRENCY
-            $env:COUNTDOWN_CORE_CONCURRENCY = '1'
-            try {
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.MainDomain.ps1')
-                Write-TestSegmentTiming -Name 'MainDomain'
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.DeployEntry.ps1')
-                Write-TestSegmentTiming -Name 'DeployEntry'
-            }
-            finally {
-                if ($null -eq $prevWorkerConcurrency) { Remove-Item Env:COUNTDOWN_CORE_CONCURRENCY -ErrorAction SilentlyContinue }
-                else { $env:COUNTDOWN_CORE_CONCURRENCY = $prevWorkerConcurrency }
             }
         }
         'CoreAuxAndRealExe' {

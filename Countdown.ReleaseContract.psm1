@@ -98,13 +98,6 @@ $script:buildAssetDefinitions = @(
 )
 
 $script:floatingPlushAssets = @(
-    'assets\floating-plush\floating-plush-mymelody-reference.png',
-    'assets\floating-plush\floating-plush-cinnamoroll-reference.png',
-    'assets\floating-plush\floating-plush-kuromi-reference.png',
-    'assets\floating-plush\component-day-outer-shell.png',
-    'assets\floating-plush\component-day-header-blank.png',
-    'assets\floating-plush\component-day-card-blank.png',
-    'assets\floating-plush\component-day-mascots.png',
     'assets\floating-plush\dusk-bay.png',
     'assets\floating-plush\dusk-tram.png',
     'assets\floating-plush\dusk-cinnamoroll.png',

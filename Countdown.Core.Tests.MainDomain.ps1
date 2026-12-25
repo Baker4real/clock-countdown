@@ -26,11 +26,8 @@ $floatingBottomStatusCompileSource = [regex]::Replace(
     'namespace MinminCountdown;\r?\n',
     { param($match) $match.Value + $floatingBottomStatusPeerStub },
     1)
-$floatingBottomStatusDotnet = if ($isCIEnvironment) {
-    (Get-Command dotnet -ErrorAction Stop).Path
-} else {
-    'D:\Codex\tools\dotnet\10.0\dotnet.exe'
-}
+Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.BuildPreflight.psm1') -Force
+$floatingBottomStatusDotnet = (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
 $floatingBottomStatusDotnetRoot = Split-Path -Parent $floatingBottomStatusDotnet
 $netCoreRefPackRoot = Join-Path $floatingBottomStatusDotnetRoot 'packs\Microsoft.NETCore.App.Ref'
 $windowsDesktopRefPackRoot = Join-Path $floatingBottomStatusDotnetRoot 'packs\Microsoft.WindowsDesktop.App.Ref'

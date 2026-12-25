@@ -27,8 +27,7 @@ if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) {
 $script:assertions = 0
 
 # #126 分段计时插桩：计时行只走 stderr，保持 stdout 单一 JSON 报告契约
-# （Countdown.Validation.psm1 的 Invoke-CountdownValidationProcess 严格解析整个 stdout，
-# 本脚本 -InstanceActivationOnly 等子运行的 stdout 也被父进程按 JSON 解析）。
+# （本脚本 -InstanceActivationOnly 等子运行的 stdout 也被父进程按 JSON 解析）。
 $script:testClock = [System.Diagnostics.Stopwatch]::StartNew()
 $script:segmentClock = [System.Diagnostics.Stopwatch]::StartNew()
 function Write-TestSegmentTiming {
@@ -2352,10 +2351,11 @@ function Invoke-InstanceActivationProcessTests {
         }
 
         if ($InstanceActivationClientMode -eq 'DiagnosticConcurrency') {
+            $currentPwsh = (Get-Process -Id $PID).Path
             Assert-DiagnosticConcurrencyProbeGateIsolationBehavior `
                 -AssemblyPath $sourceApplication `
                 -TestRoot $testRoot `
-                -PwshPath 'D:\Codex\tools\PowerShell\7.6.4\pwsh.exe'
+                -PwshPath $currentPwsh
             $padding = [ordered]@{
                 schemaVersion = 1
                 event = 'Padding'
@@ -2493,7 +2493,7 @@ for ($index = 0; $index -lt $WriteCount; $index++) {
                 else {
                     Join-Path $testRoot 'logs\..\logs\application.jsonl'
                 }
-                $probe = Start-Process -FilePath 'D:\Codex\tools\PowerShell\7.6.4\pwsh.exe' -ArgumentList @(
+                $probe = Start-Process -FilePath $currentPwsh -ArgumentList @(
                     '-NoLogo',
                     '-NoProfile',
                     '-File',
@@ -2967,7 +2967,7 @@ function Remove-CountdownApplicationPayload {
 }
 
 function Invoke-InstanceActivationMatrixTests {
-    $pwsh = 'D:\Codex\tools\PowerShell\7.6.4\pwsh.exe'
+    $pwsh = (Get-Process -Id $PID).Path
     $scenarios = @(
         [pscustomobject]@{ Name = 'State-FloatingVisible'; Arguments = @('-InstanceActivationTestState', 'FloatingVisible') },
         [pscustomobject]@{ Name = 'State-Tray'; Arguments = @('-InstanceActivationTestState', 'Tray') },
@@ -3150,8 +3150,8 @@ foreach ($file in $coastLayers) {
     $copy = Join-Path $PSScriptRoot "app\assets\floating-plush\$file"
     Assert-Equal (Get-FileHash -LiteralPath $source).Hash (Get-FileHash -LiteralPath $copy).Hash "工作日图层 $file 发布字节一致"
 }
-# #231/#407（3B）：三张派生姿态参考图与六张已退役旧暖粉装饰图只留仓库供 v101 sourceBinding 与静态校验，不随应用或发布包分发。
-$verificationOnlyReferenceFiles = @(
+# #417：三张旧姿态参考图与六张已退役旧暖粉装饰图已彻底移出仓库与发布载荷，防回流断言确认双处皆不存在。
+$retiredWarmPinkAndReferenceFiles = @(
     'floating-plush\floating-plush-mymelody-reference.png',
     'floating-plush\floating-plush-cinnamoroll-reference.png',
     'floating-plush\floating-plush-kuromi-reference.png',
@@ -3162,15 +3162,15 @@ $verificationOnlyReferenceFiles = @(
     'main-decorations\main-countdown-scene-day.png',
     'main-decorations\main-notes-scene-day.png'
 )
-foreach ($file in $verificationOnlyReferenceFiles) {
+foreach ($file in $retiredWarmPinkAndReferenceFiles) {
     $publishedReference = Join-Path $PSScriptRoot "app\assets\$file"
     if (Test-Path -LiteralPath $publishedReference -PathType Leaf) {
-        throw "C# 发布不应包含验证专用或已退役旧暖粉图：$publishedReference"
+        throw "C# 发布不应包含已退役旧暖粉或姿态参考图：$publishedReference"
     }
 
     $repositoryReference = Join-Path $PSScriptRoot "assets\$file"
-    if (-not (Test-Path -LiteralPath $repositoryReference -PathType Leaf)) {
-        throw "验证专用/v101 源绑定图必须留在仓库：$repositoryReference"
+    if (Test-Path -LiteralPath $repositoryReference -PathType Leaf) {
+        throw "已退役旧暖粉或姿态参考图不应回流至仓库：$repositoryReference"
     }
 }
 Import-Module (Join-Path $PSScriptRoot 'Countdown.ReleaseContract.psm1') -Force

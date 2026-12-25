@@ -8,8 +8,6 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $modulePath = Join-Path $PSScriptRoot 'Countdown.SuiteIsolation.psm1'
 $launcherPath = Join-Path $PSScriptRoot 'Invoke-CountdownSuiteLowImpact.ps1'
 $watcherPath = Join-Path $PSScriptRoot 'Watch-DesktopWindows.ps1'
-$runnerPath = Join-Path $PSScriptRoot 'Invoke-CountdownVerificationRun.ps1'
-$validationPath = Join-Path $repoRoot 'Countdown.Validation.psm1'
 $csharpTestsPath = Join-Path $repoRoot 'Countdown.CSharp.Tests.ps1'
 $sourceValidationPath = Join-Path $repoRoot 'Invoke-CountdownSourceValidation.ps1'
 $readmePath = Join-Path $repoRoot 'README.md'
@@ -141,47 +139,48 @@ foreach ($retiredLegacyHostFile in @(
 $sourceValidationSource = Get-Content -LiteralPath $sourceValidationPath -Raw -Encoding UTF8
 Assert-Guard ($sourceValidationSource -match 'Assert-SuiteIsolatedDesktop') 'SourceValidation fail-closed'
 
-$runnerSource = Get-Content -LiteralPath $runnerPath -Raw -Encoding UTF8
-Assert-Guard ($runnerSource -match 'AllowForegroundWindowedSteps') '收口 runner 前台窗步骤需显式授权'
-Assert-Guard ($runnerSource -match 'Start-IsolatedSuiteProcess') '收口 runner 窗口步骤走隔离启动器'
-Assert-Guard ($runnerSource -match '用户正在用电脑时禁止') '收口 runner 写清前台授权禁止条件'
-
-$validationSource = Get-Content -LiteralPath $validationPath -Raw -Encoding UTF8
-Assert-Guard ($validationSource -match 'Start-IsolatedSuiteProcess') '验证套件窗口步骤走隔离启动器'
-Assert-Guard ($validationSource -match 'MINMIN_SUITE_ALLOW_UNISOLATED') '验证套件尊重隔离 opt-out'
-Assert-Guard ($validationSource -match 'MinminSuiteIso-ValidateCSharp') 'C# 回归使用独立隔离桌面'
-Assert-Guard ($validationSource -match 'MinminSuiteIso-ValidateApp') 'validate-only 使用独立隔离桌面'
-$coreInvoke = [regex]::Match(
-    $validationSource,
-    '\$core = Invoke-CountdownValidationProcess[\s\S]{0,250}Operation ''Core 回归''')
-Assert-Guard ($coreInvoke.Success) 'Core 回归仍走 ValidationProcess'
-Assert-Guard ($coreInvoke.Value -notmatch 'IsolatedDesktopName') 'Core 回归不进隔离桌面'
+Assert-Guard (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Invoke-CountdownVerificationRun.ps1') -PathType Leaf)) '失效七步收口 runner 已退役'
+Assert-Guard (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Test-CountdownTauriGate.ps1') -PathType Leaf)) 'TauriGate 切片脚本已退役'
+Assert-Guard ($launcherSource -match 'InstanceActivationMatrix') '启动器已收编 InstanceActivationMatrix 显式阶段'
+Assert-Guard ($launcherSource -notmatch '\bTauriGate\b') '启动器已清理 TauriGate 分支'
 
 $readme = Get-Content -LiteralPath $readmePath -Raw -Encoding UTF8
 Assert-Guard ($readme -match '仅启动器可跑|只经低影响启动器') 'README 标明内层命令不可当复制模板'
 Assert-Guard ($readme -match 'AllowUnisolatedDesktop') 'README 记录隔离 opt-out'
 Assert-Guard ($readme -match '用户正在用电脑时禁止') 'README 写清 opt-out 禁止条件'
 
-# --- 活探针：隔离桌面上 Assert 通过；当前 Default 桌面 GetThreadDesktop 不是 MinminSuiteIso ---
+# --- 活探针：隔离桌面上 Assert 通过；当前用户桌面 GetThreadDesktop 不是 MinminSuiteIso ---
 $currentDesktop = Get-SuiteThreadDesktopName
 Assert-Guard (-not (Test-SuiteIsolatedDesktopName -DesktopName $currentDesktop)) '测试进程本身在用户桌面（活探针负例）'
+$previousLiveAllow = $env:MINMIN_SUITE_ALLOW_UNISOLATED
 $defaultAssertFailed = $false
 try {
-    Assert-SuiteIsolatedDesktop
+    Remove-Item Env:MINMIN_SUITE_ALLOW_UNISOLATED -ErrorAction SilentlyContinue
+    try {
+        Assert-SuiteIsolatedDesktop
+    }
+    catch {
+        $defaultAssertFailed = [string] $_.Exception.Message -match '拒绝在用户桌面'
+    }
 }
-catch {
-    $defaultAssertFailed = [string] $_.Exception.Message -match '拒绝在用户桌面'
+finally {
+    if ($null -eq $previousLiveAllow) {
+        Remove-Item Env:MINMIN_SUITE_ALLOW_UNISOLATED -ErrorAction SilentlyContinue
+    }
+    else {
+        $env:MINMIN_SUITE_ALLOW_UNISOLATED = $previousLiveAllow
+    }
 }
 Assert-Guard $defaultAssertFailed '当前线程未隔离时 fail-closed（不弹 WPF）'
 
-$liveRoot = Join-Path $env:TEMP 'minmin-suite-isolation-guard'
+$liveRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('minmin-suite-isolation-guard-' + [guid]::NewGuid().ToString('N'))
 [void] [System.IO.Directory]::CreateDirectory($liveRoot)
-$liveResult = Join-Path $liveRoot 'assert.result.txt'
-$liveScript = Join-Path $liveRoot 'assert.ps1'
-$liveStdout = Join-Path $liveRoot 'assert.out.log'
-$liveStderr = Join-Path $liveRoot 'assert.err.log'
-if (Test-Path -LiteralPath $liveResult) { Remove-Item -LiteralPath $liveResult -Force }
-@'
+try {
+    $liveResult = Join-Path $liveRoot 'assert.result.txt'
+    $liveScript = Join-Path $liveRoot 'assert.ps1'
+    $liveStdout = Join-Path $liveRoot 'assert.out.log'
+    $liveStderr = Join-Path $liveRoot 'assert.err.log'
+    @'
 param([Parameter(Mandatory)] [string] $ModulePath, [Parameter(Mandatory)] [string] $ResultPath)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -191,15 +190,21 @@ $desktop = Get-SuiteThreadDesktopName
 [System.IO.File]::WriteAllText($ResultPath, $desktop)
 '@ | Set-Content -LiteralPath $liveScript -Encoding UTF8
 
-$liveExit = [int] (& (Join-Path $PSScriptRoot 'Start-IsolatedSuiteProcess.ps1') `
-    -FilePath (Get-Command pwsh).Source `
-    -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $liveScript, '-ModulePath', $modulePath, '-ResultPath', $liveResult) `
-    -WorkingDirectory $PSScriptRoot `
-    -StdoutPath $liveStdout `
-    -StderrPath $liveStderr `
-    -DesktopName 'MinminSuiteIso-CSharp' | Select-Object -Last 1)
-Assert-Guard ($liveExit -eq 0) "隔离桌面 Assert 退出码 0（实际 $liveExit）"
-$liveDesktop = if (Test-Path -LiteralPath $liveResult) { (Get-Content -LiteralPath $liveResult -Raw).Trim() } else { '' }
-Assert-Guard ($liveDesktop -ceq 'MinminSuiteIso-CSharp') "隔离桌面名回读 MinminSuiteIso-CSharp（实际 '$liveDesktop'）"
+    $liveExit = [int] (& (Join-Path $PSScriptRoot 'Start-IsolatedSuiteProcess.ps1') `
+        -FilePath (Get-Command pwsh).Source `
+        -ArgumentList @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $liveScript, '-ModulePath', $modulePath, '-ResultPath', $liveResult) `
+        -WorkingDirectory $PSScriptRoot `
+        -StdoutPath $liveStdout `
+        -StderrPath $liveStderr `
+        -DesktopName 'MinminSuiteIso-CSharp' | Select-Object -Last 1)
+    Assert-Guard ($liveExit -eq 0) "隔离桌面 Assert 退出码 0（实际 $liveExit）"
+    $liveDesktop = if (Test-Path -LiteralPath $liveResult) { (Get-Content -LiteralPath $liveResult -Raw).Trim() } else { '' }
+    Assert-Guard ($liveDesktop -ceq 'MinminSuiteIso-CSharp') "隔离桌面名回读 MinminSuiteIso-CSharp（实际 '$liveDesktop'）"
+}
+finally {
+    if (Test-Path -LiteralPath $liveRoot -PathType Container) {
+        [System.IO.Directory]::Delete($liveRoot, $true)
+    }
+}
 
 Write-Output 'isolation-guard: PASS'

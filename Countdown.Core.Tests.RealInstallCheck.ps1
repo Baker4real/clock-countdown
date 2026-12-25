@@ -26,16 +26,11 @@ try {
     }
     # 严禁对 app\ 建硬链接：若测试进程被中途终止，残留硬链接会导致 safe-tree-delete 拒绝清理 app\；改用 2 路 C# 并行真拷贝。
     if (-not ('CountdownInstallerFastIo' -as [type])) {
-        Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force
+        $realInstallInstallerModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force -PassThru
+        & $realInstallInstallerModule { Initialize-CountdownInstallerFastIo }
     }
-    if ('CountdownInstallerFastIo' -as [type]) {
-        [CountdownInstallerFastIo]::CopyFiles($realInstallAppFiles, $realInstallDstFiles)
-    }
-    else {
-        for ($i = 0; $i -lt $realInstallAppFiles.Length; $i++) {
-            [System.IO.File]::Copy($realInstallAppFiles[$i], $realInstallDstFiles[$i], $false)
-        }
-    }
+    Assert-Equal $true ($null -ne ('CountdownInstallerFastIo' -as [type])) 'RealInstallCheck initializes parallel CountdownInstallerFastIo'
+    [CountdownInstallerFastIo]::CopyFiles($realInstallAppFiles, $realInstallDstFiles)
     [System.IO.File]::AppendAllText((Join-Path $installerFaultApp 'holiday-data\README.md'), "`n# harmless package-closure fault injection`n", $realInstallUtf8)
     $installerRealInstallCheck = Join-Path $PSScriptRoot 'tools\Invoke-CountdownRealInstallCheck.ps1'
     $installerPrepareLock = 'Local\MinminCountdownRealInstallCheckTest-' + [guid]::NewGuid().ToString('N')

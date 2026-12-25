@@ -56,13 +56,12 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `app/MinminCountdown.exe`：生成的 C# WPF 应用
 - `verification/MinminCountdown.Verification.exe`：生成的设置契约验证程序
 - `window-verification/MinminCountdown.WindowVerification.exe`：生成的独立窗口验证程序；不是生产入口，不提供直跑方式。官方 CSharp 经 `MINMIN_WINDOW_VERIFICATION_PROGRESS` 让 runner 在事实边界写入有界 `START/END/ERROR` 进度，保存 `window-verification-progress.log`，并在 CSharp err 日志打印实际路径；runner 停滞时可从最后一个 `START` 定位场景，未设置该环境变量时不产生进度文件
-- `Countdown.Validation.psm1`：本机 Core、C# 与独立 runner validate-only 验证 module；不进入办公室发布包，安装器不运行测试套件
+- `Countdown.Validation.psm1`：本机视觉基线版本定位、应用 validate-only 报告断言与参考基线延后助手 module；不进入办公室发布包，安装器不运行测试套件
 - `Countdown.ReleaseContract.psm1`：构建、安装、部署和 Core tests 共用的发布资产分类与派生包/安装清单；应用与全包 SHA-256 分别由 Build 和 Deployer 生成，不保存手工静态钉值
 - `tools/Countdown.BuildPreflight.psm1`：构建前只读解析 SDK、构建目录、safe-tree-delete 能力和载荷清单记录的源码提交标识；`Test-CountdownBuildPreflight.ps1` 用于从任意 cwd 做预检
 - `countdown-icon.ico`：窗口、托盘和桌面启动器图标；构建另复制一份进程序目录 `app\`，应用托盘从那里读取（#275）
 - `sanrio-official-mymelody.png`、`sanrio-official-cinnamoroll.png`、`sanrio-official-kuromi.png`：主窗口兼容回退与来源校验使用的三张官方透明角色立绘
-- `assets/floating-plush/*.png`：悬浮窗现役视觉资产；#231 起 `floating-plush-*-reference.png` 三张派生姿态参考图仅作视觉基线 sourceBinding 输入留在仓库，不再安装到 `app`；来源、处理边界、哈希和用途见 [悬浮窗玩偶素材来源](assets/floating-plush/SOURCES.md)
-- `assets/main-decorations/*.png`：旧暖粉主窗口装饰资产（#407/#410 已退出运行时加载、发布载荷与现役视觉基线 `sourceBinding`，仅作为未打包的历史对照文件留在仓库磁盘供既有静态脚本核查）
+- `assets/floating-plush/*.png`：悬浮窗暮蓝金霞现役视觉资产（`dusk-*.png`）；来源、处理边界、哈希和用途见 [悬浮窗玩偶素材来源](assets/floating-plush/SOURCES.md)
 - `assets/ui-references/`：官方隔离桌面生成的页面与悬浮窗参考图及机器可读 `manifest.json` 的固定位置，作为视觉复刻比对依据随仓库版本化；不会进入 `app` 的运行时资产清单
 - [DESIGN.md](DESIGN.md)：主窗口两页、悬浮窗两工作区与提醒中心的「暮蓝金霞」现役视觉、交互和单一日间主题合同
 - `Get-CountdownInstallStatus.ps1`：只读状态命令，默认读 `D:\敏敏子倒计时` 与登录任务 `Minmin Countdown`，输出一份 ASCII JSON：载荷清单状态（`present`/`missing`/`invalid`）、清单记录的提交与聚合哈希（清单缺失或没记提交时为 `null`，即未知；构建时工作树有改动则提交带 `-dirty`）、已安装 EXE 是否与清单一致、映像路径是已安装 EXE 的进程（路径、会话、启动时间）、登录任务与期望定义不符的项、设置文件的长度/修改时间/SHA-256，以及安装根下是否留有未完成安装的事务标记 `install-transaction.json`、此刻是否有安装正在运行（`installInProgress`：只打开已有的全机安装锁看它在不在，不取锁、不等待）。不写文件、不启停进程，输出不含设置内容、凭据、主机名或账号；脚本自包含，可交给远端执行入口直接运行，`-Port`、`-LockName` 只供测试
@@ -71,9 +70,8 @@ intent: 说明敏敏子倒计时的功能、运行方式和维护入口。
 - `Deploy-CountdownProgram.ps1`、`Countdown.Deployer.psm1`：唯一办公室部署入口与编排 module，支持部署和 `-StatusOnly` 只读状态读取。预检、年度覆盖检查、真实 ZIP 打包、受管传输/远端执行与安装后一次状态读取由该链完成，不再提供布局切换或回退模式。
 - `Countdown.Core.Tests.ps1`：核心与发布契约测试可直跑。入口只留参数、公共断言、分段开关、计时与收尾，各分段正文在同目录 `Countdown.Core.Tests.<分段>.ps1`，由入口点源执行，不单独运行
 - `Countdown.CSharp.Tests.ps1`、`Invoke-CountdownSourceValidation.ps1`：窗口套件内层实现，仅由低影响启动器转发，直跑 fail-closed
-- `tools/Invoke-CountdownVerificationRun.ps1`：标准化 7 步收口验证 runner；桌面启动器退役后不再有时延探针，实例激活矩阵保留独立门禁
-- `tools/Invoke-CountdownSuiteLowImpact.ps1`：低影响官方套件启动器（BelowNormal + 默认不可见 Win32 桌面隔离 + 用户桌面泄漏监测 + 红即停），五阶段套件默认入口；Build 绿后 Core/CSharp/SourceValidation/InstallValidate 四阶段并行调度（`-MaxParallel` 默认 2，范围 1-5；每阶段唯一隔离桌面），任一阶段红即取消在跑阶段并保留已完成日志与 summary（参考基线待重拍的退出码 75 除外，见「本机验证」）。`-IsolatedDesktop` 可显式传入（兼容旧命令）；关闭隔离必须 `-AllowUnisolatedDesktop`（用户正在用电脑时禁止）。`tools/Countdown.SuiteStages.psm1` 是当前必过五阶段（Build / Core / CSharp / SourceValidation / InstallValidate）的唯一来源，启动器、运行记录与办公室部署门都读取它；`Countdown.SuiteRun.psm1` 负责原子 run/summary（替换目标被杀毒扫描等瞬时占用时重试约 2 秒）、阶段超时、取消和失效 owner 的 `Interrupted` 回读；run.json 的 `Source` 记录开跑与收尾时的 HEAD 和工作树是否干净，办公室部署据此核对同一提交的本机验收证据；配套 `tools/Start-IsolatedSuiteProcess.ps1`（隔离桌面进程启动）与 `tools/Watch-DesktopWindows.ps1`（用户桌面窗口泄漏监测）
-- `tools/Test-CountdownTooling.ps1`：不在用户桌面开窗的自检：issue 验收 schema、回写 dry-run、PowerShell 解析、弹层验证夹具 C# 只编译、日间纯装饰图生成契约（`tools/Test-MainDayOrnamentScene.ps1`）、隔离启动器崩溃对话框看门狗（`tools/Test-IsolatedCrashDialogWatchdog.ps1`，对话框只弹在自建的隔离桌面上）、套件状态原子写的瞬时占用重试（`tools/Test-SuiteRunStateWrite.ps1`）、CI 工作流脚本都有本机阶段跑到的对等检查、生产脚本 `Move-Item -Force` 只减不增、通过的子测试不在 `logs\` 与仓库根留下 `*-test-*` 测试根和 `git diff --check`；`tools/Test-PopupValidationContract.ps1` 由低影响启动器的 `ValidationHarness` 阶段执行弹层真实动作与反例，夹具 C# 在 `tools/PopupValidationContract.cs`
+- `tools/Invoke-CountdownSuiteLowImpact.ps1`：低影响官方套件启动器（BelowNormal + 默认不可见 Win32 桌面隔离 + 用户桌面泄漏监测 + 红即停），五阶段套件默认入口，并显式收编独立 `InstanceActivationMatrix` 阶段；Build 绿后 Core/CSharp/SourceValidation/InstallValidate 四阶段并行调度（`-MaxParallel` 默认 2，范围 1-5；每阶段唯一隔离桌面），任一阶段红即取消在跑阶段并保留已完成日志与 summary（参考基线待重拍的退出码 75 除外，见「本机验证」）。`-IsolatedDesktop` 可显式传入（兼容旧命令）；关闭隔离必须 `-AllowUnisolatedDesktop`（用户正在用电脑时禁止）。`tools/Countdown.SuiteStages.psm1` 是当前必过五阶段（Build / Core / CSharp / SourceValidation / InstallValidate）的唯一来源，启动器、运行记录与办公室部署门都读取它；`Countdown.SuiteRun.psm1` 负责原子 run/summary（替换目标被杀毒扫描等瞬时占用时重试约 2 秒）、阶段超时、取消和失效 owner 的 `Interrupted` 回读；run.json 的 `Source` 记录开跑与收尾时的 HEAD 和工作树是否干净，办公室部署据此核对同一提交的本机验收证据；配套 `tools/Start-IsolatedSuiteProcess.ps1`（隔离桌面进程启动）与 `tools/Watch-DesktopWindows.ps1`（用户桌面窗口泄漏监测）
+- `tools/Test-CountdownTooling.ps1`：不在用户桌面开窗的自检：issue 验收 schema、回写 dry-run、PowerShell 解析、弹层验证夹具 C# 只编译、构建预检与 CI SDK 钉值契约（`tools/Test-BuildPreflightContract.ps1`）、套件生命周期（`tools/Test-SuiteRunLifecycle.ps1`）、隔离守卫（`tools/Test-SuiteIsolationGuard.ps1`）、防孤儿测试脚本守卫（`tooling:no-orphan-test-scripts`）、隔离启动器崩溃对话框看门狗（`tools/Test-IsolatedCrashDialogWatchdog.ps1`，对话框只弹在自建的隔离桌面上）、套件状态原子写的瞬时占用重试（`tools/Test-SuiteRunStateWrite.ps1`）、CI 工作流脚本都有本机阶段跑到的对等检查、生产脚本 `Move-Item -Force` 只减不增、通过的子测试不在 `logs\` 与仓库根留下 `*-test-*` 测试根和 `git diff --check`；`tools/Test-PopupValidationContract.ps1` 由低影响启动器的 `ValidationHarness` 阶段执行弹层真实动作与反例，夹具 C# 在 `tools/PopupValidationContract.cs`
 - `docs/agents/issue-acceptance.md`、`docs/agents/issue-acceptance.json`：按 docs / behavior / visual / release / office / gate 区分检查、证据和明确的 N/A 理由；`tools/Invoke-IssueWriteback.ps1` 默认只生成可回读的评论计划，只有显式 `-Apply` 才写 GitHub
 
 设置格式、迁移和持久化事务见 [设置与持久化](docs/设置与持久化.md)；产品 EXE 的 `--settings-equivalence` 只读判定、`--settings-migration` 无界面迁移，以及两者的 JSON 原因类别和退出码见同文「办公室部署边界」。
@@ -98,7 +96,7 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -St
 
 只验证外部关闭悬浮窗、取消退出与第二实例激活时，使用 `-Stage ExternalClose`；它复用完整 CSharp 的同一组真实 EXE 断言，也作为 CI 的独立门禁，不替代正式完整 CSharp。
 
-无窗口 Core 红→绿内环使用 `pwsh -NoLogo -NoProfile -File ./tools/Invoke-CountdownCoreSegment.ps1 -Segment <Installer|InstallStatus|DeployEntry>`；只运行使用假端口和临时目录的对应段，断言失败或异常均非零退出，正式验收仍必须跑完整 Core。`Test-CountdownValidationDiagnostics.ps1` 需要单项复验时，用 `pwsh -NoLogo -NoProfile -File ./tools/Test-CountdownTooling.ps1 -Check ValidationDiagnostics -Json`，不必重跑整套 Tooling。
+无窗口 Core 红→绿内环使用 `pwsh -NoLogo -NoProfile -File ./tools/Invoke-CountdownCoreSegment.ps1 -Segment <Installer|InstallStatus|DeployEntry>`；只运行使用假端口和临时目录的对应段，断言失败或异常均非零退出，正式验收仍必须跑完整 Core。
 
 启动器的单实例锁按登录会话共享，别的 worktree 里的启动器也算在内。默认被占即拒绝，并列出疑似持有者 PID；加 `-WaitForLockSeconds <秒>` 则最多排队这么久。排队结束后，含 `CSharp` 的运行会在负载采样和构建前核对系统 DPI。现役基线要求 144 DPI（150%），不符时直接退出，不改系统设置。其他缩放下可单独运行 `GeometryPreflight` 或 `ExternalClose`，正式生成基线仍需 144 DPI。
 
@@ -176,7 +174,11 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -St
 pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage BaselineGenerate
 ```
 
-`TauriGate` 仅用于 #209 的既有 Tauri 原型实验，须在 WPF 改版验收后单独运行。通过同一启动器显式指定 `-TauriExecutable`（以 evidence feature 构建的 `minmin-countdown-slice.exe` 绝对路径）和 `-TauriEvidenceDirectory`（尚不存在的绝对路径），建议 `-StageTimeoutSeconds 240`。该阶段使用不可见桌面、BelowNormal、owned Job、取消/超时和桌面泄漏监测，拒绝关闭隔离；原型仅接触新目录内的 fixture state 与 WebView2 profile。退出后独立核对单个 `520 x 390` 窗口、四场景 PNG 尺寸/哈希和关键交互回执。该结果仅证明候选实验，不构成生产发布或离线 WebView2 部署验收。
+运行多实例激活与诊断并发矩阵时，经同一启动器显式运行独立阶段：
+
+```powershell
+pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage InstanceActivationMatrix
+```
 
 兼容旧命令仍可显式传入 `-IsolatedDesktop`（与默认相同）。调试关隔离：
 
@@ -186,21 +188,19 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Al
 
 标注：本文档命令的脚本路径统一用 `./` 前缀：该写法在 PowerShell、cmd 与 Git Bash 下均可直接执行；`.\` 前缀会被 Git Bash 等 POSIX shell 当作转义符吃掉反斜杠，导致 `pwsh -File` 报找不到脚本。
 
-标注：五阶段套件与 7 步收口 runner（`tools/Invoke-CountdownVerificationRun.ps1`）不在同一会话连跑：后者第 2/3/5/6/7 步与五阶段对应，连跑等于整套跑两遍。收口 runner 的 CSharp/SourceValidation 走同一隔离启动器；`instance-activation-matrix` 默认拒绝前台跑，需要时显式 `-AllowForegroundWindowedSteps`（用户正在用电脑时禁止）。
-
 标注：issue 关闭前按 [`docs/agents/issue-acceptance.md`](docs/agents/issue-acceptance.md) 生成结构化记录；`candidate`、`dry-run`、`deployed` 和 `live verified` 分开记录。`tools/Invoke-IssueWriteback.ps1` 不带 `-Apply` 时只生成评论和父票汇总计划，不发送 GitHub 请求。
 
 本地迭代使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage IncrementalBuild`；它保留增量编译（非 R2R，源码与资产未变且磁盘产物 SHA-256 全匹配时秒级复验直返），仍走隔离桌面与 BelowNormal。`Build` 始终表示受管 `-Clean` + R2R（`CleanR2R`）。开始正式收尾时，使用 `pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage Build,Core,CSharp,SourceValidation,InstallValidate -Closeout`：入口先用现有 `-RequireClean` 预检当前 checkout 的清理能力，失败就不启动长阶段；完成状态由五阶段结果及构建实际输出的 `CleanR2R` 回执共同判定。只有退出0但没有模式回执、增量构建（非 R2R 或未 `-Clean`）或缺少任何必需阶段，都不能算正式收尾完成。回执另记程序目录的聚合哈希 `PayloadAggregateSha256`，新部署入口据此确认送出的就是套件测过的那份构建输出；这个字段之前跑出的套件记录没有它，部署前要用当前构建脚本重跑套件。
 
 五阶段编排与加速：多阶段启动器默认以 `-MaxParallel 2` 双泳道调度——`Build` 先行产出完整构建后，窗口阶段 `SourceValidation` 与 `CSharp` 在同一泳道互斥串行（守住隔离桌面与 300 ms 动效预算），另一泳道并行执行 `Core` 与 `InstallValidate`，并通过 `COUNTDOWN_CORE_CONCURRENCY` 与弹窗预门闸协调避免在 300 ms 关键窗口内抢占 CPU。全部优化保持断言、14 帧零像素差基线与交付产物不变：`app\` 维持自包含 `CleanR2R`；本地验证 runner（`Verification`、`WindowVerification`）采用框架依赖单文件发布并在 `SharedWinX64Build` 关闭冗余 `CopyLocalLockFileAssemblies`；`WindowVerification` 采用 4 分片四波错峰调度，`ValidationReport` 采用两路预门闸 + 四路后门闸并发；本地测试包（`tools/New-CountdownLocalInstallPackage.ps1`、`tools/Invoke-CountdownInstallValidation.ps1`）采用 `NoCompression` 打包，正式办公室部署 `Deploy-CountdownProgram.ps1` 仍保持 `Optimal` 压缩；脚本内 `Add-Type` 助手按源码内容哈希缓存于 `%TEMP%\minmin-addtype-cache`。
 
-启动器未覆盖的运行（`verification\MinminCountdown.Verification.exe` 直跑、`-InstanceActivationMatrix`、#288 真实安装验收 `tools/Invoke-CountdownRealInstallCheck.ps1 -Mode Run`）遵循同一前提；其中会渲染窗口的变体只在用户明确授权时前台运行（`-AllowForegroundWindowedSteps`）。真实安装验收的 `-Mode Run` 注册一个临时的真实计划任务，在当前用户桌面上显示悬浮窗并打开一次资源管理器窗口，只在用户当场同意后运行，同意的原话传给 `-Consent`（不给就拒绝）；`Prepare`、`DryRun`、`Cleanup` 不注册任务、不开窗口。下方为启动器转发的**实现细节**（不是复制模板；CSharp/SourceValidation 直跑会 fail-closed）：
+启动器未覆盖的运行（`verification\MinminCountdown.Verification.exe` 直跑、#288 真实安装验收 `tools/Invoke-CountdownRealInstallCheck.ps1 -Mode Run`）遵循同一前提。真实安装验收的 `-Mode Run` 注册一个临时的真实计划任务，在当前用户桌面上显示悬浮窗并打开一次资源管理器窗口，只在用户当场同意后运行，同意的原话传给 `-Consent`（不给就拒绝）；`Prepare`、`DryRun`、`Cleanup` 不注册任务、不开窗口。下方为启动器转发的**实现细节**（不是复制模板；CSharp/SourceValidation 直跑会 fail-closed）：
 
 ```powershell
 pwsh.exe -NoLogo -NoProfile -File ./Build-CountdownApplication.ps1 -Clean
 ./verification/MinminCountdown.Verification.exe
 pwsh.exe -NoLogo -NoProfile -STA -File ./Countdown.CSharp.Tests.ps1
-& 'D:\Codex\tools\PowerShell\7.6.4\pwsh.exe' -NoLogo -NoProfile -STA -File ./Countdown.CSharp.Tests.ps1 -InstanceActivationMatrix -AllowForegroundWindowedSteps  # 诊断并发 probe 共享截止 38900ms（真实矩阵 8×100 强制 1MB 滚动写最差外推 32381ms +20%）；用户正在用电脑时禁止
+pwsh.exe -NoLogo -NoProfile -STA -File ./Countdown.CSharp.Tests.ps1 -InstanceActivationMatrix  # 由启动器 -Stage InstanceActivationMatrix 经隔离桌面转发；诊断并发 probe 共享截止 38900ms
 pwsh.exe -NoLogo -NoProfile -File ./Countdown.Core.Tests.ps1
 pwsh.exe -NoLogo -NoProfile -STA -File ./Invoke-CountdownSourceValidation.ps1
 pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownInstallValidation.ps1
@@ -209,9 +209,9 @@ pwsh.exe -NoLogo -NoProfile -File ./tools/Invoke-CountdownInstallValidation.ps1
 
 标注：InstallValidate 独立阶段与 Core 测试内联的安装器验证调用是有意双轨：两者都经 `tools/Invoke-CountdownInstallValidation.ps1` 由真实 Deployer 生成并解压测试包，再运行包内安装器 `CheckOnly`，不把源码树当发布包；前者是阶段级红即停门禁，后者带合同断言与负控制，重复成本约 10 秒，不合并。
 
-标注：`Countdown.Core.Tests.ps1` 的 Validation 分段调用 `Invoke-CountdownValidationSuite`；新安装器只负责安装，不运行测试套件。Core 逻辑不隔离；C# 回归与应用 `--validate-only` 分别进 `MinminSuiteIso-ValidateCSharp` / `MinminSuiteIso-ValidateApp`，后者直接启动 `window-verification\MinminCountdown.WindowVerification.exe` 并显式传入临时设置与诊断日志路径；正常产品启动探针仍使用 `app\MinminCountdown.exe`。`windows-latest` 与本机 Default 桌面一样会触发内层 fail-closed，不要在 Default 上关隔离直跑窗口步骤。
+标注：`Countdown.Core.Tests.ps1` 的 Validation 分段覆盖 `Countdown.Validation.psm1` 的应用报告断言、视觉基线定位与参考基线延后助手；新安装器只负责安装，不运行测试套件。`windows-latest` 与本机 Default 桌面一样会触发内层 fail-closed，不要在 Default 上关隔离直跑窗口步骤。
 
-标注：独立 runner 的 `--validate-only` 失败时，验证套件先把它的诊断日志（`*.application.jsonl` 及轮转文件）复制进该阶段的证据目录，再照常清理临时文件。CI 任一步失败时上传 `crash-evidence-<run_id>-<attempt>`，内容是 Application 日志里的崩溃事件（Application Error、Windows Error Reporting、.NET Runtime）、`MinminCountdown.exe` 的 WER 小型转储，以及 `D:\agents\run-evidence\clock-countdown-validation` 下的阶段证据。仓库公开，artifact 任何人都能下载，所以只收小型转储。
+标注：CI 任一步失败时上传 `crash-evidence-<run_id>-<attempt>`，内容是 Application 日志里的崩溃事件（Application Error、Windows Error Reporting、.NET Runtime）与 `MinminCountdown.exe` 的 WER 小型转储。仓库公开，artifact 任何人都能下载，所以只收小型转储。
 
 `-InstanceActivationMatrix` 的 38900ms 共享截止按真实矩阵 8×100 强制滚动写标定：2026-08-24 五次 Wait 完成 [1035, 1037, 1101, 1160, 1248]；2026-08-23 超时证据 run `20260823T1510260920479Z` 最慢写手 21/100 @ 6800ms，线性外推 32381ms，取最差 +20% 取整。样本只用于归因，不汇入门槛样本池。2026-08-23 连续三轮完整本机验证组合中诊断并发 probe 曾在 6800ms 内只完成约 43–86/100；不能把隔离绿灯当成矩阵或连续全套件绿灯。
 以上命令只证明当前机器上的源码行为、发布包与安装合同，不构成办公室部署或现场验收。正式部署只使用 `Deploy-CountdownProgram.ps1`，只读实时状态使用同一入口的 `-StatusOnly`。部署预检接受干净、已推送且与 `origin/main` 一致的 `main` 当前提交，并要求本 checkout 有同一提交、套件起止工作树都干净且整轮通过的五阶段记录；Build 必须是 `CleanR2R`，当前构建输出的聚合哈希必须等于回执，实际随包节假日数据还须通过年度覆盖守卫。部署预检还逐文件核对 Git 来源包文件与提交 blob 原始字节；部署直接打包这套件测过的程序目录、载荷清单和新安装器，在真实 ZIP 内生成覆盖其余全部包文件的 `package-manifest.json`，逐文件核对 SHA-256，不重新导出、不重建。传输核对整包 ZIP SHA-256，远端解包后另核对部署端注入的清单 SHA-256，安装器再验证全包精确闭包；安装后以一次实时状态读取判定成功。历史证据边界、结果未知时的处理，以及放弃的保护与三项替代见 [办公室部署](docs/办公室部署.md)。

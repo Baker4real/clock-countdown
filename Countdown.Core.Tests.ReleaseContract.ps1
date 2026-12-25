@@ -24,13 +24,6 @@ $expectedBuildAssets = @(
 )
 $actualBuildAssets = @($releaseContract.BuildAssets | ForEach-Object { "$($_.SourcePath)=>$($_.PublishedPath)" })
 $expectedFloatingPlushAssets = @(
-    'assets\floating-plush\floating-plush-mymelody-reference.png',
-    'assets\floating-plush\floating-plush-cinnamoroll-reference.png',
-    'assets\floating-plush\floating-plush-kuromi-reference.png',
-    'assets\floating-plush\component-day-outer-shell.png',
-    'assets\floating-plush\component-day-header-blank.png',
-    'assets\floating-plush\component-day-card-blank.png',
-    'assets\floating-plush\component-day-mascots.png',
     'assets\floating-plush\dusk-bay.png',
     'assets\floating-plush\dusk-tram.png',
     'assets\floating-plush\dusk-cinnamoroll.png',
@@ -197,7 +190,7 @@ $packagedHolidayYears = @($releaseContract.OfflineHolidayDataFiles | ForEach-Obj
 $actualDecemberCoverage = Test-CountdownHolidayYearCoverage -BeijingNow ([DateTimeOffset]'2026-12-01T00:00:00+08:00') -PackagedYears $packagedHolidayYears
 Assert-Equal $true ([bool] $actualDecemberCoverage.Covered) 'Actual packaged years pass the December 2026 coverage guard'
 Assert-Equal 30 @($releaseContract.RetiredRuntimeFiles).Count 'Release contract preserves the retired runtime cleanup set'
-foreach ($verificationOnlyReference in @(
+foreach ($retiredAsset in @(
         'assets\floating-plush\floating-plush-mymelody-reference.png',
         'assets\floating-plush\floating-plush-cinnamoroll-reference.png',
         'assets\floating-plush\floating-plush-kuromi-reference.png',
@@ -208,14 +201,15 @@ foreach ($verificationOnlyReference in @(
         'assets\main-decorations\main-countdown-scene-day.png',
         'assets\main-decorations\main-notes-scene-day.png'
     )) {
-    $installedReference = $verificationOnlyReference -replace '^assets\\', 'app\assets\'
-    Assert-Equal $false ($verificationOnlyReference -in @($releaseContract.PackageFiles)) "Plush reference stays in the repository, outside the office package: $verificationOnlyReference"
-    Assert-Equal $false ($installedReference -in @($releaseContract.PackageFiles)) "Plush reference no longer ships inside the application: $installedReference"
-    Assert-Equal $false ($installedReference -in @($releaseContract.InstalledFiles)) "Plush reference is not installed as a runtime file: $installedReference"
-    Assert-Equal $true ($installedReference -in @($releaseContract.RetiredRuntimeFiles)) "Plush reference remains in the historical retired-file metadata: $installedReference"
+    $installedReference = $retiredAsset -replace '^assets\\', 'app\assets\'
+    Assert-Equal $false (Test-Path -LiteralPath (Join-Path $PSScriptRoot $retiredAsset)) "Retired warm-pink or reference asset is removed from repository: $retiredAsset"
+    Assert-Equal $false ($retiredAsset -in @($releaseContract.PackageFiles)) "Retired asset stays outside the office package: $retiredAsset"
+    Assert-Equal $false ($installedReference -in @($releaseContract.PackageFiles)) "Retired asset no longer ships inside the application: $installedReference"
+    Assert-Equal $false ($installedReference -in @($releaseContract.InstalledFiles)) "Retired asset is not installed as a runtime file: $installedReference"
+    Assert-Equal $true ($installedReference -in @($releaseContract.RetiredRuntimeFiles)) "Retired asset remains in the historical retired-file metadata: $installedReference"
 }
 Assert-Equal ($expectedBuildAssets -join ',') ($actualBuildAssets -join ',') 'Release contract exposes the exact build asset mappings'
-Assert-Equal ($expectedFloatingPlushAssets -join ',') (@($releaseContract.FloatingPlushAssets) -join ',') 'Release contract retains only current and reference floating assets in the repository asset list'
+Assert-Equal ($expectedFloatingPlushAssets -join ',') (@($releaseContract.FloatingPlushAssets) -join ',') 'Release contract retains only active dusk floating assets in the repository asset list'
 Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains 'CompatibilityFixtureFiles') 'Release contract no longer exposes a legacy-host compatibility fixture list'
 Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains 'LegacyFloatingRegressionAssets') 'Release contract no longer exposes a legacy floating regression asset list'
 foreach ($installerFile in @('Install-CountdownProgram.ps1', 'Countdown.Installer.psm1')) {

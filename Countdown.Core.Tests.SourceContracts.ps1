@@ -44,4 +44,20 @@ Assert-Equal $true $buildSource.Contains('$resolvedCleanPath -notin $expectedCle
 Assert-Equal $true $buildSource.Contains("`$runEvidenceCapabilityRoot = 'D:\agents\run-evidence'") 'Clean build uses the governed run-evidence capability root for isolated release clones'
 Assert-Equal $true $buildSource.Contains('$resolvedCleanPath.StartsWith($runEvidenceRootPrefix, [System.StringComparison]::OrdinalIgnoreCase)') 'Clean build detects output paths inside the governed run-evidence tree'
 Assert-Equal $true $buildSource.Contains('-CapabilityRoot $cleanupCapabilityRoot') 'Clean build passes the resolved stable capability root to safe-delete'
-Assert-Equal $false ('Build-CountdownApplication.ps1' -in @($releaseContract.PackageFiles)) 'Build script stays out of the office package'
+function Test-CountdownSourceContractPackageExcludesBuildScript {
+    param([Parameter(Mandatory)] [object] $ReleaseContract)
+
+    $packageFiles = @($ReleaseContract.PackageFiles)
+    if ($packageFiles.Count -eq 0) {
+        return $false
+    }
+    return ('Build-CountdownApplication.ps1' -notin $packageFiles)
+}
+
+$sourceContractRelease = Get-CountdownReleaseContract
+Assert-Equal $true (@($sourceContractRelease.PackageFiles).Count -gt 0) 'Source contracts loads a non-empty release contract package list'
+Assert-Equal $true (Test-CountdownSourceContractPackageExcludesBuildScript -ReleaseContract $sourceContractRelease) 'Build script stays out of the office package'
+$tamperedSourceContractRelease = [pscustomobject]@{
+    PackageFiles = @($sourceContractRelease.PackageFiles) + @('Build-CountdownApplication.ps1')
+}
+Assert-Equal $false (Test-CountdownSourceContractPackageExcludesBuildScript -ReleaseContract $tamperedSourceContractRelease) 'Source contracts rejects a tampered package list containing Build-CountdownApplication.ps1'

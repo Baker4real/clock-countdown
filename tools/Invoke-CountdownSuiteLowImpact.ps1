@@ -18,8 +18,6 @@ param(
     [ValidateRange(0, 86400)] [int] $WaitForLockSeconds = 0,
     # 后台负载预检报忙、用户确认仍要照跑时才加。
     [switch] $SkipLoadPreflight,
-    [string] $TauriExecutable,
-    [string] $TauriEvidenceDirectory,
     [string] $AppPath,
     [string] $ExpectedDllSha256,
     [string] $MeasurementEvidenceRoot,
@@ -34,7 +32,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteStages.psm1') -Force
 
-$allowedStages = @('Build', 'IncrementalBuild', 'GeometryPreflight', 'SourceValidation', 'Core', 'CSharp', 'InstallValidate', 'ExternalClose', 'ValidationHarness', 'Tooling', 'BaselineGenerate', 'IdleProcessorMeasurement', 'TauriGate')
+$allowedStages = @('Build', 'IncrementalBuild', 'GeometryPreflight', 'SourceValidation', 'Core', 'CSharp', 'InstallValidate', 'ExternalClose', 'InstanceActivationMatrix', 'ValidationHarness', 'Tooling', 'BaselineGenerate', 'IdleProcessorMeasurement')
 $Stage = @($Stage | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 if ($Stage.Count -eq 0) {
     throw "缺少必选参数 -Stage。允许值：$($allowedStages -join ', ')"
@@ -57,15 +55,8 @@ if ('IdleProcessorMeasurement' -in $Stage) {
 } elseif ($PSBoundParameters.ContainsKey('MeasurementEvidenceRoot') -or $PSBoundParameters.ContainsKey('MeasurementSecondsPerTier')) {
     throw '测量参数只能用于 IdleProcessorMeasurement 阶段。'
 }
-if ('TauriGate' -in $Stage) {
-    if ($Stage.Count -ne 1 -or $AllowUnisolatedDesktop) {
-        throw 'TauriGate 必须单独运行并保留隔离桌面。'
-    }
-    if ([string]::IsNullOrWhiteSpace($TauriExecutable) -or [string]::IsNullOrWhiteSpace($TauriEvidenceDirectory)) {
-        throw 'TauriGate 必须显式指定 -TauriExecutable 和全新的 -TauriEvidenceDirectory。'
-    }
-} elseif ($TauriExecutable -or $TauriEvidenceDirectory) {
-    throw 'Tauri 参数只能用于 TauriGate 阶段。'
+if ('InstanceActivationMatrix' -in $Stage -and $Stage.Count -ne 1) {
+    throw 'InstanceActivationMatrix 运行多进程实例激活与诊断并发矩阵，必须单独运行。'
 }
 if ('Build' -in $Stage -and 'IncrementalBuild' -in $Stage) { throw 'Build（Clean + R2R）与 IncrementalBuild 不能出现在同一轮。' }
 $MaxParallel = Resolve-CountdownSuiteMaxParallel -RequestedMaxParallel $MaxParallel -MaxParallelBound:($PSBoundParameters.ContainsKey('MaxParallel')) -Closeout:([bool]$Closeout) -Stage $Stage
@@ -212,13 +203,13 @@ try {
         Core = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $repoRoot 'Countdown.Core.Tests.ps1'))
         CSharp = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $repoRoot 'Countdown.CSharp.Tests.ps1'))
         ExternalClose = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $repoRoot 'Countdown.CSharp.Tests.ps1'), '-ExternalCloseOnly')
+        InstanceActivationMatrix = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $repoRoot 'Countdown.CSharp.Tests.ps1'), '-InstanceActivationMatrix')
         SourceValidation = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $repoRoot 'Invoke-CountdownSourceValidation.ps1'))
         InstallValidate = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'Invoke-CountdownInstallValidation.ps1'))
         ValidationHarness = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $PSScriptRoot 'Test-PopupValidationContract.ps1'))
         Tooling = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'Test-CountdownTooling.ps1'))
         BaselineGenerate = @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', (Join-Path $PSScriptRoot 'New-CountdownVisualBaseline.ps1'))
         IdleProcessorMeasurement = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'Measure-CountdownIdleProcessor.ps1'), '-SecondsPerTier', ([string] $MeasurementSecondsPerTier))
-        TauriGate = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'Test-CountdownTauriGate.ps1'), '-CandidateExecutable', $TauriExecutable, '-EvidenceDirectory', $TauriEvidenceDirectory)
     }
     $specs = @($allowedStages | Where-Object { $_ -in $Stage } | ForEach-Object {
         $spec = [ordered]@{ Stage = $_; FilePath = $pwsh; ArgumentList = $stageTable[$_]; Isolated = [bool]$isolation.Isolated -and $_ -ne 'Tooling' }

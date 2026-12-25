@@ -78,6 +78,7 @@ internal static class ConfirmationStartupChromeScenario
                 attribute => attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR ? unchecked((int)0x80070057) : 0),
             expectNativeSurface: false,
             failures);
+        VerifyConfirmationHighContrastRoundTrip(failures);
         return failures.Count == 0
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
@@ -115,6 +116,7 @@ internal static class ConfirmationStartupChromeScenario
                 attribute => attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR ? unchecked((int)0x80070057) : 0),
             expectNativeSurface: false,
             failures);
+        VerifyStartupHighContrastTeardownAndRoundTrip(failures);
         return failures.Count == 0
             ? (true, meaning)
             : (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
@@ -336,6 +338,374 @@ internal static class ConfirmationStartupChromeScenario
                 $"{label} 内容根回退不符：radius={shell.CornerRadius}, border={shell.BorderThickness}, padding={shell.Padding}。");
         }
     }
+
+    private static readonly ApplicationTheme.SystemContrastPalette ClassicHighContrastBlack = new(
+        Window: Colors.Black,
+        WindowText: Colors.White,
+        Control: Colors.Black,
+        ControlText: Colors.White,
+        Highlight: Color.FromRgb(0x1A, 0xEB, 0xFF),
+        HighlightText: Colors.Black,
+        GrayText: Color.FromRgb(0x3F, 0xF2, 0x3F));
+
+    private static readonly ApplicationTheme.SystemContrastPalette CustomDistinctHighContrast = new(
+        Window: Color.FromRgb(0x0A, 0x10, 0x1C),
+        WindowText: Colors.White,
+        Control: Color.FromRgb(0x1E, 0x29, 0x3B),
+        ControlText: Colors.White,
+        Highlight: Colors.Yellow,
+        HighlightText: Colors.Black,
+        GrayText: Color.FromRgb(0x94, 0xA3, 0xB8));
+
+    private static readonly string[] StartupLocalPaletteKeys =
+    [
+        "MainActionGradientBrush",
+        "MainActionBrush",
+        "SecondaryCapsuleBrush",
+        "SecondaryCapsuleBorderBrush",
+        "InkBrush",
+        "ActiveBrush",
+        "MainActionFocusBrush",
+        "MainActionHoverGradientBrush",
+        "MainActionHoverBrush",
+        "MainActionPressedBrush",
+        "SecondaryCapsuleHoverBrush",
+        "SecondaryCapsulePressedBrush",
+        "SecondaryCapsuleHoverBorderBrush"
+    ];
+
+    private static void VerifyStartupHighContrastTeardownAndRoundTrip(ICollection<string> failures)
+    {
+        foreach (var (label, isRecovery) in new[] { ("设置恢复高对比", true), ("激活失败高对比", false) })
+        {
+            var host = new RecordingDwmHost(isSupportedOperatingSystem: true);
+            Window? window = null;
+            try
+            {
+                window = isRecovery
+                    ? SettingsRecoveryWindow.CreateForValidation("启动窗高对比卸载验证", canRecover: true, host)
+                    : InstanceActivationFailureWindow.CreateForValidation(host);
+                PrepareOffscreen(window);
+                window.Show();
+                Settle(window);
+
+                if (StartupLocalPaletteKeys.Any(key => !window.Resources.Contains(key)))
+                {
+                    failures.Add($"{label} 日间初始未写入全部启动窗局部色板覆写键。");
+                }
+
+                using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+                {
+                    foreach (var (paletteLabel, palette) in new[]
+                             {
+                                 ("经典高对比黑", ClassicHighContrastBlack),
+                                 ("自定义 Window!=Control", CustomDistinctHighContrast)
+                             })
+                    {
+                        contrast.ChangeColors(palette);
+                        Settle(window);
+
+                        var leakedKeys = StartupLocalPaletteKeys.Where(window.Resources.Contains).ToArray();
+                        if (leakedKeys.Length > 0)
+                        {
+                            failures.Add($"{label}/{paletteLabel} 未卸载局部色板覆写：{string.Join(",", leakedKeys)}。");
+                        }
+
+                        var shell = window.Content as Border;
+                        if (shell is null ||
+                            !BrushColorIs(window.Background, palette.Window) ||
+                            !BrushColorIs(shell.Background, palette.Window) ||
+                            !BrushColorIs(window.Foreground, palette.WindowText))
+                        {
+                            failures.Add($"{label}/{paletteLabel} 窗口背景/前景未匹配系统 Window/WindowText。");
+                        }
+
+                        var borderCalls = host.Calls
+                            .Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR)
+                            .ToArray();
+                        var expectedBorder = DwmWindowChrome.ToColorRef(palette.WindowText);
+                        if (borderCalls.Length == 0 || borderCalls[^1].Value != expectedBorder)
+                        {
+                            failures.Add($"{label}/{paletteLabel} DWMWA_BORDER_COLOR 未同步至 WindowText（actual={(borderCalls.Length > 0 ? $"0x{borderCalls[^1].Value:X6}" : "none")}, expected=0x{expectedBorder:X6}）。");
+                        }
+
+                        var primary = (Style)window.FindResource("PrimaryButton");
+                        var secondary = (Style)window.FindResource("SecondaryButton");
+                        foreach (var button in VisualDescendants<Button>(window))
+                        {
+                            button.ApplyTemplate();
+                            var surface = VisualDescendants<Border>(button).SingleOrDefault(b => b.Name == "Surface");
+                            var isPrimary = ReferenceEquals(button.Style, primary);
+                            var expectedBg = isPrimary ? palette.Highlight : palette.Window;
+                            var expectedFg = isPrimary ? palette.HighlightText : palette.WindowText;
+                            var expectedBd = isPrimary ? palette.Highlight : palette.WindowText;
+                            if (surface is null ||
+                                !BrushColorIs(surface.Background, expectedBg) ||
+                                !BrushColorIs(button.Foreground, expectedFg) ||
+                                !BrushColorIs(surface.BorderBrush, expectedBd))
+                            {
+                                failures.Add($"{label}/{paletteLabel} 按钮「{button.Content}」前景/背景/边配对错误。");
+                            }
+
+                            button.IsEnabled = false;
+                            Settle(window);
+                            if (!BrushColorIs(surface?.Background, palette.Control) ||
+                                !BrushColorIs(surface?.BorderBrush, palette.GrayText) ||
+                                !BrushColorIs(button.Foreground, palette.GrayText))
+                            {
+                                failures.Add($"{label}/{paletteLabel} 禁用按钮「{button.Content}」未映射到 Control/GrayText。");
+                            }
+                            button.IsEnabled = true;
+                            Settle(window);
+                        }
+                    }
+                }
+
+                Settle(window);
+                if (StartupLocalPaletteKeys.Any(key => !window.Resources.Contains(key)))
+                {
+                    failures.Add($"{label} 退出高对比后未恢复启动窗局部色板覆写。");
+                }
+
+                var restoredBorderCalls = host.Calls
+                    .Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR)
+                    .ToArray();
+                var expectedDayBorder = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("FloatingCoastRuleBrush"));
+                if (restoredBorderCalls.Length == 0 || restoredBorderCalls[^1].Value != expectedDayBorder)
+                {
+                    failures.Add($"{label} 退出高对比后 DWMWA_BORDER_COLOR 未恢复为 FloatingCoastRuleBrush。");
+                }
+            }
+            finally
+            {
+                if (window is not null) CloseWindow(window);
+            }
+        }
+    }
+
+    private static void VerifyConfirmationHighContrastRoundTrip(ICollection<string> failures)
+    {
+        Window? owner = null;
+        ConfirmationDialog? dialog = null;
+        var host = new RecordingDwmHost(isSupportedOperatingSystem: true);
+        try
+        {
+            owner = new Window { Width = 640, Height = 480 };
+            PrepareOffscreen(owner);
+            owner.Show();
+            Settle(owner);
+
+            dialog = new ConfirmationDialog(
+                owner,
+                "高对比确认",
+                "核对确认框在经典高对比黑与自定义 Window!=Control 高对比调色板下的前景背景与原生边同步。",
+                "确认删除",
+                "DangerButton",
+                host);
+            PrepareOffscreen(dialog);
+            dialog.Show();
+            Settle(dialog);
+
+            var shell = dialog.Content as Border;
+            var icon = FindByAutomationId<Border>(dialog, "ConfirmationSemanticIcon");
+
+            using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                foreach (var (paletteLabel, palette) in new[]
+                         {
+                             ("经典高对比黑", ClassicHighContrastBlack),
+                             ("自定义 Window!=Control", CustomDistinctHighContrast)
+                         })
+                {
+                    contrast.ChangeColors(palette);
+                    Settle(dialog);
+
+                    if (shell is null ||
+                        !BrushColorIs(dialog.Background, palette.Window) ||
+                        !BrushColorIs(shell.Background, palette.Window) ||
+                        !BrushColorIs(dialog.Foreground, palette.WindowText) ||
+                        !BrushColorIs(dialog.BodyText.Foreground, palette.WindowText) ||
+                        !BrushColorIs(dialog.Resources["MessageBoxBackground"] as Brush, palette.Window) ||
+                        !BrushColorIs(dialog.Resources["MessageBoxForeground"] as Brush, palette.WindowText) ||
+                        !BrushColorIs(dialog.Resources["MessageBoxTopOverlay"] as Brush, palette.Window) ||
+                        !BrushColorIs(dialog.Resources["MessageBoxSeparatorBorderBrush"] as Brush, palette.WindowText) ||
+                        icon.Visibility != Visibility.Collapsed)
+                    {
+                        failures.Add($"确认框/{paletteLabel} 表面/语义圆标/WPF-UI 别名未同步至系统色。");
+                    }
+
+                    dialog.CancelButton.ApplyTemplate();
+                    dialog.ConfirmButton.ApplyTemplate();
+                    var cancelSurface = dialog.CancelButton.Template?.FindName("Surface", dialog.CancelButton) as Border;
+                    var confirmSurface = dialog.ConfirmButton.Template?.FindName("Surface", dialog.ConfirmButton) as Border;
+                    if (!BrushColorIs(cancelSurface?.Background, palette.Window) ||
+                        !BrushColorIs(dialog.CancelButton.Foreground, palette.WindowText) ||
+                        !BrushColorIs(cancelSurface?.BorderBrush, palette.WindowText) ||
+                        !BrushColorIs(confirmSurface?.Background, palette.Highlight) ||
+                        !BrushColorIs(dialog.ConfirmButton.Foreground, palette.HighlightText))
+                    {
+                        failures.Add($"确认框/{paletteLabel} 取消/确认按钮前景背景配对不符。");
+                    }
+
+                    dialog.CancelButton.IsEnabled = false;
+                    Settle(dialog);
+                    if (!BrushColorIs(cancelSurface?.Background, palette.Control) ||
+                        !BrushColorIs(cancelSurface?.BorderBrush, palette.GrayText) ||
+                        !BrushColorIs(dialog.CancelButton.Foreground, palette.GrayText))
+                    {
+                        failures.Add($"确认框/{paletteLabel} 禁用取消按钮未映射到 Control/GrayText。");
+                    }
+                    dialog.CancelButton.IsEnabled = true;
+                    Settle(dialog);
+
+                    var borderCalls = host.Calls
+                        .Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR)
+                        .ToArray();
+                    var expectedBorder = DwmWindowChrome.ToColorRef(palette.WindowText);
+                    if (borderCalls.Length == 0 || borderCalls[^1].Value != expectedBorder)
+                    {
+                        failures.Add($"确认框/{paletteLabel} DWMWA_BORDER_COLOR 未同步至 WindowText。");
+                    }
+                }
+            }
+
+            Settle(dialog);
+            var restoredCalls = host.Calls
+                .Where(call => call.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR)
+                .ToArray();
+            var expectedDayBorder = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+            if (icon.Visibility != Visibility.Visible ||
+                !BrushColorIs(dialog.Background, ApplicationTheme.DayColorFor("BackgroundBrush")) ||
+                restoredCalls.Length == 0 ||
+                restoredCalls[^1].Value != expectedDayBorder)
+            {
+                failures.Add("确认框退出高对比后未恢复日间表面、语义圆标或 PeachLine 原生边。");
+            }
+
+            // #425：验证确认框共享静态字典在再次打开时零额外刷新，在并发双窗与主题切换期间每次仅刷新一次（无双重刷新）。
+            var syncCountAfterFirstOpen = ConfirmationDialog.SharedPaletteScope?.SyncCount ?? -1;
+            ConfirmationDialog? secondDialog = null;
+            try
+            {
+                secondDialog = new ConfirmationDialog(owner, "第二次打开", "验证共享静态字典不重复刷新。", "确认", "SecondaryButton", new RecordingDwmHost(true));
+                PrepareOffscreen(secondDialog);
+                secondDialog.Show();
+                Settle(secondDialog);
+
+                var syncCountAfterSecondOpen = ConfirmationDialog.SharedPaletteScope?.SyncCount ?? -1;
+                if (syncCountAfterFirstOpen <= 0 || syncCountAfterSecondOpen != syncCountAfterFirstOpen)
+                {
+                    failures.Add($"确认框再次打开时不应重复刷新静态字典：before={syncCountAfterFirstOpen}, after={syncCountAfterSecondOpen}。");
+                }
+
+                using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+                {
+                    Settle(dialog);
+                    var syncAfterEnable = ConfirmationDialog.SharedPaletteScope?.SyncCount ?? -1;
+                    if (syncAfterEnable != syncCountAfterSecondOpen + 1)
+                    {
+                        failures.Add($"高对比切换时双确认框触发了重复静态字典刷新：before={syncCountAfterSecondOpen}, after={syncAfterEnable}。");
+                    }
+
+                    contrast.ChangeColors(CustomDistinctHighContrast);
+                    Settle(dialog);
+                    var syncAfterCustom = ConfirmationDialog.SharedPaletteScope?.SyncCount ?? -1;
+                    if (syncAfterCustom != syncAfterEnable + 1)
+                    {
+                        failures.Add($"自定义高对比换色时双确认框触发了重复静态字典刷新：before={syncAfterEnable}, after={syncAfterCustom}。");
+                    }
+                }
+
+                Settle(dialog);
+                var syncAfterRestore = ConfirmationDialog.SharedPaletteScope?.SyncCount ?? -1;
+                if (syncAfterRestore != syncCountAfterSecondOpen + 3)
+                {
+                    failures.Add($"退出高对比后确认框静态字典刷新总次数异常：start={syncCountAfterSecondOpen}, end={syncAfterRestore}。");
+                }
+            }
+            finally
+            {
+                if (secondDialog is not null) CloseWindow(secondDialog);
+            }
+
+            // #425：验证声明式 ScopedPalette 恒先于 DwmWindowChrome 边框同步，即使先挂载 DWM 再挂载局部色板也不再依赖构造顺序。
+            VerifyScopedPalettePrecedesDwmBorderRegardlessOfOrder(failures);
+        }
+        finally
+        {
+            if (dialog is not null) CloseWindow(dialog);
+            if (owner is not null) CloseWindow(owner);
+        }
+    }
+
+    private static void VerifyScopedPalettePrecedesDwmBorderRegardlessOfOrder(ICollection<string> failures)
+    {
+        var host = new RecordingDwmHost(isSupportedOperatingSystem: true);
+        var scopedCountBefore = ApplicationTheme.ActiveScopedPaletteCount;
+        Window? probe = null;
+        try
+        {
+            probe = new Window { Width = 320, Height = 200 };
+            PrepareOffscreen(probe);
+            DwmWindowChrome.ConfigureOpaqueBorderlessChrome(probe);
+            var surface = new Border();
+            // 刻意先挂载 DwmWindowChrome，再挂载局部色板作用域，验证不再依赖构造语句先后顺序。
+            DwmWindowChrome.AttachSecondaryWindow(
+                probe,
+                surface,
+                "PeachLineColor",
+                "PeachLineBrush",
+                DwmWindowChrome.ConfirmationDialogEvents,
+                host: host);
+            _ = ApplicationTheme.AttachScopedPalette(
+                probe,
+                [
+                    new ApplicationTheme.ScopedPaletteMapping("PeachLineColor", "DuskDangerColor"),
+                    new ApplicationTheme.ScopedPaletteMapping("PeachLineBrush", "DuskDangerBrush")
+                ]);
+            probe.Content = surface;
+            probe.Show();
+            Settle(probe);
+
+            var expectedLocalDayBorder = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("DuskDangerBrush"));
+            var borderCalls = host.Calls.Where(c => c.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR).ToArray();
+            if (borderCalls.Length == 0 || borderCalls[^1].Value != expectedLocalDayBorder)
+            {
+                failures.Add("反向构造顺序下首次原生边未读到局部作用域颜色。");
+            }
+
+            using (var contrast = ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                contrast.ChangeColors(CustomDistinctHighContrast);
+                Settle(probe);
+                var expectedHcBorder = DwmWindowChrome.ToColorRef(CustomDistinctHighContrast.WindowText);
+                borderCalls = host.Calls.Where(c => c.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR).ToArray();
+                if (borderCalls.Length == 0 || borderCalls[^1].Value != expectedHcBorder || probe.Resources.Contains("PeachLineColor"))
+                {
+                    failures.Add("反向构造顺序下进入高对比时局部色板未先于 DWM 边框同步完成卸载。");
+                }
+            }
+
+            Settle(probe);
+            borderCalls = host.Calls.Where(c => c.Attribute == DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR).ToArray();
+            if (borderCalls.Length == 0 || borderCalls[^1].Value != expectedLocalDayBorder || !probe.Resources.Contains("PeachLineColor"))
+            {
+                failures.Add("反向构造顺序下退出高对比时局部色板未先于 DWM 边框同步恢复。");
+            }
+        }
+        finally
+        {
+            if (probe is not null) CloseWindow(probe);
+        }
+
+        if (ApplicationTheme.ActiveScopedPaletteCount != scopedCountBefore)
+        {
+            failures.Add($"关闭窗口后泄漏了 ScopedPalette 登记：before={scopedCountBefore}, after={ApplicationTheme.ActiveScopedPaletteCount}。");
+        }
+    }
+
+    private static bool BrushColorIs(Brush? brush, Color expected) =>
+        brush is SolidColorBrush solid && solid.Color == expected;
 
     private static int DragRequestCount(Window window) => window switch
     {

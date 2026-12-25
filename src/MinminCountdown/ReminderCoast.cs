@@ -60,87 +60,66 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         }
     }
 
-    internal static void ApplyPalette(Window window)
-    {
-        var app = Application.Current;
-        var contrast = ApplicationTheme.HighContrastEnabled;
-
-        void Map(string role, string source)
-        {
-            if (contrast)
-            {
-                window.Resources.Remove(role);
-            }
-            else
-            {
-                window.Resources[role] = app.TryFindResource(source)
-                    ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
-            }
-        }
-
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] WindowPaletteMappings =
+    [
         // Surfaces and structural edges
-        Map("ReminderPageBrush", "LavenderMistBrush");
-        Map("BackgroundBrush", "LavenderMistBrush");
-        Map("ReminderCardBrush", "PearlBrush");
-        Map("CardBrush", "PearlBrush");
-        Map("OverlaySurfaceBrush", "PearlBrush");
-        Map("OverlayBorderBrush", "MainCoastEdgeBrush");
-        Map("WhisperBorderBrush", "MainCoastEdgeBrush");
-        Map("PeachLineBrush", "MainCoastEdgeBrush");
-        Map("PeachLineColor", "MainCoastEdgeColor");
+        new("ReminderPageBrush", "LavenderMistBrush"),
+        new("BackgroundBrush", "LavenderMistBrush"),
+        new("ReminderCardBrush", "PearlBrush"),
+        new("CardBrush", "PearlBrush"),
+        new("OverlaySurfaceBrush", "PearlBrush"),
+        new("OverlayBorderBrush", "MainCoastEdgeBrush"),
+        new("WhisperBorderBrush", "MainCoastEdgeBrush"),
+        new("PeachLineBrush", "MainCoastEdgeBrush"),
+        new("PeachLineColor", "MainCoastEdgeColor"),
 
         // Text and semantic feedback
-        Map("InkBrush", "DuskInkBrush");
-        Map("BodyBrush", "PlatformIndigoBrush");
-        Map("MutedBrush", "MainCoastMutedBrush");
-        Map("InlineActionEditBrush", "PlatformIndigoBrush");
-        Map("DangerBrush", "DuskDangerBrush");
+        new("InkBrush", "DuskInkBrush"),
+        new("BodyBrush", "PlatformIndigoBrush"),
+        new("MutedBrush", "MainCoastMutedBrush"),
+        new("InlineActionEditBrush", "PlatformIndigoBrush"),
+        new("DangerBrush", "DuskDangerBrush"),
 
         // Primary enamel action and focus tokens
-        Map("MainActionGradientBrush", "FloatingEnamelBrush");
-        Map("MainActionBrush", "EnamelBaseBrush");
-        Map("MainActionTextBrush", "PearlBrush");
-        Map("MainActionFocusBrush", "PlatformIndigoBrush");
-        Map("ActiveBrush", "EnamelBaseBrush");
-        Map("ActiveHoverBrush", "DuskInkBrush");
+        new("MainActionGradientBrush", "FloatingEnamelBrush"),
+        new("MainActionBrush", "EnamelBaseBrush"),
+        new("MainActionTextBrush", "PearlBrush"),
+        new("MainActionFocusBrush", "PlatformIndigoBrush"),
+        new("ActiveBrush", "EnamelBaseBrush"),
+        new("ActiveHoverBrush", "DuskInkBrush"),
 
         // Secondary ceramic capsules, ghost hover, and scrollbar resting track
-        Map("SecondaryCapsuleBrush", "PearlBrush");
-        Map("SecondaryCapsuleBorderBrush", "MainCoastEdgeBrush");
-        Map("SecondaryCapsuleHoverBrush", "MainCoastExpiredBrush");
-        Map("SecondaryCapsuleHoverBorderBrush", "MainCoastFieldBrush");
-        Map("SecondaryCapsulePressedBrush", "MainCoastTintBrush");
-        Map("CardAltBrush", "MainCoastCeramicBrush");
-        Map("OverlayHoverBrush", "MainCoastTintBrush");
+        new("SecondaryCapsuleBrush", "PearlBrush"),
+        new("SecondaryCapsuleBorderBrush", "MainCoastEdgeBrush"),
+        new("SecondaryCapsuleHoverBrush", "MainCoastExpiredBrush"),
+        new("SecondaryCapsuleHoverBorderBrush", "MainCoastFieldBrush"),
+        new("SecondaryCapsulePressedBrush", "MainCoastTintBrush"),
+        new("CardAltBrush", "MainCoastCeramicBrush"),
+        new("OverlayHoverBrush", "MainCoastTintBrush"),
 
         // Source badges and custom snooze inputs
-        Map("SourceNoteIconBrush", "MainCoastTintBrush");
-        Map("NoteLineBrush", "MainCoastEdgeBrush");
-        Map("PinkAccentStrongBrush", "EnamelRoseBrush");
-        Map("InputSlotBorderBrush", "MainCoastFieldBrush");
-        Map("InputSlotHoverBorderBrush", "EnamelTopBrush");
-        Map("InputSlotInsetBrush", "MainCoastTintBrush");
-    }
+        new("SourceNoteIconBrush", "MainCoastTintBrush"),
+        new("NoteLineBrush", "MainCoastEdgeBrush"),
+        new("PinkAccentStrongBrush", "EnamelRoseBrush"),
+        new("InputSlotBorderBrush", "MainCoastFieldBrush"),
+        new("InputSlotHoverBorderBrush", "EnamelTopBrush"),
+        new("InputSlotInsetBrush", "MainCoastTintBrush")
+    ];
 
-    internal static void ApplySnoozeMenuPalette(ContextMenu menu)
-    {
-        if (ApplicationTheme.HighContrastEnabled)
-        {
-            return;
-        }
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] SnoozeMenuPaletteMappings =
+    [
+        new("OverlaySurfaceBrush", "PearlBrush"),
+        new("OverlayBorderBrush", "MainCoastEdgeBrush"),
+        new("PeachLineBrush", "MainCoastEdgeBrush"),
+        new("InkBrush", "DuskInkBrush"),
+        new("OverlayHoverBrush", "LavenderMistBrush")
+    ];
 
-        var app = Application.Current;
+    internal static IDisposable AttachPalette(Window window) =>
+        ApplicationTheme.AttachScopedPalette(window, WindowPaletteMappings);
 
-        void Map(string role, string source) =>
-            menu.Resources[role] = app.TryFindResource(source)
-                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
-
-        Map("OverlaySurfaceBrush", "PearlBrush");
-        Map("OverlayBorderBrush", "MainCoastEdgeBrush");
-        Map("PeachLineBrush", "MainCoastEdgeBrush");
-        Map("InkBrush", "DuskInkBrush");
-        Map("OverlayHoverBrush", "LavenderMistBrush");
-    }
+    internal static void ApplySnoozeMenuPalette(ContextMenu menu) =>
+        ApplicationTheme.ApplyDayScopedPalette(menu.Resources, SnoozeMenuPaletteMappings);
 
     private DrawingImage Compose()
     {

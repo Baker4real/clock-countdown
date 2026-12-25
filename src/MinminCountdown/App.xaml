@@ -275,6 +275,97 @@
       <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
     </Style>
 
+    <Style x:Key="ReminderSnoozeButton"
+           TargetType="{x:Type Button}"
+           BasedOn="{StaticResource SecondaryButton}">
+      <Setter Property="Background" Value="{DynamicResource CardAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
+    </Style>
+
+    <Style x:Key="ReminderGhostButton" TargetType="{x:Type Button}">
+      <Setter Property="Foreground" Value="{DynamicResource InlineActionEditBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Button}">
+            <Grid x:Name="InteractionSurface"
+                  Background="Transparent"
+                  focus:MotionBehavior.IsEnabled="True"
+                  focus:MotionBehavior.HoverBackgroundResourceKey="OverlayHoverBrush"
+                  focus:MotionBehavior.HoverBorderBrushResourceKey="SecondaryCapsuleHoverBorderBrush"
+                  focus:MotionBehavior.PressedBackgroundResourceKey="SecondaryCapsulePressedBrush"
+                  focus:DisabledStateBehavior.IsEnabled="True">
+              <Border x:Name="FocusRing"
+                      Margin="-3"
+                      Background="Transparent"
+                      BorderBrush="Transparent"
+                      BorderThickness="{DynamicResource FocusBorderThickness}"
+                      CornerRadius="{DynamicResource RadiusControl}" />
+              <Border x:Name="Surface"
+                      Margin="0"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      RenderTransformOrigin="0.5,0.5">
+                <!-- MotionBehavior 写 Surface 本地画刷；FocusCapsule 与外边界重合承接键盘聚焦胶囊，避免本地值盖住触发器。 -->
+                <Border x:Name="FocusCapsule"
+                        Margin="-1"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="1"
+                        Padding="{TemplateBinding Padding}"
+                        CornerRadius="{DynamicResource RadiusControl}">
+                  <ContentPresenter HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    RecognizesAccessKey="True" />
+                </Border>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsKeyboardFocused" Value="True" />
+                  <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                <Setter TargetName="FocusCapsule" Property="Background" Value="{DynamicResource OverlayHoverBrush}" />
+                <Setter TargetName="FocusCapsule" Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleHoverBorderBrush}" />
+              </MultiTrigger>
+              <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+                <Setter TargetName="InteractionSurface"
+                        Property="focus:MotionBehavior.HoverBackgroundResourceKey"
+                        Value="SecondaryCapsuleHoverBrush" />
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsKeyboardFocused" Value="True" />
+                  <Condition Property="focus:FocusVisualState.IsKeyboardFocusVisible" Value="True" />
+                  <Condition Property="focus:ApplicationTheme.IsSystemContrast" Value="True" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="FocusCapsule" Property="Background" Value="{DynamicResource SecondaryCapsuleHoverBrush}" />
+              </MultiTrigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource ActiveBrush}" />
+                <Setter TargetName="FocusCapsule" Property="Background" Value="Transparent" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+          <Setter Property="Background" Value="{DynamicResource SecondaryCapsuleBrush}" />
+          <Setter Property="BorderBrush" Value="{DynamicResource SecondaryCapsuleBorderBrush}" />
+          <Setter Property="BorderThickness" Value="1" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <Style x:Key="FloatingAccentButton"
            TargetType="{x:Type Button}">
       <Setter Property="Foreground" Value="{DynamicResource MainActionTextBrush}" />
@@ -1517,6 +1608,22 @@
         <Trigger Property="Orientation" Value="Horizontal">
           <Setter Property="Width" Value="Auto" />
           <Setter Property="Height" Value="10" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="ReminderScrollBar"
+           TargetType="{x:Type ScrollBar}"
+           BasedOn="{StaticResource {x:Type ScrollBar}}">
+      <!-- 覆盖 WPF ScrollBar 默认的系统滚动条最小宽度（如 144 DPI 下 17.33 DIP），使纵向滚动条列精确等于 10 DIP 命中轨宽。 -->
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryCapsuleHoverBorderBrush}" />
+      <Style.Triggers>
+        <Trigger Property="focus:ApplicationTheme.IsSystemContrast" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource ControlBorderBrush}" />
+        </Trigger>
+        <Trigger Property="focus:ScrollBarMotionBehavior.IsExpanded" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource ActiveBrush}" />
         </Trigger>
       </Style.Triggers>
     </Style>

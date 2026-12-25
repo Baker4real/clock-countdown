@@ -511,7 +511,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _logger = logger;
         _dwmChromeHost = dwmChromeHost;
         InitializeComponent();
-        ApplyCoastPalette();
+        AttachCoastPalette();
         OverlaySurfaceMaterial.Apply(FilterPopup);
         OverlaySurfaceMaterial.Apply(TagManagerPopup);
         OverlaySurfaceMaterial.Apply(PreferencesPopup);
@@ -1357,7 +1357,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void OnPaletteChanged(object? sender, EventArgs args)
     {
-        ApplyCoastPalette();
         ApplyTheme();
         SyncNotePaperSheens();
         SyncHeroBadgeHighContrastOutline();

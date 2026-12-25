@@ -13,11 +13,14 @@ namespace MinminCountdown;
 internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
 {
     private static ResourceDictionary? _sharedWpfUiResources;
+    private static ApplicationTheme.ScopedPaletteHandle? _sharedWpfUiPaletteScope;
     private Style? _dayCancelStyle;
     private Style? _dayConfirmStyle;
     private bool _systemContrastApplied;
     private readonly bool _dangerConfirmation;
     private SilentDecorativeBorder? _semanticIcon;
+
+    internal static ApplicationTheme.ScopedPaletteHandle? SharedPaletteScope => _sharedWpfUiPaletteScope;
 
     internal void ApplyTheme()
     {
@@ -26,11 +29,6 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
             _semanticIcon.Visibility = ApplicationTheme.HighContrastEnabled
                 ? Visibility.Collapsed
                 : Visibility.Visible;
-        }
-        // 局部别名复制的是画刷实例；由共享字典随 PaletteChanged 统一重取，此处补齐按钮系统对比度样式。
-        if (_sharedWpfUiResources is not null)
-        {
-            ApplyThemeAliases(_sharedWpfUiResources);
         }
         if (CancelButton is null || ConfirmButton is null)
         {
@@ -424,82 +422,44 @@ internal sealed class ConfirmationDialog : Wpf.Ui.Controls.MessageBox
                 Theme = Wpf.Ui.Appearance.ApplicationTheme.Light
             });
             resources.MergedDictionaries.Add(new Wpf.Ui.Markup.ControlsDictionary());
-            ApplyThemeAliases(resources);
+            // #425：共享字典由 ApplicationTheme 声明式作用域单一持有并同步，
+            // 仅在首次创建与配色变更时刷新一次，不再随弹窗打开或实例回调重复刷新。
+            _sharedWpfUiPaletteScope = ApplicationTheme.RegisterSharedScopedPalette(
+                resources,
+                ThemeAliases,
+                ApplicationTheme.ScopedPaletteHighContrastMode.SyncAliases);
             _sharedWpfUiResources = resources;
-            ApplicationTheme.PaletteChanged += OnSharedPaletteChanged;
         }
 
         return _sharedWpfUiResources;
     }
 
-    private static void OnSharedPaletteChanged(object? sender, EventArgs args)
-    {
-        if (_sharedWpfUiResources is not null)
-        {
-            ApplyThemeAliases(_sharedWpfUiResources);
-        }
-    }
-
     // WPF-UI resource keys are local aliases of Dusk Blue & Gold semantic
     // tokens. These aliases are intentionally scoped to this dialog Window.
-    private static readonly (string WpfUiKey, string ThemeKey)[] ThemeAliases =
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] ThemeAliases =
     [
-        ("MessageBoxBackground", "BackgroundBrush"),
-        ("MessageBoxForeground", "InkBrush"),
-        ("MessageBoxTopOverlay", "BackgroundBrush"),
-        ("MessageBoxSeparatorBorderBrush", "PeachLineBrush"),
-        ("ButtonBackground", "CardBrush"),
-        ("ButtonBackgroundPointerOver", "CardAltBrush"),
-        ("ButtonBackgroundPressed", "OverlayHoverBrush"),
-        ("ButtonBorderBrush", "ControlBorderBrush"),
-        ("ButtonBorderBrushPointerOver", "BodyBrush"),
-        ("ButtonBorderBrushPressed", "ActiveBrush"),
-        ("ButtonForeground", "InkBrush"),
-        ("ButtonForegroundPointerOver", "InkBrush"),
-        ("ButtonForegroundPressed", "InkBrush"),
-        ("AccentButtonBackground", "MainActionBrush"),
-        ("AccentButtonBackgroundPointerOver", "MainActionHoverBrush"),
-        ("AccentButtonBackgroundPressed", "MainEnamelFootBrush"),
-        ("AccentButtonForeground", "MainActionTextBrush"),
-        ("AccentButtonForegroundPointerOver", "MainActionTextBrush"),
-        ("AccentButtonForegroundPressed", "MainActionTextBrush"),
-        ("TextOnAccentFillColorPrimaryBrush", "MainActionTextBrush"),
-        ("TextOnAccentFillColorSecondaryBrush", "MainActionTextBrush"),
-        ("ControlCornerRadius", "RadiusControl"),
-        ("PaletteRedColor", "DangerColor")
+        new("MessageBoxBackground", "BackgroundBrush"),
+        new("MessageBoxForeground", "InkBrush"),
+        new("MessageBoxTopOverlay", "BackgroundBrush"),
+        new("MessageBoxSeparatorBorderBrush", "PeachLineBrush"),
+        new("ButtonBackground", "CardBrush"),
+        new("ButtonBackgroundPointerOver", "CardAltBrush"),
+        new("ButtonBackgroundPressed", "OverlayHoverBrush"),
+        new("ButtonBorderBrush", "ControlBorderBrush"),
+        new("ButtonBorderBrushPointerOver", "BodyBrush"),
+        new("ButtonBorderBrushPressed", "ActiveBrush"),
+        new("ButtonForeground", "InkBrush"),
+        new("ButtonForegroundPointerOver", "InkBrush"),
+        new("ButtonForegroundPressed", "InkBrush"),
+        new("AccentButtonBackground", "MainActionBrush"),
+        new("AccentButtonBackgroundPointerOver", "MainActionHoverBrush"),
+        new("AccentButtonBackgroundPressed", "MainEnamelFootBrush"),
+        new("AccentButtonForeground", "MainActionTextBrush"),
+        new("AccentButtonForegroundPointerOver", "MainActionTextBrush"),
+        new("AccentButtonForegroundPressed", "MainActionTextBrush"),
+        new("TextOnAccentFillColorPrimaryBrush", "MainActionTextBrush"),
+        new("TextOnAccentFillColorSecondaryBrush", "MainActionTextBrush"),
+        new("ControlCornerRadius", "RadiusControl"),
+        new("PaletteRedColor", "DangerColor")
     ];
-
-    private static void ApplyThemeAliases(ResourceDictionary resources)
-    {
-        var updates = new List<(string Key, object Value)>(ThemeAliases.Length);
-        foreach (var (wpfUiKey, themeKey) in ThemeAliases)
-        {
-            var value = ApplicationResource(themeKey);
-            if (!Equals(resources[wpfUiKey], value))
-            {
-                updates.Add((wpfUiKey, value));
-            }
-        }
-        if (updates.Count == 0)
-        {
-            return;
-        }
-
-        resources.BeginInit();
-        try
-        {
-            foreach (var (wpfUiKey, value) in updates)
-            {
-                resources[wpfUiKey] = value;
-            }
-        }
-        finally
-        {
-            resources.EndInit();
-        }
-    }
-
-    private static object ApplicationResource(string key) =>
-        Application.Current?.TryFindResource(key)
-        ?? throw new InvalidOperationException($"缺少确认框主题资源：{key}");
 }

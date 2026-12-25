@@ -6,9 +6,11 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using MinminCountdown.Core;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace MinminCountdown;
 
@@ -19,9 +21,6 @@ internal sealed class ReminderRulesEditorWindow : Window
     private const double RuleListMaxContentHeight = 288;
     private const double WorkAreaMargin = 18;
     private const double OuterChromeVerticalInset = 42;
-    private const int GwlStyle = -16;
-    private const int WsMinimizeBox = 0x00020000;
-    private const int WsMaximizeBox = 0x00010000;
 
     private readonly ReminderRulesEditorViewModel _viewModel;
     private readonly ReminderCoast _coast;
@@ -116,9 +115,8 @@ internal sealed class ReminderRulesEditorWindow : Window
         // #322：SizeToContent.Height 下由 ReapplyPlacement 统一按多屏工作区居中于所有者并夹取，
         // 避免 WPF 延迟 CenterOwner 把副屏负坐标夹回系统主屏。
         WindowStartupLocation = WindowStartupLocation.Manual;
-        // #398：先写入暮蓝海岸局部色板并早于 DWM 边框监听订阅 PaletteChanged，
-        // 确保高对比切换时先清/恢复局部键再同步原生边框。
-        ReminderRulesCoast.ApplyPalette(this);
+        // #398/#425：通过 ApplicationTheme 声明式作用域挂载局部色板（高对比自动卸载且恒先于 DWM 边框同步）。
+        _ = ReminderRulesCoast.AttachPalette(this);
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 边框。
         SetResourceReference(BackgroundProperty, "CanvasBrush");
@@ -935,11 +933,7 @@ internal sealed class ReminderRulesEditorWindow : Window
         Closed += (_, _) => ApplicationTheme.PaletteChanged -= OnPaletteChanged;
     }
 
-    private void OnPaletteChanged(object? sender, EventArgs args)
-    {
-        ReminderRulesCoast.ApplyPalette(this);
-        RefreshCoastHeader();
-    }
+    private void OnPaletteChanged(object? sender, EventArgs args) => RefreshCoastHeader();
 
     private void RefreshCoastHeader() =>
         ReminderRulesCoast.RefreshHeader(this, _coast, _coastHeaderImage);
@@ -1285,15 +1279,13 @@ internal sealed class ReminderRulesEditorWindow : Window
             return;
         }
 
-        var style = GetWindowLong(handle, GwlStyle);
-        _ = SetWindowLong(handle, GwlStyle, style & ~(WsMinimizeBox | WsMaximizeBox));
+        var hwnd = new HWND(handle);
+        var style = PInvoke.GetWindowLong(hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE);
+        _ = PInvoke.SetWindowLong(
+            hwnd,
+            WINDOW_LONG_PTR_INDEX.GWL_STYLE,
+            style & ~(int)(WINDOW_STYLE.WS_MINIMIZEBOX | WINDOW_STYLE.WS_MAXIMIZEBOX));
     }
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowLong(IntPtr windowHandle, int index);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SetWindowLong(IntPtr windowHandle, int index, int value);
 
     // #322：规则列表按内容取高，超上限或窗口受工作区约束时在列表内滚动，表单紧随其后不拉大空白。
     // #353：手动缩小时列表与表单独立滚动，标题栏和窗口级动作留在视口内。

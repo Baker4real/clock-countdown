@@ -429,6 +429,16 @@ Register-ToolingCheck -Name 'csharp:no-mainwindow-static-refs' -Action {
     Add-ToolingCheck -Name 'csharp:no-mainwindow-static-refs' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'csharp:no-raw-pinvoke' -Action {
+    $r = Invoke-ToolingNoRawPInvokeCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'csharp:no-raw-pinvoke' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'csharp:no-scattered-brush-resource-writes' -Action {
+    $r = Invoke-ToolingNoScatteredBrushWritesCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'csharp:no-scattered-brush-resource-writes' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'powershell:forced-move-item' -Action {
     $r = Invoke-ToolingForcedMoveItemCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'powershell:forced-move-item' -Passed $r.Passed -Detail $r.Detail

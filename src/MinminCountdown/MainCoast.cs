@@ -99,21 +99,21 @@ internal sealed class MainCoast(string root, DiagnosticLogger logger)
 
 public sealed partial class MainWindow
 {
-    private void ApplyCoastPalette()
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] MainCoastPaletteMappings =
+    [
+        new("CanvasBrush", "PearlBrush"),
+        new("PinkTintSoftBrush", "MainCoastCeramicBrush"),
+        new("InputSlotBorderBrush", "MainCoastFieldBrush")
+    ];
+
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] DeleteSelectedNotesPaletteMappings =
+    [
+        new("DangerBrush", "DuskDangerBrush")
+    ];
+
+    private void AttachCoastPalette()
     {
-        var app = Application.Current;
-        var contrast = ApplicationTheme.HighContrastEnabled;
-        void Map(string role, string source)
-        {
-            if (contrast) Resources.Remove(role);
-            else Resources[role] = app.TryFindResource(source)
-                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{source}”资源。", source);
-        }
-        Map("CanvasBrush", "PearlBrush");
-        Map("PinkTintSoftBrush", "MainCoastCeramicBrush");
-        Map("InputSlotBorderBrush", "MainCoastFieldBrush");
-        if (contrast) DeleteSelectedNotesButton.Resources.Remove("DangerBrush");
-        else DeleteSelectedNotesButton.Resources["DangerBrush"] = app.TryFindResource("DuskDangerBrush")
-            ?? throw new ResourceReferenceKeyNotFoundException("未找到“DuskDangerBrush”资源。", "DuskDangerBrush");
+        _ = ApplicationTheme.AttachScopedPalette(this, MainCoastPaletteMappings);
+        _ = ApplicationTheme.AttachScopedPalette(this, DeleteSelectedNotesButton.Resources, DeleteSelectedNotesPaletteMappings);
     }
 }

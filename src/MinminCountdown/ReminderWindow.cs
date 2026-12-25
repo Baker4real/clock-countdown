@@ -7,7 +7,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Windows.Data;
 using System.Runtime.InteropServices;
@@ -15,7 +14,6 @@ using MinminCountdown.Core;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
-using Path = System.Windows.Shapes.Path;
 
 namespace MinminCountdown;
 
@@ -29,20 +27,22 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
     // #375：纵向滚动视口向右外扩 12 DIP 进入右侧安全带，按滚动条可见性在 12 / 2 DIP 间同步条目宿主右边距。
     private const double OutsetScrollRailMargin = 12;
     private const double OverflowItemsHostRightMargin = 2;
+    private static readonly DependencyProperty RowVisualsProperty = DependencyProperty.RegisterAttached(
+        "RowVisuals",
+        typeof(ReminderRowVisuals),
+        typeof(ReminderCenterWindow),
+        new PropertyMetadata(null));
+
     private readonly StackPanel _itemsHost;
     private readonly ScrollViewer _scroller;
     private readonly ScrollContextHint _scrollContextHint;
     private readonly TextBlock _countText;
     private readonly Button _acknowledgeAll;
     private readonly Button _minimizeToTaskbar;
-    private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterEntry> _entries = new();
     private readonly ReminderCenterViewModel _viewModel;
     private readonly ReminderCoast _coast;
     private readonly SilentDecorativeImage _coastHeaderImage;
     private readonly Border _dragHeader;
-    private readonly Style _secondaryActionButtonStyle;
-    private readonly Style _snoozeButtonStyle;
-    private readonly Style _scrollBarStyle;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private bool _contentRendered;
     private bool _coordinatorCloseRequested;
@@ -64,13 +64,23 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         _viewModel = new ReminderCenterViewModel();
         _viewModel.AcknowledgeAllRequested += (_, args) =>
             AcknowledgeAllRequested?.Invoke(this, args);
+        _viewModel.AcknowledgeRequested += (_, args) =>
+            AcknowledgeRequested?.Invoke(this, args);
+        _viewModel.SnoozeRequested += (_, args) =>
+            SnoozeRequested?.Invoke(this, args);
+        _viewModel.CompleteRequested += (_, args) =>
+            CompleteRequested?.Invoke(this, args);
+        _viewModel.OpenSourceRequested += (_, args) =>
+            OpenSourceRequested?.Invoke(this, args);
+        _viewModel.RetryRequested += (_, args) =>
+            RetryRequested?.Invoke(this, args);
         var resolvedAssetRoot = string.IsNullOrWhiteSpace(assetRoot)
             ? AppContext.BaseDirectory
             : assetRoot;
         _coast = new ReminderCoast(
             resolvedAssetRoot,
             logger ?? (Application.Current as App)?.DiagnosticLogger);
-        Title = "提醒中心";
+        Title = _viewModel.WindowTitle;
         Width = 460;
         Height = 520;
         MinWidth = 400;
@@ -80,21 +90,13 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         ShowInTaskbar = true;
         ShowActivated = false;
         Topmost = false;
-        // #400：先写入暮色海岸局部色板并早于 DWM 边框监听订阅 PaletteChanged，确保高对比切换时先清/恢复局部键再同步原生边。
-        ReminderCoast.ApplyPalette(this);
+        // #400/#425：通过 ApplicationTheme 声明式作用域挂载局部色板（高对比自动卸载且恒先于 DWM 边框同步）。
+        _ = ReminderCoast.AttachPalette(this);
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         // #324：改为不透明无边框窗口，向 DWM 请求系统圆角、投影与 1 DIP 边框。
         SetResourceReference(BackgroundProperty, "ReminderPageBrush");
         SetResourceReference(Window.FontFamilyProperty, "UiFontFamily");
         SetResourceReference(ApplicationTheme.IsSystemContrastProperty, "SystemContrastEnabled");
-        _secondaryActionButtonStyle = CreateGhostButtonStyle(
-            "InlineActionEditBrush",
-            "OverlayHoverBrush",
-            "SecondaryCapsuleHoverBorderBrush",
-            "SecondaryCapsulePressedBrush",
-            contrastHoverBackgroundKey: "SecondaryCapsuleHoverBrush");
-        _snoozeButtonStyle = CreateSnoozeButtonStyle((Style)FindResource("SecondaryButton"));
-        _scrollBarStyle = CreateReminderScrollBarStyle((Style)FindResource(typeof(ScrollBar)));
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(this);
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒中心");
@@ -156,7 +158,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         _acknowledgeAll = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateBellIcon("InkBrush"), "全部知道了"),
+                Content = CreateIconTextContent(
+                    IconGeometries.CreateFilledIcon(IconGeometries.BellFilled, 14, 14, "InkBrush"),
+                    "全部知道了"),
                 MinHeight = 34,
                 Padding = new Thickness(11, 0, 11, 0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -177,7 +181,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         _minimizeToTaskbar = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateMinimizeIcon("InkBrush"), "收起"),
+                Content = CreateIconTextContent(
+                    IconGeometries.CreateStrokedIcon(IconGeometries.Minimize, 13, 13, 2, "InkBrush"),
+                    "收起"),
                 MinWidth = 0,
                 MinHeight = 34,
                 Padding = new Thickness(8, 0, 8, 0),
@@ -225,7 +231,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             CanContentScroll = false
         };
-        _scroller.Resources[typeof(ScrollBar)] = _scrollBarStyle;
+        _scroller.Resources[typeof(ScrollBar)] = (Style)FindResource("ReminderScrollBar");
         AutomationProperties.SetName(_scroller, "提醒条目列表");
         _scroller.SetResourceReference(FocusVisualStyleProperty, "MainKeyboardFocusVisual");
         _scroller.ScrollChanged += OnScrollerViewportOrVisibilityChanged;
@@ -265,14 +271,14 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         ContentRendered += (_, _) =>
         {
             _contentRendered = true;
-            foreach (var entry in _entries.Values)
+            foreach (var (visuals, viewModel) in EnumerateEntryPairs())
             {
-                ScheduleRenderedProbe(entry);
+                ScheduleRenderedProbe(visuals, viewModel);
             }
         };
         Closing += (_, args) =>
         {
-            if (_entries.Count > 0 && !_coordinatorCloseRequested)
+            if (_viewModel.EntryCount > 0 && !_coordinatorCloseRequested)
             {
                 args.Cancel = true;
             }
@@ -281,7 +287,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         // 「知道了」被失败态禁用时落到始终可用的「打开来源」。
         KeyDown += (_, args) =>
         {
-            if (args.Key != Key.Escape || _entries.Count == 0)
+            if (args.Key != Key.Escape || _viewModel.EntryCount == 0)
             {
                 return;
             }
@@ -301,9 +307,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         DpiChanged += (_, _) =>
         {
             RefreshCoastHeader();
-            foreach (var entry in _entries.Values)
+            foreach (var visuals in EnumerateRowVisuals())
             {
-                entry.RefreshTitleOverflow();
+                visuals.RefreshTitleOverflow();
             }
         };
         Closed += (_, _) =>
@@ -313,21 +319,17 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             _scroller.ScrollChanged -= OnScrollerViewportOrVisibilityChanged;
             _scroller.SizeChanged -= OnScrollerViewportOrVisibilityChanged;
             _scrollContextHint.Dispose();
-            foreach (var entry in _entries.Values)
+            foreach (var visuals in EnumerateRowVisuals())
             {
-                if (entry.SnoozeMenu.IsOpen)
+                if (visuals.SnoozeMenu.IsOpen)
                 {
-                    PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
+                    PopupMotionBehavior.CloseContextMenu(visuals.SnoozeMenu, immediate: true);
                 }
             }
         };
     }
 
-    private void OnPaletteChanged(object? sender, EventArgs args)
-    {
-        ReminderCoast.ApplyPalette(this);
-        RefreshCoastHeader();
-    }
+    private void OnPaletteChanged(object? sender, EventArgs args) => RefreshCoastHeader();
 
     private void RefreshCoastHeader()
     {
@@ -420,57 +422,43 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
     public event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
 
-    internal bool PersistenceFailureVisible =>
-        _entries.Values.Any(entry => entry.ViewModel.IsFailureVisible);
+    internal bool PersistenceFailureVisible => _viewModel.PersistenceFailureVisible;
 
-    internal int EntryCount => _entries.Count;
+    internal int EntryCount => _viewModel.EntryCount;
 
-    internal int RenderedEntryCount => _entries.Values.Count(entry => entry.RenderedRaised);
+    internal int RenderedEntryCount => _viewModel.RenderedEntryCount;
 
-    internal IReadOnlyList<ActiveReminderOccurrenceKey> OrderedKeys =>
-        _itemsHost.Children
-            .OfType<FrameworkElement>()
-            .Select(element => (ActiveReminderOccurrenceKey)element.Tag)
-            .ToArray();
+    internal IReadOnlyList<ActiveReminderOccurrenceKey> OrderedKeys => _viewModel.OrderedKeys;
 
     internal bool IsFailureVisible(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) &&
-        entry.ViewModel.IsFailureVisible;
+        _viewModel.IsFailureVisible(key);
 
     internal bool IsAcknowledgeEnabled(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) && entry.ViewModel.IsAcknowledgeEnabled;
+        _viewModel.IsAcknowledgeEnabled(key);
 
     internal bool IsSnoozeEnabled(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) && entry.ViewModel.IsSnoozeEnabled;
+        _viewModel.IsSnoozeEnabled(key);
 
     internal bool IsCompleteEnabled(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) && entry.ViewModel.IsCompleteEnabled;
+        _viewModel.IsCompleteEnabled(key);
 
     internal bool IsOpenSourceEnabled(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) && entry.OpenSource.IsEnabled;
+        FindRowVisuals(key) is { OpenSource.IsEnabled: true };
 
     internal bool IsRetryEnabled(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) && entry.ViewModel.IsFailureVisible;
+        _viewModel.IsRetryEnabled(key);
 
     internal bool IsCustomSnoozeErrorVisible(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry) &&
-        entry.ViewModel.IsCustomErrorVisible;
+        _viewModel.IsCustomSnoozeErrorVisible(key);
 
     internal bool IsAcknowledgeAllEnabled => _viewModel.CanAcknowledgeAll;
 
     public void AddEntry(ReminderCenterItem item)
     {
-        if (_entries.ContainsKey(item.Key))
+        if (!_viewModel.TryAdd(item, out var viewModel, out var insertionIndex))
         {
             return;
         }
-
-        var viewModel = new ReminderCenterEntryViewModel(item);
-        viewModel.AcknowledgeRequested += OnViewModelAcknowledgeRequested;
-        viewModel.SnoozeRequested += OnViewModelSnoozeRequested;
-        viewModel.CompleteRequested += OnViewModelCompleteRequested;
-        viewModel.OpenSourceRequested += OnViewModelOpenSourceRequested;
-        viewModel.RetryRequested += OnViewModelRetryRequested;
 
         var isCountdown = item.Source.Kind == ReminderSourceKind.Countdown;
         var sourceLabel = isCountdown ? "倒计时" : "便签";
@@ -481,8 +469,15 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             Margin = new Thickness(0, 0, 12, 0),
             VerticalAlignment = VerticalAlignment.Top,
             Child = isCountdown
-                ? CreateClockIcon("PinkAccentStrongBrush", 17)
-                : CreateNoteIcon("InkBrush")
+                ? IconGeometries.CreateStrokedIcon(IconGeometries.Clock, 17, 17, 1.6, "PinkAccentStrongBrush")
+                : IconGeometries.CreateStrokedIcon(
+                    IconGeometries.ReminderNoteDocument,
+                    18,
+                    18,
+                    1.5,
+                    "InkBrush",
+                    horizontalAlignment: HorizontalAlignment.Center,
+                    verticalAlignment: VerticalAlignment.Center)
         };
         sourceIcon.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
         if (isCountdown)
@@ -508,7 +503,10 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         };
         source.SetResourceReference(TextBlock.FontSizeProperty, "SecondaryWindowMinorFontSize");
         source.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-        var relativeTimeContent = CreateIconTextContent(CreateClockIcon("WarningAccentBrush", 13), string.Empty, 5);
+        var relativeTimeContent = CreateIconTextContent(
+            IconGeometries.CreateStrokedIcon(IconGeometries.Clock, 13, 13, 1.6, "WarningAccentBrush"),
+            string.Empty,
+            5);
         ((TextBlock)relativeTimeContent.Children[1]).SetBinding(
             TextBlock.TextProperty, new Binding(nameof(ReminderCenterEntryViewModel.RelativeTimeText)));
         var pendingBadge = new Border
@@ -740,7 +738,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         var acknowledge = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateCheckCircleIcon("MainActionTextBrush"), "知道了"),
+                Content = CreateIconTextContent(IconGeometries.CreateCheckCircleIcon("MainActionTextBrush"), "知道了"),
                 MinWidth = 84,
                 MinHeight = 34,
                 Margin = new Thickness(0, 0, unitSpacing, 0),
@@ -764,11 +762,13 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         var snooze = UiAccessibility.Name(
             new Button
             {
-                Content = CreateMenuButtonContent(CreateBellIcon("InkBrush"), "稍后提醒"),
+                Content = CreateMenuButtonContent(
+                    IconGeometries.CreateFilledIcon(IconGeometries.BellFilled, 14, 14, "InkBrush"),
+                    "稍后提醒"),
                 MinWidth = 108,
                 MinHeight = 34,
                 Padding = new Thickness(10, 0, 10, 0),
-                Style = _snoozeButtonStyle
+                Style = (Style)FindResource("ReminderSnoozeButton")
             },
             $"稍后提醒：{item.Source.DisplayText}");
         AutomationProperties.SetAutomationId(snooze, "ReminderEntrySnoozeButton");
@@ -782,11 +782,11 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         var complete = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateCheckCircleIcon(strokeKey: null, size: 14), "完成便签"),
+                Content = CreateIconTextContent(IconGeometries.CreateCheckCircleIcon(strokeKey: null, size: 14), "完成便签"),
                 MinWidth = 0,
                 MinHeight = 30,
                 Padding = new Thickness(8, 0, 8, 0),
-                Style = _secondaryActionButtonStyle
+                Style = (Style)FindResource("ReminderGhostButton")
             },
             $"完成便签：{item.Source.DisplayText}");
         BindEntry(
@@ -803,11 +803,13 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         var openSource = UiAccessibility.Name(
             new Button
             {
-                Content = CreateIconTextContent(CreateExternalLinkIcon(), "打开来源"),
+                Content = CreateIconTextContent(
+                    IconGeometries.CreateStrokedIcon(IconGeometries.ExternalLink, 14, 14, 1.6),
+                    "打开来源"),
                 MinWidth = 0,
                 MinHeight = 30,
                 Padding = new Thickness(8, 0, 8, 0),
-                Style = _secondaryActionButtonStyle
+                Style = (Style)FindResource("ReminderGhostButton")
             },
             $"打开{(isCountdown ? "倒计时" : "便签")}来源：{item.Source.DisplayText}");
         var primaryActions = new WrapPanel
@@ -863,40 +865,40 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             row,
             $"{(item.Source.Kind == ReminderSourceKind.Countdown ? "倒计时" : "便签")}提醒：{item.Source.DisplayText}；计划 {DateDisplay.FullMoment(item.Key.ScheduledUtc)} 北京时间");
 
-        ReminderCenterEntry? entry = null;
-        var snoozeMenu = CreateSnoozeContextMenu(item, viewModel, snooze, () => entry);
+        ReminderRowVisuals? visuals = null;
+        var snoozeMenu = CreateSnoozeContextMenu(item, viewModel, snooze, () => visuals);
         snooze.ContextMenu = snoozeMenu;
 
         PropertyChangedEventHandler customSnoozePropertyChanged = (_, args) =>
         {
-            if (entry is null)
+            if (visuals is null)
             {
                 return;
             }
 
             if (args.PropertyName == nameof(ReminderCenterEntryViewModel.IsCustomSnoozeVisible))
             {
-                ApplyCustomSnoozePresentation(entry);
+                ApplyCustomSnoozePresentation(visuals, viewModel);
             }
             else if (args.PropertyName == nameof(ReminderCenterEntryViewModel.IsSnoozeEnabled) &&
                      !viewModel.IsSnoozeEnabled &&
-                     entry.SnoozeMenu.IsOpen)
+                     visuals.SnoozeMenu.IsOpen)
             {
-                PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
+                PopupMotionBehavior.CloseContextMenu(visuals.SnoozeMenu, immediate: true);
             }
         };
         EventHandler customSnoozeErrorFocusRequested = (_, _) =>
         {
-            if (entry is not null)
+            if (visuals is not null)
             {
-                FocusFirstInvalidCustomSnoozeField(entry);
+                FocusFirstInvalidCustomSnoozeField(visuals, viewModel);
             }
         };
         EventHandler customSnoozeCancelled = (_, _) =>
         {
-            if (entry is not null)
+            if (visuals is not null)
             {
-                RestoreFocusToSnoozeButton(entry);
+                RestoreFocusToSnoozeButton(visuals);
             }
         };
         void ApplyFailurePresentation()
@@ -939,9 +941,16 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         viewModel.CustomSnoozeValidationErrorFocusRequested += customSnoozeErrorFocusRequested;
         viewModel.CustomSnoozeCancelled += customSnoozeCancelled;
 
-        entry = new ReminderCenterEntry(
-            item,
-            viewModel,
+        void DetachVisualHandlers()
+        {
+            viewModel.PropertyChanged -= titlePropertyChanged;
+            viewModel.PropertyChanged -= failurePropertyChanged;
+            viewModel.PropertyChanged -= customSnoozePropertyChanged;
+            viewModel.CustomSnoozeValidationErrorFocusRequested -= customSnoozeErrorFocusRequested;
+            viewModel.CustomSnoozeCancelled -= customSnoozeCancelled;
+        }
+
+        visuals = new ReminderRowVisuals(
             row,
             acknowledge,
             snooze,
@@ -949,76 +958,48 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             complete,
             customSnoozeSlot,
             openSource,
-            error,
-            titlePropertyChanged,
-            failurePropertyChanged,
-            customSnoozePropertyChanged,
-            customSnoozeErrorFocusRequested,
-            customSnoozeCancelled,
-            () => RefreshTitleOverflow(force: true));
+            () => RefreshTitleOverflow(force: true),
+            DetachVisualHandlers);
+        row.SetValue(RowVisualsProperty, visuals);
         BindEntry(
             openSource,
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.OpenSourceCommand),
             viewModel);
-        row.Loaded += (_, _) => ScheduleRenderedProbe(entry);
-        _entries.Add(item.Key, entry);
-        _viewModel.Add(viewModel);
-
-        var insertionIndex = _itemsHost.Children
-            .OfType<Border>()
-            .Select((candidate, index) => (candidate, index))
-            .FirstOrDefault(pair =>
-                CompareItems(item, _entries[(ActiveReminderOccurrenceKey)pair.candidate.Tag].Item) < 0)
-            .index;
-        if (insertionIndex == 0 && _itemsHost.Children.Count > 0 &&
-            CompareItems(
-                item,
-                _entries[(ActiveReminderOccurrenceKey)((Border)_itemsHost.Children[0]).Tag].Item) >= 0)
-        {
-            insertionIndex = _itemsHost.Children.Count;
-        }
+        row.Loaded += (_, _) => ScheduleRenderedProbe(visuals, viewModel);
 
         _itemsHost.Children.Insert(insertionIndex, row);
         UpdateTitle();
         if (_contentRendered)
         {
-            ScheduleRenderedProbe(entry);
+            ScheduleRenderedProbe(visuals, viewModel);
         }
     }
 
     public void RemoveEntry(ActiveReminderOccurrenceKey key)
     {
-        if (!_entries.Remove(key, out var entry))
+        var removedIndex = _viewModel.IndexOf(key);
+        if (removedIndex < 0)
         {
             return;
         }
 
-        var removedIndex = _itemsHost.Children.IndexOf(entry.Row);
+        var row = (Border)_itemsHost.Children[removedIndex];
+        var visuals = GetRowVisuals(row)!;
         var logicalFocused = FocusManager.GetFocusedElement(this) as DependencyObject;
         var shouldTransferFocus =
             IsVisible &&
-            (entry.Row.IsKeyboardFocusWithin ||
+            (row.IsKeyboardFocusWithin ||
              IsActive ||
-             (IsKeyboardFocusWithin && logicalFocused is not null && entry.Row.IsAncestorOf(logicalFocused)));
+             (IsKeyboardFocusWithin && logicalFocused is not null && row.IsAncestorOf(logicalFocused)));
 
-        if (entry.SnoozeMenu.IsOpen)
+        if (visuals.SnoozeMenu.IsOpen)
         {
-            PopupMotionBehavior.CloseContextMenu(entry.SnoozeMenu, immediate: true);
+            PopupMotionBehavior.CloseContextMenu(visuals.SnoozeMenu, immediate: true);
         }
-        entry.ViewModel.AcknowledgeRequested -= OnViewModelAcknowledgeRequested;
-        entry.ViewModel.SnoozeRequested -= OnViewModelSnoozeRequested;
-        entry.ViewModel.CompleteRequested -= OnViewModelCompleteRequested;
-        entry.ViewModel.OpenSourceRequested -= OnViewModelOpenSourceRequested;
-        entry.ViewModel.RetryRequested -= OnViewModelRetryRequested;
-        entry.ViewModel.PropertyChanged -= entry.TitlePropertyChanged;
-        entry.ViewModel.PropertyChanged -= entry.FailurePropertyChanged;
-        entry.ViewModel.PropertyChanged -= entry.CustomSnoozePropertyChanged;
-        entry.ViewModel.CustomSnoozeValidationErrorFocusRequested -= entry.CustomSnoozeErrorFocusRequested;
-        entry.ViewModel.CustomSnoozeCancelled -= entry.CustomSnoozeCancelled;
-        entry.ViewModel.MarkRemoved();
+        visuals.DetachVisualHandlers();
         _viewModel.Remove(key);
-        _itemsHost.Children.Remove(entry.Row);
+        _itemsHost.Children.RemoveAt(removedIndex);
         UpdateTitle();
         if (shouldTransferFocus && _itemsHost.Children.Count > 0)
         {
@@ -1045,7 +1026,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
                 confirmText: "确认完成",
                 confirmStyleKey: "SecondaryButton").ShowDialog() != true)
         {
-            if (IsVisible && _entries.ContainsKey(key))
+            if (IsVisible && _viewModel.Contains(key))
             {
                 RestoreFocusToCompleteButton(key);
             }
@@ -1053,9 +1034,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             return;
         }
 
-        var preferredFocusIndex = GetEntryIndex(key);
+        var preferredFocusIndex = Math.Max(0, _viewModel.IndexOf(key));
         if (commitCompletion() &&
-            _entries.Count > 0 &&
+            _viewModel.EntryCount > 0 &&
             IsVisible &&
             (hadFocusInCenter || IsActive || IsKeyboardFocusWithin))
         {
@@ -1063,51 +1044,47 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         }
     }
 
-    private int GetEntryIndex(ActiveReminderOccurrenceKey key) =>
-        _entries.TryGetValue(key, out var entry)
-            ? Math.Max(0, _itemsHost.Children.IndexOf(entry.Row))
-            : 0;
-
     private void RestoreFocusToCompleteButton(ActiveReminderOccurrenceKey key)
     {
+        var visuals = FindRowVisuals(key);
         if (!IsVisible ||
-            !_entries.TryGetValue(key, out var entry) ||
-            !entry.Complete.IsVisible ||
-            !entry.Complete.IsEnabled)
+            visuals is null ||
+            !visuals.Complete.IsVisible ||
+            !visuals.Complete.IsEnabled)
         {
             return;
         }
 
-        entry.Row.BringIntoView();
-        FocusManager.SetFocusedElement(this, entry.Complete);
-        entry.Complete.Focus();
-        Keyboard.Focus(entry.Complete);
+        visuals.Row.BringIntoView();
+        FocusManager.SetFocusedElement(this, visuals.Complete);
+        visuals.Complete.Focus();
+        Keyboard.Focus(visuals.Complete);
     }
 
     private void FocusRemainingEntry(int preferredIndex = 0, bool forceKeyboardFocus = false)
     {
-        if (!IsVisible || _itemsHost.Children.Count == 0)
+        if (!IsVisible || _itemsHost.Children.Count == 0 || _viewModel.EntryCount == 0)
         {
             return;
         }
 
-        var clampedIndex = Math.Clamp(preferredIndex, 0, _itemsHost.Children.Count - 1);
-        if (_itemsHost.Children[clampedIndex] is not Border nextRow ||
-            nextRow.Tag is not ActiveReminderOccurrenceKey nextKey ||
-            !_entries.TryGetValue(nextKey, out var nextEntry))
+        var clampedIndex = Math.Clamp(preferredIndex, 0, Math.Min(_itemsHost.Children.Count, _viewModel.EntryCount) - 1);
+        var nextVisuals = GetRowVisuals(_itemsHost.Children[clampedIndex]);
+        var nextViewModel = _viewModel.Entries[clampedIndex];
+        if (nextVisuals is null)
         {
             return;
         }
 
-        var target = nextEntry.ViewModel.IsAcknowledgeEnabled && nextEntry.Acknowledge.IsEnabled
-            ? nextEntry.Acknowledge
-            : nextEntry.OpenSource;
+        var target = nextViewModel.IsAcknowledgeEnabled && nextVisuals.Acknowledge.IsEnabled
+            ? nextVisuals.Acknowledge
+            : nextVisuals.OpenSource;
         if (!target.IsVisible || !target.IsEnabled)
         {
             return;
         }
 
-        nextRow.BringIntoView();
+        nextVisuals.Row.BringIntoView();
         FocusManager.SetFocusedElement(this, target);
         target.Focus();
         if (forceKeyboardFocus || IsActive || IsKeyboardFocusWithin)
@@ -1118,190 +1095,64 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
     public void UpdateTime(DateTimeOffset nowUtc) => _viewModel.UpdateTime(nowUtc);
 
-    private void UpdateTitle()
-    {
-        Title = _entries.Count == 0
-            ? "提醒中心"
-            : $"提醒中心（{_entries.Count} 条）";
-    }
+    private void UpdateTitle() => Title = _viewModel.WindowTitle;
 
     public void SetDeliveryReady(ActiveReminderOccurrenceKey key)
     {
-        if (!_entries.TryGetValue(key, out var entry))
+        if (!_viewModel.SetDeliveryReady(key))
         {
             return;
         }
 
-        entry.ViewModel.SetDeliveryReady();
         EnsureInitialFocus();
     }
 
     public void ShowPersistenceFailure(
         ActiveReminderOccurrenceKey key,
         ReminderPersistenceFailureKind kind,
-        TimeSpan? retryDelay = null)
-    {
-        switch (kind)
-        {
-            case ReminderPersistenceFailureKind.Delivery:
-                ShowDeliveryFailure(key, retryDelay);
-                break;
-            case ReminderPersistenceFailureKind.Acknowledgement:
-                ShowAcknowledgementFailure(key, retryDelay);
-                break;
-            case ReminderPersistenceFailureKind.Snooze:
-                ShowSnoozeFailure(key, retryDelay);
-                break;
-            case ReminderPersistenceFailureKind.Completion:
-                ShowCompletionFailure(key, retryDelay);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的提醒持久化失败类型。");
-        }
-    }
+        TimeSpan? retryDelay = null) =>
+        _viewModel.ShowPersistenceFailure(key, kind, retryDelay);
 
-    internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
-    {
-        if (_entries.TryGetValue(key, out var entry))
-        {
-            entry.ViewModel.ShowFailure("送达状态保存失败，正在自动重试。打开来源仍然可用。", retryDelay);
-        }
-    }
+    internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
+        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Delivery, retryDelay);
 
-    internal void ShowAcknowledgementFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
-    {
-        if (_entries.TryGetValue(key, out var entry))
-        {
-            entry.ViewModel.ShowFailure("“知道了”状态保存失败，正在自动重试。条目仍保留在提醒中心。", retryDelay);
-        }
-    }
+    internal void ShowAcknowledgementFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
+        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Acknowledgement, retryDelay);
 
-    internal void ShowSnoozeFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
-    {
-        if (_entries.TryGetValue(key, out var entry))
-        {
-            entry.ViewModel.ShowFailure("稍后提醒状态保存失败，正在自动重试。条目仍保留在提醒中心。", retryDelay);
-        }
-    }
+    internal void ShowSnoozeFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
+        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Snooze, retryDelay);
 
-    internal void ShowCompletionFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
-    {
-        if (_entries.TryGetValue(key, out var entry))
-        {
-            entry.ViewModel.ShowFailure("完成便签状态保存失败，正在自动重试。便签与提醒条目均保持不变。", retryDelay);
-        }
-    }
+    internal void ShowCompletionFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
+        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Completion, retryDelay);
 
-    public void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message)
-    {
-        if (_entries.TryGetValue(key, out var entry))
-        {
-            entry.ViewModel.ShowCustomSnoozeError(message, focusFirstInvalid: true);
-        }
-    }
+    public void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message) =>
+        _viewModel.ShowCustomSnoozeError(key, message, focusFirstInvalid: true);
 
-    internal bool RequestFirstAcknowledgement()
-    {
-        var entry = _itemsHost.Children
-            .OfType<Border>()
-            .Select(row => _entries[(ActiveReminderOccurrenceKey)row.Tag])
-            .FirstOrDefault(candidate => candidate.ViewModel.IsAcknowledgeEnabled);
-        if (entry is null)
-        {
-            return false;
-        }
+    internal bool RequestFirstAcknowledgement() => _viewModel.RequestFirstAcknowledgement();
 
-        entry.ViewModel.AcknowledgeCommand.Execute(null);
-        return true;
-    }
+    internal bool RequestAcknowledgeAll() => _viewModel.RequestAcknowledgeAll();
 
-    internal bool RequestAcknowledgeAll()
-    {
-        if (!_viewModel.CanAcknowledgeAll)
-        {
-            return false;
-        }
-
-        _viewModel.AcknowledgeAllCommand.Execute(null);
-        return true;
-    }
-
-    internal bool RequestAcknowledgement(ActiveReminderOccurrenceKey key)
-    {
-        if (!_entries.TryGetValue(key, out var entry) || !entry.ViewModel.IsAcknowledgeEnabled)
-        {
-            return false;
-        }
-
-        entry.ViewModel.AcknowledgeCommand.Execute(null);
-        return true;
-    }
+    internal bool RequestAcknowledgement(ActiveReminderOccurrenceKey key) =>
+        _viewModel.RequestAcknowledgement(key);
 
     internal bool RequestSnooze(
         ActiveReminderOccurrenceKey key,
         ReminderSnoozeOption option,
-        DateTimeOffset? customBeijing = null)
-    {
-        if (!_entries.TryGetValue(key, out var entry) || !entry.ViewModel.IsSnoozeEnabled)
-        {
-            return false;
-        }
+        DateTimeOffset? customBeijing = null) =>
+        _viewModel.RequestSnooze(key, option, customBeijing);
 
-        if (option == ReminderSnoozeOption.Custom)
-        {
-            entry.ViewModel.BeginCustomSnooze();
-            if (customBeijing is { } custom)
-            {
-                var beijing = ChinaStandardTime.ToBeijingTime(custom);
-                entry.ViewModel.CustomDate = beijing.Date;
-                entry.ViewModel.CustomTime = new TimeSpan(beijing.Hour, beijing.Minute, 0);
-                entry.ViewModel.HasInvalidCustomTimeInput = false;
-            }
+    internal bool RequestComplete(ActiveReminderOccurrenceKey key) =>
+        _viewModel.RequestComplete(key);
 
-            entry.ViewModel.ConfirmCustomSnoozeCommand.Execute(null);
-            return true;
-        }
+    internal bool RequestOpenSource(ActiveReminderOccurrenceKey key) =>
+        _viewModel.RequestOpenSource(key);
 
-        entry.ViewModel.SelectSnoozePresetCommand.Execute(option);
-        return true;
-    }
-
-    internal bool RequestComplete(ActiveReminderOccurrenceKey key)
-    {
-        if (!_entries.TryGetValue(key, out var entry) || !entry.ViewModel.IsCompleteEnabled)
-        {
-            return false;
-        }
-
-        entry.ViewModel.CompleteCommand.Execute(null);
-        return true;
-    }
-
-    internal bool RequestOpenSource(ActiveReminderOccurrenceKey key)
-    {
-        if (!_entries.TryGetValue(key, out var entry))
-        {
-            return false;
-        }
-
-        entry.ViewModel.OpenSourceCommand.Execute(null);
-        return true;
-    }
-
-    internal bool RequestRetry(ActiveReminderOccurrenceKey key)
-    {
-        if (!_entries.TryGetValue(key, out var entry) || !entry.ViewModel.RetryCommand.CanExecute(null))
-        {
-            return false;
-        }
-
-        entry.ViewModel.RetryCommand.Execute(null);
-        return true;
-    }
+    internal bool RequestRetry(ActiveReminderOccurrenceKey key) =>
+        _viewModel.RequestRetry(key);
 
     public void CloseWhenEmpty()
     {
-        if (_entries.Count != 0)
+        if (_viewModel.EntryCount != 0)
         {
             throw new InvalidOperationException("提醒中心仍有条目时不能自动关闭。");
         }
@@ -1322,38 +1173,41 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         }
     }
 
-    private void ScheduleRenderedProbe(ReminderCenterEntry entry)
+    private void ScheduleRenderedProbe(ReminderRowVisuals visuals, ReminderCenterEntryViewModel viewModel)
     {
-        if (!_contentRendered || entry.RenderedRaised || entry.RenderProbeScheduled)
+        if (!_contentRendered || viewModel.IsRendered || visuals.RenderProbeScheduled)
         {
             return;
         }
 
-        entry.RenderProbeScheduled = true;
+        visuals.RenderProbeScheduled = true;
         Dispatcher.BeginInvoke(
             DispatcherPriority.Render,
             new Action(() =>
             {
-                entry.RenderProbeScheduled = false;
-                if (entry.RenderedRaised ||
-                    !_entries.ContainsKey(entry.Item.Key) ||
-                    PresentationSource.FromVisual(entry.Row) is null)
+                visuals.RenderProbeScheduled = false;
+                if (viewModel.IsRendered ||
+                    !_viewModel.Contains(viewModel.Item.Key) ||
+                    PresentationSource.FromVisual(visuals.Row) is null)
                 {
                     return;
                 }
 
-                entry.Row.UpdateLayout();
-                if (entry.Row.ActualWidth <= 0 || entry.Row.ActualHeight <= 0)
+                visuals.Row.UpdateLayout();
+                if (visuals.Row.ActualWidth <= 0 || visuals.Row.ActualHeight <= 0)
                 {
-                    ScheduleRenderedProbe(entry);
+                    ScheduleRenderedProbe(visuals, viewModel);
                     return;
                 }
 
-                entry.RenderedRaised = true;
-                entry.ViewModel.MarkRendered();
+                if (!viewModel.MarkRendered())
+                {
+                    return;
+                }
+
                 EntryRendered?.Invoke(
                     this,
-                    new ReminderCenterEntryEventArgs(entry.Item.Key));
+                    new ReminderCenterEntryEventArgs(viewModel.Item.Key));
                 EnsureInitialFocus();
             }));
     }
@@ -1361,18 +1215,16 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
     private void EnsureInitialFocus()
     {
         // #215：不激活、不抢焦点——只有窗口已被用户激活时才落初始焦点。
-        if (_initialFocusAssigned || !IsVisible || !IsActive)
+        if (_initialFocusAssigned || !IsVisible || !IsActive || _viewModel.EntryCount == 0 || _itemsHost.Children.Count == 0)
         {
             return;
         }
 
-        var first = _itemsHost.Children
-            .OfType<Border>()
-            .Select(row => _entries[(ActiveReminderOccurrenceKey)row.Tag])
-            .FirstOrDefault();
-        var target = first?.ViewModel.IsAcknowledgeEnabled == true
-            ? first.Acknowledge
-            : first?.OpenSource;
+        var firstVisuals = GetRowVisuals(_itemsHost.Children[0]);
+        var firstViewModel = _viewModel.Entries[0];
+        var target = firstViewModel.IsAcknowledgeEnabled
+            ? firstVisuals?.Acknowledge
+            : firstVisuals?.OpenSource;
         if (target is null)
         {
             return;
@@ -1412,42 +1264,53 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
     private void FocusEscapeTarget()
     {
-        var entry = _itemsHost.Children
-            .OfType<Border>()
-            .Select(row => _entries[(ActiveReminderOccurrenceKey)row.Tag])
-            .FirstOrDefault();
-        if (entry is null)
+        if (_viewModel.EntryCount == 0 || _itemsHost.Children.Count == 0)
         {
             return;
         }
 
-        Keyboard.Focus(entry.ViewModel.IsAcknowledgeEnabled ? entry.Acknowledge : entry.OpenSource);
+        var firstVisuals = GetRowVisuals(_itemsHost.Children[0]);
+        if (firstVisuals is null)
+        {
+            return;
+        }
+
+        Keyboard.Focus(_viewModel.Entries[0].IsAcknowledgeEnabled ? firstVisuals.Acknowledge : firstVisuals.OpenSource);
     }
 
-    private void OnViewModelAcknowledgeRequested(
-        object? sender,
-        ReminderCenterEntryEventArgs args) =>
-        AcknowledgeRequested?.Invoke(this, args);
+    private static ReminderRowVisuals? GetRowVisuals(DependencyObject element) =>
+        element.GetValue(RowVisualsProperty) as ReminderRowVisuals;
 
-    private void OnViewModelSnoozeRequested(
-        object? sender,
-        ReminderCenterSnoozeEventArgs args) =>
-        SnoozeRequested?.Invoke(this, args);
+    private ReminderRowVisuals? FindRowVisuals(ActiveReminderOccurrenceKey key)
+    {
+        var index = _viewModel.IndexOf(key);
+        return index >= 0 && index < _itemsHost.Children.Count
+            ? GetRowVisuals(_itemsHost.Children[index])
+            : null;
+    }
 
-    private void OnViewModelCompleteRequested(
-        object? sender,
-        ReminderCenterEntryEventArgs args) =>
-        CompleteRequested?.Invoke(this, args);
+    private IEnumerable<ReminderRowVisuals> EnumerateRowVisuals()
+    {
+        foreach (UIElement child in _itemsHost.Children)
+        {
+            if (GetRowVisuals(child) is { } visuals)
+            {
+                yield return visuals;
+            }
+        }
+    }
 
-    private void OnViewModelOpenSourceRequested(
-        object? sender,
-        ReminderCenterEntryEventArgs args) =>
-        OpenSourceRequested?.Invoke(this, args);
-
-    private void OnViewModelRetryRequested(
-        object? sender,
-        ReminderCenterEntryEventArgs args) =>
-        RetryRequested?.Invoke(this, args);
+    private IEnumerable<(ReminderRowVisuals Visuals, ReminderCenterEntryViewModel ViewModel)> EnumerateEntryPairs()
+    {
+        var count = Math.Min(_itemsHost.Children.Count, _viewModel.EntryCount);
+        for (var index = 0; index < count; index++)
+        {
+            if (GetRowVisuals(_itemsHost.Children[index]) is { } visuals)
+            {
+                yield return (visuals, _viewModel.Entries[index]);
+            }
+        }
+    }
 
     private static void BindEntry(
         DependencyObject target,
@@ -1470,7 +1333,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         ReminderCenterItem item,
         ReminderCenterEntryViewModel viewModel,
         Button snooze,
-        Func<ReminderCenterEntry?> getEntry)
+        Func<ReminderRowVisuals?> getVisuals)
     {
         var menu = new MotionContextMenu
         {
@@ -1574,7 +1437,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
                     }
 
                     viewModel.BeginCustomSnooze();
-                    if (IsActive && getEntry()?.CustomDate is { IsVisible: true, IsEnabled: true } customDate)
+                    if (IsActive && getVisuals()?.CustomDate is { IsVisible: true, IsEnabled: true } customDate)
                     {
                         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
                         {
@@ -1716,18 +1579,18 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         return menu;
     }
 
-    private void FocusFirstInvalidCustomSnoozeField(ReminderCenterEntry entry)
+    private void FocusFirstInvalidCustomSnoozeField(ReminderRowVisuals visuals, ReminderCenterEntryViewModel viewModel)
     {
-        if (!entry.ViewModel.IsCustomSnoozeVisible)
+        if (!viewModel.IsCustomSnoozeVisible)
         {
             return;
         }
 
-        EnsureCustomSnoozeControls(entry);
-        Control? target = entry.ViewModel.IsCustomDateErrorVisible
-            ? entry.CustomDate
-            : entry.ViewModel.IsCustomTimeErrorVisible
-                ? entry.CustomTime
+        EnsureCustomSnoozeControls(visuals, viewModel);
+        Control? target = viewModel.IsCustomDateErrorVisible
+            ? visuals.CustomDate
+            : viewModel.IsCustomTimeErrorVisible
+                ? visuals.CustomTime
                 : null;
         if (target is null || !target.IsVisible || !target.IsEnabled)
         {
@@ -1752,9 +1615,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         }
     }
 
-    private void RestoreFocusToSnoozeButton(ReminderCenterEntry entry)
+    private void RestoreFocusToSnoozeButton(ReminderRowVisuals visuals)
     {
-        var snooze = entry.Snooze;
+        var snooze = visuals.Snooze;
         if (!snooze.IsEnabled || !snooze.IsVisible || !IsVisible)
         {
             return;
@@ -1778,28 +1641,27 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         };
     }
 
-    private void ApplyCustomSnoozePresentation(ReminderCenterEntry entry)
+    private void ApplyCustomSnoozePresentation(ReminderRowVisuals visuals, ReminderCenterEntryViewModel viewModel)
     {
-        if (entry.ViewModel.IsCustomSnoozeVisible)
+        if (viewModel.IsCustomSnoozeVisible)
         {
-            EnsureCustomSnoozeControls(entry);
-            entry.CustomPanel!.Visibility = Visibility.Visible;
+            EnsureCustomSnoozeControls(visuals, viewModel);
+            visuals.CustomPanel!.Visibility = Visibility.Visible;
         }
-        else if (entry.CustomPanel is not null)
+        else if (visuals.CustomPanel is not null)
         {
-            entry.CustomPanel.Visibility = Visibility.Collapsed;
+            visuals.CustomPanel.Visibility = Visibility.Collapsed;
         }
     }
 
-    private void EnsureCustomSnoozeControls(ReminderCenterEntry entry)
+    private void EnsureCustomSnoozeControls(ReminderRowVisuals visuals, ReminderCenterEntryViewModel viewModel)
     {
-        if (entry.CustomPanel is not null)
+        if (visuals.CustomPanel is not null)
         {
             return;
         }
 
-        var item = entry.Item;
-        var viewModel = entry.ViewModel;
+        var item = viewModel.Item;
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         var customHeading = new TextBlock
         {
@@ -1958,7 +1820,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
                 MinHeight = 34,
                 Padding = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Style = _secondaryActionButtonStyle
+                Style = (Style)FindResource("ReminderGhostButton")
             },
             $"取消自定义稍后：{item.Source.DisplayText}");
         AutomationProperties.SetAutomationId(customCancel, "ReminderEntryCustomSnoozeCancel");
@@ -2024,8 +1886,8 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         customPanel.Children.Add(customDate);
         customPanel.Children.Add(customTimeRow);
         customPanel.Children.Add(customError);
-        entry.AttachCustomControls(customPanel, customDate, customTime, customConfirm, customError);
-        entry.CustomSnoozeSlot.Child = customPanel;
+        visuals.AttachCustomControls(customPanel, customDate, customTime);
+        visuals.CustomSnoozeSlot.Child = customPanel;
     }
 
     private static StackPanel CreateIconTextContent(
@@ -2048,343 +1910,16 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
     private static StackPanel CreateMenuButtonContent(FrameworkElement icon, string text)
     {
         var panel = CreateIconTextContent(icon, text);
-        panel.Children.Add(CreateDropdownChevronIcon("InkBrush"));
+        panel.Children.Add(IconGeometries.CreateStrokedIcon(
+            IconGeometries.ChevronDown,
+            width: 9,
+            height: 6,
+            strokeThickness: 1.6,
+            strokeKey: "InkBrush",
+            margin: new Thickness(6, 1, 0, 0),
+            verticalAlignment: VerticalAlignment.Center,
+            isHitTestVisible: false));
         return panel;
-    }
-
-    private static Style CreateSnoozeButtonStyle(Style baseStyle)
-    {
-        var style = new Style(typeof(Button), baseStyle);
-        style.Setters.Add(new Setter(
-            Control.BackgroundProperty,
-            new DynamicResourceExtension("CardAltBrush")));
-        style.Setters.Add(new Setter(
-            Control.BorderBrushProperty,
-            new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
-        return style;
-    }
-
-    private static Style CreateReminderScrollBarStyle(Style baseStyle)
-    {
-        var style = new Style(typeof(ScrollBar), baseStyle);
-        // 覆盖 WPF ScrollBar 默认的系统滚动条最小宽度（如 144 DPI 下 17.33 DIP），使纵向滚动条列精确等于 10 DIP 命中轨宽。
-        style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0d));
-        style.Setters.Add(new Setter(
-            Control.ForegroundProperty,
-            new DynamicResourceExtension("SecondaryCapsuleHoverBorderBrush")));
-
-        var contrastTrigger = new Trigger
-        {
-            Property = ApplicationTheme.IsSystemContrastProperty,
-            Value = true
-        };
-        contrastTrigger.Setters.Add(new Setter(
-            Control.ForegroundProperty,
-            new DynamicResourceExtension("ControlBorderBrush")));
-        style.Triggers.Add(contrastTrigger);
-
-        var expandedTrigger = new Trigger
-        {
-            Property = ScrollBarMotionBehavior.IsExpandedProperty,
-            Value = true
-        };
-        expandedTrigger.Setters.Add(new Setter(
-            Control.ForegroundProperty,
-            new DynamicResourceExtension("ActiveBrush")));
-        style.Triggers.Add(expandedTrigger);
-
-        style.Seal();
-        return style;
-    }
-
-    private static Style CreateGhostButtonStyle(
-        string foregroundKey,
-        string hoverBackgroundKey,
-        string hoverBorderKey,
-        string pressedBackgroundKey,
-        string? contrastHoverBackgroundKey = null)
-    {
-        var style = new Style(typeof(Button));
-        style.Setters.Add(new Setter(
-            Control.ForegroundProperty,
-            new DynamicResourceExtension(foregroundKey)));
-        style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
-        style.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
-        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-        style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
-        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
-        style.Setters.Add(new Setter(
-            Control.TemplateProperty,
-            CreateGhostButtonTemplate(
-                hoverBackgroundKey,
-                hoverBorderKey,
-                pressedBackgroundKey,
-                contrastHoverBackgroundKey)));
-
-        var contrastTrigger = new Trigger { Property = ApplicationTheme.IsSystemContrastProperty, Value = true };
-        contrastTrigger.Setters.Add(new Setter(
-            Control.BackgroundProperty,
-            new DynamicResourceExtension("SecondaryCapsuleBrush")));
-        contrastTrigger.Setters.Add(new Setter(
-            Control.BorderBrushProperty,
-            new DynamicResourceExtension("SecondaryCapsuleBorderBrush")));
-        contrastTrigger.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
-        style.Triggers.Add(contrastTrigger);
-        style.Seal();
-        return style;
-    }
-
-    private static ControlTemplate CreateGhostButtonTemplate(
-        string hoverBackgroundKey,
-        string hoverBorderKey,
-        string pressedBackgroundKey,
-        string? contrastHoverBackgroundKey)
-    {
-        var root = new FrameworkElementFactory(typeof(Grid)) { Name = "InteractionSurface" };
-        root.SetValue(Grid.BackgroundProperty, Brushes.Transparent);
-        root.SetValue(MotionBehavior.IsEnabledProperty, true);
-        root.SetValue(MotionBehavior.HoverBackgroundResourceKeyProperty, hoverBackgroundKey);
-        root.SetValue(MotionBehavior.HoverBorderBrushResourceKeyProperty, hoverBorderKey);
-        root.SetValue(MotionBehavior.PressedBackgroundResourceKeyProperty, pressedBackgroundKey);
-        root.SetValue(DisabledStateBehavior.IsEnabledProperty, true);
-
-        var focusRing = new FrameworkElementFactory(typeof(Border)) { Name = "FocusRing" };
-        focusRing.SetValue(Border.MarginProperty, new Thickness(-3));
-        focusRing.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        focusRing.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        focusRing.SetResourceReference(Border.BorderThicknessProperty, "FocusBorderThickness");
-        focusRing.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
-        root.AppendChild(focusRing);
-
-        var surface = new FrameworkElementFactory(typeof(Border)) { Name = "Surface" };
-        surface.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-        surface.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-        surface.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        surface.SetValue(UIElement.RenderTransformOriginProperty, new Point(0.5, 0.5));
-        surface.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
-
-        // MotionBehavior 写 Surface 本地画刷；FocusCapsule 与外边界重合承接键盘聚焦胶囊，避免本地值盖住触发器。
-        var focusCapsule = new FrameworkElementFactory(typeof(Border)) { Name = "FocusCapsule" };
-        focusCapsule.SetValue(Border.MarginProperty, new Thickness(-1));
-        focusCapsule.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-        focusCapsule.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
-        focusCapsule.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        focusCapsule.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-        focusCapsule.SetResourceReference(Border.CornerRadiusProperty, "RadiusControl");
-
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-        content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
-        focusCapsule.AppendChild(content);
-        surface.AppendChild(focusCapsule);
-        root.AppendChild(surface);
-
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = root };
-        var keyboard = new MultiTrigger();
-        keyboard.Conditions.Add(new System.Windows.Condition(UIElement.IsKeyboardFocusedProperty, true));
-        keyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
-        keyboard.Setters.Add(new Setter(
-            Border.BorderBrushProperty,
-            new DynamicResourceExtension("ActiveBrush"),
-            "FocusRing"));
-        keyboard.Setters.Add(new Setter(
-            Border.BackgroundProperty,
-            new DynamicResourceExtension(hoverBackgroundKey),
-            "FocusCapsule"));
-        keyboard.Setters.Add(new Setter(
-            Border.BorderBrushProperty,
-            new DynamicResourceExtension(hoverBorderKey),
-            "FocusCapsule"));
-        template.Triggers.Add(keyboard);
-
-        if (!string.IsNullOrEmpty(contrastHoverBackgroundKey) &&
-            !string.Equals(contrastHoverBackgroundKey, hoverBackgroundKey, StringComparison.Ordinal))
-        {
-            var contrastHover = new Trigger
-            {
-                Property = ApplicationTheme.IsSystemContrastProperty,
-                Value = true
-            };
-            contrastHover.Setters.Add(new Setter(
-                MotionBehavior.HoverBackgroundResourceKeyProperty,
-                contrastHoverBackgroundKey,
-                "InteractionSurface"));
-            template.Triggers.Add(contrastHover);
-
-            var contrastKeyboard = new MultiTrigger();
-            contrastKeyboard.Conditions.Add(new System.Windows.Condition(UIElement.IsKeyboardFocusedProperty, true));
-            contrastKeyboard.Conditions.Add(new System.Windows.Condition(FocusVisualState.IsKeyboardFocusVisibleProperty, true));
-            contrastKeyboard.Conditions.Add(new System.Windows.Condition(ApplicationTheme.IsSystemContrastProperty, true));
-            contrastKeyboard.Setters.Add(new Setter(
-                Border.BackgroundProperty,
-                new DynamicResourceExtension(contrastHoverBackgroundKey),
-                "FocusCapsule"));
-            template.Triggers.Add(contrastKeyboard);
-        }
-
-        var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
-        pressed.Setters.Add(new Setter(
-            Border.BorderBrushProperty,
-            new DynamicResourceExtension("ActiveBrush"),
-            "FocusRing"));
-        pressed.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent, "FocusCapsule"));
-        template.Triggers.Add(pressed);
-
-        template.Seal();
-        return template;
-    }
-
-    private static FrameworkElement CreateDropdownChevronIcon(string strokeKey)
-    {
-        var path = new Path
-        {
-            Width = 9,
-            Height = 6,
-            Stretch = Stretch.Uniform,
-            Margin = new Thickness(6, 1, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false,
-            Data = IconGeometries.Resolve(IconGeometries.ChevronDown),
-            StrokeThickness = 1.6,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        path.SetResourceReference(Shape.StrokeProperty, strokeKey);
-        return path;
-    }
-
-    private static FrameworkElement CreateCheckCircleIcon(string? strokeKey, double size = 15)
-    {
-        var strokeThickness = size <= 14 ? 1.6 : 1.7;
-        var circle = new Ellipse
-        {
-            Width = size,
-            Height = size,
-            Stretch = Stretch.Uniform,
-            StrokeThickness = strokeThickness
-        };
-        BindOrSetStroke(circle, strokeKey);
-        var tick = new Path
-        {
-            Width = size <= 14 ? 7.6 : 8.2,
-            Height = size <= 14 ? 6.4 : 6.9,
-            Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Data = IconGeometries.Resolve(IconGeometries.Checkmark),
-            StrokeThickness = strokeThickness,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        BindOrSetStroke(tick, strokeKey);
-        return new Grid
-        {
-            Width = size,
-            Height = size,
-            Children = { circle, tick }
-        };
-    }
-
-    private static void BindOrSetStroke(Shape shape, string? strokeKey)
-    {
-        if (strokeKey is not null)
-        {
-            shape.SetResourceReference(Shape.StrokeProperty, strokeKey);
-            return;
-        }
-
-        BindingOperations.SetBinding(
-            shape,
-            Shape.StrokeProperty,
-            new Binding(nameof(Control.Foreground))
-            {
-                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
-            });
-    }
-
-    private static FrameworkElement CreateBellIcon(string fillKey)
-    {
-        var path = new Path
-        {
-            Width = 14,
-            Height = 14,
-            Stretch = Stretch.Uniform,
-            Data = IconGeometries.Resolve(IconGeometries.BellFilled)
-        };
-        path.SetResourceReference(Shape.FillProperty, fillKey);
-        return path;
-    }
-
-    private static FrameworkElement CreateMinimizeIcon(string strokeKey)
-    {
-        var path = new Path
-        {
-            Width = 13,
-            Height = 13,
-            Stretch = Stretch.Uniform,
-            Data = IconGeometries.Resolve(IconGeometries.Minimize),
-            StrokeThickness = 2,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round
-        };
-        path.SetResourceReference(Shape.StrokeProperty, strokeKey);
-        return path;
-    }
-
-    private static FrameworkElement CreateClockIcon(string strokeKey, double size)
-    {
-        var clock = new Path
-        {
-            Width = size,
-            Height = size,
-            Stretch = Stretch.Uniform,
-            Data = IconGeometries.Resolve(IconGeometries.Clock),
-            StrokeThickness = 1.6,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        clock.SetResourceReference(Shape.StrokeProperty, strokeKey);
-        return clock;
-    }
-
-    private static FrameworkElement CreateExternalLinkIcon(string? strokeKey = null)
-    {
-        var path = new Path
-        {
-            Width = 14,
-            Height = 14,
-            Stretch = Stretch.Uniform,
-            Data = IconGeometries.Resolve(IconGeometries.ExternalLink),
-            StrokeThickness = 1.6,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        BindOrSetStroke(path, strokeKey);
-        return path;
-    }
-
-    private static FrameworkElement CreateNoteIcon(string strokeKey)
-    {
-        var path = new Path
-        {
-            Width = 18,
-            Height = 18,
-            Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Data = IconGeometries.Resolve(IconGeometries.ReminderNoteDocument),
-            StrokeThickness = 1.5,
-            StrokeStartLineCap = PenLineCap.Round,
-            StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round
-        };
-        path.SetResourceReference(Shape.StrokeProperty, strokeKey);
-        return path;
     }
 
     private static double MeasureUnwrappedTitleHeight(TextBlock body, double width)
@@ -2409,29 +1944,8 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         return probe.DesiredSize.Height;
     }
 
-    private static int CompareItems(ReminderCenterItem left, ReminderCenterItem right)
-    {
-        var result = left.Key.ScheduledUtc.CompareTo(right.Key.ScheduledUtc);
-        if (result != 0)
-        {
-            return result;
-        }
-
-        result = left.RecordOrder.CompareTo(right.RecordOrder);
-        if (result != 0)
-        {
-            return result;
-        }
-
-        result = left.RuleOrder.CompareTo(right.RuleOrder);
-        return result != 0
-            ? result
-            : string.Compare(left.Key.RuleId, right.Key.RuleId, StringComparison.Ordinal);
-    }
-
-    private sealed class ReminderCenterEntry(
-        ReminderCenterItem item,
-        ReminderCenterEntryViewModel viewModel,
+    // 仅持有每条提醒卡片的 WPF 视觉引用与视图回调卸载动作；所有业务与呈现状态唯一归口 ReminderCenterViewModel。
+    private sealed class ReminderRowVisuals(
         Border row,
         Button acknowledge,
         Button snooze,
@@ -2439,18 +1953,9 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         Button complete,
         Border customSnoozeSlot,
         Button openSource,
-        TextBlock error,
-        PropertyChangedEventHandler titlePropertyChanged,
-        PropertyChangedEventHandler failurePropertyChanged,
-        PropertyChangedEventHandler customSnoozePropertyChanged,
-        EventHandler customSnoozeErrorFocusRequested,
-        EventHandler customSnoozeCancelled,
-        Action refreshTitleOverflow)
+        Action refreshTitleOverflow,
+        Action detachVisualHandlers)
     {
-        public ReminderCenterItem Item { get; } = item;
-
-        public ReminderCenterEntryViewModel ViewModel { get; } = viewModel;
-
         public Border Row { get; } = row;
 
         public Button Acknowledge { get; } = acknowledge;
@@ -2469,42 +1974,22 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
         public TextBox? CustomTime { get; private set; }
 
-        public Button? CustomConfirm { get; private set; }
-
-        public TextBlock? CustomError { get; private set; }
-
         public Button OpenSource { get; } = openSource;
-
-        public TextBlock Error { get; } = error;
-
-        public PropertyChangedEventHandler TitlePropertyChanged { get; } = titlePropertyChanged;
-
-        public PropertyChangedEventHandler FailurePropertyChanged { get; } = failurePropertyChanged;
-
-        public PropertyChangedEventHandler CustomSnoozePropertyChanged { get; } = customSnoozePropertyChanged;
-
-        public EventHandler CustomSnoozeErrorFocusRequested { get; } = customSnoozeErrorFocusRequested;
-
-        public EventHandler CustomSnoozeCancelled { get; } = customSnoozeCancelled;
 
         public Action RefreshTitleOverflow { get; } = refreshTitleOverflow;
 
-        public bool RenderProbeScheduled { get; set; }
+        public Action DetachVisualHandlers { get; } = detachVisualHandlers;
 
-        public bool RenderedRaised { get; set; }
+        public bool RenderProbeScheduled { get; set; }
 
         public void AttachCustomControls(
             StackPanel customPanel,
             DatePicker customDate,
-            TextBox customTime,
-            Button customConfirm,
-            TextBlock customError)
+            TextBox customTime)
         {
             CustomPanel = customPanel;
             CustomDate = customDate;
             CustomTime = customTime;
-            CustomConfirm = customConfirm;
-            CustomError = customError;
         }
     }
 }

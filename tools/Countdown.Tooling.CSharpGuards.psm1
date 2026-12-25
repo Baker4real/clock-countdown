@@ -915,6 +915,247 @@ internal static class SampleScenario
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 禁止在 src/MinminCountdown/ 中新增裸 [DllImport] / [LibraryImport] 声明，统一收口到 NativeMethods.txt (CsWin32)；
+# 仅保留 ColorEmojiRendering.cs 底层 DirectWrite/D2D/OLE32 COM 工厂创建的三处显式白名单（#425）。
+function Get-RawPInvokeLeaks {
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName,
+        [AllowEmptyCollection()] [string[]] $AllowedEntries = @(
+            'ColorEmojiRendering.cs:DWriteCreateFactory',
+            'ColorEmojiRendering.cs:D2D1CreateFactory',
+            'ColorEmojiRendering.cs:CoCreateInstance'
+        )
+    )
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $attrPattern = [regex]'\[\s*(?:(?:global::)?(?:System\.Runtime\.InteropServices\.)?)(?<kind>DllImport|LibraryImport)(?:Attribute)?\s*\('
+    $methodAfterPattern = [regex]'(?s)\bextern\s+[^\r\n;]*?\b(?<method>[A-Za-z_]\w*)\s*\(|\bpartial\s+[^\r\n;]*?\b(?<method>[A-Za-z_]\w*)\s*\('
+    $allowedSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $AllowedEntries, [System.StringComparer]::Ordinal)
+    $observedAllowed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        if (-not ($raw.Contains('DllImport') -or $raw.Contains('LibraryImport'))) { continue }
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+        foreach ($match in $attrPattern.Matches($masked)) {
+            $lineNumber = ($masked.Substring(0, $match.Index) -split "`n").Count
+            $kind = $match.Groups['kind'].Value
+            $tailLength = [Math]::Min(400, $masked.Length - $match.Index)
+            $tail = $masked.Substring($match.Index, $tailLength)
+            $methodMatch = $methodAfterPattern.Match($tail)
+            $methodName = if ($methodMatch.Success) { $methodMatch.Groups['method'].Value } else { '<unknown>' }
+            $allowKey = "${fileName}:${methodName}"
+            if ($allowedSet.Contains($allowKey)) {
+                [void]$observedAllowed.Add($allowKey)
+                continue
+            }
+            $leaks.Add("${fileName}:${lineNumber} 禁止裸 [${kind}] 声明 ${methodName}，请迁入 src/MinminCountdown/NativeMethods.txt 经 CsWin32 PInvoke 调用")
+        }
+    }
+
+    foreach ($allowKey in $allowedSet) {
+        if (-not $observedAllowed.Contains($allowKey)) {
+            $leaks.Add("裸原生调用白名单项 ${allowKey} 已不再存在：请从白名单移除以收紧棘轮")
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedFiles = $checkedFiles
+        AllowedHitCount = $observedAllowed.Count
+    }
+}
+
+function Invoke-ToolingNoRawPInvokeCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+
+    $allowlistedEmoji = @'
+class ColorEmojiEngine {
+    [DllImport("dwrite.dll", ExactSpelling = true)]
+    private static extern int DWriteCreateFactory(int t, in Guid iid, out nint f);
+    [DllImport("d2d1.dll", ExactSpelling = true)]
+    private static extern int D2D1CreateFactory(int t, in Guid iid, nint o, out nint f);
+    [DllImport("ole32.dll", ExactSpelling = true)]
+    private static extern int CoCreateInstance(in Guid c, nint o, uint ctx, in Guid iid, out nint p);
+}
+'@
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in @(
+            @{ Name = 'raw-dllimport-user32'; Leaks = 1; Code = @{ 'ColorEmojiRendering.cs' = $allowlistedEmoji; 'ReminderRulesEditorWindow.cs' = 'class W { [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int i); }' } },
+            @{ Name = 'raw-libraryimport'; Leaks = 1; Code = @{ 'ColorEmojiRendering.cs' = $allowlistedEmoji; 'Foo.cs' = 'partial class F { [LibraryImport("user32.dll")] private static partial int SetWindowLong(IntPtr h, int i, int v); }' } },
+            @{ Name = 'fully-qualified-dllimport'; Leaks = 1; Code = @{ 'ColorEmojiRendering.cs' = $allowlistedEmoji; 'Bar.cs' = 'class B { [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetTickCount(); }' } },
+            @{ Name = 'unlisted-method-in-allowlisted-file'; Leaks = 1; Code = @{ 'ColorEmojiRendering.cs' = ($allowlistedEmoji + "`nclass Extra { [DllImport(""user32.dll"")] private static extern int MessageBox(nint h); }") } },
+            @{ Name = 'comment-and-string-ignored'; Leaks = 0; Code = @{ 'ColorEmojiRendering.cs' = $allowlistedEmoji; 'Doc.cs' = 'class D { /* [DllImport("user32.dll")] */ string S = "[LibraryImport(\"user32.dll\")]"; }' } },
+            @{ Name = 'allowlisted-emoji-only-clean'; Leaks = 0; Code = @{ 'ColorEmojiRendering.cs' = $allowlistedEmoji; 'ReminderRulesEditorWindow.cs' = 'class W { void M() { PInvoke.GetWindowLong(default, default); } }' } }
+        )) {
+        $caseLeaks = @((Get-RawPInvokeLeaks -CodeByName $case.Code).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+
+    $scan = Get-RawPInvokeLeaks -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个产品源码文件，裸 [DllImport]/[LibraryImport] 归零（仅保留 ColorEmojiRendering.cs 底层工厂白名单 $($scan.AllowedHitCount) 项）；自检 6 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
+# 禁止在 ApplicationTheme 声明式局部色板作用域之外散落写入画刷/色板 ResourceDictionary 键
+# （如 Resources["...Brush..."] = ...、Resources[role] = ...、resources[wpfUiKey] = ...），
+# 统一经 ApplicationTheme.AttachScopedPalette / RegisterSharedScopedPalette / ApplyDayScopedPalette 管理（#425）。
+function Get-ScatteredBrushResourceWriteLeaks {
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName,
+        [AllowEmptyCollection()] [string[]] $KnownExemptFiles = @(
+            'SharedMenuStyles.cs',
+            'FloatingWindow.Dusk.cs',
+            'FloatingWindow.Notes.cs',
+            'FloatingWindow.xaml.cs'
+        )
+    )
+    $commentMaskPattern = [regex]'@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*''|//[^\r\n]*|/\*[\s\S]*?\*/'
+    $aliasDeclPattern = [regex]'(?:\bResourceDictionary\??\s+(?<v>[A-Za-z_]\w*)\b|\b(?:var\s+)?(?<v>[A-Za-z_]\w*)\s*=\s*(?:[A-Za-z_][\w\.\(\)]*\.)?Resources\b)'
+    $paletteLiteralPattern = [regex]'(?:Brush|Color)$|^(?:MessageBox(?:Background|Foreground|TopOverlay|Separator)|Button(?:Background|BorderBrush|Foreground)|AccentButton|TextOnAccent|FloatingIndicatorOverlay)'
+    $exemptSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $KnownExemptFiles, [System.StringComparer]::Ordinal)
+    $observedExempt = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        if ($fileName -ceq 'ApplicationTheme.cs') { continue }
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        if (-not ($raw.Contains('Resources') -or $raw.Contains('ResourceDictionary'))) { continue }
+        $masked = $commentMaskPattern.Replace($raw, {
+            param($m)
+            $val = $m.Value
+            if ($val.StartsWith('//') -or $val.StartsWith('/*')) {
+                return [regex]::Replace($val, '[^\r\n]', ' ')
+            }
+            return $val
+        })
+
+        $aliases = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($am in $aliasDeclPattern.Matches($masked)) {
+            $aliasName = $am.Groups['v'].Value
+            if (-not [string]::IsNullOrWhiteSpace($aliasName) -and $aliasName -cne 'Resources') {
+                [void]$aliases.Add($aliasName)
+            }
+        }
+
+        $targetPattern = if ($aliases.Count -gt 0) {
+            $escapedAliases = (@($aliases) | ForEach-Object { [regex]::Escape($_) }) -join '|'
+            "(?:(?:\b[A-Za-z_][\w\.\?\(\)]*\.)?Resources|\b(?:$escapedAliases))"
+        }
+        else {
+            '(?:\b[A-Za-z_][\w\.\?\(\)]*\.)?Resources'
+        }
+        $writePattern = [regex]"${targetPattern}\s*\[\s*(?<key>[^\]\r\n]+?)\s*\]\s*=(?![=>])"
+
+        $fileHitLines = [System.Collections.Generic.List[string]]::new()
+        foreach ($wm in $writePattern.Matches($masked)) {
+            $keyExpr = $wm.Groups['key'].Value.Trim()
+            if ($keyExpr -match '^typeof\s*\(' -or $keyExpr -match '^SystemParameters\.') { continue }
+            $isBrushOrPaletteWrite = $false
+            if ($keyExpr -match '^"(?<lit>[^"]+)"$') {
+                $lit = $Matches['lit']
+                if ($paletteLiteralPattern.IsMatch($lit)) {
+                    $isBrushOrPaletteWrite = $true
+                }
+            }
+            else {
+                $isBrushOrPaletteWrite = $true
+            }
+            if (-not $isBrushOrPaletteWrite) { continue }
+            $lineNumber = ($masked.Substring(0, $wm.Index) -split "`n").Count
+            $fileHitLines.Add("${fileName}:${lineNumber} [$keyExpr]")
+        }
+
+        if ($fileHitLines.Count -gt 0) {
+            if ($exemptSet.Contains($fileName)) {
+                [void]$observedExempt.Add($fileName)
+            }
+            else {
+                foreach ($hit in $fileHitLines) {
+                    $leaks.Add("${hit} 禁止在 ApplicationTheme 声明式色板作用域外散落写入画刷/色板资源字典")
+                }
+            }
+        }
+    }
+
+    foreach ($exemptFile in $exemptSet) {
+        if (-not $observedExempt.Contains($exemptFile)) {
+            $leaks.Add("散落画刷写入豁免文件 ${exemptFile} 已不再包含散落写入：请从 KnownExemptFiles 移除以收紧棘轮")
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedFiles = $checkedFiles
+        ExemptHitCount = $observedExempt.Count
+    }
+}
+
+function Invoke-ToolingNoScatteredBrushWritesCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in @(
+            @{ Name = 'direct-brush-literal'; Leaks = 1; Code = @{ 'MainCoast.cs' = 'class C { void M() { Resources["DangerBrush"] = b; } }' } },
+            @{ Name = 'direct-dynamic-role'; Leaks = 1; Code = @{ 'ReminderCoast.cs' = 'class C { void M(Window w, string role) { w.Resources[role] = b; } }' } },
+            @{ Name = 'local-resources-alias-chained'; Leaks = 2; Code = @{ 'SettingsRecoveryWindow.cs' = 'class C { void M(Window window) { var resources = window.Resources; resources["ActiveBrush"] = resources["MainActionFocusBrush"] = b; } }' } },
+            @{ Name = 'resource-dictionary-param-dynamic'; Leaks = 1; Code = @{ 'ConfirmationDialog.cs' = 'class C { void Apply(ResourceDictionary resources, string wpfUiKey, object v) { resources[wpfUiKey] = v; } }' } },
+            @{ Name = 'wpf-ui-palette-literal'; Leaks = 1; Code = @{ 'Dialog.cs' = 'class C { void M(Window d) { d.Resources["MessageBoxBackground"] = b; } }' } },
+            @{ Name = 'application-theme-owner-allowed'; Leaks = 0; Code = @{ 'ApplicationTheme.cs' = 'class ApplicationTheme { void M(ResourceDictionary resources, string k) { resources["CanvasBrush"] = b; resources[k] = b; } }' } },
+            @{ Name = 'style-and-system-params-allowed'; Leaks = 0; Code = @{ 'ReminderWindow.cs' = 'class W { void M(ScrollViewer s, ContextMenu m) { s.Resources[typeof(ScrollBar)] = st; m.Resources[SystemParameters.MenuPopupAnimationKey] = a; } }' } },
+            @{ Name = 'non-brush-layout-and-swatch-allowed'; Leaks = 0; Code = @{ 'MainWindow.xaml.cs' = 'class W { void M(FrameworkElement o) { Resources["CoastValueSize"] = 40d; o.Resources["FilterTagColorSwatch"] = s; } }' } },
+            @{ Name = 'commented-write-allowed'; Leaks = 0; Code = @{ 'Clean.cs' = 'class C { void M(Window w) { /* w.Resources["ActiveBrush"] = b; */ // w.Resources[role] = b; } }' } },
+            @{ Name = 'declarative-scoped-palette-clean'; Leaks = 0; Code = @{ 'ReminderRulesCoast.cs' = 'class C { static readonly ApplicationTheme.ScopedPaletteMapping[] Map = [new("CanvasBrush", "LavenderMistBrush")]; void M(Window w) => ApplicationTheme.AttachScopedPalette(w, Map); }' } }
+        )) {
+        $caseLeaks = @((Get-ScatteredBrushResourceWriteLeaks -CodeByName $case.Code -KnownExemptFiles @()).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+
+    $scan = Get-ScatteredBrushResourceWriteLeaks -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个非 ApplicationTheme 产品源码文件，五窗散落画刷/色板字典写入归零（存量桥接/悬浮窗棘轮豁免 $($scan.ExemptHitCount) 项）；自检 10 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -929,4 +1170,8 @@ Export-ModuleMember -Function `
     Get-MainWindowStaticReferenceLeaks,
     Invoke-ToolingNoMainWindowStaticRefsCheck,
     Get-WindowVerificationHelperDuplicationIssues,
-    Invoke-ToolingWindowVerificationHelperDedupCheck
+    Invoke-ToolingWindowVerificationHelperDedupCheck,
+    Get-RawPInvokeLeaks,
+    Invoke-ToolingNoRawPInvokeCheck,
+    Get-ScatteredBrushResourceWriteLeaks,
+    Invoke-ToolingNoScatteredBrushWritesCheck

@@ -30,11 +30,30 @@ internal sealed partial class ReminderCenterViewModel : ObservableObject
 
     public string AccessibleCountText => $"共 {EntryCount} 条提醒";
 
+    public string WindowTitle => EntryCount == 0 ? "提醒中心" : $"提醒中心（{EntryCount} 条）";
+
+    internal int RenderedEntryCount => _entries.Count(entry => entry.IsRendered);
+
+    internal bool PersistenceFailureVisible => _entries.Any(entry => entry.IsFailureVisible);
+
+    internal IReadOnlyList<ActiveReminderOccurrenceKey> OrderedKeys =>
+        _entries.Select(entry => entry.Item.Key).ToArray();
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AcknowledgeAllCommand))]
     public partial bool CanAcknowledgeAll { get; private set; }
 
     internal event EventHandler<EventArgs>? AcknowledgeAllRequested;
+
+    internal event EventHandler<ReminderCenterEntryEventArgs>? AcknowledgeRequested;
+
+    internal event EventHandler<ReminderCenterSnoozeEventArgs>? SnoozeRequested;
+
+    internal event EventHandler<ReminderCenterEntryEventArgs>? CompleteRequested;
+
+    internal event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
+
+    internal event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
 
     [RelayCommand(CanExecute = nameof(CanAcknowledgeAll))]
     private void AcknowledgeAll()
@@ -55,39 +74,232 @@ internal sealed partial class ReminderCenterViewModel : ObservableObject
         }
     }
 
+    internal bool TryAdd(
+        ReminderCenterItem item,
+        out ReminderCenterEntryViewModel entry,
+        out int insertionIndex)
+    {
+        var existingIndex = IndexOf(item.Key);
+        if (existingIndex >= 0)
+        {
+            entry = _entries[existingIndex];
+            insertionIndex = existingIndex;
+            return false;
+        }
+
+        entry = new ReminderCenterEntryViewModel(item);
+        insertionIndex = InsertSorted(entry);
+        return true;
+    }
+
     internal ReminderCenterEntryViewModel Add(ReminderCenterItem item) =>
         Add(new ReminderCenterEntryViewModel(item));
 
     internal ReminderCenterEntryViewModel Add(ReminderCenterEntryViewModel entry)
     {
-        var existing = _entries.FirstOrDefault(candidate => candidate.Item.Key == entry.Item.Key);
+        var existing = Find(entry.Item.Key);
         if (existing is not null)
         {
             return existing;
         }
 
-        entry.PropertyChanged += OnEntryPropertyChanged;
-        _entries.Add(entry);
-        RefreshSummary();
+        InsertSorted(entry);
         return entry;
     }
 
-    internal bool Remove(ActiveReminderOccurrenceKey key)
+    internal bool Remove(ActiveReminderOccurrenceKey key) => Remove(key, out _);
+
+    internal bool Remove(ActiveReminderOccurrenceKey key, out int removedIndex)
     {
-        var entry = _entries.FirstOrDefault(candidate => candidate.Item.Key == key);
+        removedIndex = IndexOf(key);
+        if (removedIndex < 0)
+        {
+            return false;
+        }
+
+        var entry = _entries[removedIndex];
+        DetachEntryEvents(entry);
+        entry.MarkRemoved();
+        _entries.RemoveAt(removedIndex);
+        return true;
+    }
+
+    internal bool Contains(ActiveReminderOccurrenceKey key) => IndexOf(key) >= 0;
+
+    internal int IndexOf(ActiveReminderOccurrenceKey key)
+    {
+        for (var index = 0; index < _entries.Count; index++)
+        {
+            if (_entries[index].Item.Key == key)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    internal ReminderCenterEntryViewModel? Find(ActiveReminderOccurrenceKey key)
+    {
+        var index = IndexOf(key);
+        return index >= 0 ? _entries[index] : null;
+    }
+
+    internal bool SetDeliveryReady(ActiveReminderOccurrenceKey key)
+    {
+        var entry = Find(key);
         if (entry is null)
         {
             return false;
         }
 
-        entry.PropertyChanged -= OnEntryPropertyChanged;
-        _entries.Remove(entry);
-        RefreshSummary();
+        entry.SetDeliveryReady();
         return true;
     }
 
-    internal ReminderCenterEntryViewModel? Find(ActiveReminderOccurrenceKey key) =>
-        _entries.FirstOrDefault(entry => entry.Item.Key == key);
+    internal bool MarkRendered(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.MarkRendered() == true;
+
+    internal void ShowPersistenceFailure(
+        ActiveReminderOccurrenceKey key,
+        ReminderPersistenceFailureKind kind,
+        TimeSpan? retryDelay = null)
+    {
+        var message = kind switch
+        {
+            ReminderPersistenceFailureKind.Delivery => "送达状态保存失败，正在自动重试。打开来源仍然可用。",
+            ReminderPersistenceFailureKind.Acknowledgement => "“知道了”状态保存失败，正在自动重试。条目仍保留在提醒中心。",
+            ReminderPersistenceFailureKind.Snooze => "稍后提醒状态保存失败，正在自动重试。条目仍保留在提醒中心。",
+            ReminderPersistenceFailureKind.Completion => "完成便签状态保存失败，正在自动重试。便签与提醒条目均保持不变。",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的提醒持久化失败类型。")
+        };
+        Find(key)?.ShowFailure(message, retryDelay);
+    }
+
+    internal void ShowCustomSnoozeError(
+        ActiveReminderOccurrenceKey key,
+        string message,
+        bool focusFirstInvalid = false) =>
+        Find(key)?.ShowCustomSnoozeError(message, focusFirstInvalid);
+
+    internal bool IsFailureVisible(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsFailureVisible == true;
+
+    internal bool IsAcknowledgeEnabled(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsAcknowledgeEnabled == true;
+
+    internal bool IsSnoozeEnabled(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsSnoozeEnabled == true;
+
+    internal bool IsCompleteEnabled(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsCompleteEnabled == true;
+
+    internal bool IsRetryEnabled(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsFailureVisible == true;
+
+    internal bool IsCustomSnoozeErrorVisible(ActiveReminderOccurrenceKey key) =>
+        Find(key)?.IsCustomErrorVisible == true;
+
+    internal bool RequestFirstAcknowledgement()
+    {
+        var entry = _entries.FirstOrDefault(candidate => candidate.IsAcknowledgeEnabled);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        entry.AcknowledgeCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestAcknowledgeAll()
+    {
+        if (!CanAcknowledgeAll)
+        {
+            return false;
+        }
+
+        AcknowledgeAllCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestAcknowledgement(ActiveReminderOccurrenceKey key)
+    {
+        var entry = Find(key);
+        if (entry is null || !entry.IsAcknowledgeEnabled)
+        {
+            return false;
+        }
+
+        entry.AcknowledgeCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestSnooze(
+        ActiveReminderOccurrenceKey key,
+        ReminderSnoozeOption option,
+        DateTimeOffset? customBeijing = null)
+    {
+        var entry = Find(key);
+        if (entry is null || !entry.IsSnoozeEnabled)
+        {
+            return false;
+        }
+
+        if (option == ReminderSnoozeOption.Custom)
+        {
+            entry.BeginCustomSnooze();
+            if (customBeijing is { } custom)
+            {
+                var beijing = ChinaStandardTime.ToBeijingTime(custom);
+                entry.CustomDate = beijing.Date;
+                entry.CustomTime = new TimeSpan(beijing.Hour, beijing.Minute, 0);
+                entry.HasInvalidCustomTimeInput = false;
+            }
+
+            entry.ConfirmCustomSnoozeCommand.Execute(null);
+            return true;
+        }
+
+        entry.SelectSnoozePresetCommand.Execute(option);
+        return true;
+    }
+
+    internal bool RequestComplete(ActiveReminderOccurrenceKey key)
+    {
+        var entry = Find(key);
+        if (entry is null || !entry.IsCompleteEnabled)
+        {
+            return false;
+        }
+
+        entry.CompleteCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestOpenSource(ActiveReminderOccurrenceKey key)
+    {
+        var entry = Find(key);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        entry.OpenSourceCommand.Execute(null);
+        return true;
+    }
+
+    internal bool RequestRetry(ActiveReminderOccurrenceKey key)
+    {
+        var entry = Find(key);
+        if (entry is null || !entry.RetryCommand.CanExecute(null))
+        {
+            return false;
+        }
+
+        entry.RetryCommand.Execute(null);
+        return true;
+    }
 
     internal void UpdateTime(DateTimeOffset nowUtc)
     {
@@ -96,6 +308,78 @@ internal sealed partial class ReminderCenterViewModel : ObservableObject
             entry.UpdateTime(nowUtc);
         }
     }
+
+    internal static int CompareItems(ReminderCenterItem left, ReminderCenterItem right)
+    {
+        var result = left.Key.ScheduledUtc.CompareTo(right.Key.ScheduledUtc);
+        if (result != 0)
+        {
+            return result;
+        }
+
+        result = left.RecordOrder.CompareTo(right.RecordOrder);
+        if (result != 0)
+        {
+            return result;
+        }
+
+        result = left.RuleOrder.CompareTo(right.RuleOrder);
+        return result != 0
+            ? result
+            : string.Compare(left.Key.RuleId, right.Key.RuleId, StringComparison.Ordinal);
+    }
+
+    private int InsertSorted(ReminderCenterEntryViewModel entry)
+    {
+        var insertionIndex = _entries.Count;
+        for (var index = 0; index < _entries.Count; index++)
+        {
+            if (CompareItems(entry.Item, _entries[index].Item) < 0)
+            {
+                insertionIndex = index;
+                break;
+            }
+        }
+
+        AttachEntryEvents(entry);
+        _entries.Insert(insertionIndex, entry);
+        return insertionIndex;
+    }
+
+    private void AttachEntryEvents(ReminderCenterEntryViewModel entry)
+    {
+        entry.PropertyChanged += OnEntryPropertyChanged;
+        entry.AcknowledgeRequested += OnEntryAcknowledgeRequested;
+        entry.SnoozeRequested += OnEntrySnoozeRequested;
+        entry.CompleteRequested += OnEntryCompleteRequested;
+        entry.OpenSourceRequested += OnEntryOpenSourceRequested;
+        entry.RetryRequested += OnEntryRetryRequested;
+    }
+
+    private void DetachEntryEvents(ReminderCenterEntryViewModel entry)
+    {
+        entry.PropertyChanged -= OnEntryPropertyChanged;
+        entry.AcknowledgeRequested -= OnEntryAcknowledgeRequested;
+        entry.SnoozeRequested -= OnEntrySnoozeRequested;
+        entry.CompleteRequested -= OnEntryCompleteRequested;
+        entry.OpenSourceRequested -= OnEntryOpenSourceRequested;
+        entry.RetryRequested -= OnEntryRetryRequested;
+    }
+
+    private void OnEntryAcknowledgeRequested(object? sender, ReminderCenterEntryEventArgs args) =>
+        AcknowledgeRequested?.Invoke(this, args);
+
+    private void OnEntrySnoozeRequested(object? sender, ReminderCenterSnoozeEventArgs args) =>
+        SnoozeRequested?.Invoke(this, args);
+
+    private void OnEntryCompleteRequested(object? sender, ReminderCenterEntryEventArgs args) =>
+        CompleteRequested?.Invoke(this, args);
+
+    private void OnEntryOpenSourceRequested(object? sender, ReminderCenterEntryEventArgs args) =>
+        OpenSourceRequested?.Invoke(this, args);
+
+    private void OnEntryRetryRequested(object? sender, ReminderCenterEntryEventArgs args) =>
+        RetryRequested?.Invoke(this, args);
 
     private void OnEntryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
@@ -111,6 +395,7 @@ internal sealed partial class ReminderCenterViewModel : ObservableObject
         OnPropertyChanged(nameof(EntryCount));
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(AccessibleCountText));
+        OnPropertyChanged(nameof(WindowTitle));
         CanAcknowledgeAll = _entries.Any(entry => entry.IsAcknowledgeEnabled);
     }
 }
@@ -292,7 +577,16 @@ internal sealed partial class ReminderCenterEntryViewModel : ObservableObject
         }
     }
 
-    internal void MarkRendered() => IsRendered = true;
+    internal bool MarkRendered()
+    {
+        if (IsRendered || _isRemoved)
+        {
+            return false;
+        }
+
+        IsRendered = true;
+        return true;
+    }
 
     internal void SetTitleOverflowing(bool overflowing) => IsTitleOverflowing = overflowing;
 

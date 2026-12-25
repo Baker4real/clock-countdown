@@ -1,7 +1,11 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Xaml;
+using Path = System.Windows.Shapes.Path;
 
 namespace MinminCountdown;
 
@@ -50,6 +54,98 @@ internal static class IconGeometries
         geometry.IsFrozen
             ? geometry
             : throw new InvalidOperationException($"共享图标几何资源 {resourceKey} 未冻结。");
+
+    public static Path CreateStrokedIcon(
+        string resourceKey,
+        double width,
+        double height,
+        double strokeThickness,
+        string? strokeKey = null,
+        Thickness margin = default,
+        PenLineJoin lineJoin = PenLineJoin.Round,
+        HorizontalAlignment horizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment verticalAlignment = VerticalAlignment.Stretch,
+        bool isHitTestVisible = true)
+    {
+        var path = new Path
+        {
+            Width = width,
+            Height = height,
+            Stretch = Stretch.Uniform,
+            Margin = margin,
+            HorizontalAlignment = horizontalAlignment,
+            VerticalAlignment = verticalAlignment,
+            IsHitTestVisible = isHitTestVisible,
+            Data = Resolve(resourceKey),
+            StrokeThickness = strokeThickness,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = lineJoin
+        };
+        BindOrSetStroke(path, strokeKey);
+        return path;
+    }
+
+    public static Path CreateFilledIcon(
+        string resourceKey,
+        double width,
+        double height,
+        string fillKey)
+    {
+        var path = new Path
+        {
+            Width = width,
+            Height = height,
+            Stretch = Stretch.Uniform,
+            Data = Resolve(resourceKey)
+        };
+        path.SetResourceReference(Shape.FillProperty, fillKey);
+        return path;
+    }
+
+    public static FrameworkElement CreateCheckCircleIcon(string? strokeKey, double size = 15)
+    {
+        var strokeThickness = size <= 14 ? 1.6 : 1.7;
+        var circle = new Ellipse
+        {
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = strokeThickness
+        };
+        BindOrSetStroke(circle, strokeKey);
+        var tick = CreateStrokedIcon(
+            Checkmark,
+            width: size <= 14 ? 7.6 : 8.2,
+            height: size <= 14 ? 6.4 : 6.9,
+            strokeThickness: strokeThickness,
+            strokeKey: strokeKey,
+            horizontalAlignment: HorizontalAlignment.Center,
+            verticalAlignment: VerticalAlignment.Center);
+        return new Grid
+        {
+            Width = size,
+            Height = size,
+            Children = { circle, tick }
+        };
+    }
+
+    private static void BindOrSetStroke(Shape shape, string? strokeKey)
+    {
+        if (strokeKey is not null)
+        {
+            shape.SetResourceReference(Shape.StrokeProperty, strokeKey);
+            return;
+        }
+
+        BindingOperations.SetBinding(
+            shape,
+            Shape.StrokeProperty,
+            new Binding(nameof(Control.Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+            });
+    }
 }
 
 // #311：间距 token（App.xaml 的 sys:Double 资源）的统一读取入口与 XAML 包装扩展。

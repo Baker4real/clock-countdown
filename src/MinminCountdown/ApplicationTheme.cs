@@ -177,6 +177,7 @@ internal sealed class ApplicationTheme : IDisposable
         ("FloatingMutedBrush", "MutedColor")
     ];
 
+    private static readonly List<ScopedPaletteHandle> ActiveScopedPalettes = [];
     private readonly ResourceDictionary _resources;
     private bool _disposed;
     private static bool? _validationAnimationPreference;
@@ -184,6 +185,125 @@ internal sealed class ApplicationTheme : IDisposable
     private static SystemContrastPalette? _validationSystemColors;
     private static event EventHandler? SystemPreferenceChanged;
     internal static event EventHandler? PaletteChanged;
+
+    internal static int ActiveScopedPaletteCount => ActiveScopedPalettes.Count;
+
+    internal readonly record struct ScopedPaletteMapping(string LocalKey, string SourceKey);
+
+    internal enum ScopedPaletteHighContrastMode
+    {
+        ClearLocalOverrides,
+        SyncAliases
+    }
+
+    internal sealed class ScopedPaletteHandle : IDisposable
+    {
+        private readonly ResourceDictionary _target;
+        private readonly IReadOnlyList<ScopedPaletteMapping> _mappings;
+        private readonly ScopedPaletteHighContrastMode _highContrastMode;
+        private readonly Window? _lifetimeOwner;
+        private bool _disposed;
+
+        internal ScopedPaletteHandle(
+            ResourceDictionary target,
+            IReadOnlyList<ScopedPaletteMapping> mappings,
+            ScopedPaletteHighContrastMode highContrastMode,
+            Window? lifetimeOwner)
+        {
+            _target = target;
+            _mappings = mappings;
+            _highContrastMode = highContrastMode;
+            _lifetimeOwner = lifetimeOwner;
+            if (_lifetimeOwner is not null)
+            {
+                _lifetimeOwner.Closed += OnOwnerClosed;
+            }
+        }
+
+        internal int SyncCount { get; private set; }
+
+        internal bool IsDisposed => _disposed;
+
+        internal void Sync()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            SyncCount++;
+            SyncScopedDictionary(_target, _mappings, _highContrastMode);
+        }
+
+        private void OnOwnerClosed(object? sender, EventArgs args) => Dispose();
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_lifetimeOwner is not null)
+            {
+                _lifetimeOwner.Closed -= OnOwnerClosed;
+            }
+
+            ActiveScopedPalettes.Remove(this);
+        }
+    }
+
+    internal static ScopedPaletteHandle AttachScopedPalette(
+        Window window,
+        IReadOnlyList<ScopedPaletteMapping> mappings,
+        ScopedPaletteHighContrastMode highContrastMode = ScopedPaletteHighContrastMode.ClearLocalOverrides)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return AttachScopedPalette(window, window.Resources, mappings, highContrastMode);
+    }
+
+    internal static ScopedPaletteHandle AttachScopedPalette(
+        Window lifetimeOwner,
+        ResourceDictionary target,
+        IReadOnlyList<ScopedPaletteMapping> mappings,
+        ScopedPaletteHighContrastMode highContrastMode = ScopedPaletteHighContrastMode.ClearLocalOverrides)
+    {
+        ArgumentNullException.ThrowIfNull(lifetimeOwner);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(mappings);
+        var handle = new ScopedPaletteHandle(target, mappings, highContrastMode, lifetimeOwner);
+        ActiveScopedPalettes.Add(handle);
+        handle.Sync();
+        return handle;
+    }
+
+    internal static ScopedPaletteHandle RegisterSharedScopedPalette(
+        ResourceDictionary target,
+        IReadOnlyList<ScopedPaletteMapping> mappings,
+        ScopedPaletteHighContrastMode highContrastMode = ScopedPaletteHighContrastMode.SyncAliases)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(mappings);
+        var handle = new ScopedPaletteHandle(target, mappings, highContrastMode, lifetimeOwner: null);
+        ActiveScopedPalettes.Add(handle);
+        handle.Sync();
+        return handle;
+    }
+
+    internal static void ApplyDayScopedPalette(
+        ResourceDictionary target,
+        IReadOnlyList<ScopedPaletteMapping> mappings)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(mappings);
+        if (HighContrastEnabled)
+        {
+            return;
+        }
+
+        SyncScopedDictionary(target, mappings, ScopedPaletteHighContrastMode.SyncAliases);
+    }
     public static readonly DependencyProperty IsSystemContrastProperty = DependencyProperty.RegisterAttached(
         "IsSystemContrast", typeof(bool), typeof(ApplicationTheme),
         new FrameworkPropertyMetadata(
@@ -292,8 +412,56 @@ internal sealed class ApplicationTheme : IDisposable
         {
             _resources.EndInit();
         }
-        // 各表面在构造时登记 PaletteChanged，配色写入后统一按应用资源重取；主题 module 不枚举具体窗口。
+        // 先同步全部声明式局部色板作用域（高对比自动卸载局部覆写，日间绑定冻结别名），
+        // 再触发 PaletteChanged，确保 DwmWindowChrome 边框同步与各窗回调恒读到最新局部色板，不再依赖构造顺序。
+        SyncScopedPalettes();
         PaletteChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void SyncScopedPalettes()
+    {
+        if (ActiveScopedPalettes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var scope in ActiveScopedPalettes.ToArray())
+        {
+            scope.Sync();
+        }
+    }
+
+    private static void SyncScopedDictionary(
+        ResourceDictionary target,
+        IReadOnlyList<ScopedPaletteMapping> mappings,
+        ScopedPaletteHighContrastMode highContrastMode)
+    {
+        if (HighContrastEnabled && highContrastMode == ScopedPaletteHighContrastMode.ClearLocalOverrides)
+        {
+            // 不能用 BeginInit/EndInit 包裹存活 Window/FrameworkElement.Resources：
+            // 重复 EndInit 在 WPF _ownerFEs 上不会广播单键移除通知，必须直接 Remove 触发 DynamicResource 重解析。
+            foreach (var mapping in mappings)
+            {
+                if (target.Contains(mapping.LocalKey))
+                {
+                    target.Remove(mapping.LocalKey);
+                }
+            }
+
+            return;
+        }
+
+        var app = Application.Current
+            ?? throw new InvalidOperationException("同步局部色板需要已初始化的 WPF Application。");
+        foreach (var mapping in mappings)
+        {
+            var resolved = app.TryFindResource(mapping.SourceKey)
+                ?? throw new ResourceReferenceKeyNotFoundException($"未找到“{mapping.SourceKey}”资源。", mapping.SourceKey);
+            if (!Equals(target[mapping.LocalKey], resolved))
+            {
+                target[mapping.LocalKey] = resolved;
+            }
+        }
     }
 
     private static void WritePalette(ResourceDictionary resources, Func<ThemeToken, Color> colorOf)
@@ -317,7 +485,7 @@ internal sealed class ApplicationTheme : IDisposable
         if (highContrast)
         {
             // 与纯色语义共享同一冻结系统画刷，真实模板中的 DynamicResource 会立即收敛为实心 Highlight。
-            resources["FloatingEnamelBrush"] = resources["EnamelBaseBrush"];
+            resources["FloatingEnamelBrush"] = resources["MainActionBrush"];
             resources["MainActionGradientBrush"] = resources["MainActionBrush"];
             resources["MainActionHoverGradientBrush"] = resources["MainActionHoverBrush"];
             return;

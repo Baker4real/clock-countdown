@@ -164,6 +164,23 @@ internal sealed class InstanceActivationFailureWindow : Window
 
 internal static class StartupDialogPresentation
 {
+    private static readonly ApplicationTheme.ScopedPaletteMapping[] StartupButtonPaletteMappings =
+    [
+        new("MainActionGradientBrush", "FloatingEnamelBrush"),
+        new("MainActionBrush", "EnamelBaseBrush"),
+        new("SecondaryCapsuleBrush", "PearlBrush"),
+        new("SecondaryCapsuleBorderBrush", "FloatingCoastRuleBrush"),
+        new("InkBrush", "PlatformIndigoBrush"),
+        new("ActiveBrush", "EnamelBaseBrush"),
+        new("MainActionFocusBrush", "EnamelBaseBrush"),
+        new("MainActionHoverGradientBrush", "EnamelTopBrush"),
+        new("MainActionHoverBrush", "EnamelTopBrush"),
+        new("MainActionPressedBrush", "EnamelBaseBrush"),
+        new("SecondaryCapsuleHoverBrush", "LavenderMistBrush"),
+        new("SecondaryCapsulePressedBrush", "LavenderMistBrush"),
+        new("SecondaryCapsuleHoverBorderBrush", "EnamelBaseBrush")
+    ];
+
     internal static void PrepareWindow(Window window)
     {
         window.Width = 520;
@@ -173,20 +190,9 @@ internal static class StartupDialogPresentation
         window.SetResourceReference(Window.BackgroundProperty, "LavenderMistBrush");
         window.SetResourceReference(Window.ForegroundProperty, "DuskInkBrush");
         DwmWindowChrome.ConfigureOpaqueBorderlessChrome(window);
-
-        // 仅在启动窗内映射共享模板的交互状态。系统配色变化时重取整枚冻结画刷。
-        void RefreshButtons(object? sender, EventArgs args)
-        {
-            var resources = window.Resources;
-            resources["ActiveBrush"] = resources["MainActionFocusBrush"] = window.FindResource("EnamelBaseBrush");
-            resources["MainActionHoverGradientBrush"] = resources["MainActionHoverBrush"] = window.FindResource("EnamelTopBrush");
-            resources["MainActionPressedBrush"] = window.FindResource("EnamelBaseBrush");
-            resources["SecondaryCapsuleHoverBrush"] = resources["SecondaryCapsulePressedBrush"] = window.FindResource("LavenderMistBrush");
-            resources["SecondaryCapsuleHoverBorderBrush"] = window.FindResource("EnamelBaseBrush");
-        }
-        RefreshButtons(null, EventArgs.Empty);
-        ApplicationTheme.PaletteChanged += RefreshButtons;
-        window.Closed += (_, _) => ApplicationTheme.PaletteChanged -= RefreshButtons;
+        // #425：统一经 ApplicationTheme 声明式作用域管理局部按钮色板；系统高对比开启时自动卸载全部局部覆写，
+        // 不再覆盖按钮本地值以保证 DisabledStateBehavior 与高对比表面配对生效。
+        _ = ApplicationTheme.AttachScopedPalette(window, StartupButtonPaletteMappings);
     }
 
     internal static Border AttachShell(
@@ -260,9 +266,6 @@ internal static class StartupDialogPresentation
         };
         AutomationProperties.SetName(button, text);
         button.SetResourceReference(Control.FontSizeProperty, "SecondaryWindowBodyFontSize");
-        button.SetResourceReference(Control.BackgroundProperty, isPrimary ? "FloatingEnamelBrush" : "PearlBrush");
-        button.SetResourceReference(Control.BorderBrushProperty, isPrimary ? "EnamelBaseBrush" : "FloatingCoastRuleBrush");
-        button.SetResourceReference(Control.ForegroundProperty, isPrimary ? "MainActionTextBrush" : "PlatformIndigoBrush");
         return button;
     }
 

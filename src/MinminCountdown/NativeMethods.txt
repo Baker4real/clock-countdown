@@ -21,6 +21,12 @@ GetMonitorInfo
 // ReminderWindow.cs
 FlashWindowEx
 
+// ReminderRulesEditorWindow.cs
+GetWindowLong
+SetWindowLong
+WINDOW_LONG_PTR_INDEX
+WINDOW_STYLE
+
 // TrayIconHost.cs
 FindWindow
 

@@ -768,6 +768,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $deployHolidayEntryRoot $name)
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tools\Countdown.SuiteStages.psm1') -Destination (Join-Path $deployHolidayEntryTools 'Countdown.SuiteStages.psm1')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1') -Destination (Join-Path $deployHolidayEntryTools 'Countdown.NativeHelpers.psm1')
     $deployHolidayModulePath = Join-Path $deployHolidayEntryRoot 'Countdown.ReleaseContract.psm1'
     $deployHolidayModuleSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Countdown.ReleaseContract.psm1'), [System.Text.Encoding]::UTF8)
     $deployHolidayImportIndex = $deployHolidayModuleSource.LastIndexOf('Assert-CountdownReleaseContractDefinition', [System.StringComparison]::Ordinal)

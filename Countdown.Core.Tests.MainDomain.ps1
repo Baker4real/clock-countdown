@@ -166,20 +166,11 @@ $batchCoreDll = @($batchCoreCandidates | Where-Object {
 })[0]
 Assert-Equal $true (-not [string]::IsNullOrWhiteSpace($batchCoreDll)) 'Built MinminCountdown.Core.dll exists for #393 batch domain tests'
 if (-not [string]::IsNullOrWhiteSpace($batchCoreDll)) {
-    $batchCoreDir = [System.IO.Path]::GetDirectoryName($batchCoreDll)
-    $batchCoreResolver = [System.ResolveEventHandler]{
-        param($sender, $eventArgs)
-        $assemblyName = ([System.Reflection.AssemblyName]::new($eventArgs.Name)).Name + '.dll'
-        $sibling = [System.IO.Path]::Combine($batchCoreDir, $assemblyName)
-        if ([System.IO.File]::Exists($sibling)) {
-            return [System.Reflection.Assembly]::LoadFrom($sibling)
-        }
-        return $null
+    if (-not (Get-Command -Name 'Import-CountdownAssemblyFromMemory' -ErrorAction SilentlyContinue)) {
+        Import-Module -Name (Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1') -Force
     }
-    [System.AppDomain]::CurrentDomain.add_AssemblyResolve($batchCoreResolver)
-    try {
-        [void][System.Reflection.Assembly]::LoadFrom($batchCoreDll)
-        $batchProbeClass = 'MinminBatchDomainProbe393_' + ([guid]::NewGuid().ToString('N'))
+    [void](Import-CountdownAssemblyFromMemory -Path $batchCoreDll -ResolveSiblings)
+    $batchProbeClass = 'MinminBatchDomainProbe393_' + ([guid]::NewGuid().ToString('N'))
         $batchProbeSource = (@'
 using System;
 using System.Collections.Generic;
@@ -756,8 +747,4 @@ public sealed class __CLASS__
         finally {
             Remove-CountdownIsolatedTestTree -Path $batchProbeDir -AllowedRoot ([System.IO.Path]::GetTempPath())
         }
-    }
-    finally {
-        [System.AppDomain]::CurrentDomain.remove_AssemblyResolve($batchCoreResolver)
-    }
 }

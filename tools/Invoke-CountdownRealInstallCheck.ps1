@@ -62,15 +62,13 @@ if (-not ($loadedInstallers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($
     Import-Module $installerModulePath -Force
 }
 $script:Ports = New-CountdownInstallerWindowsPorts
+Import-Module -Name (Join-Path $PSScriptRoot 'Countdown.NativeHelpers.psm1') -Force
 
 if (-not ('Countdown288Native' -as [type])) {
     $native288Source = @'
 using System;
-using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
 
 public sealed class Countdown288ProcessFacts
 {
@@ -142,46 +140,12 @@ public static class Countdown288Native
         finally { CloseHandle(handle); }
         return facts;
     }
-
-    public static string[] HashExistingFilesParallel(string[] paths) => HashExistingFilesParallel(paths, 4);
-
-    public static string[] HashExistingFilesParallel(string[] paths, int maxDegreeOfParallelism)
-    {
-        var results = new string[paths.Length];
-        Parallel.For(0, paths.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, maxDegreeOfParallelism) }, i =>
-        {
-            var path = paths[i];
-            if (!File.Exists(path)) { return; }
-            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            results[i] = Convert.ToHexString(SHA256.HashData(stream));
-        });
-        return results;
-    }
 }
 '@
-    $cache288Dir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-    $hash288 = [Convert]::ToHexString(
-        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($native288Source))).Substring(0, 16)
-    $cached288Dll = Join-Path $cache288Dir "Countdown288Native-$hash288.dll"
-    try {
-        if (-not [System.IO.File]::Exists($cached288Dll)) {
-            [void][System.IO.Directory]::CreateDirectory($cache288Dir)
-            $temp288Dll = Join-Path $cache288Dir ("Countdown288Native-$hash288-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-            Add-Type -TypeDefinition $native288Source -Language CSharp -OutputAssembly $temp288Dll
-            try { [System.IO.File]::Move($temp288Dll, $cached288Dll, $true) }
-            catch {
-                try { [System.IO.File]::Copy($temp288Dll, $cached288Dll, $true) } catch { }
-                try { [System.IO.File]::Delete($temp288Dll) } catch { }
-            }
-        }
-        if (-not ('Countdown288Native' -as [type]) -and [System.IO.File]::Exists($cached288Dll)) {
-            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cached288Dll))
-        }
-    }
-    catch { }
-    if (-not ('Countdown288Native' -as [type])) {
-        Add-Type -TypeDefinition $native288Source -Language CSharp
-    }
+    Import-CountdownCachedCSharpType `
+        -TypeNames @('Countdown288ProcessFacts', 'Countdown288Native') `
+        -CacheName 'Countdown288Native' `
+        -Source $native288Source
 }
 
 function Get-CheckUtc { [DateTimeOffset]::UtcNow.ToString('o') }
@@ -598,11 +562,11 @@ function Invoke-CheckPrepare {
     $v2Files = @($v2Manifest.files)
     $relatives = [string[]]@($v2Files | ForEach-Object { ([string] $_.path).Substring(4) })
     $injectedPaths = [string[]]@($relatives | ForEach-Object { Join-Path $FaultInjectedPublish $_ })
-    $injectedHashes = [Countdown288Native]::HashExistingFilesParallel($injectedPaths, $hashParallelism)
+    $injectedHashEntries = @(Get-CountdownFilesSha256 -Paths $injectedPaths -MaxDegreeOfParallelism $hashParallelism -AllowMissing)
     $overlaid = [System.Collections.Generic.List[string]]::new()
     $overlaidIndexSet = [System.Collections.Generic.HashSet[int]]::new()
     for ($index = 0; $index -lt $v2Files.Count; $index++) {
-        $injectedHash = $injectedHashes[$index]
+        $injectedHash = $injectedHashEntries[$index].Sha256
         if ($null -ne $injectedHash -and $injectedHash -ne [string] $v2Files[$index].sha256) {
             [System.IO.File]::Copy($injectedPaths[$index], (Join-Path $v3SourceApp $relatives[$index]), $true)
             $overlaid.Add($relatives[$index])
@@ -613,7 +577,7 @@ function Invoke-CheckPrepare {
     $entries = [System.Collections.Generic.List[object]]::new($v2Files.Count)
     $aggregateInput = [System.Text.StringBuilder]::new()
     for ($index = 0; $index -lt $v2Files.Count; $index++) {
-        $hash = if ($overlaidIndexSet.Contains($index)) { $injectedHashes[$index] } else { [string] $v2Files[$index].sha256 }
+        $hash = if ($overlaidIndexSet.Contains($index)) { $injectedHashEntries[$index].Sha256 } else { [string] $v2Files[$index].sha256 }
         if ([string]::IsNullOrWhiteSpace($hash)) { throw "v3 缺少载荷文件：$($relatives[$index])" }
         $entries.Add([ordered]@{ path = [string] $v2Files[$index].path; sha256 = $hash })
         [void] $aggregateInput.Append([string] $v2Files[$index].path).Append([char] 0).Append($hash).Append([char] 10)

@@ -6,75 +6,23 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$nativeHelpersPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.NativeHelpers.psm1'))
+$loadedNativeHelpers = @(Get-Module -Name 'Countdown.NativeHelpers')
+if (-not ($loadedNativeHelpers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($loadedNativeHelpers[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($loadedNativeHelpers[0].Path), $nativeHelpersPath, [System.StringComparison]::OrdinalIgnoreCase))) {
+    Import-Module -Name $nativeHelpersPath -Force -Global
+}
+
 $script:AllowUnisolatedEnvName = 'MINMIN_SUITE_ALLOW_UNISOLATED'
 
 function Test-SuiteIsolatedDesktopName {
     param([Parameter(Mandatory)] [AllowEmptyString()] [string] $DesktopName)
 
-    return $DesktopName -cmatch '^MinminSuiteIso(-[A-Za-z][A-Za-z0-9]*)?$'
+    return Test-CountdownIsIsolatedDesktop -DesktopName $DesktopName
 }
 
 function Get-SuiteThreadDesktopName {
-    if (-not ('SuiteThreadDesktopProbe' -as [type])) {
-        $probeSource = @'
-using System;
-using System.Runtime.InteropServices;
-using System.Text;
-
-public static class SuiteThreadDesktopProbe
-{
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr GetThreadDesktop(uint threadId);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder info, int maxLength, out uint lengthNeeded);
-
-    public static string GetDesktopName()
-    {
-        IntPtr handle = GetThreadDesktop(GetCurrentThreadId());
-        if (handle == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("GetThreadDesktop 失败 error=" + Marshal.GetLastWin32Error());
-        }
-        var builder = new StringBuilder(256);
-        uint lengthNeeded;
-        if (!GetUserObjectInformationW(handle, 2, builder, 256, out lengthNeeded))
-        {
-            throw new InvalidOperationException("GetUserObjectInformationW 失败 error=" + Marshal.GetLastWin32Error());
-        }
-        return builder.ToString();
-    }
-}
-'@
-        $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-        $sourceHash = [System.Convert]::ToHexString(
-            [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($probeSource))).Substring(0, 16)
-        $cachedDll = Join-Path $cacheDir "SuiteThreadDesktopProbe-$sourceHash.dll"
-        try {
-            if (-not [System.IO.File]::Exists($cachedDll)) {
-                [void][System.IO.Directory]::CreateDirectory($cacheDir)
-                $tempDll = Join-Path $cacheDir ("SuiteThreadDesktopProbe-$sourceHash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-                Add-Type -TypeDefinition $probeSource -Language CSharp -OutputAssembly $tempDll
-                try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
-                catch {
-                    try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
-                    try { [System.IO.File]::Delete($tempDll) } catch { }
-                }
-            }
-            if (-not ('SuiteThreadDesktopProbe' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
-                [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
-            }
-        }
-        catch { }
-        if (-not ('SuiteThreadDesktopProbe' -as [type])) {
-            Add-Type -TypeDefinition $probeSource -Language CSharp
-        }
-    }
-
-    return [SuiteThreadDesktopProbe]::GetDesktopName()
+    return Get-CountdownCurrentDesktopName
 }
 
 function Test-SuiteAllowUnisolatedOverride {

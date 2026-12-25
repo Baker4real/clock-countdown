@@ -11,6 +11,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.BuildPreflight.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1') -Force
 
 if ($Incremental -and $Clean) {
     throw '-Incremental 与 -Clean 互斥：增量构建不清理受管构建目录，发布收口仍走全量 -Clean。'
@@ -29,92 +30,7 @@ function Write-BuildSegmentTiming {
 
 function Get-FastFileSha256 {
     param([Parameter(Mandatory)] [string] $LiteralPath)
-    $stream = [System.IO.File]::Open($LiteralPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-    try {
-        return [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
-    }
-    finally {
-        $stream.Dispose()
-    }
-}
-
-$script:buildFastHashTypeLoaded = $false
-function Initialize-CountdownBuildFastHash {
-    if ($script:buildFastHashTypeLoaded -or ('CountdownBuildFastHash' -as [type])) {
-        $script:buildFastHashTypeLoaded = $true
-        return
-    }
-    $csSource = @'
-using System;
-using System.IO;
-using System.Security.Cryptography;
-using System.Threading.Tasks;
-
-public static class CountdownBuildFastHash
-{
-    public static string[] ComputeRelativeAndSha256(string baseDirectory, string[] fullPaths, string prefix, int maxDegree)
-    {
-        if (fullPaths == null || fullPaths.Length == 0)
-        {
-            return Array.Empty<string>();
-        }
-        var results = new string[fullPaths.Length];
-        int degree = Math.Max(1, Math.Min(maxDegree, fullPaths.Length));
-        Action<int> work = i =>
-        {
-            string fullPath = fullPaths[i];
-            string sha;
-            using (var stream = File.Open(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                sha = Convert.ToHexString(SHA256.HashData(stream));
-            }
-            string rel = Path.GetRelativePath(baseDirectory, fullPath).Replace('/', '\\');
-            results[i] = prefix + rel + "\0" + sha;
-        };
-        if (degree <= 1 || fullPaths.Length < 24)
-        {
-            for (int i = 0; i < fullPaths.Length; i++) work(i);
-        }
-        else
-        {
-            Parallel.For(0, fullPaths.Length, new ParallelOptions { MaxDegreeOfParallelism = degree }, work);
-        }
-        return results;
-    }
-}
-'@
-    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-    $hashBytes = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("v1`n$csSource"))
-    $hashHex = [System.Convert]::ToHexString($hashBytes).Substring(0, 16)
-    $dllPath = Join-Path $cacheDir "CountdownBuildFastHash-$hashHex.dll"
-    if (Test-Path -LiteralPath $dllPath -PathType Leaf) {
-        try {
-            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dllPath))
-            $script:buildFastHashTypeLoaded = $true
-            return
-        }
-        catch { }
-    }
-    try {
-        [void][System.IO.Directory]::CreateDirectory($cacheDir)
-        $tmpDll = Join-Path $cacheDir ("CountdownBuildFastHash-$hashHex." + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-        try {
-            Add-Type -TypeDefinition $csSource -Language CSharp -OutputAssembly $tmpDll -ErrorAction Stop
-            try { [System.IO.File]::Move($tmpDll, $dllPath, $false) } catch { }
-            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dllPath))
-            $script:buildFastHashTypeLoaded = $true
-            return
-        }
-        finally {
-            if (Test-Path -LiteralPath $tmpDll -PathType Leaf) {
-                try { [System.IO.File]::Delete($tmpDll) } catch { }
-            }
-        }
-    }
-    catch {
-        Add-Type -TypeDefinition $csSource -Language CSharp -ErrorAction Stop
-        $script:buildFastHashTypeLoaded = $true
-    }
+    Get-CountdownFileSha256 -LiteralPath $LiteralPath
 }
 
 function Get-CountdownHashedEntries {
@@ -126,17 +42,7 @@ function Get-CountdownHashedEntries {
     if ($FullPaths.Count -eq 0) {
         return @()
     }
-    Initialize-CountdownBuildFastHash
-    $pairs = [CountdownBuildFastHash]::ComputeRelativeAndSha256($BaseDirectory, $FullPaths, $Prefix, 4)
-    $results = [System.Collections.Generic.List[object]]::new($pairs.Length)
-    foreach ($pair in $pairs) {
-        $sep = $pair.IndexOf([char]0)
-        $results.Add([pscustomobject]@{
-            RelativePath = $pair.Substring(0, $sep)
-            Sha256 = $pair.Substring($sep + 1)
-        })
-    }
-    return $results.ToArray()
+    return @(Get-CountdownFilesSha256 -Paths $FullPaths -BaseDirectory $BaseDirectory -Prefix $Prefix -MaxDegreeOfParallelism 4)
 }
 
 function Start-CountdownDotnetBackgroundProcess {
@@ -201,6 +107,7 @@ function Get-CountdownBuildInputFingerprint {
             'Build-CountdownApplication.ps1',
             'Countdown.ReleaseContract.psm1',
             'tools\Countdown.BuildPreflight.psm1',
+            'tools\Countdown.NativeHelpers.psm1',
             'docs\third-party\H.NotifyIcon\2.4.1\LICENSE.md')) {
         $candidate = Join-Path $rootFull $fixedRelative
         if ([System.IO.File]::Exists($candidate)) {

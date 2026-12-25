@@ -284,6 +284,8 @@ function Assert-ExactReportFields {
         [System.StringComparison]::Ordinal)) "$Name：精确字段集"
 }
 
+$nativeHelpersLiteral = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent((Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1'))
+Import-Module -Name (Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1') -Force
 Import-Module -Name (Join-Path $PSScriptRoot 'tools\Countdown.SuiteIsolation.psm1') -Force
 $script:allowForegroundDesktopSuite =
     ($InstanceActivationOnly -or $InstanceActivationMatrix) -and
@@ -326,21 +328,14 @@ if (-not $InstanceActivationOnly -and -not $ExternalCloseOnly) {
 }
 
 if (-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
-    -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
     -not ('MinminCountdownFastIo' -as [type]) -or
-    -not ('MinminCountdown.Tests.BundleAssetProbe' -as [type]) -or
-    -not ('CountdownFastRefusingProxy' -as [type])) {
+    -not ('MinminCountdown.Tests.BundleAssetProbe' -as [type])) {
     $csharpTestHelpersSource = @'
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 public static class MinminCountdownActivationWindowProbe
@@ -403,656 +398,8 @@ public static class MinminCountdownActivationWindowProbe
     public static extern IntPtr GetWindow(IntPtr windowHandle, uint command);
 }
 
-public sealed class CountdownFastRefusingProxy : IDisposable
-{
-    private static readonly byte[] ResponseBytes = Encoding.ASCII.GetBytes(
-        "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-
-    private readonly TcpListener _listener;
-    private readonly CancellationTokenSource _cts = new CancellationTokenSource();
-
-    public int Port { get; }
-
-    public CountdownFastRefusingProxy()
-    {
-        _listener = new TcpListener(IPAddress.Loopback, 0);
-        _listener.Start(16);
-        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _ = Task.Run(AcceptLoopAsync);
-    }
-
-    private async Task AcceptLoopAsync()
-    {
-        while (!_cts.IsCancellationRequested)
-        {
-            TcpClient client;
-            try
-            {
-                client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
-            }
-            catch
-            {
-                break;
-            }
-
-            _ = Task.Run(() =>
-            {
-                using (client)
-                {
-                    try
-                    {
-                        var stream = client.GetStream();
-                        stream.ReadTimeout = 200;
-                        var buffer = new byte[1024];
-                        _ = stream.Read(buffer, 0, buffer.Length);
-                        stream.Write(ResponseBytes, 0, ResponseBytes.Length);
-                        stream.Flush();
-                        try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
-                    }
-                    catch { }
-                }
-            });
-        }
-    }
-
-    public void Dispose()
-    {
-        try { _cts.Cancel(); } catch { }
-        try { _listener.Stop(); } catch { }
-        _cts.Dispose();
-    }
-}
-
-public sealed class MinminCountdownIsolatedChildHandle : IDisposable
-{
-    private const uint WaitObject0 = 0;
-    private const uint WaitTimeout = 0x00000102;
-    private const uint CrashDialogExitCode = 126;
-    private const uint ProcessTerminate = 0x0001;
-    private const uint ProcessQueryLimitedInformation = 0x1000;
-    private const uint Synchronize = 0x00100000;
-
-    private IntPtr _desktop;
-    private IntPtr _job;
-    private IntPtr _process;
-    private IntPtr _thread;
-    private readonly string _stderrPath;
-    private readonly DateTime _deadlineUtc;
-    private DateTime _nextCrashScanUtc;
-    private bool _exited;
-    private int _exitCode;
-    private bool _disposed;
-
-    public int ProcessId { get; }
-
-    internal MinminCountdownIsolatedChildHandle(
-        IntPtr desktop,
-        IntPtr job,
-        IntPtr process,
-        IntPtr thread,
-        int processId,
-        string stderrPath,
-        int timeoutSeconds)
-    {
-        _desktop = desktop;
-        _job = job;
-        _process = process;
-        _thread = thread;
-        ProcessId = processId;
-        _stderrPath = stderrPath;
-        _deadlineUtc = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-        _nextCrashScanUtc = DateTime.UtcNow.AddSeconds(1);
-    }
-
-    public bool HasExited
-    {
-        get
-        {
-            if (_exited || _disposed || _process == IntPtr.Zero) return true;
-            if (MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 0) == WaitObject0)
-            {
-                RecordExitCode();
-                return true;
-            }
-            PollTimeoutAndCrashDialogs();
-            return _exited;
-        }
-    }
-
-    public int ExitCode
-    {
-        get
-        {
-            if (!_exited && !_disposed && _process != IntPtr.Zero)
-            {
-                WaitForExit();
-            }
-            return _exitCode;
-        }
-    }
-
-    private void RecordExitCode()
-    {
-        if (_exited) return;
-        uint code;
-        if (_process != IntPtr.Zero && MinminCountdownIsolatedChildRunner.GetExitCodeProcess(_process, out code))
-        {
-            _exitCode = unchecked((int)code);
-        }
-        _exited = true;
-    }
-
-    private void PollTimeoutAndCrashDialogs()
-    {
-        if (_exited || _disposed || _process == IntPtr.Zero) return;
-        var now = DateTime.UtcNow;
-        if (now >= _deadlineUtc)
-        {
-            MinminCountdownIsolatedChildRunner.TerminateJobObject(_job, 124);
-            MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 5000);
-            _exitCode = 124;
-            _exited = true;
-            return;
-        }
-        if (now >= _nextCrashScanUtc)
-        {
-            _nextCrashScanUtc = now.AddSeconds(1);
-            MinminCountdownIsolatedChildRunner.TerminateCrashDialogOwners(_desktop, _job, _stderrPath);
-        }
-    }
-
-    public bool WaitForExit(int timeoutMilliseconds)
-    {
-        if (_exited || _disposed || _process == IntPtr.Zero) return true;
-        var endUtc = DateTime.UtcNow.AddMilliseconds(Math.Max(0, timeoutMilliseconds));
-        while (true)
-        {
-            var remainingMs = (int)Math.Ceiling((endUtc - DateTime.UtcNow).TotalMilliseconds);
-            var slice = (uint)Math.Max(0, Math.Min(250, remainingMs));
-            var wait = MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, slice);
-            if (wait == WaitObject0)
-            {
-                RecordExitCode();
-                return true;
-            }
-            if (wait != WaitTimeout)
-            {
-                throw new InvalidOperationException("WaitForSingleObject 失败 error=" + Marshal.GetLastWin32Error());
-            }
-            PollTimeoutAndCrashDialogs();
-            if (_exited) return true;
-            if (DateTime.UtcNow >= endUtc) return false;
-        }
-    }
-
-    public void WaitForExit()
-    {
-        if (_exited || _disposed || _process == IntPtr.Zero) return;
-        while (!_exited)
-        {
-            var wait = MinminCountdownIsolatedChildRunner.WaitForSingleObject(_process, 250);
-            if (wait == WaitObject0)
-            {
-                RecordExitCode();
-                return;
-            }
-            if (wait != WaitTimeout)
-            {
-                throw new InvalidOperationException("WaitForSingleObject 失败 error=" + Marshal.GetLastWin32Error());
-            }
-            PollTimeoutAndCrashDialogs();
-        }
-    }
-
-    public void Kill()
-    {
-        Kill(true);
-    }
-
-    public void Kill(bool entireProcessTree)
-    {
-        if (_disposed || _exited) return;
-        if (entireProcessTree && _job != IntPtr.Zero)
-        {
-            MinminCountdownIsolatedChildRunner.TerminateJobObject(_job, 1);
-        }
-        if (_process != IntPtr.Zero)
-        {
-            MinminCountdownIsolatedChildRunner.TerminateProcess(_process, 1);
-        }
-    }
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        if (_process != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_process); _process = IntPtr.Zero; }
-        if (_thread != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_thread); _thread = IntPtr.Zero; }
-        if (_job != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseHandle(_job); _job = IntPtr.Zero; }
-        if (_desktop != IntPtr.Zero) { MinminCountdownIsolatedChildRunner.CloseDesktop(_desktop); _desktop = IntPtr.Zero; }
-    }
-}
-
-public static class MinminCountdownIsolatedChildRunner
-{
-    private const uint GenericAll = 0x10000000;
-    private const uint GenericRead = 0x80000000;
-    private const uint GenericWrite = 0x40000000;
-    private const uint FileShareReadWrite = 0x00000003;
-    private const uint OpenExisting = 3;
-    private const uint CreateAlways = 2;
-    private const uint FileAttributeNormal = 0x00000080;
-    private const uint BelowNormalPriorityClass = 0x00004000;
-    private const uint CreateUnicodeEnvironment = 0x00000400;
-    private const uint CreateSuspended = 0x00000004;
-    private const int StartfUseStdHandles = 0x00000100;
-    private const uint CrashDialogExitCode = 126;
-    private const uint ProcessTerminate = 0x0001;
-    private const uint ProcessQueryLimitedInformation = 0x1000;
-    private const uint Synchronize = 0x00100000;
-    private static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private sealed class SecurityAttributes
-    {
-        public int Length;
-        public IntPtr SecurityDescriptor;
-        public bool InheritHandle;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private sealed class StartupInfo
-    {
-        public int Size;
-        public string Reserved;
-        public string Desktop;
-        public string Title;
-        public int X, Y, XSize, YSize, XCountChars, YCountChars, FillAttribute, Flags;
-        public short ShowWindow;
-        public short Reserved2;
-        public IntPtr Reserved2Ptr;
-        public IntPtr StdInput;
-        public IntPtr StdOutput;
-        public IntPtr StdError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private sealed class ProcessInformation
-    {
-        public IntPtr Process;
-        public IntPtr Thread;
-        public int ProcessId;
-        public int ThreadId;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct IoCounters
-    {
-        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount;
-        public ulong ReadTransferCount, WriteTransferCount, OtherTransferCount;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BasicLimitInformation
-    {
-        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public UIntPtr Affinity;
-        public uint PriorityClass, SchedulingClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct ExtendedLimitInformation
-    {
-        public BasicLimitInformation BasicLimitInformation;
-        public IoCounters IoInfo;
-        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-    }
-
-    private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateDesktopW(string desktop, IntPtr device, IntPtr devmode, int flags, uint desiredAccess, IntPtr securityAttributes);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    internal static extern bool CloseDesktop(IntPtr desktop);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateFileW(string fileName, uint desiredAccess, uint shareMode, SecurityAttributes securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateProcessW(string applicationName, StringBuilder commandLine, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint creationFlags, IntPtr environment, string currentDirectory, StartupInfo startupInfo, ProcessInformation processInformation);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern bool TerminateProcess(IntPtr process, uint exitCode);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern bool TerminateJobObject(IntPtr job, uint exitCode);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateJobObjectW(IntPtr jobAttributes, string name);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimitInformation info, uint length);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern uint ResumeThread(IntPtr thread);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern bool CloseHandle(IntPtr handle);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindowsProc callback, IntPtr parameter);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr parameter);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassNameW(IntPtr window, StringBuilder className, int maxCount);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowTextW(IntPtr window, StringBuilder text, int maxCount);
-
-    [DllImport("user32.dll")]
-    private static extern bool IsWindowVisible(IntPtr window);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
-
-    private static string QuoteArg(string arg)
-    {
-        if (arg == null) return "\"\"";
-        if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0)
-        {
-            return arg;
-        }
-        var sb = new StringBuilder();
-        sb.Append('"');
-        int backslashes = 0;
-        foreach (char c in arg)
-        {
-            if (c == '\\')
-            {
-                backslashes++;
-            }
-            else if (c == '"')
-            {
-                sb.Append('\\', backslashes * 2 + 1);
-                sb.Append('"');
-                backslashes = 0;
-            }
-            else
-            {
-                if (backslashes > 0)
-                {
-                    sb.Append('\\', backslashes);
-                    backslashes = 0;
-                }
-                sb.Append(c);
-            }
-        }
-        if (backslashes > 0)
-        {
-            sb.Append('\\', backslashes * 2);
-        }
-        sb.Append('"');
-        return sb.ToString();
-    }
-
-    private static byte[] BuildEnvironmentBlock(IDictionary overrides)
-    {
-        var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-        {
-            var key = entry.Key as string;
-            var val = entry.Value as string;
-            if (!string.IsNullOrEmpty(key) && val != null)
-            {
-                map[key] = val;
-            }
-        }
-        if (overrides != null)
-        {
-            foreach (DictionaryEntry entry in overrides)
-            {
-                var key = entry.Key as string;
-                if (string.IsNullOrEmpty(key)) continue;
-                if (entry.Value == null) map.Remove(key);
-                else map[key] = Convert.ToString(entry.Value);
-            }
-        }
-        var sb = new StringBuilder();
-        foreach (var pair in map)
-        {
-            sb.Append(pair.Key).Append('=').Append(pair.Value).Append('\0');
-        }
-        sb.Append('\0');
-        return Encoding.Unicode.GetBytes(sb.ToString());
-    }
-
-    private static IntPtr OpenInheritableFile(string path, uint access, uint creationDisposition)
-    {
-        var attributes = new SecurityAttributes
-        {
-            Length = Marshal.SizeOf(typeof(SecurityAttributes)),
-            InheritHandle = true
-        };
-        IntPtr handle = CreateFileW(path, access, FileShareReadWrite, attributes, creationDisposition, FileAttributeNormal, IntPtr.Zero);
-        if (handle == InvalidHandleValue)
-        {
-            throw new InvalidOperationException("CreateFileW 失败: " + path + " error=" + Marshal.GetLastWin32Error());
-        }
-        return handle;
-    }
-
-    internal static void TerminateCrashDialogOwners(IntPtr desktop, IntPtr job, string stderrPath)
-    {
-        if (desktop == IntPtr.Zero || job == IntPtr.Zero) return;
-        var dialogs = new List<KeyValuePair<uint, string>>();
-        EnumDesktopWindows(desktop, (window, unused) =>
-        {
-            if (!IsWindowVisible(window)) return true;
-            var classBuf = new StringBuilder(256);
-            GetClassNameW(window, classBuf, classBuf.Capacity);
-            if (classBuf.ToString() != "#32770") return true;
-            var titleBuf = new StringBuilder(1024);
-            GetWindowTextW(window, titleBuf, titleBuf.Capacity);
-            var title = titleBuf.ToString();
-            if (!title.EndsWith(" has stopped working", StringComparison.Ordinal) &&
-                title.IndexOf("已停止工作", StringComparison.Ordinal) < 0) return true;
-            uint pid;
-            GetWindowThreadProcessId(window, out pid);
-            var body = new List<string>();
-            EnumChildWindows(window, (child, unusedChild) =>
-            {
-                var childClass = new StringBuilder(256);
-                GetClassNameW(child, childClass, childClass.Capacity);
-                if (childClass.ToString() == "Static")
-                {
-                    var childText = new StringBuilder(1024);
-                    GetWindowTextW(child, childText, childText.Capacity);
-                    if (childText.Length > 0) body.Add(childText.ToString());
-                }
-                return true;
-            }, IntPtr.Zero);
-            dialogs.Add(new KeyValuePair<uint, string>(pid, "标题=\"" + title + "\" 正文=\"" + string.Join(" | ", body) + "\""));
-            return true;
-        }, IntPtr.Zero);
-
-        foreach (var dialog in dialogs)
-        {
-            IntPtr process = OpenProcess(ProcessTerminate | ProcessQueryLimitedInformation | Synchronize, false, dialog.Key);
-            if (process == IntPtr.Zero) continue;
-            try
-            {
-                bool inJob;
-                if (!IsProcessInJob(process, job, out inJob) || !inJob) continue;
-                if (!TerminateProcess(process, CrashDialogExitCode)) continue;
-                WaitForSingleObject(process, 5000);
-                try
-                {
-                    var line = "[MinminCountdownIsolatedChildRunner] 隔离桌面出现崩溃对话框，已以退出码 " + CrashDialogExitCode +
-                        " 结束 pid=" + dialog.Key + "：" + dialog.Value + "\r\n";
-                    File.AppendAllText(stderrPath, line, new UTF8Encoding(false));
-                }
-                catch { }
-            }
-            finally
-            {
-                CloseHandle(process);
-            }
-        }
-    }
-
-    public static MinminCountdownIsolatedChildHandle Start(
-        string desktopName,
-        string filePath,
-        string[] argumentList,
-        string workingDirectory,
-        string stdoutPath,
-        string stderrPath,
-        IDictionary environmentOverrides,
-        int timeoutSeconds)
-    {
-        IntPtr desktop = CreateDesktopW(desktopName, IntPtr.Zero, IntPtr.Zero, 0, GenericAll, IntPtr.Zero);
-        if (desktop == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("CreateDesktopW 失败 error=" + Marshal.GetLastWin32Error());
-        }
-
-        IntPtr stdin = IntPtr.Zero;
-        IntPtr stdout = IntPtr.Zero;
-        IntPtr stderr = IntPtr.Zero;
-        IntPtr job = IntPtr.Zero;
-        ProcessInformation info = null;
-        bool handedOff = false;
-        try
-        {
-            stdin = OpenInheritableFile("NUL", GenericRead, OpenExisting);
-            stdout = OpenInheritableFile(stdoutPath, GenericWrite, CreateAlways);
-            stderr = OpenInheritableFile(stderrPath, GenericWrite, CreateAlways);
-
-            var startup = new StartupInfo
-            {
-                Size = Marshal.SizeOf(typeof(StartupInfo)),
-                Desktop = "winsta0\\" + desktopName,
-                Flags = StartfUseStdHandles,
-                StdInput = stdin,
-                StdOutput = stdout,
-                StdError = stderr
-            };
-            info = new ProcessInformation();
-            job = CreateJobObjectW(IntPtr.Zero, null);
-            if (job == IntPtr.Zero)
-            {
-                throw new InvalidOperationException("CreateJobObjectW 失败 error=" + Marshal.GetLastWin32Error());
-            }
-            var limits = new ExtendedLimitInformation();
-            limits.BasicLimitInformation.LimitFlags = 0x00002000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            if (!SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimitInformation))))
-            {
-                throw new InvalidOperationException("SetInformationJobObject 失败 error=" + Marshal.GetLastWin32Error());
-            }
-
-            var cmdBuilder = new StringBuilder();
-            cmdBuilder.Append('"').Append(filePath).Append('"');
-            if (argumentList != null)
-            {
-                foreach (var arg in argumentList)
-                {
-                    cmdBuilder.Append(' ').Append(QuoteArg(arg));
-                }
-            }
-            var mutableCommandLine = new StringBuilder(cmdBuilder.ToString(), Math.Max(32768, cmdBuilder.Length + 64));
-
-            var envBytes = BuildEnvironmentBlock(environmentOverrides);
-            var envHandle = GCHandle.Alloc(envBytes, GCHandleType.Pinned);
-            bool created;
-            try
-            {
-                created = CreateProcessW(
-                    filePath,
-                    mutableCommandLine,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    true,
-                    BelowNormalPriorityClass | CreateUnicodeEnvironment | CreateSuspended,
-                    envHandle.AddrOfPinnedObject(),
-                    workingDirectory,
-                    startup,
-                    info);
-            }
-            finally
-            {
-                envHandle.Free();
-            }
-            if (!created)
-            {
-                throw new InvalidOperationException("CreateProcessW 失败: " + filePath + " error=" + Marshal.GetLastWin32Error());
-            }
-            if (!AssignProcessToJobObject(job, info.Process))
-            {
-                throw new InvalidOperationException("AssignProcessToJobObject 失败 error=" + Marshal.GetLastWin32Error());
-            }
-            if (ResumeThread(info.Thread) == 0xFFFFFFFF)
-            {
-                throw new InvalidOperationException("ResumeThread 失败 error=" + Marshal.GetLastWin32Error());
-            }
-            var result = new MinminCountdownIsolatedChildHandle(desktop, job, info.Process, info.Thread, info.ProcessId, stderrPath, timeoutSeconds);
-            handedOff = true;
-            return result;
-        }
-        finally
-        {
-            if (stdin != IntPtr.Zero) CloseHandle(stdin);
-            if (stdout != IntPtr.Zero) CloseHandle(stdout);
-            if (stderr != IntPtr.Zero) CloseHandle(stderr);
-            if (!handedOff)
-            {
-                if (info != null)
-                {
-                    if (info.Process != IntPtr.Zero) { TerminateProcess(info.Process, 1); CloseHandle(info.Process); }
-                    if (info.Thread != IntPtr.Zero) CloseHandle(info.Thread);
-                }
-                if (job != IntPtr.Zero) CloseHandle(job);
-                if (desktop != IntPtr.Zero) CloseDesktop(desktop);
-            }
-        }
-    }
-}
-
 public static class MinminCountdownFastIo
 {
-    public static string[] HashFiles(string[] fullPaths)
-    {
-        var results = new string[fullPaths.Length];
-        Parallel.For(0, fullPaths.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
-        {
-            using (var stream = File.Open(fullPaths[i], FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                results[i] = Convert.ToHexString(SHA256.HashData(stream));
-            }
-        });
-        return results;
-    }
-
     public static void CopyDirectoryFast(string sourceDir, string destDir)
     {
         Directory.CreateDirectory(destDir);
@@ -1135,34 +482,13 @@ namespace MinminCountdown.Tests
     }
 }
 '@
-    $helperCacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-    $helperSourceHash = [System.Convert]::ToHexString(
-        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($csharpTestHelpersSource))).Substring(0, 16)
-    $helperCachedDll = Join-Path $helperCacheDir "CSharpTestHelpers-$helperSourceHash.dll"
-    try {
-        if (-not [System.IO.File]::Exists($helperCachedDll)) {
-            [void][System.IO.Directory]::CreateDirectory($helperCacheDir)
-            $helperTempDll = Join-Path $helperCacheDir ("CSharpTestHelpers-$helperSourceHash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-            Add-Type -TypeDefinition $csharpTestHelpersSource -Language CSharp -OutputAssembly $helperTempDll
-            try { [System.IO.File]::Move($helperTempDll, $helperCachedDll, $true) }
-            catch {
-                try { [System.IO.File]::Copy($helperTempDll, $helperCachedDll, $true) } catch { }
-                try { [System.IO.File]::Delete($helperTempDll) } catch { }
-            }
-        }
-        if ((-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
-                -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
-                -not ('MinminCountdownFastIo' -as [type])) -and
-            [System.IO.File]::Exists($helperCachedDll)) {
-            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($helperCachedDll))
-        }
-    }
-    catch { }
-    if (-not ('MinminCountdownActivationWindowProbe' -as [type]) -or
-        -not ('MinminCountdownIsolatedChildRunner' -as [type]) -or
-        -not ('MinminCountdownFastIo' -as [type])) {
-        Add-Type -TypeDefinition $csharpTestHelpersSource -Language CSharp
-    }
+    Import-CountdownCachedCSharpType `
+        -TypeNames @(
+            'MinminCountdownActivationWindowProbe',
+            'MinminCountdownFastIo',
+            'MinminCountdown.Tests.BundleAssetProbe') `
+        -CacheName 'CSharpTestHelpers' `
+        -Source $csharpTestHelpersSource
 }
 
 function Test-ActivationWindowEvidence {
@@ -1925,7 +1251,7 @@ function Assert-DiagnosticConcurrencyProbeGateIsolationBehavior {
 
     $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
     $probePath = Join-Path $TestRoot 'isolation-logger-probe.ps1'
-    $probe = @'
+    $probe = (@'
 param(
     [Parameter(Mandatory)] [string] $AssemblyPath,
     [Parameter(Mandatory)] [string] $LogPath,
@@ -1933,7 +1259,8 @@ param(
     [Parameter(Mandatory)] [int] $Worker,
     [Parameter(Mandatory)] [int] $WriteCount
 )
-$assembly = [System.Reflection.Assembly]::LoadFrom($AssemblyPath)
+Import-Module -Name '__NATIVE_HELPERS__' -Force
+$assembly = Import-CountdownAssemblyFromMemory -Path $AssemblyPath -ResolveSiblings
 $loggerType = $assembly.GetType('MinminCountdown.DiagnosticLogger', $true)
 $logger = [Activator]::CreateInstance($loggerType, [object[]] @($LogPath))
 $info = $loggerType.GetMethod('Info')
@@ -1943,7 +1270,7 @@ while (-not (Test-Path -LiteralPath $BarrierPath -PathType Leaf)) {
 for ($index = 0; $index -lt $WriteCount; $index++) {
     [void] $info.Invoke($logger, [object[]] @("InstanceActivationListenerFailedWorker$Worker-$index"))
 }
-'@
+'@).Replace('__NATIVE_HELPERS__', $nativeHelpersLiteral)
     [System.IO.File]::WriteAllText($probePath, $probe, $utf8NoBom)
 
     $passLog = Join-Path $TestRoot 'isolation-pass.jsonl'
@@ -2464,7 +1791,7 @@ function Invoke-InstanceActivationProcessTests {
                 $utf8NoBom)
             $loggerProbePath = Join-Path $testRoot 'diagnostic-concurrency-probe.ps1'
             $loggerBarrierPath = Join-Path $testRoot 'diagnostic-concurrency.start'
-            $loggerProbe = @'
+            $loggerProbe = (@'
 param(
     [Parameter(Mandatory)] [string] $AssemblyPath,
     [Parameter(Mandatory)] [string] $LogPath,
@@ -2472,7 +1799,8 @@ param(
     [Parameter(Mandatory)] [int] $Worker,
     [Parameter(Mandatory)] [int] $WriteCount
 )
-$assembly = [System.Reflection.Assembly]::LoadFrom($AssemblyPath)
+Import-Module -Name '__NATIVE_HELPERS__' -Force
+$assembly = Import-CountdownAssemblyFromMemory -Path $AssemblyPath -ResolveSiblings
 $loggerType = $assembly.GetType('MinminCountdown.DiagnosticLogger', $true)
 $logger = [Activator]::CreateInstance($loggerType, [object[]] @($LogPath))
 $info = $loggerType.GetMethod('Info')
@@ -2482,7 +1810,7 @@ while (-not (Test-Path -LiteralPath $BarrierPath -PathType Leaf)) {
 for ($index = 0; $index -lt $WriteCount; $index++) {
     [void] $info.Invoke($logger, [object[]] @("InstanceActivationListenerFailedWorker$Worker-$index"))
 }
-'@
+'@).Replace('__NATIVE_HELPERS__', $nativeHelpersLiteral)
             [System.IO.File]::WriteAllText($loggerProbePath, $loggerProbe, $utf8NoBom)
             $loggerWorkerCount = 8
             $writesPerWorker = 100
@@ -3433,15 +2761,16 @@ exit 23
         if ($useIsolated) {
             # 直接经已缓存的 Win32 隔离启动器在独立桌面和 KillOnJobClose 作业对象内拉起目标进程，
             # 彻底免去每片额外 pwsh 包装进程与 Roslyn Add-Type 冷启动。
-            $child = [MinminCountdownIsolatedChildRunner]::Start(
-                $DesktopName,
-                $FilePath,
-                [string[]] $ArgumentList,
-                $WorkingDirectory,
-                $stdoutPath,
-                $stderrPath,
-                $EnvironmentVariables,
-                1200)
+            $child = Start-CountdownIsolatedProcess `
+                -DesktopName $DesktopName `
+                -FilePath $FilePath `
+                -ArgumentList ([string[]] $ArgumentList) `
+                -WorkingDirectory $WorkingDirectory `
+                -StdoutPath $stdoutPath `
+                -StderrPath $stderrPath `
+                -EnvironmentVariables $EnvironmentVariables `
+                -TimeoutSeconds 1200 `
+                -DiagnosticPrefix 'MinminCountdownIsolatedChildRunner'
             $handle = [pscustomobject]@{
                 Label = $Label
                 UseIsolated = $true
@@ -3752,9 +3081,7 @@ exit 23
 
     $hashSingleFileSha256 = {
         param([string] $FilePath)
-        $stream = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-        try { [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream)) }
-        finally { $stream.Dispose() }
+        Get-CountdownFileSha256 -LiteralPath $FilePath
     }
     $script:csharpPopupsGateSignaled = $false
     $syncCSharpPopupsGate = {
@@ -3838,10 +3165,9 @@ exit 23
     New-Item -ItemType Directory -Path $equivalenceRoot | Out-Null
     $equivalenceApplicationRoot = Split-Path -Parent $application
     $equivalenceApplicationPaths = [string[]]@(Get-ChildItem -LiteralPath $equivalenceApplicationRoot -File -Recurse | ForEach-Object { $_.FullName })
-    $equivalenceApplicationHashList = [MinminCountdownFastIo]::HashFiles($equivalenceApplicationPaths)
     $equivalenceApplicationHashes = @{}
-    for ($i = 0; $i -lt $equivalenceApplicationPaths.Count; $i++) {
-        $equivalenceApplicationHashes[$equivalenceApplicationPaths[$i]] = $equivalenceApplicationHashList[$i]
+    foreach ($entry in @(Get-CountdownFilesSha256 -Paths $equivalenceApplicationPaths -MaxDegreeOfParallelism 2)) {
+        $equivalenceApplicationHashes[$entry.Path] = $entry.Sha256
     }
     $equivalenceBeforePath = Join-Path $equivalenceRoot 'before.json'
     $equivalenceAfterPath = Join-Path $equivalenceRoot 'after.json'
@@ -3938,10 +3264,8 @@ exit 23
     $equivalenceApplicationFilesAfter = @(Get-ChildItem -LiteralPath $equivalenceApplicationRoot -File -Recurse)
     Assert-Equal $equivalenceApplicationHashes.Count $equivalenceApplicationFilesAfter.Count '设置等价命令不增删发布目录文件'
     $equivalenceApplicationPathsAfter = [string[]]@($equivalenceApplicationHashes.Keys)
-    $equivalenceApplicationHashesAfter = [MinminCountdownFastIo]::HashFiles($equivalenceApplicationPathsAfter)
-    for ($i = 0; $i -lt $equivalenceApplicationPathsAfter.Count; $i++) {
-        $path = $equivalenceApplicationPathsAfter[$i]
-        Assert-Equal $equivalenceApplicationHashes[$path] $equivalenceApplicationHashesAfter[$i] "设置等价命令不改发布文件：$([IO.Path]::GetFileName($path))"
+    foreach ($entry in @(Get-CountdownFilesSha256 -Paths $equivalenceApplicationPathsAfter -MaxDegreeOfParallelism 2)) {
+        Assert-Equal $equivalenceApplicationHashes[$entry.Path] $entry.Sha256 "设置等价命令不改发布文件：$([IO.Path]::GetFileName($entry.Path))"
     }
     Assert-Equal 'after.json,before.json,changed.json,corrupt.json' (
         @((Get-ChildItem -LiteralPath $equivalenceRoot -File).Name | Sort-Object) -join ','
@@ -3964,7 +3288,7 @@ exit 23
     Assert-Equal $true ($productValidationRejection.ExitCode -ne 0) '正常产品 EXE 拒绝 --validate-only'
     Assert-Equal $true ($productValidationRejection.Stderr.Contains('不支持的启动参数：--validate-only', [StringComparison]::Ordinal)) '正常产品 EXE 的验证入口拒绝原因明确'
 
-    $productAssembly = [Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'app\MinminCountdown.dll'))
+    $productAssembly = Import-CountdownAssemblyFromMemory -Path (Join-Path $PSScriptRoot 'app\MinminCountdown.dll') -ResolveSiblings
     $productValidationTypes = @($productAssembly.GetTypes() | Where-Object {
         $name = $_.FullName
         $name -eq 'MinminCountdown.ApplicationValidation' -or
@@ -4443,7 +3767,7 @@ exit 23
             [Parameter(Mandatory)] [string] $WorkingDirectory
         )
 
-        $refusingProxy = [CountdownFastRefusingProxy]::new()
+        $refusingProxy = New-CountdownRefusingProxy
         try {
             $startInfo = [System.Diagnostics.ProcessStartInfo]::new($Application)
             $startInfo.WorkingDirectory = $WorkingDirectory
@@ -4776,10 +4100,7 @@ exit 23
     $shortcutFirstProcess = $null
     $shortcutPrimaryProcess = $null
     $shortcutSecondProcess = $null
-    $shortcutRefusingProxy = [System.Net.Sockets.Socket]::new(
-        [System.Net.Sockets.AddressFamily]::InterNetwork,
-        [System.Net.Sockets.SocketType]::Stream,
-        [System.Net.Sockets.ProtocolType]::Tcp)
+    $shortcutRefusingProxy = New-CountdownRefusingProxy
     try {
         [System.IO.File]::Delete($directRuntimeStatusPath)
         $shortcutFirstProcess = Start-DesktopShortcutForTest -Path $shortcutPath
@@ -4807,7 +4128,6 @@ exit 23
         Assert-Equal $true $shortcutFirstProcess.HasExited '主实例启动前，快捷方式打开的普通实例已结束'
 
         [System.IO.File]::Delete($directRuntimeStatusPath)
-        $shortcutRefusingProxy.Bind([System.Net.IPEndPoint]::new([System.Net.IPAddress]::Loopback, 0))
         $shortcutPrimaryStart = [System.Diagnostics.ProcessStartInfo]::new($directProgramApplication)
         $shortcutPrimaryStart.WorkingDirectory = $directProgramDirectory
         $shortcutPrimaryStart.UseShellExecute = $false
@@ -4820,7 +4140,7 @@ exit 23
             $shortcutPrimaryStart.ArgumentList.Add($argument)
         }
         foreach ($proxyVariable in @('HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY')) {
-            $shortcutPrimaryStart.Environment[$proxyVariable] = "http://127.0.0.1:$($shortcutRefusingProxy.LocalEndPoint.Port)"
+            $shortcutPrimaryStart.Environment[$proxyVariable] = $shortcutRefusingProxy.ProxyUri
         }
         [void] $shortcutPrimaryStart.Environment.Remove('NO_PROXY')
         $shortcutPrimaryProcess = [System.Diagnostics.Process]::Start($shortcutPrimaryStart)
@@ -6195,10 +5515,11 @@ exit 23
     if (-not (Test-Path -LiteralPath $hostOptionsProbeAssembly -PathType Leaf)) {
         throw "未找到源码构建应用：$hostOptionsProbeAssembly。请先构建 MinminCountdown.csproj。"
     }
-    $hostOptionsProbeSource = @'
+    $hostOptionsProbeSource = (@'
 param([Parameter(Mandatory)] [string] $AssemblyPath)
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-$assembly = [System.Reflection.Assembly]::LoadFrom($AssemblyPath)
+Import-Module -Name '__NATIVE_HELPERS__' -Force
+$assembly = Import-CountdownAssemblyFromMemory -Path $AssemblyPath -ResolveSiblings
 $hostOptionsType = $assembly.GetType('MinminCountdown.HostOptions', $true)
 $parseMethod = $hostOptionsType.GetMethod(
     'Parse',
@@ -6241,7 +5562,7 @@ function Get-RejectionMessage([string[]] $Arguments) {
     OverflowMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds', '601')
     MissingValueMessage = Get-RejectionMessage @('--exit-after-ready-for-test', '--exit-after-ready-seconds')
 } | ConvertTo-Json -Compress
-'@
+'@).Replace('__NATIVE_HELPERS__', $nativeHelpersLiteral)
     $hostOptionsProbePath = Join-Path $testRoot 'host-options-parse-probe.ps1'
     [System.IO.File]::WriteAllText($hostOptionsProbePath, $hostOptionsProbeSource, $utf8NoBom)
     $hostOptionsProbe = Invoke-CapturedNativeProcess -FilePath $pwsh -WorkingDirectory $testRoot -ArgumentList @(

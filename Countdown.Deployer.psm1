@@ -15,6 +15,12 @@ $ErrorActionPreference = 'Stop'
 # port 的返回值只取已知字段，结果与记录里没有主机名、地址、账号、凭据或连接参数。
 
 Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.SuiteStages.psm1')
+$nativeHelpersPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1'))
+$loadedNativeHelpers = @(Get-Module -Name 'Countdown.NativeHelpers')
+if (-not ($loadedNativeHelpers.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($loadedNativeHelpers[0].Path) -and
+    [string]::Equals([System.IO.Path]::GetFullPath($loadedNativeHelpers[0].Path), $nativeHelpersPath, [System.StringComparison]::OrdinalIgnoreCase))) {
+    Import-Module -Name $nativeHelpersPath -Force -Global
+}
 Import-Module (Join-Path $PSScriptRoot 'Countdown.ReleaseContract.psm1')
 
 $script:ExecutableManifestPath = 'app\MinminCountdown.exe'
@@ -211,29 +217,10 @@ public static class CountdownDeployFastIo
     }
 }
 '@
-    $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-    $hash = [Convert]::ToHexString(
-        [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($source))).Substring(0, 16)
-    $cachedDll = Join-Path $cacheDir "CountdownDeployFastIo-$hash.dll"
-    try {
-        if (-not [System.IO.File]::Exists($cachedDll)) {
-            [void][System.IO.Directory]::CreateDirectory($cacheDir)
-            $tempDll = Join-Path $cacheDir ("CountdownDeployFastIo-$hash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-            Add-Type -TypeDefinition $source -Language CSharp -OutputAssembly $tempDll
-            try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
-            catch {
-                try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
-                try { [System.IO.File]::Delete($tempDll) } catch { }
-            }
-        }
-        if (-not ('CountdownDeployFastIo' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
-            [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
-        }
-    }
-    catch { }
-    if (-not ('CountdownDeployFastIo' -as [type])) {
-        Add-Type -TypeDefinition $source -Language CSharp
-    }
+    Import-CountdownCachedCSharpType `
+        -TypeNames @('CountdownDeployFastIo') `
+        -CacheName 'CountdownDeployFastIo' `
+        -Source $source
 }
 
 function Write-CountdownDeployZipEntryAndSha256 {
@@ -251,13 +238,7 @@ function Write-CountdownDeployZipEntryAndSha256 {
 function Get-CountdownDeployFileSha256 {
     param([Parameter(Mandatory)] [string] $Path)
 
-    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-    try {
-        [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream))
-    }
-    finally {
-        $stream.Dispose()
-    }
+    Get-CountdownFileSha256 -LiteralPath $Path
 }
 
 function Get-CountdownDeployGitBlobSha1 {

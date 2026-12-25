@@ -808,7 +808,8 @@ function Invoke-ToolingCiPortableTempAndHardlinkCheck {
             Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'tools') -File
         ) | Where-Object { $_.Extension -in @('.ps1', '.psm1') } | Sort-Object FullName -Unique)
     }
-    $hostTempBackslashSample = 'D:\Codex' + '\temp\minmin-addtype-cache'
+    $sampleCacheLeaf = 'minmin-addtype' + '-cache'
+    $hostTempBackslashSample = 'D:\Codex' + "\temp\$sampleCacheLeaf"
     $hostTempSlashSample = 'D:/Codex' + '/temp/cache'
     $hardLinkTypeSample = 'Hard' + 'Link'
     $createHardLinkSample = 'CreateHard' + 'LinkW'
@@ -817,7 +818,7 @@ function Invoke-ToolingCiPortableTempAndHardlinkCheck {
         @{ Name = 'hardcoded-codex-temp-slash'; Issues = 1; Source = "`$cacheDir = '$hostTempSlashSample'" },
         @{ Name = 'new-item-hardlink'; Issues = 1; Source = "New-Item -ItemType $hardLinkTypeSample -Path `$dst -Target `$src" },
         @{ Name = 'create-hardlink-pinvoke'; Issues = 1; Source = "`$cs = 'extern bool $createHardLinkSample(string a, string b, IntPtr c);'" },
-        @{ Name = 'get-temp-path-allowed'; Issues = 0; Source = "`$cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'" },
+        @{ Name = 'get-temp-path-allowed'; Issues = 0; Source = "`$cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) '$sampleCacheLeaf'" },
         @{ Name = 'managed-tools-path-allowed'; Issues = 0; Source = "`$dotnet = 'D:\Codex\tools\dotnet\10.0\dotnet.exe'" },
         @{ Name = 'junction-allowed'; Issues = 0; Source = "New-Item -ItemType Junction -Path `$dst -Target `$src" }
     )
@@ -975,6 +976,165 @@ function Invoke-ToolingSuiteNonInteractiveStageCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+function Get-NativeHelperDuplicationIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [Parameter(Mandatory)] [string] $RelativePath
+    )
+
+    $normalized = $RelativePath.Replace('\', '/')
+    $isNativeHelpers = $normalized -ieq 'tools/Countdown.NativeHelpers.psm1'
+    $isInstaller = $normalized -ieq 'Countdown.Installer.psm1'
+    $allowCacheTemplate = $isNativeHelpers -or $isInstaller
+    $allowParallelSha = $isNativeHelpers -or $isInstaller
+
+    $cacheDirLiteral = 'minmin-addtype' + '-cache'
+    $loadFromMemberName = 'Load' + 'From'
+    $loadFromPattern = '(?i)\bAssembly(?:\]\s*::|\.)Load' + 'From\s*\('
+    $createDesktopPattern = '\bCreate' + 'DesktopW\s*\('
+    $refusingProxyToken = 'Refusing' + 'Proxy'
+    $refusingProxyClassPattern = '\bclass\s+\w*Refusing' + 'Proxy\b'
+    $parallelForPattern = '\bParallel\.For(?:Each)?\s*\('
+    $sha256Pattern = '\bSHA256\.(?:HashData|Create)\s*\('
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+
+    if (-not $allowCacheTemplate) {
+        foreach ($cmd in $Ast.FindAll({
+                    param($n)
+                    $n -is [System.Management.Automation.Language.CommandAst] -and
+                    $n.GetCommandName() -ieq 'Add-Type'
+                }, $true)) {
+            $hasOutputAssembly = @($cmd.CommandElements | Where-Object {
+                    $_ -is [System.Management.Automation.Language.CommandParameterAst] -and
+                    $_.ParameterName -imatch '^OutputAss'
+                }).Count -gt 0
+            if ($hasOutputAssembly) {
+                $issues.Add("第 $($cmd.Extent.StartLineNumber) 行重复书写 Add-Type -OutputAssembly 动态编译缓存模板（应统一调用 tools/Countdown.NativeHelpers.psm1 的 Import-CountdownCachedCSharpType）")
+            }
+        }
+    }
+
+    foreach ($inv in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+                $n.Static -and
+                $n.Member.Extent.Text -ieq $loadFromMemberName
+            }, $true)) {
+        if ($inv.Expression -is [System.Management.Automation.Language.TypeExpressionAst] -and
+            $inv.Expression.TypeName.FullName -imatch '(?:^|\.)Assembly$') {
+            $issues.Add("第 $($inv.Extent.StartLineNumber) 行使用锁文件的 Assembly::LoadFrom（应改用 Import-CountdownCachedCSharpType 或 Import-CountdownAssemblyFromMemory 无锁内存字节加载）")
+        }
+    }
+
+    if (-not $isNativeHelpers) {
+        foreach ($typeDef in $Ast.FindAll({
+                    param($n)
+                    $n -is [System.Management.Automation.Language.TypeDefinitionAst] -and
+                    $n.Name -imatch $refusingProxyToken
+                }, $true)) {
+            $issues.Add("第 $($typeDef.Extent.StartLineNumber) 行重复定义 RefusingProxy 类型 '$($typeDef.Name)'（应统一调用 New-CountdownRefusingProxy）")
+        }
+    }
+
+    foreach ($strNode in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]
+            }, $true)) {
+        $val = $strNode.Value
+        if ($val -match $loadFromPattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行在内联源码或子脚本字符串中使用锁文件的 Assembly.LoadFrom（应改用无锁内存字节加载）")
+        }
+        if (-not $allowCacheTemplate -and $val.IndexOf($cacheDirLiteral, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行直接引用动态编译缓存目录 '$cacheDirLiteral'（应统一经 Import-CountdownCachedCSharpType 管理）")
+        }
+        if (-not $isNativeHelpers -and $val -match $createDesktopPattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行在内联源码中重复声明或调用 CreateDesktopW（应统一经 Start-CountdownIsolatedProcess 调用）")
+        }
+        if (-not $isNativeHelpers -and $val -match $refusingProxyClassPattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行在内联源码中重复定义 RefusingProxy 类（应统一经 New-CountdownRefusingProxy 创建）")
+        }
+        if (-not $allowParallelSha -and $val -match $parallelForPattern -and $val -match $sha256Pattern) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行在内联源码中重复实现并行 SHA-256（应统一经 Get-CountdownFilesSha256 计算）")
+        }
+    }
+
+    @($issues)
+}
+
+function Invoke-ToolingNativeHelpersSingleSourceCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.IO.FileInfo[]] $ScriptFiles
+    )
+
+    if ($null -eq $ScriptFiles) {
+        $ScriptFiles = @(@(
+            Get-ChildItem -LiteralPath $RepositoryRoot -File
+            Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'tools') -File
+        ) | Where-Object { $_.Extension -in @('.ps1', '.psm1') } | Sort-Object FullName -Unique)
+    }
+
+    $outputParam = '-Output' + 'Assembly'
+    $loadFromCall = 'Load' + 'From'
+    $cacheDirSample = 'minmin-addtype' + '-cache'
+    $createDesktopCall = 'Create' + 'DesktopW'
+    $refusingProxyName = 'CountdownFastRefusing' + 'Proxy'
+    $parallelCall = 'Parallel.' + 'For'
+    $shaCall = 'SHA256.' + 'HashData'
+
+    $cases = @(
+        @{ Name = 'non-whitelist-output-assembly'; Path = 'Build-CountdownApplication.ps1'; Issues = 1; Source = "Add-Type -TypeDefinition `$src -Language CSharp $outputParam `$tmp" },
+        @{ Name = 'whitelist-native-helpers-output-assembly'; Path = 'tools/Countdown.NativeHelpers.psm1'; Issues = 0; Source = "Add-Type -TypeDefinition `$src -Language CSharp $outputParam `$tmp" },
+        @{ Name = 'whitelist-installer-output-assembly'; Path = 'Countdown.Installer.psm1'; Issues = 0; Source = "Add-Type -TypeDefinition `$src -Language CSharp $outputParam `$tmp" },
+        @{ Name = 'loadfrom-ps-ast-rejected'; Path = 'Countdown.CSharp.Tests.ExternalClose.ps1'; Issues = 1; Source = "[void][System.Reflection.Assembly]::$loadFromCall(`$dll)" },
+        @{ Name = 'loadfrom-short-type-rejected'; Path = 'Countdown.CSharp.Tests.ps1'; Issues = 1; Source = "`$a = [Reflection.Assembly]::$loadFromCall(`$dll)" },
+        @{ Name = 'loadfrom-inline-string-rejected'; Path = 'Countdown.CSharp.Tests.ps1'; Issues = 1; Source = "`$probe = '[System.Reflection.Assembly]::$loadFromCall(`$p)'" },
+        @{ Name = 'loadfrom-rejected-even-in-installer'; Path = 'Countdown.Installer.psm1'; Issues = 1; Source = "[void][System.Reflection.Assembly]::$loadFromCall(`$dll)" },
+        @{ Name = 'lock-free-load-bytes-allowed'; Path = 'Countdown.CSharp.Tests.ps1'; Issues = 0; Source = '[void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($dll))' },
+        @{ Name = 'create-desktop-outside-rejected'; Path = 'tools/Start-IsolatedSuiteProcess.ps1'; Issues = 1; Source = "`$cs = 'extern IntPtr $createDesktopCall(string d);'" },
+        @{ Name = 'create-desktop-in-native-helpers-allowed'; Path = 'tools/Countdown.NativeHelpers.psm1'; Issues = 0; Source = "`$cs = 'extern IntPtr $createDesktopCall(string d);'" },
+        @{ Name = 'refusing-proxy-outside-rejected'; Path = 'Countdown.CSharp.Tests.ExternalClose.ps1'; Issues = 1; Source = "`$cs = 'public sealed class $refusingProxyName : IDisposable {}'" },
+        @{ Name = 'refusing-proxy-in-native-helpers-allowed'; Path = 'tools/Countdown.NativeHelpers.psm1'; Issues = 0; Source = "`$cs = 'public sealed class $refusingProxyName : IDisposable {}'" },
+        @{ Name = 'parallel-sha-outside-rejected'; Path = 'Build-CountdownApplication.ps1'; Issues = 1; Source = "`$cs = '$parallelCall(0, n, i => { $shaCall(s); });'" },
+        @{ Name = 'parallel-sha-in-installer-allowed'; Path = 'Countdown.Installer.psm1'; Issues = 0; Source = "`$cs = '$parallelCall(0, n, i => { $shaCall(s); });'" },
+        @{ Name = 'cache-dir-literal-outside-rejected'; Path = 'tools/Watch-DesktopWindows.ps1'; Issues = 1; Source = "`$d = Join-Path `$tmp '$cacheDirSample'" },
+        @{ Name = 'comments-ignored'; Path = 'tools/Start-IsolatedSuiteProcess.ps1'; Issues = 0; Source = "# $createDesktopCall(x) [System.Reflection.Assembly]::$loadFromCall(`$p)" }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $cases) {
+        $tokens = $null
+        $errors = $null
+        $caseAst = [System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors)
+        $caseIssues = @(Get-NativeHelperDuplicationIssues -Ast $caseAst -RelativePath $case.Path)
+        if ($caseIssues.Count -ne $case.Issues) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+    }
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($scriptFile in $ScriptFiles) {
+        $relativePath = [System.IO.Path]::GetRelativePath($RepositoryRoot, $scriptFile.FullName).Replace('\', '/')
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName, [ref] $tokens, [ref] $errors)
+        foreach ($issue in @(Get-NativeHelperDuplicationIssues -Ast $ast -RelativePath $relativePath)) {
+            $failures.Add("${relativePath}：$issue")
+        }
+    }
+
+    $problems = @($selfTestFailures) + @($failures)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($ScriptFiles.Count) 个脚本无重复动态缓存模板、锁文件 Assembly.LoadFrom、CreateDesktopW、RefusingProxy 或并行 SHA-256（白名单仅 tools/Countdown.NativeHelpers.psm1 与自包含 Countdown.Installer.psm1）；自检 $($cases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-JoinPathScriptLeaves,
     Get-CiWorkflowScripts,
@@ -1005,4 +1165,6 @@ Export-ModuleMember -Function `
     Get-InstallerTransientLockRetryBudgetIssues,
     Invoke-ToolingInstallerRetryBudgetCheck,
     Get-SuiteLauncherMandatoryStageIssues,
-    Invoke-ToolingSuiteNonInteractiveStageCheck
+    Invoke-ToolingSuiteNonInteractiveStageCheck,
+    Get-NativeHelperDuplicationIssues,
+    Invoke-ToolingNativeHelpersSingleSourceCheck

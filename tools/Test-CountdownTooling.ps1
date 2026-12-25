@@ -70,6 +70,8 @@ $requiredPaths = @(
     'tools/Test-CountdownBuildPreflight.ps1',
     'tools/Test-BuildPreflightContract.ps1',
     'tools/Countdown.BuildPreflight.psm1',
+    'tools/Countdown.NativeHelpers.psm1',
+    'tools/Test-CountdownNativeHelpers.ps1',
     'tools/Invoke-CountdownCoreSegment.ps1',
     'tools/Test-CountdownCoreSegment.ps1',
     'tools/Countdown.SuiteRun.psm1',
@@ -294,6 +296,12 @@ Register-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Action {
     Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($LASTEXITCODE -eq 0) -Detail (($crashDialogWatchdog -join ' ') -replace '\s+', ' ')
 }
 
+Register-ToolingCheck -Name 'native-helpers:unit-tests' -Action {
+    $nativeHelpersOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownNativeHelpers.ps1')) -join [Environment]::NewLine
+    $nativeHelpersReport = $nativeHelpersOut | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'native-helpers:unit-tests' -Passed ($LASTEXITCODE -eq 0 -and [bool] $nativeHelpersReport.Valid) -Detail $nativeHelpersOut
+}
+
 Register-ToolingCheck -Name 'suite-run:state-write-retry' -Action {
     $suiteRunStateWrite = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteRunStateWrite.ps1') 2>&1 | ForEach-Object { "$_" })
     Add-ToolingCheck -Name 'suite-run:state-write-retry' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteRunStateWrite -join ' ') -replace '\s+', ' ')
@@ -443,6 +451,11 @@ Register-ToolingCheck -Name 'powershell:mixed-select-object-stream' -Action {
 Register-ToolingCheck -Name 'powershell:ci-portable-temp-and-no-hardlink' -Action {
     $r = Invoke-ToolingCiPortableTempAndHardlinkCheck -RepositoryRoot $repoRoot -ScriptFiles (Get-CachedRepoScriptFiles)
     Add-ToolingCheck -Name 'powershell:ci-portable-temp-and-no-hardlink' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'powershell:native-helpers-single-source' -Action {
+    $r = Invoke-ToolingNativeHelpersSingleSourceCheck -RepositoryRoot $repoRoot -ScriptFiles (Get-CachedRepoScriptFiles)
+    Add-ToolingCheck -Name 'powershell:native-helpers-single-source' -Passed $r.Passed -Detail $r.Detail
 }
 
 Register-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Action {

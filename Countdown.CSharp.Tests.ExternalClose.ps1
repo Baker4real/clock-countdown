@@ -7,101 +7,11 @@ function Invoke-ExternalCloseProgramLaunch {
         [switch] $CancelOnManager
     )
 
-    if (-not ('CountdownFastRefusingProxy' -as [type])) {
-        $proxySource = @'
-using System;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-
-public sealed class CountdownFastRefusingProxy : IDisposable
-{
-    private static readonly byte[] ResponseBytes = Encoding.ASCII.GetBytes(
-        "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-
-    private readonly TcpListener _listener;
-    private readonly CancellationTokenSource _cts = new();
-
-    public int Port { get; }
-
-    public CountdownFastRefusingProxy()
-    {
-        _listener = new TcpListener(IPAddress.Loopback, 0);
-        _listener.Start(16);
-        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _ = Task.Run(AcceptLoopAsync);
+    if (-not (Get-Command -Name 'New-CountdownRefusingProxy' -ErrorAction SilentlyContinue)) {
+        Import-Module -Name (Join-Path $PSScriptRoot 'tools\Countdown.NativeHelpers.psm1') -Force
     }
 
-    private async Task AcceptLoopAsync()
-    {
-        while (!_cts.IsCancellationRequested)
-        {
-            TcpClient client;
-            try
-            {
-                client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
-            }
-            catch
-            {
-                break;
-            }
-
-            _ = Task.Run(() =>
-            {
-                using (client)
-                {
-                    try
-                    {
-                        var stream = client.GetStream();
-                        stream.ReadTimeout = 200;
-                        var buffer = new byte[1024];
-                        _ = stream.Read(buffer, 0, buffer.Length);
-                        stream.Write(ResponseBytes, 0, ResponseBytes.Length);
-                        stream.Flush();
-                        try { client.Client.Shutdown(SocketShutdown.Send); } catch { }
-                    }
-                    catch { }
-                }
-            });
-        }
-    }
-
-    public void Dispose()
-    {
-        try { _cts.Cancel(); } catch { }
-        try { _listener.Stop(); } catch { }
-        _cts.Dispose();
-    }
-}
-'@
-        $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) 'minmin-addtype-cache'
-        $hash = [Convert]::ToHexString(
-            [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($proxySource))).Substring(0, 16)
-        $cachedDll = Join-Path $cacheDir "CountdownFastRefusingProxy-$hash.dll"
-        try {
-            if (-not [System.IO.File]::Exists($cachedDll)) {
-                [void][System.IO.Directory]::CreateDirectory($cacheDir)
-                $tempDll = Join-Path $cacheDir ("CountdownFastRefusingProxy-$hash-" + [guid]::NewGuid().ToString('N') + '.tmp.dll')
-                Add-Type -TypeDefinition $proxySource -Language CSharp -OutputAssembly $tempDll
-                try { [System.IO.File]::Move($tempDll, $cachedDll, $true) }
-                catch {
-                    try { [System.IO.File]::Copy($tempDll, $cachedDll, $true) } catch { }
-                    try { [System.IO.File]::Delete($tempDll) } catch { }
-                }
-            }
-            if (-not ('CountdownFastRefusingProxy' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
-                [void][System.Reflection.Assembly]::LoadFrom($cachedDll)
-            }
-        }
-        catch { }
-        if (-not ('CountdownFastRefusingProxy' -as [type])) {
-            Add-Type -TypeDefinition $proxySource -Language CSharp
-        }
-    }
-
-    $refusingProxy = [CountdownFastRefusingProxy]::new()
+    $refusingProxy = New-CountdownRefusingProxy
     $process = $null
     $secondProcess = $null
     try {

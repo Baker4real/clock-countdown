@@ -139,8 +139,7 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
             var paletteBefore = CountPaletteChangedSubscribers();
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger,
-                windowFactory: () => new ReminderCenterWindow(logger: logger)
+                () => new ReminderCenterWindow(logger: logger)
                 {
                     ShowInTaskbar = false,
                     ShowActivated = false,
@@ -148,7 +147,8 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
                     Left = -20_000,
                     Top = -20_000,
                     Opacity = 0
-                });
+                },
+                logError: logger.Error);
             main = CreateMainWindow(workspace, calendar, logger, effectiveAssetRoot);
             floating = CreateFloatingWindow(workspace, calendar, effectiveAssetRoot);
             using var tracking = ValidationExercises.OverrideWindowTrackingCapacityForValidation(main, new Size(3840, 2160));

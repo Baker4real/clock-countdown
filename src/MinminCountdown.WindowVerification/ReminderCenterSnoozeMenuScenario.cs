@@ -539,9 +539,9 @@ internal static class ReminderCenterSnoozeMenuScenario
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("提醒中心未打开。");
             PrepareOffscreen(center);
             Settle(center);
 
@@ -600,7 +600,7 @@ internal static class ReminderCenterSnoozeMenuScenario
 
             var state = workspace.Snapshot.Settings.ReminderStates[rule.Id];
             Require(coordinator.ActiveEntryCount == 0 &&
-                    coordinator.ActiveWindowCount == 0 &&
+                    coordinator.ActiveSurfaceCount == 0 &&
                     state.ActiveSnooze?.OccurrenceKey == ReminderOccurrenceKey.Create(rule, dueUtc).ToString() &&
                     state.ActiveSnooze.SnoozeUntilUtc == dueUtc.AddMinutes(45),
                 "修正自定义未来时间后确认按钮未完成持久化稍后并关闭空中心。");
@@ -639,10 +639,10 @@ internal static class ReminderCenterSnoozeMenuScenario
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger: null,
+                () => new ReminderCenterWindow(),
                 openSource: (_, _) => openSourceCalled++);
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("提醒中心未打开。");
             PrepareOffscreen(center);
             Settle(center);
 
@@ -864,9 +864,9 @@ internal static class ReminderCenterSnoozeMenuScenario
                 var key = new ActiveReminderOccurrenceKey(rule.Id, baseUtc);
 
                 clock.UtcNow = baseUtc;
-                coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+                coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
                 coordinator.Tick(baseUtc);
-                var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("提醒中心未打开。");
+                var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("提醒中心未打开。");
                 PrepareOffscreen(center);
                 Settle(center);
 
@@ -917,7 +917,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                 var state = workspace.Snapshot.Settings.ReminderStates[rule.Id];
                 var persisted = new SettingsStore(clock: clock).Load(settingsPath).Settings.ReminderStates[rule.Id];
                 Require(coordinator.ActiveEntryCount == 0 &&
-                        coordinator.ActiveWindowCount == 0 &&
+                        coordinator.ActiveSurfaceCount == 0 &&
                         state.ActiveSnooze?.OccurrenceKey == expectedOccurrenceKey &&
                         state.ActiveSnooze.SnoozeUntilUtc == expectedUntilUtc &&
                         persisted == state,
@@ -951,9 +951,9 @@ internal static class ReminderCenterSnoozeMenuScenario
             var key = new ActiveReminderOccurrenceKey(rule.Id, baseUtc);
 
             clock.UtcNow = baseUtc;
-            retryCoordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            retryCoordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             retryCoordinator.Tick(baseUtc);
-            var center = retryCoordinator.ActiveWindow ?? throw new InvalidOperationException("提醒中心未打开。");
+            var center = retryCoordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("提醒中心未打开。");
             PrepareOffscreen(center);
             Settle(center);
 
@@ -985,7 +985,7 @@ internal static class ReminderCenterSnoozeMenuScenario
             Settle(center);
             var retriedState = workspace.Snapshot.Settings.ReminderStates[rule.Id];
             Require(retryCoordinator.ActiveEntryCount == 0 &&
-                    retryCoordinator.ActiveWindowCount == 0 &&
+                    retryCoordinator.ActiveSurfaceCount == 0 &&
                     retriedState.ActiveSnooze?.OccurrenceKey == ReminderOccurrenceKey.Create(rule, baseUtc).ToString() &&
                     retriedState.ActiveSnooze.SnoozeUntilUtc == clock.UtcNow.AddMinutes(30),
                 "预设稍后退避重试成功后未持久化 30 分钟稍后并关闭空中心。");

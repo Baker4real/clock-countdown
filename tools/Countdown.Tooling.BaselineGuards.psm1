@@ -317,6 +317,8 @@ function Invoke-ToolingCoreVisualBaselineCoverageCheck {
     $nonVisualCoreExempt = @(
         'src/MinminCountdown.Core/CalendarOccurrenceCalculator.cs',     # 纯提醒日历发生项计算，不直接渲染双窗基线帧
         'src/MinminCountdown.Core/ConfirmationCopy.cs',                 # 仅确认对话框文案
+        'src/MinminCountdown.Core/IReminderCenterSurface.cs',           # 无界面提醒中心表面接缝定义，不参与双窗渲染
+        'src/MinminCountdown.Core/ReminderDeliveryCoordinator.cs',      # 无界面提醒送达协调器与指数退避节拍，不参与双窗渲染
         'src/MinminCountdown.Core/ReminderEditing.cs',                  # 仅提醒规则编辑器校验逻辑
         'src/MinminCountdown.Core/SettingsDeploymentEquivalence.cs',    # 仅无界面部署等价比较 CLI
         'src/MinminCountdown.Core/SettingsFileOperations.cs',           # 仅磁盘原子写与备份 I/O

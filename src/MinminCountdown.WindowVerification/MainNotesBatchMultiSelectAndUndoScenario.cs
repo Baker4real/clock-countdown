@@ -105,7 +105,10 @@ internal static class MainNotesBatchMultiSelectAndUndoScenario
 
             // 推进到 16:35 并真实派发提醒中心条目，为 deleteSnoozeRule 设置稍后状态用于验证删除撤销还原规则状态。
             var logger = new DiagnosticLogger(path + ".jsonl");
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger);
+            coordinator = new ReminderDeliveryCoordinator(
+                workspace,
+                () => new ReminderCenterWindow(logger: logger),
+                logError: logger.Error);
             clock.UtcNow = BaseUtc.AddMinutes(5); // 16:35:00 +08:00
             coordinator.Tick(clock.UtcNow);
             main = CreateMainWindow(workspace, calendar, logger, effectiveAssetRoot);

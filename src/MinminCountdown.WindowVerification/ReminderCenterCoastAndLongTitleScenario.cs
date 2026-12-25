@@ -111,9 +111,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             var createdCount = 0;
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger,
-                openSource: null,
-                windowFactory: () =>
+                () =>
                 {
                     createdCount++;
                     var w = new ReminderCenterWindow(hostWindow, logger, assetRoot: AppContext.BaseDirectory)
@@ -124,12 +122,14 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                         Opacity = 0.01
                     };
                     return w;
-                });
+                },
+                openSource: null,
+                logError: logger.Error);
 
             // 1. 同一 tick 同时触发便签与倒计时，合入唯一提醒中心，不抢焦点、不持续置顶、任务栏可见。
             clock.UtcNow = BaseUtc;
             coordinator.Tick(BaseUtc);
-            firstWindow = coordinator.ActiveWindow;
+            firstWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             if (firstWindow is null)
             {
                 failures.Add("#400 AC1：双来源同时到达未打开提醒中心。");
@@ -225,7 +225,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             var countLabel = (TextBlock)countBadge.Child;
             Check(
                 createdCount == 1 &&
-                ReferenceEquals(coordinator.ActiveWindow, firstWindow) &&
+                ReferenceEquals(coordinator.ActiveSurface, firstWindow) &&
                 appended &&
                 firstWindow.EntryCount == 3 &&
                 firstWindow.OrderedKeys.Count == 3 &&
@@ -267,7 +267,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             Check(
                 firstWindow.IsVisible &&
                 firstWindow.EntryCount == 1 &&
-                ReferenceEquals(coordinator.ActiveWindow, firstWindow),
+                ReferenceEquals(coordinator.ActiveSurface, firstWindow),
                 $"#400 AC1：移除前两条后中心不应提前关闭：visible={firstWindow.IsVisible}, count={firstWindow.EntryCount}",
                 failures);
 
@@ -297,13 +297,13 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             coordinator.Tick(clock.UtcNow);
             var closedAfterLast = WindowValidationInput.WaitUntil(
                 firstWindow.Dispatcher,
-                () => !firstWindow.IsVisible && coordinator.ActiveWindow is null,
+                () => !firstWindow.IsVisible && coordinator.ActiveSurface is null,
                 2000);
             Settle(hostWindow);
             Check(
                 closedAfterLast &&
                 !firstWindow.IsLoaded &&
-                coordinator.ActiveWindow is null,
+                coordinator.ActiveSurface is null,
                 $"#400 AC1：最后一条成功移除后提醒中心未自动关闭：closed={closedAfterLast}, loaded={firstWindow.IsLoaded}",
                 failures);
         }

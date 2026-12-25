@@ -629,8 +629,7 @@ internal static class CountdownCrossWindowSyncAndRestartScenario
             var probeLogger = new DiagnosticLogger(probeLogPath);
             coordinator = new ReminderDeliveryCoordinator(
                 probeWorkspace,
-                probeLogger,
-                windowFactory: () =>
+                () =>
                 {
                     center = new ReminderCenterWindow(logger: probeLogger)
                     {
@@ -641,7 +640,8 @@ internal static class CountdownCrossWindowSyncAndRestartScenario
                         Top = 60
                     };
                     return center;
-                });
+                },
+                logError: probeLogger.Error);
 
             coordinator.Tick(reminderDueUtc);
             var rendered = WindowValidationInput.WaitUntil(

@@ -51,12 +51,13 @@ internal static partial class ValidationExercises
         (ReminderSourceKind Kind, string Id)? openedSource = null;
         using var coordinator = new ReminderDeliveryCoordinator(
             workspace,
-            logger,
+            () => new ReminderCenterWindow(logger: logger),
             (kind, id) =>
             {
                 openedSource = (kind, id);
                 main.OpenReminderSource(kind, id);
-            });
+            },
+            logger.Error);
 
         try
         {
@@ -66,7 +67,7 @@ internal static partial class ValidationExercises
             coordinator.Tick(clock.UtcNow);
             WindowValidationInput.Pump(main.Dispatcher);
 
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("倒计时提醒中心未创建。");
             var key = new ActiveReminderOccurrenceKey(relative.Id, targetUtc);
             Must(
@@ -161,7 +162,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             var repeatingKey = new ActiveReminderOccurrenceKey(repeating.Id, repeating.FirstDueUtc);
             Must(
-                coordinator.ActiveWindow?.RequestAcknowledgement(repeatingKey) == true,
+                (coordinator.ActiveSurface as ReminderCenterWindow)?.RequestAcknowledgement(repeatingKey) == true,
                 "倒计时固定间隔提醒未触发知道了。");
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
@@ -213,7 +214,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 !coordinator.HasPendingPersistenceRetry,
                 "未送达 relative occurrence 改期成功后没有在同一事务清理中心条目和 retry。");
 
@@ -239,7 +240,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveSurfaceCount == 0,
                 "删除倒计时规则后提醒中心没有在同一事务移除条目。");
 
             var deleteCountdown = new CountdownRelativeReminderRule(
@@ -260,7 +261,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveSurfaceCount == 0,
                 "删除倒计时后提醒中心没有在同一事务移除条目。");
             Must(RunHistoricalRelativeRestartCoordinatorBehavior(),
                 "已送达 relative occurrence 改期并重启后未能幂等恢复处置，或错误接受了未送达旧 occurrence。");
@@ -313,7 +314,10 @@ internal static partial class ValidationExercises
                 new ReminderRule[] { acknowledgeRule, snoozeRule, neverDeliveredRule }));
             var countdown = workspace.Snapshot.Settings.Countdowns.Single();
             var logger = new DiagnosticLogger(diagnosticPath);
-            initialCoordinator = new ReminderDeliveryCoordinator(workspace, logger);
+            initialCoordinator = new ReminderDeliveryCoordinator(
+                workspace,
+                () => new ReminderCenterWindow(logger: logger),
+                logError: logger.Error);
 
             var acknowledgeScheduledUtc = initialTargetUtc.AddMinutes(-60);
             clock.UtcNow = acknowledgeScheduledUtc;
@@ -344,7 +348,10 @@ internal static partial class ValidationExercises
             initialCoordinator = null;
 
             workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
-            restartedCoordinator = new ReminderDeliveryCoordinator(workspace, logger);
+            restartedCoordinator = new ReminderDeliveryCoordinator(
+                workspace,
+                () => new ReminderCenterWindow(logger: logger),
+                logError: logger.Error);
             restartedCoordinator.Tick(clock.UtcNow);
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
 
@@ -354,7 +361,7 @@ internal static partial class ValidationExercises
             var snoozeKey = new ActiveReminderOccurrenceKey(
                 snoozeRule.Id,
                 snoozeScheduledUtc);
-            var center = restartedCoordinator.ActiveWindow ??
+            var center = restartedCoordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("重启后提醒中心未恢复历史 relative occurrence。");
             Must(
                 restartedCoordinator.ActiveEntryCount == 2 &&
@@ -764,9 +771,9 @@ internal static partial class ValidationExercises
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             Directory.CreateDirectory(settingsPath + ".tmp");
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -926,9 +933,9 @@ internal static partial class ValidationExercises
             var rule = note.ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -972,14 +979,14 @@ internal static partial class ValidationExercises
                     expectedOccurrenceKey &&
                 state.ActiveSnooze.SnoozeUntilUtc == expectedSnoozeUntilUtc &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 persistedState == state,
                 "提醒中心稍后点击没有持久化覆盖并关闭空中心。" +
                 $"actualKey={state.ActiveSnooze?.OccurrenceKey ?? "<null>"}; " +
                 $"expectedKey={expectedOccurrenceKey}; " +
                 $"actualUntil={state.ActiveSnooze?.SnoozeUntilUtc:O}; " +
                 $"expectedUntil={expectedSnoozeUntilUtc:O}; " +
-                $"entries={coordinator.ActiveEntryCount}; windows={coordinator.ActiveWindowCount}; " +
+                $"entries={coordinator.ActiveEntryCount}; windows={coordinator.ActiveSurfaceCount}; " +
                 $"persistedMatches={persistedState == state}; " +
                 $"persistedKey={persistedState?.ActiveSnooze?.OccurrenceKey ?? "<null>"}; " +
                 $"persistedUntil={persistedState?.ActiveSnooze?.SnoozeUntilUtc:O}; " +
@@ -1033,9 +1040,9 @@ internal static partial class ValidationExercises
             }
 
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("相对时间提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("相对时间提醒中心未打开。");
             center.UpdateLayout();
             var rows = VisualDescendants<Border>(center).Where(row => row.Tag is ActiveReminderOccurrenceKey).ToArray();
             Must(rows.Length == 6, $"相对时间夹具应含 6 条提醒条目，实际为 {rows.Length}。");
@@ -1255,9 +1262,9 @@ internal static partial class ValidationExercises
                 .Select(rule => ReminderOccurrenceKey.Create(rule, dueUtc).ToString())
                 .ToArray();
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow;
+            var center = coordinator.ActiveSurface as ReminderCenterWindow;
             center?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             if (center is null ||
@@ -1328,7 +1335,7 @@ internal static partial class ValidationExercises
                     ReminderSchedule.CreateOnce(failDueUtc))).Succeeded;
             clock.UtcNow = failDueUtc;
             coordinator.Tick(failDueUtc);
-            var failureCenter = coordinator.ActiveWindow;
+            var failureCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             failureCenter?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var failureRules = workspace.Snapshot.Settings.Notes
@@ -1457,9 +1464,9 @@ internal static partial class ValidationExercises
             var rule = note.ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -1507,7 +1514,7 @@ internal static partial class ValidationExercises
                     ReminderOccurrenceKey.Create(rule, dueUtc).ToString() &&
                 state.ActiveSnooze.SnoozeUntilUtc == clock.UtcNow.AddMinutes(10) &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveSurfaceCount == 0,
                 "过期错误后的用户更正没有成功持久化并关闭空中心。");
             return true;
         }
@@ -1558,9 +1565,9 @@ internal static partial class ValidationExercises
 
             Directory.CreateDirectory(settingsPath + ".tmp");
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -1595,7 +1602,7 @@ internal static partial class ValidationExercises
             var state = workspace.Snapshot.Settings.ReminderStates[repeating.Id];
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 !coordinator.HasPendingPersistenceRetry &&
                 state.HandledThroughUtc == dueUtc.AddMinutes(15) &&
                 state.LastDeliveredOccurrenceKey is null &&
@@ -1643,9 +1650,9 @@ internal static partial class ValidationExercises
             var key = new ActiveReminderOccurrenceKey(repeating.Id, dueUtc);
 
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -1675,7 +1682,7 @@ internal static partial class ValidationExercises
             var state = workspace.Snapshot.Settings.ReminderStates[repeating.Id];
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 !coordinator.HasPendingPersistenceRetry &&
                 state.HandledThroughUtc == dueUtc.AddMinutes(15) &&
                 state.LastDispositionOccurrenceKey ==
@@ -1738,9 +1745,9 @@ internal static partial class ValidationExercises
             var note = workspace.Snapshot.Settings.Notes.Single();
             var firstKey = new ActiveReminderOccurrenceKey(firstRule.Id, dueUtc);
             clock.UtcNow = secondRule.ScheduledUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -1783,7 +1790,7 @@ internal static partial class ValidationExercises
             Must(
                 workspace.Snapshot.Settings.Notes.Single().IsCompleted &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 workspace.Snapshot.Settings.ReminderStates[firstRule.Id].LastDispositionOccurrenceKey ==
                     ReminderOccurrenceKey.Create(firstRule, dueUtc).ToString() &&
                 workspace.Snapshot.Settings.ReminderStates[secondRule.Id].LastDispositionOccurrenceKey ==

@@ -297,7 +297,7 @@ internal static class ReminderSourceAndCompleteScenario
             coordinator = CreateCoordinator(workspace, logger, (kind, id) => main.OpenReminderSource(kind, id));
             clock.UtcNow = BaseDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#403 AC1：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(
@@ -500,7 +500,7 @@ internal static class ReminderSourceAndCompleteScenario
             // 提醒中心在来源删除后已自动清理全部失效条目并关闭。
             Check(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveSurfaceCount == 0,
                 "#403 AC1：来源记录被删除后，提醒中心应自动收敛失效条目。",
                 failures);
 
@@ -643,7 +643,7 @@ internal static class ReminderSourceAndCompleteScenario
             coordinator = CreateCoordinator(workspace, logger, (kind, id) => main.OpenReminderSource(kind, id));
             clock.UtcNow = BaseDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#403 AC2：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(
@@ -951,7 +951,7 @@ internal static class ReminderSourceAndCompleteScenario
             coordinator = CreateCoordinator(workspace, logger, (kind, id) => main.OpenReminderSource(kind, id));
             clock.UtcNow = BaseDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#403 AC3：三路径提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsFailureVisible(keyAck), 2000);
@@ -1033,7 +1033,7 @@ internal static class ReminderSourceAndCompleteScenario
                 !reloaded.Snapshot.Settings.Notes.Single(n => n.Id == noteSnooze.Id).IsCompleted &&
                 reloaded.Snapshot.Settings.Notes.Single(n => n.Id == noteComplete.Id).IsCompleted &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 !center.IsVisible &&
                 futureDue.Any(o => o.Source.Id == noteAck.Id) &&
                 futureDue.Any(o => o.Source.Id == noteSnooze.Id) &&
@@ -1062,14 +1062,14 @@ internal static class ReminderSourceAndCompleteScenario
         Action<ReminderSourceKind, string>? openSource) =>
         new(
             workspace,
-            logger,
-            openSource,
-            windowFactory: () =>
+            () =>
             {
                 var window = new ReminderCenterWindow(logger: logger, assetRoot: AppContext.BaseDirectory);
                 PrepareOffscreen(window);
                 return window;
-            });
+            },
+            openSource,
+            logger.Error);
 
     private static string CaptureAt144Dpi(
         Window window,

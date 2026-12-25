@@ -196,9 +196,9 @@ internal static partial class ValidationExercises
                 "无法建立完成确认探针便签。");
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = rule.ScheduledUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("提醒中心未打开。");
             center.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
@@ -235,7 +235,7 @@ internal static partial class ValidationExercises
             Must(
                 workspace.Snapshot.Settings.Notes.Single().IsCompleted &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 workspace.Snapshot.Settings.ReminderStates[rule.Id].LastDispositionOccurrenceKey ==
                     ReminderOccurrenceKey.Create(rule, rule.ScheduledUtc).ToString(),
                 "完成便签确认后没有原子完成便签并移除全部中心条目。");
@@ -1380,7 +1380,10 @@ internal static partial class ValidationExercises
         PrepareOffscreenValidationWindow(main);
         var floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(floating);
-        var coordinator = new ReminderDeliveryCoordinator(workspace, logger);
+        var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: logger),
+            logError: logger.Error);
         var shuttingDown = false;
         void RequestShutdown()
         {

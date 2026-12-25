@@ -19,7 +19,7 @@ using Path = System.Windows.Shapes.Path;
 
 namespace MinminCountdown;
 
-internal sealed class ReminderCenterWindow : Window
+internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 {
     private const double CollapsedTitleLineHeight = 28;
     private const int CollapsedTitleMaxLines = 2;
@@ -406,19 +406,19 @@ internal sealed class ReminderCenterWindow : Window
             ref _nativeWindowDragCompletionCount);
     }
 
-    internal event EventHandler<ReminderCenterEntryEventArgs>? EntryRendered;
+    public event EventHandler<ReminderCenterEntryEventArgs>? EntryRendered;
 
-    internal event EventHandler<ReminderCenterEntryEventArgs>? AcknowledgeRequested;
+    public event EventHandler<ReminderCenterEntryEventArgs>? AcknowledgeRequested;
 
-    internal event EventHandler<EventArgs>? AcknowledgeAllRequested;
+    public event EventHandler<EventArgs>? AcknowledgeAllRequested;
 
-    internal event EventHandler<ReminderCenterSnoozeEventArgs>? SnoozeRequested;
+    public event EventHandler<ReminderCenterSnoozeEventArgs>? SnoozeRequested;
 
-    internal event EventHandler<ReminderCenterEntryEventArgs>? CompleteRequested;
+    public event EventHandler<ReminderCenterEntryEventArgs>? CompleteRequested;
 
-    internal event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
+    public event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
 
-    internal event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
+    public event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
 
     internal bool PersistenceFailureVisible =>
         _entries.Values.Any(entry => entry.ViewModel.IsFailureVisible);
@@ -458,9 +458,7 @@ internal sealed class ReminderCenterWindow : Window
 
     internal bool IsAcknowledgeAllEnabled => _viewModel.CanAcknowledgeAll;
 
-    internal bool RemoveEntryThrowsForValidation { get; set; }
-
-    internal void AddEntry(ReminderCenterItem item)
+    public void AddEntry(ReminderCenterItem item)
     {
         if (_entries.ContainsKey(item.Key))
         {
@@ -989,13 +987,8 @@ internal sealed class ReminderCenterWindow : Window
         }
     }
 
-    internal void RemoveEntry(ActiveReminderOccurrenceKey key)
+    public void RemoveEntry(ActiveReminderOccurrenceKey key)
     {
-        if (RemoveEntryThrowsForValidation)
-        {
-            throw new InvalidOperationException("注入的条目回滚失败。");
-        }
-
         if (!_entries.Remove(key, out var entry))
         {
             return;
@@ -1033,12 +1026,49 @@ internal sealed class ReminderCenterWindow : Window
         }
     }
 
-    internal int GetEntryIndex(ActiveReminderOccurrenceKey key) =>
+    public void ConfirmCompleteNote(
+        ActiveReminderOccurrenceKey key,
+        string noteText,
+        Func<bool> commitCompletion)
+    {
+        ArgumentNullException.ThrowIfNull(commitCompletion);
+
+        var hadFocusInCenter = IsActive || IsKeyboardFocusWithin;
+        // #155/#403：「完成便签」先确认再提交——用户主动点击时以取消为安全默认；
+        // 取消后焦点安全回落至发起项；确认后由协调器复核来源有效性防止模态期竞态；
+        // 写盘失败后的自动/手动重试路径直接走 CompleteNote，不重复弹窗。
+        // 「全部知道了」继续是批量「知道了」，不经过本入口。
+        if (new ConfirmationDialog(
+                this,
+                "完成便签",
+                ConfirmationCopy.Complete(noteText),
+                confirmText: "确认完成",
+                confirmStyleKey: "SecondaryButton").ShowDialog() != true)
+        {
+            if (IsVisible && _entries.ContainsKey(key))
+            {
+                RestoreFocusToCompleteButton(key);
+            }
+
+            return;
+        }
+
+        var preferredFocusIndex = GetEntryIndex(key);
+        if (commitCompletion() &&
+            _entries.Count > 0 &&
+            IsVisible &&
+            (hadFocusInCenter || IsActive || IsKeyboardFocusWithin))
+        {
+            FocusRemainingEntry(preferredFocusIndex, forceKeyboardFocus: hadFocusInCenter);
+        }
+    }
+
+    private int GetEntryIndex(ActiveReminderOccurrenceKey key) =>
         _entries.TryGetValue(key, out var entry)
             ? Math.Max(0, _itemsHost.Children.IndexOf(entry.Row))
             : 0;
 
-    internal void RestoreFocusToCompleteButton(ActiveReminderOccurrenceKey key)
+    private void RestoreFocusToCompleteButton(ActiveReminderOccurrenceKey key)
     {
         if (!IsVisible ||
             !_entries.TryGetValue(key, out var entry) ||
@@ -1054,7 +1084,7 @@ internal sealed class ReminderCenterWindow : Window
         Keyboard.Focus(entry.Complete);
     }
 
-    internal void FocusRemainingEntry(int preferredIndex = 0, bool forceKeyboardFocus = false)
+    private void FocusRemainingEntry(int preferredIndex = 0, bool forceKeyboardFocus = false)
     {
         if (!IsVisible || _itemsHost.Children.Count == 0)
         {
@@ -1086,7 +1116,7 @@ internal sealed class ReminderCenterWindow : Window
         }
     }
 
-    internal void UpdateTime(DateTimeOffset nowUtc) => _viewModel.UpdateTime(nowUtc);
+    public void UpdateTime(DateTimeOffset nowUtc) => _viewModel.UpdateTime(nowUtc);
 
     private void UpdateTitle()
     {
@@ -1095,7 +1125,7 @@ internal sealed class ReminderCenterWindow : Window
             : $"提醒中心（{_entries.Count} 条）";
     }
 
-    internal void SetDeliveryReady(ActiveReminderOccurrenceKey key)
+    public void SetDeliveryReady(ActiveReminderOccurrenceKey key)
     {
         if (!_entries.TryGetValue(key, out var entry))
         {
@@ -1104,6 +1134,30 @@ internal sealed class ReminderCenterWindow : Window
 
         entry.ViewModel.SetDeliveryReady();
         EnsureInitialFocus();
+    }
+
+    public void ShowPersistenceFailure(
+        ActiveReminderOccurrenceKey key,
+        ReminderPersistenceFailureKind kind,
+        TimeSpan? retryDelay = null)
+    {
+        switch (kind)
+        {
+            case ReminderPersistenceFailureKind.Delivery:
+                ShowDeliveryFailure(key, retryDelay);
+                break;
+            case ReminderPersistenceFailureKind.Acknowledgement:
+                ShowAcknowledgementFailure(key, retryDelay);
+                break;
+            case ReminderPersistenceFailureKind.Snooze:
+                ShowSnoozeFailure(key, retryDelay);
+                break;
+            case ReminderPersistenceFailureKind.Completion:
+                ShowCompletionFailure(key, retryDelay);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的提醒持久化失败类型。");
+        }
     }
 
     internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null)
@@ -1138,7 +1192,7 @@ internal sealed class ReminderCenterWindow : Window
         }
     }
 
-    internal void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message)
+    public void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message)
     {
         if (_entries.TryGetValue(key, out var entry))
         {
@@ -1245,7 +1299,7 @@ internal sealed class ReminderCenterWindow : Window
         return true;
     }
 
-    internal void CloseWhenEmpty()
+    public void CloseWhenEmpty()
     {
         if (_entries.Count != 0)
         {
@@ -1255,7 +1309,7 @@ internal sealed class ReminderCenterWindow : Window
         ForceClose();
     }
 
-    internal void ForceClose()
+    public void ForceClose()
     {
         _coordinatorCloseRequested = true;
         try
@@ -1331,7 +1385,7 @@ internal sealed class ReminderCenterWindow : Window
     internal int TaskbarFlashRequestCount => _taskbarFlashRequestCount;
 
     // #215：窗口可见但未激活时新提醒到达，闪烁任务栏按钮直到用户切到前台。
-    internal void NotifyReminderArrived()
+    public void NotifyReminderArrived()
     {
         if (!IsVisible || IsActive)
         {
@@ -2453,39 +2507,4 @@ internal sealed class ReminderCenterWindow : Window
             CustomError = customError;
         }
     }
-}
-
-internal sealed class ReminderCenterEntryEventArgs(ActiveReminderOccurrenceKey key) : EventArgs
-{
-    public ActiveReminderOccurrenceKey Key { get; } = key;
-}
-
-internal sealed class ReminderCenterSnoozeEventArgs(
-    ActiveReminderOccurrenceKey key,
-    ReminderSnoozeOption option,
-    DateTimeOffset? customBeijing) : EventArgs
-{
-    public ActiveReminderOccurrenceKey Key { get; } = key;
-
-    public ReminderSnoozeOption Option { get; } = option;
-
-    public DateTimeOffset? CustomBeijing { get; } = customBeijing;
-}
-
-internal sealed record ReminderCenterItem(
-    ActiveReminderOccurrenceKey Key,
-    ReminderSource Source,
-    int RecordOrder,
-    int RuleOrder)
-{
-    public ReminderCenterItem(
-        ActiveReminderOccurrenceKey key,
-        NoteRecord note,
-        int recordOrder,
-        int ruleOrder)
-        : this(key, new NoteReminderSource(note), recordOrder, ruleOrder)
-    {
-    }
-
-    public bool CanComplete => Source.Kind == ReminderSourceKind.Note;
 }

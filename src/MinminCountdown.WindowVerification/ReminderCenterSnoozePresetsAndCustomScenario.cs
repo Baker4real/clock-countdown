@@ -403,7 +403,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             clock.UtcNow = dueUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException($"#401 {label}：提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException($"#401 {label}：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsSnoozeEnabled(key), 2000);
             Settle(center);
@@ -434,7 +434,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
 
             Check(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 state.ActiveSnooze?.SnoozeUntilUtc == expectedUntilUtc &&
                 persisted == state &&
                 noteStillIncomplete &&
@@ -483,7 +483,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             clock.UtcNow = nowUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(nowUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("#401 AC2：提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("#401 AC2：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsSnoozeEnabled(key), 2000);
             center.UpdateTime(nowUtc);
@@ -731,7 +731,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             var state = workspace.Snapshot.Settings.ReminderStates[rule.Id];
             Check(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 state.ActiveSnooze?.SnoozeUntilUtc == futureBeijing.ToUniversalTime(),
                 $"#401 AC2：修正为合法未来时刻后提交失败或持久化时刻不符：entries={coordinator.ActiveEntryCount}, until={state.ActiveSnooze?.SnoozeUntilUtc:O}",
                 failures);
@@ -857,7 +857,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             clock.UtcNow = lateNightUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(lateNightUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("#401 AC3：闭环提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("#401 AC3：闭环提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(
                 center.Dispatcher,
@@ -946,7 +946,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             var cdStateAfterSnooze = workspace.Snapshot.Settings.ReminderStates[countdownRule.Id];
             Check(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 cdStateAfterSnooze.ActiveSnooze?.SnoozeUntilUtc == expectedCustomCountdownUtc &&
                 Equals(workspace.Snapshot.Settings.Countdowns.Single().ReminderRules.Single(), countdownRuleOriginal),
                 $"#401 AC3：倒计时自定义稍后未生效或关闭空中心失败：entries={coordinator.ActiveEntryCount}, until={cdStateAfterSnooze.ActiveSnooze?.SnoozeUntilUtc:O}",
@@ -956,13 +956,13 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             clock.UtcNow = expectedTomorrowNineUtc.AddSeconds(-1);
             coordinator.Tick(clock.UtcNow);
             Check(
-                coordinator.ActiveEntryCount == 0 && coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveEntryCount == 0 && coordinator.ActiveSurfaceCount == 0,
                 "#401 AC3：稍后时刻前 1 秒提前触发了提醒。",
                 failures);
 
             clock.UtcNow = expectedTomorrowNineUtc;
             coordinator.Tick(clock.UtcNow);
-            var reopenedCenter = coordinator.ActiveWindow;
+            var reopenedCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             Check(reopenedCenter is not null, "#401 AC3：推进时钟至明天 09:00 稍后时刻后提醒中心未再次出现。", failures);
             if (reopenedCenter is not null)
             {
@@ -986,7 +986,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
                 var noteStateAfterAck = workspace.Snapshot.Settings.ReminderStates[noteRule.Id];
                 Check(
                     coordinator.ActiveEntryCount == 0 &&
-                    coordinator.ActiveWindowCount == 0 &&
+                    coordinator.ActiveSurfaceCount == 0 &&
                     noteStateAfterAck.LastDispositionOccurrenceKey == ReminderOccurrenceKey.Create(noteRule, lateNightUtc).ToString() &&
                     !workspace.Snapshot.Settings.Notes.Single().IsCompleted &&
                     Equals(workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single(), noteRuleOriginal),
@@ -997,7 +997,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             // 5) 推进至 09:30 -> 倒计时自定义稍后重现 -> 知道了移除；继续推进到便签下一基础周期 09:55 -> 证明基础重复规则仍正常运行！
             clock.UtcNow = expectedCustomCountdownUtc;
             coordinator.Tick(clock.UtcNow);
-            var cdReopened = coordinator.ActiveWindow;
+            var cdReopened = coordinator.ActiveSurface as ReminderCenterWindow;
             Check(cdReopened is not null, "#401 AC3：推进时钟至倒计时自定义稍后时刻后未再次出现。", failures);
             if (cdReopened is not null)
             {
@@ -1011,7 +1011,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
                 Settle(cdReopened);
                 Check(
                     coordinator.ActiveEntryCount == 0 &&
-                    coordinator.ActiveWindowCount == 0 &&
+                    coordinator.ActiveSurfaceCount == 0 &&
                     Equals(workspace.Snapshot.Settings.Countdowns.Single().ReminderRules.Single(), countdownRuleOriginal),
                     "#401 AC3：倒计时重现后「知道了」未收起空中心或改动了基础规则。",
                     failures);
@@ -1021,7 +1021,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             var nextBaseCycleUtc = lateNightUtc.AddDays(1);
             clock.UtcNow = nextBaseCycleUtc;
             coordinator.Tick(clock.UtcNow);
-            var nextCycleCenter = coordinator.ActiveWindow;
+            var nextCycleCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             var expectedNextNoteKey = new ActiveReminderOccurrenceKey(noteRule.Id, nextBaseCycleUtc);
             var expectedNextCountdownKey = new ActiveReminderOccurrenceKey(countdownRule.Id, nextBaseCycleUtc);
             Check(nextCycleCenter is not null, "#401 AC3：稍后并知道了之后，基础重复规则未在下一周期继续触发。", failures);
@@ -1080,7 +1080,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
             clock.UtcNow = DuskDueUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(DuskDueUtc);
-            var center = coordinator.ActiveWindow ?? throw new InvalidOperationException("#401 AC3：防重入提醒中心未打开。");
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ?? throw new InvalidOperationException("#401 AC3：防重入提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsSnoozeEnabled(key), 2000);
             Settle(center);
@@ -1163,9 +1163,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
     private static ReminderDeliveryCoordinator CreateCoordinator(DesktopWorkspace workspace) =>
         new(
             workspace,
-            logger: null,
-            openSource: null,
-            windowFactory: () => new ReminderCenterWindow(assetRoot: AppContext.BaseDirectory)
+            () => new ReminderCenterWindow(assetRoot: AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

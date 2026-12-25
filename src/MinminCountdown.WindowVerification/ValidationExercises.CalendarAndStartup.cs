@@ -109,7 +109,11 @@ internal static partial class ValidationExercises
         var clock = new CountingAdvancingValidationClock(commitNowUtc);
         var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
         var logger = new DiagnosticLogger(diagnosticPath);
-        using var coordinator = new ReminderDeliveryCoordinator(workspace, logger, (_, _) => { });
+        using var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: logger),
+            (_, _) => { },
+            logger.Error);
         try
         {
             var monthlyThirtyFirst = new CalendarReminderRule(
@@ -194,7 +198,7 @@ internal static partial class ValidationExercises
             var weeklyNextUtc = new DateTimeOffset(2032, 4, 26, 1, 0, 0, TimeSpan.Zero);
             clock.UtcNow = weeklyNextUtc;
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("改期后的下一次未来 occurrence 未进入提醒中心。");
             WindowValidationInput.Pump(center.Dispatcher);
             var weeklyKey = new ActiveReminderOccurrenceKey(phasedWeekly.Id, weeklyNextUtc);
@@ -252,7 +256,7 @@ internal static partial class ValidationExercises
                 changedState.LastDispositionOccurrenceKey is null &&
                 changedState.ActiveSnooze is null &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveSurfaceCount == 0,
                 "成功改期没有清理旧 center/delivery 状态并只建立新 schedule cursor。");
 
             var nextDailyUtc = new DateTimeOffset(2032, 4, 27, 0, 0, 0, TimeSpan.Zero);
@@ -345,12 +349,16 @@ internal static partial class ValidationExercises
             new ReminderRule[] { rule }));
         var note = workspace.Snapshot.Settings.Notes.Single();
         var logger = new DiagnosticLogger(diagnosticPath);
-        using var coordinator = new ReminderDeliveryCoordinator(workspace, logger, (_, _) => { });
+        using var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: logger),
+            (_, _) => { },
+            logger.Error);
         try
         {
             clock.UtcNow = firstDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var firstCenter = coordinator.ActiveWindow ??
+            var firstCenter = coordinator.ActiveSurface as ReminderCenterWindow ??
                               throw new InvalidOperationException("周规则首次 occurrence 未进入提醒中心。");
             WindowValidationInput.Pump(firstCenter.Dispatcher);
             var firstKey = new ActiveReminderOccurrenceKey(rule.Id, firstDueUtc);
@@ -369,7 +377,7 @@ internal static partial class ValidationExercises
 
             clock.UtcNow = secondDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var secondCenter = coordinator.ActiveWindow ??
+            var secondCenter = coordinator.ActiveSurface as ReminderCenterWindow ??
                                throw new InvalidOperationException("周规则下一 occurrence 未进入提醒中心。");
             WindowValidationInput.Pump(secondCenter.Dispatcher);
             var secondKey = new ActiveReminderOccurrenceKey(rule.Id, secondDueUtc);
@@ -489,7 +497,11 @@ internal static partial class ValidationExercises
             Top = -20_000,
             Opacity = 0
         };
-        using var coordinator = new ReminderDeliveryCoordinator(workspace, logger, (_, _) => { });
+        using var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: logger),
+            (_, _) => { },
+            logger.Error);
         try
         {
             main.Show();
@@ -537,7 +549,7 @@ internal static partial class ValidationExercises
             clock.UtcNow = dueUtc;
             coordinator.Tick(clock.UtcNow);
             WindowValidationInput.Pump(main.Dispatcher);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("日历提醒中心未创建。");
             var noteKey = new ActiveReminderOccurrenceKey(noteRule.Id, dueUtc);
             var countdownKey = new ActiveReminderOccurrenceKey(countdownRule.Id, dueUtc);

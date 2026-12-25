@@ -419,9 +419,9 @@ internal static class MainWindowRefreshScenario
                 openManager: () => lifecycle.RestorePreservingState());
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger,
+                () => CreateOffscreenReminderCenter(floating, logger),
                 (kind, id) => lifecycle.OpenReminderSource(kind, id),
-                () => CreateOffscreenReminderCenter(floating, logger));
+                logger.Error);
 
             floating.Show();
             SettleFloating(floating);
@@ -646,9 +646,10 @@ internal static class MainWindowRefreshScenario
             coordinator.Tick(reminderDueUtc);
             var centerReady = WindowValidationInput.WaitUntil(
                 main.Dispatcher,
-                () => coordinator.ActiveWindow is { IsVisible: true } && coordinator.ActiveOccurrenceConfirmed,
+                () => coordinator.ActiveSurface is ReminderCenterWindow { IsVisible: true } && coordinator.ActiveOccurrenceConfirmed,
                 timeoutMilliseconds: 1000);
-            Require(centerReady && coordinator.ActiveWindow is not null, "提醒中心未完成送达确认，无法点击打开来源。", failures);
+            var activeCenter = coordinator.ActiveSurface as ReminderCenterWindow;
+            Require(centerReady && activeCenter is not null, "提醒中心未完成送达确认，无法点击打开来源。", failures);
 
             Check(
                 failures,
@@ -656,7 +657,7 @@ internal static class MainWindowRefreshScenario
                 !main.IsVisible && SameReferences(countdownRowsBeforeReminderHide, CaptureChildren(countdownRows)),
                 $"visible={main.IsVisible}, sameRows={SameReferences(countdownRowsBeforeReminderHide, CaptureChildren(countdownRows))}");
 
-            var openSourceButton = VisualDescendants<Button>(coordinator.ActiveWindow!)
+            var openSourceButton = VisualDescendants<Button>(activeCenter!)
                 .Single(button => AutomationProperties.GetName(button)?.StartsWith("打开便签来源：", StringComparison.Ordinal) == true);
 
             var reminderShow = ObserveFirstVisibleFrame(

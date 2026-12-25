@@ -165,8 +165,13 @@ function Invoke-ToolingCiLocalParityCheck {
 
 function Invoke-ToolingCiIdleChildArtifactCheck {
     param([Parameter(Mandatory)] [string] $RepositoryRoot)
-    $included = [IO.File]::ReadAllText((Join-Path $RepositoryRoot '.github/workflows/ci.yml')).Contains('logs/idle-processor-selftest-child.json', [StringComparison]::Ordinal)
-    [pscustomobject]@{ Passed = $included; Detail = 'suite-evidence 必须包含 logs/idle-processor-selftest-child.json' }
+    $rawText = [IO.File]::ReadAllText((Join-Path $RepositoryRoot '.github/workflows/ci.yml'))
+    $effectiveText = Remove-YamlCommentLines -WorkflowText $rawText
+    $included = $effectiveText.Contains('logs/idle-processor-selftest-child.json', [StringComparison]::Ordinal)
+    $commentRejected = -not (Remove-YamlCommentLines -WorkflowText "# logs/idle-processor-selftest-child.json`n").Contains('logs/idle-processor-selftest-child.json', [StringComparison]::Ordinal)
+    $passed = $included -and $commentRejected
+    $detail = if ($passed) { 'suite-evidence 必须包含未注释的 logs/idle-processor-selftest-child.json（注释过滤自检通过）' } else { "included=$included; commentRejected=$commentRejected" }
+    [pscustomobject]@{ Passed = $passed; Detail = $detail }
 }
 
 function Test-CiDisplayBeforeWindowStages {

@@ -310,6 +310,18 @@ internal static class ApplicationValidation
         return app;
     }
 
+    internal static Guid VerifyProductAssemblyIdentity(Guid? expectedAppMvid)
+    {
+        var actualMvid = typeof(MainWindow).Assembly.ManifestModule.ModuleVersionId;
+        if (expectedAppMvid is { } expected && expected != actualMvid)
+        {
+            throw new InvalidOperationException(
+                $"候选产品程序集身份不匹配：期望 MinminCountdown MVID={expected:D}，实际编译期验证程序内嵌 MVID={actualMvid:D}。请先运行与候选程序集匹配的 Build / IncrementalBuild。");
+        }
+
+        return actualMvid;
+    }
+
     internal static void EnsureIsolatedValidationDesktop(bool allowUnisolatedOverride = true)
     {
         if (allowUnisolatedOverride &&

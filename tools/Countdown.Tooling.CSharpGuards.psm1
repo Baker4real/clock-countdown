@@ -1069,24 +1069,27 @@ function Get-ScatteredBrushResourceWriteLeaks {
             '(?:\b[A-Za-z_][\w\.\?\(\)]*\.)?Resources'
         }
         $writePattern = [regex]"${targetPattern}\s*\[\s*(?<key>[^\]\r\n]+?)\s*\]\s*=(?![=>])"
+        $addPattern = [regex]"${targetPattern}\s*\.\s*Add\s*\(\s*(?<key>[^,\r\n]+?)\s*,"
 
         $fileHitLines = [System.Collections.Generic.List[string]]::new()
-        foreach ($wm in $writePattern.Matches($masked)) {
-            $keyExpr = $wm.Groups['key'].Value.Trim()
-            if ($keyExpr -match '^typeof\s*\(' -or $keyExpr -match '^SystemParameters\.') { continue }
-            $isBrushOrPaletteWrite = $false
-            if ($keyExpr -match '^"(?<lit>[^"]+)"$') {
-                $lit = $Matches['lit']
-                if ($paletteLiteralPattern.IsMatch($lit)) {
+        foreach ($pattern in @($writePattern, $addPattern)) {
+            foreach ($wm in $pattern.Matches($masked)) {
+                $keyExpr = $wm.Groups['key'].Value.Trim()
+                if ($keyExpr -match '^typeof\s*\(' -or $keyExpr -match '^SystemParameters\.') { continue }
+                $isBrushOrPaletteWrite = $false
+                if ($keyExpr -match '^"(?<lit>[^"]+)"$') {
+                    $lit = $Matches['lit']
+                    if ($paletteLiteralPattern.IsMatch($lit)) {
+                        $isBrushOrPaletteWrite = $true
+                    }
+                }
+                else {
                     $isBrushOrPaletteWrite = $true
                 }
+                if (-not $isBrushOrPaletteWrite) { continue }
+                $lineNumber = ($masked.Substring(0, $wm.Index) -split "`n").Count
+                $fileHitLines.Add("${fileName}:${lineNumber} [$keyExpr]")
             }
-            else {
-                $isBrushOrPaletteWrite = $true
-            }
-            if (-not $isBrushOrPaletteWrite) { continue }
-            $lineNumber = ($masked.Substring(0, $wm.Index) -split "`n").Count
-            $fileHitLines.Add("${fileName}:${lineNumber} [$keyExpr]")
         }
 
         if ($fileHitLines.Count -gt 0) {
@@ -1137,7 +1140,10 @@ function Invoke-ToolingNoScatteredBrushWritesCheck {
             @{ Name = 'style-and-system-params-allowed'; Leaks = 0; Code = @{ 'ReminderWindow.cs' = 'class W { void M(ScrollViewer s, ContextMenu m) { s.Resources[typeof(ScrollBar)] = st; m.Resources[SystemParameters.MenuPopupAnimationKey] = a; } }' } },
             @{ Name = 'non-brush-layout-and-swatch-allowed'; Leaks = 0; Code = @{ 'MainWindow.xaml.cs' = 'class W { void M(FrameworkElement o) { Resources["CoastValueSize"] = 40d; o.Resources["FilterTagColorSwatch"] = s; } }' } },
             @{ Name = 'commented-write-allowed'; Leaks = 0; Code = @{ 'Clean.cs' = 'class C { void M(Window w) { /* w.Resources["ActiveBrush"] = b; */ // w.Resources[role] = b; } }' } },
-            @{ Name = 'declarative-scoped-palette-clean'; Leaks = 0; Code = @{ 'ReminderRulesCoast.cs' = 'class C { static readonly ApplicationTheme.ScopedPaletteMapping[] Map = [new("CanvasBrush", "LavenderMistBrush")]; void M(Window w) => ApplicationTheme.AttachScopedPalette(w, Map); }' } }
+            @{ Name = 'declarative-scoped-palette-clean'; Leaks = 0; Code = @{ 'ReminderRulesCoast.cs' = 'class C { static readonly ApplicationTheme.ScopedPaletteMapping[] Map = [new("CanvasBrush", "LavenderMistBrush")]; void M(Window w) => ApplicationTheme.AttachScopedPalette(w, Map); }' } },
+            @{ Name = 'direct-resources-add-brush-literal'; Leaks = 1; Code = @{ 'MainCoast.cs' = 'class C { void M() { Resources.Add("DangerBrush", b); } }' } },
+            @{ Name = 'alias-resources-add-dynamic'; Leaks = 1; Code = @{ 'ReminderCoast.cs' = 'class C { void M(Window w, string role) { var r = w.Resources; r.Add(role, b); } }' } },
+            @{ Name = 'resources-add-style-allowed'; Leaks = 0; Code = @{ 'ReminderWindow.cs' = 'class W { void M(ScrollViewer s) { s.Resources.Add(typeof(ScrollBar), st); } }' } }
         )) {
         $caseLeaks = @((Get-ScatteredBrushResourceWriteLeaks -CodeByName $case.Code -KnownExemptFiles @()).Leaks).Count
         if ($caseLeaks -ne $case.Leaks) {
@@ -1148,7 +1154,7 @@ function Invoke-ToolingNoScatteredBrushWritesCheck {
     $scan = Get-ScatteredBrushResourceWriteLeaks -CodeByName $CodeByName
     $problems = @($selfTestFailures) + @($scan.Leaks)
     $detail = if ($problems.Count -eq 0) {
-        "扫描 $($scan.CheckedFiles) 个非 ApplicationTheme 产品源码文件，五窗散落画刷/色板字典写入归零（存量桥接/悬浮窗棘轮豁免 $($scan.ExemptHitCount) 项）；自检 10 例通过"
+        "扫描 $($scan.CheckedFiles) 个非 ApplicationTheme 产品源码文件，五窗散落画刷/色板字典写入归零（存量桥接/悬浮窗棘轮豁免 $($scan.ExemptHitCount) 项）；自检 13 例通过"
     }
     else {
         $problems -join ' | '
@@ -1188,7 +1194,17 @@ function Get-UnpairedStaticOrLayoutEventLeaks {
     $normalizeEventKey = {
         param([string] $RawEvent)
         $clean = ($RawEvent -replace '\s+', '') -replace '^global::', ''
-        if ($clean -match '(?:^|\.)LayoutUpdated$') { return 'LayoutUpdated' }
+        if ($clean -match '^(?<receiver>.+)\.LayoutUpdated$') {
+            $receiver = $Matches['receiver']
+            $receiver = $receiver -replace '^this\.', ''
+            $receiver = $receiver -replace '\?$', ''
+            $receiver = $receiver -replace '\?\.', '.'
+            if ([string]::IsNullOrWhiteSpace($receiver) -or $receiver -ceq 'this') {
+                return 'LayoutUpdated'
+            }
+            return "${receiver}.LayoutUpdated"
+        }
+        if ($clean -ceq 'LayoutUpdated') { return 'LayoutUpdated' }
         if ($clean -match '^Microsoft\.Win32\.(SystemEvents\..+)$') { return $Matches[1] }
         if ($clean -match '^System\.Windows\.(SystemParameters\..+)$') { return $Matches[1] }
         if ($clean -match '^System\.Windows\.Media\.(CompositionTarget\..+)$') { return $Matches[1] }
@@ -1426,6 +1442,20 @@ internal sealed class ThemeHost
             Leaks = 1
             Code = @{
                 'Mismatch.cs' = 'internal sealed class M { void A() { SystemParameters.StaticPropertyChanged += OnA; } void D() { SystemParameters.StaticPropertyChanged -= OnB; } }'
+            }
+        },
+        @{
+            Name = 'mismatched-layout-updated-receiver-leak'
+            Leaks = 1
+            Code = @{
+                'MismatchReceiver.cs' = 'internal sealed class M { void A(UIElement a, UIElement b) { a.LayoutUpdated += OnLayout; b.LayoutUpdated -= OnLayout; } void OnLayout(object? s, EventArgs e) {} }'
+            }
+        },
+        @{
+            Name = 'clean-this-qualified-layout-updated'
+            Leaks = 0
+            Code = @{
+                'CleanThis.cs' = 'internal sealed class C { void A() { this.LayoutUpdated += OnLayout; } void D() { LayoutUpdated -= OnLayout; } void OnLayout(object? s, EventArgs e) {} }'
             }
         }
     )

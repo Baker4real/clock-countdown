@@ -156,26 +156,29 @@ internal static partial class VerificationSuite
 
             clock.UtcNow = dueUtc;
 
-            // 1. Show() 失败：回滚移除表面条目、清理活动状态与表面引用、不改写设置。
+            // 1. Show() 失败：回滚移除表面条目、清理活动状态与表面引用、强制关闭未展示表面、不改写设置。
             Throws<InvalidOperationException>(() => coordinator.Tick(dueUtc), "展示失败应向宿主抛出");
             Equal(0, showFailingSurface.Entries.Count, "普通展示失败应清空表面已加条目");
+            Equal(1, showFailingSurface.ForceCloseCount, "普通展示失败应强制关闭未展示表面以触发 Closed 清理");
             Equal(true, coordinator.ActiveSurface is null, "普通展示失败后不得缓存表面");
             Equal(0, coordinator.ActiveEntryCount, "普通展示失败后活动条目归零");
             Equal(0, workspace.Snapshot.Settings.ReminderStates.Count, "普通展示失败不改写内存提醒状态");
             Equal(settingsBefore, File.ReadAllText(settingsPath), "普通展示失败不改写磁盘设置");
 
             // 2. Show() 失败且 RemoveEntry() 同步抛错（通过内存表面适配器注入，不依赖产品内故障注入属性）：
-            //    协调器仍必须原子清理状态并解绑表面事件，不留下半建表面，也不丢弃待送达提醒。
+            //    协调器仍必须原子清理状态、解绑表面事件并强制关闭未展示表面，不留下半建表面，也不丢弃待送达提醒。
             Throws<InvalidOperationException>(() => coordinator.Tick(dueUtc), "条目回滚失败仍应向上抛出");
             Equal(1, showAndRemoveFailingSurface.Entries.Count, "注入的 RemoveEntry 故障确实命中");
+            Equal(1, showAndRemoveFailingSurface.ForceCloseCount, "回滚抛错时仍必须强制关闭未展示表面");
             Equal(true, coordinator.ActiveSurface is null, "回滚抛错时仍必须清理缓存表面");
             Equal(0, coordinator.ActiveEntryCount, "回滚抛错时仍必须清理活动条目");
             showAndRemoveFailingSurface.RenderEntry(key);
             Equal(0, workspace.Snapshot.Settings.ReminderStates.Count, "已解绑故障表面再发渲染事件不得误写状态");
             Equal(settingsBefore, File.ReadAllText(settingsPath), "回滚抛错不改写磁盘设置");
 
-            // 3. AddEntry() 抛错时同样不残留孤儿活动条目或未显示表面。
+            // 3. AddEntry() 抛错时同样不残留孤儿活动条目或未显示表面，并强制关闭该未展示表面。
             Throws<InvalidOperationException>(() => coordinator.Tick(dueUtc), "AddEntry 失败应向上抛出");
+            Equal(1, addFailingSurface.ForceCloseCount, "AddEntry 失败应强制关闭未展示表面");
             Equal(true, coordinator.ActiveSurface is null, "AddEntry 失败后不得缓存未显示表面");
             Equal(0, coordinator.ActiveEntryCount, "AddEntry 失败后不得残留活动条目");
 
@@ -765,6 +768,68 @@ internal static partial class VerificationSuite
         });
     }
 
+    private static void VerifyReminderDeliveryUnshownSurfaceForceCloseCleanup()
+    {
+        WithTemporaryDirectory(directory =>
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var dueUtc = new DateTimeOffset(2036, 8, 13, 1, 0, 0, TimeSpan.Zero);
+            var clock = new SettableClock(dueUtc.AddMinutes(-2));
+            var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
+
+            var r1 = new FixedIntervalReminderRule("unshown-r1", dueUtc, new ReminderInterval(15));
+            var r2 = new AbsoluteOnceReminderRule("unshown-r2", dueUtc);
+            Applied(workspace, new SaveNoteChange(null, "未展示表面清理探针", new DateTime(2036, 8, 13), false, [], [r1, r2]), "保存双规则便签");
+
+            // 1. AddEntry 失败且 ForceClose 自身抛错：仍调用 ForceClose，且原始 AddEntry 异常不被掩盖。
+            var addAndCloseFail = new InMemoryReminderCenterSurface
+            {
+                ThrowOnAddEntry = true,
+                ThrowOnForceClose = true
+            };
+            using (var c1 = new ReminderDeliveryCoordinator(workspace, () => addAndCloseFail))
+            {
+                clock.UtcNow = dueUtc;
+                var ex = Throws<InvalidOperationException>(() => c1.Tick(dueUtc), "AddEntry 失败应抛出原始异常");
+                Equal("Injected in-memory reminder surface add failure.", ex.Message, "AddEntry 原始异常不得被 ForceClose 异常掩盖");
+                Equal(false, addAndCloseFail.IsVisible, "AddEntry 失败表面从未显示");
+                Equal(1, addAndCloseFail.ForceCloseCount, "AddEntry 失败仍对未展示表面调用 ForceClose");
+                Equal(true, c1.ActiveSurface is null, "AddEntry 失败后解除表面引用");
+            }
+
+            // 2. Show 失败且 ForceClose 自身抛错：仍调用 ForceClose，且原始 Show 异常不被掩盖。
+            var showAndCloseFail = new InMemoryReminderCenterSurface
+            {
+                ThrowOnShow = true,
+                ThrowOnForceClose = true
+            };
+            using (var c2 = new ReminderDeliveryCoordinator(workspace, () => showAndCloseFail))
+            {
+                var ex = Throws<InvalidOperationException>(() => c2.Tick(dueUtc), "Show 失败应抛出原始异常");
+                Equal("Injected in-memory reminder surface show failure.", ex.Message, "Show 原始异常不得被 ForceClose 异常掩盖");
+                Equal(false, showAndCloseFail.IsVisible, "Show 失败表面未显示");
+                Equal(1, showAndCloseFail.ForceCloseCount, "Show 失败仍对未展示表面调用 ForceClose");
+                Equal(true, c2.ActiveSurface is null, "Show 失败后解除表面引用");
+            }
+
+            // 3. 首条 AddEntry 成功、次条 AddEntry 抛错导致协调器持有未展示表面时，Dispose() 必须对其调用 ForceClose 且吞掉关闭异常。
+            var partialUnshownSurface = new InMemoryReminderCenterSurface
+            {
+                ThrowOnAddEntryAfterCount = 1,
+                ThrowOnForceClose = true
+            };
+            var c3 = new ReminderDeliveryCoordinator(workspace, () => partialUnshownSurface);
+            Throws<InvalidOperationException>(() => c3.Tick(dueUtc), "第二条 AddEntry 失败应抛出");
+            Equal(false, partialUnshownSurface.IsVisible, "第二条 AddEntry 失败时尚未调用 Show");
+            Equal(true, ReferenceEquals(c3.ActiveSurface, partialUnshownSurface), "存在已入队首条时协调器暂持未展示表面");
+            Equal(0, partialUnshownSurface.ForceCloseCount, "Dispose 前尚未关闭该表面");
+
+            c3.Dispose();
+            Equal(1, partialUnshownSurface.ForceCloseCount, "Dispose 必须对已创建但未展示的表面调用 ForceClose");
+            Equal(true, c3.ActiveSurface is null, "Dispose 后释放未展示表面引用");
+        });
+    }
+
     private sealed class InMemoryReminderCenterSurface : IReminderCenterSurface
     {
         private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterItem> _entries = new();
@@ -779,7 +844,11 @@ internal static partial class VerificationSuite
 
         public bool ThrowOnAddEntry { get; set; }
 
+        public int? ThrowOnAddEntryAfterCount { get; set; }
+
         public bool ThrowOnRemoveEntry { get; set; }
+
+        public bool ThrowOnForceClose { get; set; }
 
         public bool AutoConfirmComplete { get; set; } = true;
 
@@ -839,7 +908,7 @@ internal static partial class VerificationSuite
 
         public void AddEntry(ReminderCenterItem item)
         {
-            if (ThrowOnAddEntry)
+            if (ThrowOnAddEntry || (ThrowOnAddEntryAfterCount is { } threshold && _entries.Count >= threshold))
             {
                 throw new InvalidOperationException("Injected in-memory reminder surface add failure.");
             }
@@ -919,6 +988,10 @@ internal static partial class VerificationSuite
         {
             ForceCloseCount++;
             CloseInternal();
+            if (ThrowOnForceClose)
+            {
+                throw new InvalidOperationException("Injected in-memory reminder surface force-close failure.");
+            }
         }
 
         public void RenderEntry(ActiveReminderOccurrenceKey key) =>

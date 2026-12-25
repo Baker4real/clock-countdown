@@ -220,6 +220,10 @@ internal sealed class ApplicationTheme : IDisposable
             }
         }
 
+        internal Window? LifetimeOwner => _lifetimeOwner;
+
+        internal ResourceDictionary Target => _target;
+
         internal int SyncCount { get; private set; }
 
         internal bool IsDisposed => _disposed;
@@ -272,9 +276,19 @@ internal sealed class ApplicationTheme : IDisposable
         ArgumentNullException.ThrowIfNull(lifetimeOwner);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(mappings);
+        DisposeMatchingScopedPalettes(lifetimeOwner, target);
         var handle = new ScopedPaletteHandle(target, mappings, highContrastMode, lifetimeOwner);
         ActiveScopedPalettes.Add(handle);
-        handle.Sync();
+        try
+        {
+            handle.Sync();
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+
         return handle;
     }
 
@@ -285,9 +299,19 @@ internal sealed class ApplicationTheme : IDisposable
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(mappings);
+        DisposeMatchingScopedPalettes(lifetimeOwner: null, target);
         var handle = new ScopedPaletteHandle(target, mappings, highContrastMode, lifetimeOwner: null);
         ActiveScopedPalettes.Add(handle);
-        handle.Sync();
+        try
+        {
+            handle.Sync();
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+
         return handle;
     }
 
@@ -297,12 +321,24 @@ internal sealed class ApplicationTheme : IDisposable
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(mappings);
-        if (HighContrastEnabled)
+        SyncScopedDictionary(target, mappings, ScopedPaletteHighContrastMode.ClearLocalOverrides);
+    }
+
+    private static void DisposeMatchingScopedPalettes(Window? lifetimeOwner, ResourceDictionary target)
+    {
+        if (ActiveScopedPalettes.Count == 0)
         {
             return;
         }
 
-        SyncScopedDictionary(target, mappings, ScopedPaletteHighContrastMode.SyncAliases);
+        foreach (var existing in ActiveScopedPalettes.ToArray())
+        {
+            if (ReferenceEquals(existing.LifetimeOwner, lifetimeOwner) &&
+                ReferenceEquals(existing.Target, target))
+            {
+                existing.Dispose();
+            }
+        }
     }
     public static readonly DependencyProperty IsSystemContrastProperty = DependencyProperty.RegisterAttached(
         "IsSystemContrast", typeof(bool), typeof(ApplicationTheme),

@@ -26,8 +26,8 @@ internal static class Program
             ValidationHostMode.ListFacts => RunListFacts(),
             ValidationHostMode.ValidateOnly => ValidationEntryPoint.Run(options),
             ValidationHostMode.SourceSmoke => ValidationEntryPoint.RunSourceSmoke(options),
-            ValidationHostMode.PopupContract => PopupValidationContractHarness.RunCli(),
-            ValidationHostMode.TrayMenu => TrayMenuValidationHarness.RunCli(options.EvidenceDirectory!),
+            ValidationHostMode.PopupContract => PopupValidationContractHarness.RunCli(options.ExpectedAppMvid),
+            ValidationHostMode.TrayMenu => TrayMenuValidationHarness.RunCli(options.EvidenceDirectory!, options.ExpectedAppMvid),
             ValidationHostMode.StandaloneBatchA => ValidationReport.RunStandaloneBatchACli(
                 options.BatchAssetRoot!,
                 options.BatchGateFile),

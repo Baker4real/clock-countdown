@@ -76,6 +76,7 @@ internal sealed class CaptureCompositeResult
 
 internal sealed class PopupContractCliReport
 {
+    public string ProductAssemblyMvid { get; init; } = string.Empty;
     public List<PopupValidationContractResult> Results { get; init; } = [];
     public CaptureCompositeResult CaptureComposite { get; init; } = new();
     public List<ClosedPopupCloseResult> ClosedPopupResults { get; init; } = [];
@@ -95,12 +96,13 @@ internal static class PopupValidationContractHarness
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
     };
 
-    internal static int RunCli()
+    internal static int RunCli(Guid? expectedAppMvid = null)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
             ApplicationValidation.PrepareRuntime(allowUnisolatedOverride: false);
+            var productAssemblyMvid = ApplicationValidation.VerifyProductAssemblyIdentity(expectedAppMvid);
             var app = ApplicationValidation.InitializeValidationApp();
             var applicationExitObserved = false;
             app.Exit += (_, _) => applicationExitObserved = true;
@@ -211,6 +213,7 @@ internal static class PopupValidationContractHarness
 
             var report = new PopupContractCliReport
             {
+                ProductAssemblyMvid = productAssemblyMvid.ToString("D"),
                 Results = results,
                 CaptureComposite = captureComposite,
                 ClosedPopupResults = closedPopupResults,

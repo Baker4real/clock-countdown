@@ -34,6 +34,7 @@ internal sealed record ValidationHostOptions(
     string? SettingsFile,
     string? DiagnosticLogPath,
     string? EvidenceDirectory,
+    Guid? ExpectedAppMvid,
     bool NightMigrationOnly,
     string? FactFilter,
     int ShardIndex,
@@ -111,6 +112,7 @@ internal sealed record ValidationHostOptions(
         string? settingsFile = null;
         string? diagnosticLogPath = null;
         string? evidenceDirectory = null;
+        Guid? expectedAppMvid = null;
         var nightMigrationOnly = false;
         string? factFilter = null;
         var hasShard = false;
@@ -141,6 +143,15 @@ internal sealed record ValidationHostOptions(
                     break;
                 case "evidencedirectory":
                     evidenceDirectory = ReadPathValue(arguments, ref index, arguments[index]);
+                    break;
+                case "expectedappmvid":
+                    var rawMvid = ReadTextValue(arguments, ref index, arguments[index], "--expected-app-mvid 需要有效的产品程序集 MVID (GUID)。").Trim();
+                    if (!Guid.TryParse(rawMvid, out var parsedMvid) || parsedMvid == Guid.Empty)
+                    {
+                        throw new ArgumentException($"无效的 --expected-app-mvid 值：{rawMvid}");
+                    }
+
+                    expectedAppMvid = parsedMvid;
                     break;
                 case "fact":
                     factFilter = ReadTextValue(arguments, ref index, arguments[index], "--fact 需要指定独立验证事实名称。").Trim();
@@ -195,19 +206,19 @@ internal sealed record ValidationHostOptions(
             throw new ArgumentException("--validate-only、--source-smoke、--list-facts、--popup-contract 与 --tray-menu 互斥，不能同时指定。");
         }
 
-        if (listFacts && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
+        if (listFacts && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null || expectedAppMvid is not null))
         {
             throw new ArgumentException("--list-facts 不能与其他运行参数组合。");
         }
 
         if (popupContract && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
         {
-            throw new ArgumentException("--popup-contract 不能与其他运行参数组合。");
+            throw new ArgumentException("--popup-contract 仅支持可选 --expected-app-mvid，不能与其他运行参数组合。");
         }
 
         if (trayMenu && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null))
         {
-            throw new ArgumentException("--tray-menu 仅支持与 --evidence-directory 一起使用。");
+            throw new ArgumentException("--tray-menu 仅支持与 --evidence-directory（及可选 --expected-app-mvid）一起使用。");
         }
 
         if (trayMenu && string.IsNullOrWhiteSpace(evidenceDirectory))
@@ -220,12 +231,17 @@ internal sealed record ValidationHostOptions(
             throw new ArgumentException("--evidence-directory 仅支持与 --tray-menu 一起使用。");
         }
 
+        if (expectedAppMvid is not null && !popupContract && !trayMenu)
+        {
+            throw new ArgumentException("--expected-app-mvid 仅支持与 --popup-contract 或 --tray-menu 一起使用。");
+        }
+
         if (factFilter is not null && hasShard)
         {
             throw new ArgumentException("--fact 与 --fact-shard 不能同时指定。");
         }
 
-        if (hasFactSelection && (validateOnly || sourceSmoke || popupContract || trayMenu || hasExercise || nightMigrationOnly || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
+        if (hasFactSelection && (validateOnly || sourceSmoke || popupContract || trayMenu || hasExercise || nightMigrationOnly || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null || expectedAppMvid is not null))
         {
             throw new ArgumentException("--fact / --fact-shard 仅用于默认独立验证事实模式。");
         }
@@ -283,6 +299,7 @@ internal sealed record ValidationHostOptions(
             settingsFile,
             diagnosticLogPath,
             evidenceDirectory,
+            expectedAppMvid,
             nightMigrationOnly,
             factFilter,
             shardIndex,
@@ -315,6 +332,7 @@ internal sealed record ValidationHostOptions(
             SettingsFile: null,
             DiagnosticLogPath: null,
             EvidenceDirectory: null,
+            ExpectedAppMvid: null,
             NightMigrationOnly: false,
             FactFilter: null,
             ShardIndex: 0,

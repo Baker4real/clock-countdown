@@ -99,6 +99,7 @@ internal sealed class TrayMenuSourceActivationEvidence
 
 internal sealed class TrayMenuVerificationEvidence
 {
+    public string ProductAssemblyMvid { get; init; } = string.Empty;
     public string Factory { get; } = "MinminCountdown.TrayMenuFactory.Create";
     public string InputPath { get; } = "WindowValidationInput.RaisePickerPointer: down/up, callback and close observed before input cleanup";
     public string HighlightInputPath { get; } = "Own menu HWND: SetCapture + WM_MOUSEMOVE(blank); DispatcherPriority.Input: Keyboard.Focus(menu), then menu.MoveFocus(First)";
@@ -139,12 +140,13 @@ internal static class TrayMenuValidationHarness
     private static readonly Color Danger = Color.FromRgb(0x99, 0x2E, 0x3D);
     private static readonly Color HighlightInk = Color.FromRgb(0xFF, 0xFE, 0xFD);
 
-    internal static int RunCli(string evidenceDirectory)
+    internal static int RunCli(string evidenceDirectory, Guid? expectedAppMvid = null)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
             ApplicationValidation.PrepareRuntime(allowUnisolatedOverride: false);
+            var productAssemblyMvid = ApplicationValidation.VerifyProductAssemblyIdentity(expectedAppMvid);
             var fullEvidenceDir = Path.GetFullPath(evidenceDirectory);
             if (!Directory.Exists(fullEvidenceDir))
             {
@@ -155,7 +157,7 @@ internal static class TrayMenuValidationHarness
             using var theme = new ApplicationTheme(app.Resources);
             theme.Apply();
 
-            var result = Run(fullEvidenceDir);
+            var result = Run(fullEvidenceDir, productAssemblyMvid);
             Console.Out.Write(JsonSerializer.Serialize(result, JsonOptions));
             return result.Passed ? 0 : 1;
         }
@@ -166,9 +168,12 @@ internal static class TrayMenuValidationHarness
         }
     }
 
-    private static TrayMenuVerificationEvidence Run(string evidenceDirectory)
+    private static TrayMenuVerificationEvidence Run(string evidenceDirectory, Guid productAssemblyMvid)
     {
-        var result = new TrayMenuVerificationEvidence();
+        var result = new TrayMenuVerificationEvidence
+        {
+            ProductAssemblyMvid = productAssemblyMvid.ToString("D")
+        };
         Window? owner = null;
         ContextMenu? menu = null;
         try
@@ -654,7 +659,7 @@ internal static class TrayMenuValidationHarness
                 if (!row.Readable || !row.WarmBackgroundRendered || !row.TextUsesInk)
                 {
                     result.Failures.Add(state + "：" + header +
-                        " 可读性/暖粉实拍检查失败，contrast=" + row.ContrastRatio.ToString(CultureInfo.InvariantCulture) +
+                        " 可读性/暮蓝金霞实拍检查失败，contrast=" + row.ContrastRatio.ToString(CultureInfo.InvariantCulture) +
                         ", textPixels=" + row.TextPixels + ", dpi=" + measured.DpiX + "x" + measured.DpiY);
                 }
             }

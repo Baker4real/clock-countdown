@@ -630,6 +630,8 @@ internal static class ConfirmationStartupChromeScenario
 
             // #425：验证声明式 ScopedPalette 恒先于 DwmWindowChrome 边框同步，即使先挂载 DWM 再挂载局部色板也不再依赖构造顺序。
             VerifyScopedPalettePrecedesDwmBorderRegardlessOfOrder(failures);
+            // #425 收口加固：验证重附着去重、初始 Sync() 抛错防泄漏与 ApplyDayScopedPalette 高对比键清除。
+            VerifyScopedPaletteLifecycleSafetyAndDayCleanup(failures);
         }
         finally
         {
@@ -701,6 +703,125 @@ internal static class ConfirmationStartupChromeScenario
         if (ApplicationTheme.ActiveScopedPaletteCount != scopedCountBefore)
         {
             failures.Add($"关闭窗口后泄漏了 ScopedPalette 登记：before={scopedCountBefore}, after={ApplicationTheme.ActiveScopedPaletteCount}。");
+        }
+    }
+
+    private static void VerifyScopedPaletteLifecycleSafetyAndDayCleanup(ICollection<string> failures)
+    {
+        var baseCount = ApplicationTheme.ActiveScopedPaletteCount;
+        Window? probe = null;
+        ApplicationTheme.ScopedPaletteHandle? sharedSecond = null;
+        try
+        {
+            probe = new Window { Width = 240, Height = 160 };
+            PrepareOffscreen(probe);
+            var localTarget = new ResourceDictionary();
+
+            // 1. 同一 (lifetimeOwner, target) 重复附着必须先释放旧句柄，不叠加静态登记。
+            var firstHandle = ApplicationTheme.AttachScopedPalette(
+                probe,
+                localTarget,
+                [new ApplicationTheme.ScopedPaletteMapping("ScopedSafetyKey", "DuskInkBrush")]);
+            var secondHandle = ApplicationTheme.AttachScopedPalette(
+                probe,
+                localTarget,
+                [new ApplicationTheme.ScopedPaletteMapping("ScopedSafetyKey", "DuskDangerBrush")]);
+            if (!firstHandle.IsDisposed || secondHandle.IsDisposed)
+            {
+                failures.Add("AttachScopedPalette 重复附着同一目标时未释放旧句柄。");
+            }
+            if (ApplicationTheme.ActiveScopedPaletteCount != baseCount + 1)
+            {
+                failures.Add($"AttachScopedPalette 重复附着导致作用域计数叠加：base={baseCount}, actual={ApplicationTheme.ActiveScopedPaletteCount}。");
+            }
+            if (!BrushColorIs(localTarget["ScopedSafetyKey"] as Brush, ApplicationTheme.DayColorFor("DuskDangerBrush")))
+            {
+                failures.Add("AttachScopedPalette 重复附着后目标字典未更新为最新映射。");
+            }
+
+            // 2. 共享作用域重复登记同一 target 同样去重释放旧句柄。
+            var sharedTarget = new ResourceDictionary();
+            var sharedFirst = ApplicationTheme.RegisterSharedScopedPalette(
+                sharedTarget,
+                [new ApplicationTheme.ScopedPaletteMapping("SharedSafetyKey", "DuskInkBrush")]);
+            sharedSecond = ApplicationTheme.RegisterSharedScopedPalette(
+                sharedTarget,
+                [new ApplicationTheme.ScopedPaletteMapping("SharedSafetyKey", "DuskDangerBrush")]);
+            if (!sharedFirst.IsDisposed || sharedSecond.IsDisposed)
+            {
+                failures.Add("RegisterSharedScopedPalette 重复登记同一字典时未释放旧句柄。");
+            }
+            if (ApplicationTheme.ActiveScopedPaletteCount != baseCount + 2)
+            {
+                failures.Add($"RegisterSharedScopedPalette 重复登记导致作用域计数叠加：base={baseCount}, actual={ApplicationTheme.ActiveScopedPaletteCount}。");
+            }
+
+            // 3. 初始 Sync() 抛异常时必须立即回收句柄并从 ActiveScopedPalettes 移除，不得泄漏静态根或 Closed 订阅。
+            var countBeforeThrow = ApplicationTheme.ActiveScopedPaletteCount;
+            var attachThrew = false;
+            try
+            {
+                _ = ApplicationTheme.AttachScopedPalette(
+                    probe,
+                    new ResourceDictionary(),
+                    [new ApplicationTheme.ScopedPaletteMapping("BadLocalKey", "MissingScopedPaletteSourceKeyForTest")]);
+            }
+            catch (ResourceReferenceKeyNotFoundException)
+            {
+                attachThrew = true;
+            }
+            if (!attachThrew || ApplicationTheme.ActiveScopedPaletteCount != countBeforeThrow)
+            {
+                failures.Add($"AttachScopedPalette 初始 Sync() 失败未正确抛出或泄漏作用域：threw={attachThrew}, before={countBeforeThrow}, after={ApplicationTheme.ActiveScopedPaletteCount}。");
+            }
+
+            var sharedThrew = false;
+            try
+            {
+                _ = ApplicationTheme.RegisterSharedScopedPalette(
+                    new ResourceDictionary(),
+                    [new ApplicationTheme.ScopedPaletteMapping("BadSharedKey", "MissingScopedPaletteSourceKeyForTest")]);
+            }
+            catch (ResourceReferenceKeyNotFoundException)
+            {
+                sharedThrew = true;
+            }
+            if (!sharedThrew || ApplicationTheme.ActiveScopedPaletteCount != countBeforeThrow)
+            {
+                failures.Add($"RegisterSharedScopedPalette 初始 Sync() 失败未正确抛出或泄漏作用域：threw={sharedThrew}, before={countBeforeThrow}, after={ApplicationTheme.ActiveScopedPaletteCount}。");
+            }
+
+            // 4. ApplyDayScopedPalette 在高对比模式下必须显式移除先前写入的日间局部键，而非早退留存陈旧画刷。
+            var dayTarget = new ResourceDictionary();
+            ApplicationTheme.ScopedPaletteMapping[] dayMappings =
+            [
+                new("DayOnlyBrushA", "DuskInkBrush"),
+                new("DayOnlyBrushB", "PeachLineBrush")
+            ];
+            ApplicationTheme.ApplyDayScopedPalette(dayTarget, dayMappings);
+            if (!dayTarget.Contains("DayOnlyBrushA") || !dayTarget.Contains("DayOnlyBrushB"))
+            {
+                failures.Add("日间模式下 ApplyDayScopedPalette 未写入预期映射键。");
+            }
+
+            using (ApplicationTheme.OverrideHighContrastForValidation(true))
+            {
+                ApplicationTheme.ApplyDayScopedPalette(dayTarget, dayMappings);
+                if (dayTarget.Contains("DayOnlyBrushA") || dayTarget.Contains("DayOnlyBrushB"))
+                {
+                    failures.Add("高对比模式下 ApplyDayScopedPalette 未清除陈旧日间画刷键。");
+                }
+            }
+        }
+        finally
+        {
+            sharedSecond?.Dispose();
+            if (probe is not null) CloseWindow(probe);
+        }
+
+        if (ApplicationTheme.ActiveScopedPaletteCount != baseCount)
+        {
+            failures.Add($"ScopedPalette 生命周期自测收尾后作用域计数未归位：base={baseCount}, after={ApplicationTheme.ActiveScopedPaletteCount}。");
         }
     }
 

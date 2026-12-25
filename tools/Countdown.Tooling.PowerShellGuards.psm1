@@ -16,9 +16,47 @@ function Get-JoinPathScriptLeaves {
         }, $true) | ForEach-Object { ($_.CommandElements[-1].Value -split '[\\/]')[-1] }
 }
 
+function Remove-YamlCommentLines {
+    param([AllowEmptyString()] [string] $WorkflowText)
+    if ([string]::IsNullOrEmpty($WorkflowText)) { return '' }
+    $lines = $WorkflowText.Replace("`r`n", "`n") -split "`n"
+    $kept = [System.Collections.Generic.List[string]]::new($lines.Count)
+    foreach ($line in $lines) {
+        if ($line -match '^\s*#') { continue }
+        $inSingle = $false
+        $inDouble = $false
+        $cutIndex = -1
+        for ($i = 0; $i -lt $line.Length; $i++) {
+            $ch = $line[$i]
+            if ($ch -eq "'" -and -not $inDouble) {
+                $inSingle = -not $inSingle
+            }
+            elseif ($ch -eq '"' -and -not $inSingle) {
+                if ($i -eq 0 -or $line[$i - 1] -ne '\') {
+                    $inDouble = -not $inDouble
+                }
+            }
+            elseif ($ch -eq '#' -and -not $inSingle -and -not $inDouble) {
+                if ($i -eq 0 -or [char]::IsWhiteSpace($line[$i - 1])) {
+                    $cutIndex = $i
+                    break
+                }
+            }
+        }
+        if ($cutIndex -ge 0) {
+            $kept.Add($line.Substring(0, $cutIndex))
+        }
+        else {
+            $kept.Add($line)
+        }
+    }
+    return ($kept -join "`n")
+}
+
 function Get-CiWorkflowScripts {
     param([Parameter(Mandatory)] [string] $WorkflowText)
-    foreach ($match in [regex]::Matches($WorkflowText, '(?:-File\s+|&\s+)(?<path>[\w.\\/-]+\.ps1)\b')) {
+    $effectiveText = Remove-YamlCommentLines -WorkflowText $WorkflowText
+    foreach ($match in [regex]::Matches($effectiveText, '(?:-File\s+|&\s+)(?<path>[\w.\\/-]+\.ps1)\b')) {
         ($match.Groups['path'].Value -split '[\\/]')[-1]
     }
 }
@@ -27,13 +65,14 @@ function Get-CiWorkflowScripts {
 # 要求 CI 工作流覆盖无窗口 MinminCountdown.Verification.exe verify、全量无窗口 Core 分段与只读 InstallValidate。
 function Get-CiHeadlessCoverageGaps {
     param([Parameter(Mandatory)] [string] $WorkflowText)
+    $effectiveText = Remove-YamlCommentLines -WorkflowText $WorkflowText
     $gaps = [System.Collections.Generic.List[string]]::new()
-    if (-not [regex]::IsMatch($WorkflowText, '(?m)(?:^|\s|&\s+)["'']?(?:\.[\\/])?verification[\\/]MinminCountdown\.Verification\.exe["'']?\s+verify\b')) {
+    if (-not [regex]::IsMatch($effectiveText, '(?m)(?:^|\s|&\s+)["'']?(?:\.[\\/])?verification[\\/]MinminCountdown\.Verification\.exe["'']?\s+verify\b')) {
         $gaps.Add('ci.yml 缺少无窗口核心验证（./verification/MinminCountdown.Verification.exe verify）')
     }
-    $runsCoreStage = [regex]::IsMatch($WorkflowText, '(?m)Invoke-CountdownSuiteLowImpact\.ps1[^\r\n]*-Stage\s+[^\r\n]*\bCore\b')
+    $runsCoreStage = [regex]::IsMatch($effectiveText, '(?m)Invoke-CountdownSuiteLowImpact\.ps1[^\r\n]*-Stage\s+[^\r\n]*\bCore\b')
     $runsFullCoreScript = $false
-    foreach ($match in [regex]::Matches($WorkflowText, '(?m)(?:-File\s+|&\s+)(?:\.[\\/])?Countdown\.Core\.Tests\.ps1(?<rest>[^\r\n]*)')) {
+    foreach ($match in [regex]::Matches($effectiveText, '(?m)(?:-File\s+|&\s+)(?:\.[\\/])?Countdown\.Core\.Tests\.ps1(?<rest>[^\r\n]*)')) {
         $rest = $match.Groups['rest'].Value
         if ($rest -notmatch '-(?:ReleaseContractOnly|ValidationOnly|Segment)\b') {
             $runsFullCoreScript = $true
@@ -43,8 +82,8 @@ function Get-CiHeadlessCoverageGaps {
     if (-not $runsCoreStage -and -not $runsFullCoreScript) {
         $gaps.Add('ci.yml 未运行全量无窗口 Core 测试分段（需运行 Countdown.Core.Tests.ps1 不带窄化开关，或 -Stage Core）')
     }
-    $runsInstallValidate = [regex]::IsMatch($WorkflowText, '(?m)Invoke-CountdownSuiteLowImpact\.ps1[^\r\n]*-Stage\s+[^\r\n]*\bInstallValidate\b') -or
-        [regex]::IsMatch($WorkflowText, '(?m)(?:-File\s+|&\s+)(?:\.[\\/])?tools[\\/]Invoke-CountdownInstallValidation\.ps1\b')
+    $runsInstallValidate = [regex]::IsMatch($effectiveText, '(?m)Invoke-CountdownSuiteLowImpact\.ps1[^\r\n]*-Stage\s+[^\r\n]*\bInstallValidate\b') -or
+        [regex]::IsMatch($effectiveText, '(?m)(?:-File\s+|&\s+)(?:\.[\\/])?tools[\\/]Invoke-CountdownInstallValidation\.ps1\b')
     if (-not $runsInstallValidate) {
         $gaps.Add('ci.yml 缺少只读安装验证（-Stage InstallValidate 或 tools/Invoke-CountdownInstallValidation.ps1）')
     }
@@ -59,7 +98,8 @@ function Invoke-ToolingCiLocalParityCheck {
             @{ Name = 'file-uncovered'; Gaps = 1; Text = '& pwsh.exe -NoLogo -File .\tools\Missing.ps1 -Json' },
             @{ Name = 'file-covered'; Gaps = 0; Text = '& pwsh.exe -NoLogo -File ./Covered.ps1 -Only' },
             @{ Name = 'call-uncovered'; Gaps = 1; Text = '$range = & .\tools\Missing.ps1 -Json' },
-            @{ Name = 'native-exe'; Gaps = 0; Text = '& pwsh.exe -NoLogo -NoProfile' }
+            @{ Name = 'native-exe'; Gaps = 0; Text = '& pwsh.exe -NoLogo -NoProfile' },
+            @{ Name = 'commented-script-ignored'; Gaps = 0; Text = '# & pwsh.exe -NoLogo -File .\tools\Missing.ps1 -Json' }
         )) {
         $caseGaps = @(Get-CiWorkflowScripts -WorkflowText $case.Text | Where-Object { $_ -ne 'Covered.ps1' }).Count
         if ($caseGaps -ne $case.Gaps) { $selfTestFailures.Add("self-test $($case.Name): expected $($case.Gaps) gap(s), got $caseGaps") }
@@ -89,6 +129,16 @@ function Invoke-ToolingCiLocalParityCheck {
                 Name = 'ci-core-via-launcher-stage'
                 Gaps = 0
                 Text = "& ./verification/MinminCountdown.Verification.exe verify`n& pwsh.exe -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage Core,InstallValidate"
+            },
+            @{
+                Name = 'ci-commented-out-verification-exe'
+                Gaps = 1
+                Text = "# & ./verification/MinminCountdown.Verification.exe verify`n& pwsh.exe -File ./Countdown.Core.Tests.ps1`n& pwsh.exe -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage InstallValidate"
+            },
+            @{
+                Name = 'ci-commented-out-core-and-install'
+                Gaps = 2
+                Text = "& ./verification/MinminCountdown.Verification.exe verify`n  # & pwsh.exe -File ./Countdown.Core.Tests.ps1`nrun: echo ok # -Stage InstallValidate"
             }
         )) {
         $caseGaps = @(Get-CiHeadlessCoverageGaps -WorkflowText $case.Text).Count
@@ -108,7 +158,7 @@ function Invoke-ToolingCiLocalParityCheck {
     $localToCiGaps = @(Get-CiHeadlessCoverageGaps -WorkflowText $workflowText)
     $problems = @($selfTestFailures) + $ciToLocalGaps + $localToCiGaps
     $detail = if ($problems.Count -eq 0) {
-        "双向对等通过：CI 的 $($ciScripts.Count) 个脚本均有本机覆盖，且 CI 覆盖无窗口 Verification.exe、全量 Core 与只读 InstallValidate；自检 9 例通过"
+        "双向对等通过：CI 的 $($ciScripts.Count) 个脚本均有本机覆盖，且 CI 覆盖无窗口 Verification.exe、全量 Core 与只读 InstallValidate；自检 12 例通过"
     } else { $problems -join ' | ' }
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
@@ -121,13 +171,14 @@ function Invoke-ToolingCiIdleChildArtifactCheck {
 
 function Test-CiDisplayBeforeWindowStages {
     param([Parameter(Mandatory)] [string] $WorkflowText)
-    $displayMatch = [regex]::Match($WorkflowText, 'Set-DisplayResolution\b[^\r\n]*-Width\s+1920\b[^\r\n]*-Height\s+1080\b')
+    $effectiveText = Remove-YamlCommentLines -WorkflowText $WorkflowText
+    $displayMatch = [regex]::Match($effectiveText, 'Set-DisplayResolution\b[^\r\n]*-Width\s+1920\b[^\r\n]*-Height\s+1080\b')
     if (-not $displayMatch.Success) {
         return @('ci.yml 缺少 Set-DisplayResolution -Width 1920 -Height 1080 步骤')
     }
     $problems = [System.Collections.Generic.List[string]]::new()
     foreach ($stageName in @('GeometryPreflight', 'ValidationHarness', 'ExternalClose')) {
-        $stageMatch = [regex]::Match($WorkflowText, "-Stage\s+[^\r\n]*\b$stageName\b")
+        $stageMatch = [regex]::Match($effectiveText, "-Stage\s+[^\r\n]*\b$stageName\b")
         if (-not $stageMatch.Success) {
             $problems.Add("ci.yml 缺少 $stageName 阶段")
             continue
@@ -143,7 +194,8 @@ function Invoke-ToolingCiDisplayBeforeGeometryCheck {
     param([Parameter(Mandatory)] [string] $RepositoryRoot)
     $selfTestOk = (
         @(Test-CiDisplayBeforeWindowStages -WorkflowText "Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 0 -and
-        @(Test-CiDisplayBeforeWindowStages -WorkflowText "-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`nSet-DisplayResolution -Width 1920 -Height 1080`n-Stage ExternalClose").Count -eq 2
+        @(Test-CiDisplayBeforeWindowStages -WorkflowText "-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`nSet-DisplayResolution -Width 1920 -Height 1080`n-Stage ExternalClose").Count -eq 2 -and
+        @(Test-CiDisplayBeforeWindowStages -WorkflowText "# Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 1
     )
     $problems = @(Test-CiDisplayBeforeWindowStages -WorkflowText ([System.IO.File]::ReadAllText((Join-Path $RepositoryRoot '.github/workflows/ci.yml'))))
     $detail = if (-not $selfTestOk) {
@@ -1467,6 +1519,55 @@ function Get-WpfAddTypeIssues {
         }
     }
 
+    # 检查通过受管缓存包装函数 Import-CountdownCachedCSharpType 间接编译/引用 WPF/WinForms。
+    foreach ($cmd in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.CommandAst] -and
+                $n.GetCommandName() -ieq 'Import-CountdownCachedCSharpType'
+            }, $true)) {
+        $elements = $cmd.CommandElements
+        $cachedCompileArgs = [System.Collections.Generic.List[System.Management.Automation.Language.Ast]]::new()
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            $el = $elements[$i]
+            if ($el -is [System.Management.Automation.Language.CommandParameterAst]) {
+                $pName = $el.ParameterName
+                $arg = if ($null -ne $el.Argument) {
+                    $el.Argument
+                } elseif ($i + 1 -lt $elements.Count -and $elements[$i + 1] -isnot [System.Management.Automation.Language.CommandParameterAst]) {
+                    $i++
+                    $elements[$i]
+                } else {
+                    $null
+                }
+                if ($pName -imatch '^(?:ReferencedAssemblies|Source|TypeDefinition)$' -and $null -ne $arg) {
+                    $cachedCompileArgs.Add($arg)
+                }
+            }
+            else {
+                $cachedCompileArgs.Add($el)
+            }
+        }
+        $combinedCachedText = @($cachedCompileArgs | ForEach-Object { & $resolveArgText $_ }) -join "`n"
+        if ($combinedCachedText -match $uiCodePattern) {
+            $issues.Add("第 $($cmd.Extent.StartLineNumber) 行禁止在 tools/ 中通过 Import-CountdownCachedCSharpType 动态编译或引用 WPF/WinForms（应并入 src/MinminCountdown.WindowVerification 编译期受管源码）")
+        }
+    }
+
+    # 检查通过 [System.Reflection.Assembly]::Load* / LoadWithPartialName 直接加载 WPF/WinForms 程序集。
+    foreach ($inv in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+                $n.Static -and
+                $n.Expression -is [System.Management.Automation.Language.TypeExpressionAst] -and
+                $n.Expression.TypeName.FullName -imatch '(?:^|\.)Assembly$' -and
+                $n.Member.Extent.Text -imatch '^Load(?:WithPartialName|From|File)?$|^UnsafeLoadFrom$'
+            }, $true)) {
+        $argText = @($inv.Arguments | ForEach-Object { & $resolveArgText $_ }) -join "`n"
+        if ($argText -match $uiAssemblyPattern) {
+            $issues.Add("第 $($inv.Extent.StartLineNumber) 行禁止在 tools/ 中通过 [Assembly]::$($inv.Member.Extent.Text) 加载 WPF/WinForms 程序集（应并入 src/MinminCountdown.WindowVerification 编译期受管源码）")
+        }
+    }
+
     @($issues)
 }
 
@@ -1513,7 +1614,14 @@ function Invoke-ToolingNoWpfAddTypeInToolsCheck {
         @{ Name = 'typedef-winforms-rejected'; Path = 'tools/Test-SyntheticWinForms.ps1'; Issues = 1; Source = "$addTypeCmd -TypeDefinition 'using $wf; public class Y {}'" },
         @{ Name = 'typedef-native-pinvoke-allowed'; Path = 'tools/Countdown.VisualBaselineDpi.psm1'; Issues = 0; Source = "$addTypeCmd -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Native {}'" },
         @{ Name = 'assembly-system-drawing-allowed'; Path = 'tools/Compare-CountdownVisualBaseline.ps1'; Issues = 0; Source = "$addTypeCmd -AssemblyName System.Drawing" },
-        @{ Name = 'comment-only-ignored'; Path = 'tools/Test-Clean.ps1'; Issues = 0; Source = "# $addTypeCmd -AssemblyName $pf" }
+        @{ Name = 'comment-only-ignored'; Path = 'tools/Test-Clean.ps1'; Issues = 0; Source = "# $addTypeCmd -AssemblyName $pf" },
+        @{ Name = 'cached-csharp-referenced-assemblies-wpf-rejected'; Path = 'tools/Test-SyntheticCached.ps1'; Issues = 1; Source = "Import-CountdownCachedCSharpType -TypeNames @('X') -CacheName 'x' -ReferencedAssemblies @('$pf') -Source 'public class X {}'" },
+        @{ Name = 'cached-csharp-source-wpf-rejected'; Path = 'tools/Test-SyntheticCachedSrc.ps1'; Issues = 1; Source = "Import-CountdownCachedCSharpType -TypeNames @('X') -CacheName 'x' -Source 'using $winNs; public class X {}'" },
+        @{ Name = 'cached-csharp-typedef-wpf-rejected'; Path = 'tools/Test-SyntheticCachedTd.ps1'; Issues = 1; Source = "Import-CountdownCachedCSharpType -TypeNames @('X') -CacheName 'x' -TypeDefinition 'using $wf; public class X {}'" },
+        @{ Name = 'cached-csharp-native-pinvoke-allowed'; Path = 'tools/Test-SyntheticCachedNative.ps1'; Issues = 0; Source = "Import-CountdownCachedCSharpType -TypeNames @('N') -CacheName 'n' -Source 'using System.Runtime.InteropServices; public static class N {}'" },
+        @{ Name = 'reflection-assembly-load-wpf-rejected'; Path = 'tools/Test-SyntheticLoad.ps1'; Issues = 1; Source = "[System.Reflection.Assembly]::Load('$pf')" },
+        @{ Name = 'reflection-assembly-loadwithpartialname-wpf-rejected'; Path = 'tools/Test-SyntheticPartial.ps1'; Issues = 1; Source = "[Reflection.Assembly]::LoadWithPartialName('$wb')" },
+        @{ Name = 'reflection-assembly-load-bytes-allowed'; Path = 'tools/Countdown.NativeHelpers.psm1'; Issues = 0; Source = '[System.Reflection.Assembly]::Load($cachedBytes)' }
     )
 
     $selfTestFailures = [System.Collections.Generic.List[string]]::new()

@@ -9,7 +9,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "06627698E27FB2C0EC0601A0259A4F54806C310F7830D126B97FC6AA2B8AD048",
+    "aggregateSha256": "7DC7A4A29475A490AF0F9F8E8A4CA48FDD64CCE58DE2F30E17D08AC449CE89B9",
     "files": [
       {
         "path": "assets/floating-plush/dusk-autumn.png",
@@ -81,7 +81,7 @@
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
-        "sha256": "4AE09EF92219FC7E14409C554A5FAA2564DFD2996EB6068A6553C93D1AA5CA72"
+        "sha256": "3D63A85FD65A65F6BA7DB16BEF75037EB3D1D1222C9EBF9B7F54F3C605711825"
       },
       {
         "path": "src/MinminCountdown/ColorEmojiRendering.cs",
@@ -231,7 +231,7 @@
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "8202A2AB12358D59897A8962CBFA0D6247F1246ED8720D0E7863E0A818885C9C",
+    "sha256": "81DEB3395AA779C1C6D22E4D4E002AD273E9C1BD25F4565643AEDA00D11F6025",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {

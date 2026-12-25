@@ -18,7 +18,7 @@ intent: 记录 US34–US41 为何把完整窗口验证闭包迁到独立 runner�
 - 36 个验证源文件、窗口内联场景、验证 options、日志与设置恢复、report JSON、资源释放和退出行为全部归 `src/MinminCountdown.WindowVerification`。默认模式仍精确产出 59 条独立事实，`--validate-only` 仍产出完整兼容报告；正常产品 EXE 明确拒绝验证参数。
 - 产品只对 `MinminCountdown.WindowVerification` 开放 internal，不增加公共 API。场景优先使用 WPF 路由事件、视觉树/UIA、真实对话框和既有窄 internal probe；新增 `FloatingDragProbe` 只承载原生拖拽计数快照和受保护的位置恢复，不暴露报告或场景状态。
 - `MainCountdownBlockRenderer` 是产品与 runner 共用的 internal 渲染实现，避免为像素比较维护第二份排版算法。v89 的 14 帧 PNG 与状态指纹同 v87 逐字节一致，证明这次共享没有视觉漂移。
-- GeometryPreflight 和 Tray harness 显式分离候选产品程序集与 runner 程序集，并证明 runner 的 `MainWindow` 类型来自候选 `$AppPath`，禁止误测 runner 的内嵌产品副本。
+- GeometryPreflight 显式分离候选产品程序集与 runner 程序集，先在默认加载上下文绑定候选 `$AppPath` 并证明 runner 的 `MainWindow` 类型来自候选 `$AppPath`；并入编译期的弹层与托盘子命令（`--popup-contract` / `--tray-menu`）则由薄 adapter 通过 `PEReader`/`MetadataReader` 无锁读取候选 `$AssemblyPath` 的编译期模块版本标识（MVID），经 `--expected-app-mvid` 传入 runner 与内嵌 `typeof(MainWindow).Assembly.ManifestModule.ModuleVersionId` 逐位核验，失配即失败闭锁，禁止把陈旧或不同编译的 runner 内嵌副本误归因给候选产品程序集。
 - runner 不进入办公室载荷，runner 哈希不混入产品 payload aggregate。视觉 manifest 记录真实生成 runner 的 executable 身份；换版、重拍、严格自检、源码/EXE/sourceBinding 门和既有像素阈值不变。
 
 ## 考虑过的方案
@@ -50,5 +50,5 @@ intent: 记录 US34–US41 为何把完整窗口验证闭包迁到独立 runner�
    - 为子批隔离进程新增 `IsolatedBatchProcess.cs`（Win32 Job Object `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + `#32770`/assert/WerFault 崩溃对话框看门狗），并将 `ValidationReportContract.Seal()` 内联契约自测迁出至无窗口 `MinminCountdown.Verification`（`VerificationSuite.ValidationReportContract.cs`、`VerificationSuite.IsolatedBatchProcess.cs`），使 `Seal()` 专注纯契约核验。
 4. **源码验证阶段瘦身、统一命令行解析与辅助去重收口（#420 / #423 / #429）**：
    - 保留办公室部署门五阶段名单不变，将 `SourceValidation` 瘦身为 `--source-smoke`（校验源码树产物 SHA-256、空设置双窗建关无异常与权威根 `settings.json` 逐字节不变，改用统一 `Resolve-CountdownBuildDotnet` 与系统临时目录并拆除多余源码弹层门闸），将完整 `--validate-only` 报告与 14 帧高缩放视觉基线唯一归口 `CSharp` 阶段，消除同轮双跑。
-   - 全部子命令模式收归统一 `ValidationHostOptions.cs`；解除运行期私有反射阻塞后，将独立窗口验证内 70 余份重复视觉树/自动化查找辅助与 4 份重复 `App.OnStartup` 解除反射收敛为单一 `VisualTreeLookup.cs` 与 `ApplicationValidation.InitializeValidationApp()`，全项目 144 个文件统一命名空间 `MinminCountdown.WindowVerification`，将 7,844 行 `WindowValidationScenarios.cs` 拆分为 6 个聚焦文件，由 `validation:helper-deduplication` 锁定辅助定义上限为 1，同时继续守住 `validation:control-name-lookups`（`ValidationReport=334` / `ValidationExercises=204`）只减不增。
+   - 全部子命令模式收归统一 `ValidationHostOptions.cs`；解除运行期私有反射阻塞后，将独立窗口验证内 70 余份重复视觉树/自动化查找辅助与 4 份重复 `App.OnStartup` 解除反射收敛为单一 `VisualTreeLookup.cs` 与 `ApplicationValidation.InitializeValidationApp()`，全项目 145 个 `.cs` 文件（其中 144 个声明统一命名空间 `MinminCountdown.WindowVerification;` + `GlobalUsings.cs`）完成规范收敛，将 7,844 行 `WindowValidationScenarios.cs` 拆分为 6 个聚焦文件，由 `validation:helper-deduplication` 锁定辅助定义上限为 1，同时继续守住 `validation:control-name-lookups`（`ValidationReport=334` / `ValidationExercises=204`）只减不增。
    - 阶段 B 全量合流后于 2026-12-25 在 144 DPI 隔离桌面完成唯一一次官方视觉基线换版 `2026-12-25-v110`（14/14 帧 PNG 与 `v109` 逐字节一致），全量五阶段 `-Closeout`、编译期 `ValidationHarness` 与 `Tooling` 零延后全绿收口。

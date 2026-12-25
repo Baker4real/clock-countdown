@@ -212,10 +212,7 @@ public sealed class ReminderDeliveryCoordinator : IDisposable
         if (_surface is { } surface)
         {
             DetachSurface(surface);
-            if (surface.IsVisible)
-            {
-                surface.ForceClose();
-            }
+            TryForceCloseSurface(surface);
         }
     }
 
@@ -254,6 +251,7 @@ public sealed class ReminderDeliveryCoordinator : IDisposable
             if (_active.Count == 0 && !surface.IsVisible)
             {
                 DetachSurface(surface);
+                TryForceCloseSurface(surface);
             }
 
             throw;
@@ -352,9 +350,22 @@ public sealed class ReminderDeliveryCoordinator : IDisposable
                 // 条目回滚自身抛异常时也必须清理协调器状态，否则会缓存半建表面。
                 _active.Clear();
                 DetachSurface(surface);
+                TryForceCloseSurface(surface);
             }
 
             throw;
+        }
+    }
+
+    private static void TryForceCloseSurface(IReminderCenterSurface surface)
+    {
+        try
+        {
+            surface.ForceClose();
+        }
+        catch
+        {
+            // 未展示或故障表面的收尾关闭不得掩盖原始异常，也不得在 Dispose 期间抛出。
         }
     }
 

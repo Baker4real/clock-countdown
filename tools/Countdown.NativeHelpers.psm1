@@ -1219,7 +1219,11 @@ public static class CountdownIsolatedProcessRunner
             }
             if (!string.IsNullOrWhiteSpace(identityPath))
             {
-                var started = Process.GetProcessById(info.ProcessId).StartTime.ToUniversalTime();
+                DateTime started;
+                using (var startedProc = Process.GetProcessById(info.ProcessId))
+                {
+                    started = startedProc.StartTime.ToUniversalTime();
+                }
                 var identityJson = "{\"ProcessId\":" + info.ProcessId + ",\"StartedAtUtc\":\"" + started.ToString("o") + "\"}";
                 var identityTempPath = identityPath + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(identityTempPath, identityJson, new UTF8Encoding(false));

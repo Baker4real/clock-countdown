@@ -4,7 +4,7 @@
 param(
     [switch] $ReleaseContractOnly,
     [switch] $ValidationOnly,
-    [ValidateSet('', 'Validation', 'InstallerValidation', 'DeployEntry', 'RealInstallCheck', 'DeployAndValidation', 'RealInstallCheckAndValidation', 'RealInstallCheckAndDeployEntry', 'CoreAuxAndRealExe', 'InstallerRealExe', 'InstallStatusAndValidation', 'InstallerFakePorts')]
+    [ValidateSet('', 'Validation', 'InstallerValidation', 'DeployEntry', 'RealInstallCheck', 'RealInstallCheckAndDeployEntry', 'CoreAuxAndRealExe')]
     [string] $Segment = ''
 )
 
@@ -153,19 +153,6 @@ function Test-CountdownTestLockFree {
 Write-TestSegmentTiming -Name 'Setup'
 if (-not [string]::IsNullOrWhiteSpace($Segment)) {
     switch ($Segment) {
-        'DeployAndValidation' {
-            # DeployEntry 先于 Validation 执行：把 Validation 的两次 dotnet publish 错开 SourceValidation 起步 0-24s 弹层窗口。
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.DeployEntry.ps1')
-            Write-TestSegmentTiming -Name 'DeployEntry'
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Validation.ps1')
-            Write-TestSegmentTiming -Name 'Validation'
-        }
-        'RealInstallCheckAndValidation' {
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.RealInstallCheck.ps1')
-            Write-TestSegmentTiming -Name 'RealInstallCheck'
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Validation.ps1')
-            Write-TestSegmentTiming -Name 'Validation'
-        }
         'DeployEntry' {
             $prevSegConcurrency = $env:COUNTDOWN_CORE_CONCURRENCY
             try {
@@ -218,24 +205,6 @@ if (-not [string]::IsNullOrWhiteSpace($Segment)) {
             try { . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Installer.ps1') }
             finally { $script:InstallerSegmentMode = 'All' }
             Write-TestSegmentTiming -Name 'InstallerRealExe'
-        }
-        'InstallerRealExe' {
-            $script:InstallerSegmentMode = 'RealExeOnly'
-            try { . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Installer.ps1') }
-            finally { $script:InstallerSegmentMode = 'All' }
-            Write-TestSegmentTiming -Name 'InstallerRealExe'
-        }
-        'InstallStatusAndValidation' {
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.InstallStatus.ps1')
-            Write-TestSegmentTiming -Name 'InstallStatus'
-            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.InstallerValidation.ps1')
-            Write-TestSegmentTiming -Name 'InstallerValidation'
-        }
-        'InstallerFakePorts' {
-            $script:InstallerSegmentMode = 'FakePortsOnly'
-            try { . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Installer.ps1') }
-            finally { $script:InstallerSegmentMode = 'All' }
-            Write-TestSegmentTiming -Name 'InstallerFakePorts'
         }
         default {
             . (Join-Path $PSScriptRoot "Countdown.Core.Tests.$Segment.ps1")

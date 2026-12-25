@@ -3,7 +3,6 @@
 [CmdletBinding()]
 param(
     [string] $AssemblyPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'app/MinminCountdown.dll'),
-    [string] $ValidationAssemblyPath,
     [string] $RunnerPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'window-verification/MinminCountdown.WindowVerification.exe'),
     [string] $EvidenceDirectory,
     [switch] $Json
@@ -34,6 +33,33 @@ if (-not (Test-Path -LiteralPath $RunnerPath -PathType Leaf)) {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $resolvedAssembly = (Resolve-Path -LiteralPath $AssemblyPath).Path
 $resolvedRunner = (Resolve-Path -LiteralPath $RunnerPath).Path
+
+function Get-CandidateProductAssemblyMvid {
+    param([Parameter(Mandatory)] [string] $Path)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        $peReader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            if (-not $peReader.HasMetadata) {
+                throw "候选程序集不含 .NET 元数据：$Path"
+            }
+            $metadataReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
+            $assemblyName = $metadataReader.GetString($metadataReader.GetAssemblyDefinition().Name)
+            if ($assemblyName -cne 'MinminCountdown') {
+                throw "候选程序集不是产品程序集 MinminCountdown（实际='$assemblyName'）：$Path"
+            }
+            return $metadataReader.GetGuid($metadataReader.GetModuleDefinition().Mvid).ToString('D')
+        }
+        finally {
+            $peReader.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+$expectedAppMvid = Get-CandidateProductAssemblyMvid -Path $resolvedAssembly
 if ([string]::IsNullOrWhiteSpace($EvidenceDirectory)) {
     $captureName = 'tray-menu-{0}-{1}' -f [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'), [Guid]::NewGuid().ToString('N')
     $EvidenceDirectory = Join-Path $repoRoot "logs/ui-captures/$captureName"
@@ -51,6 +77,7 @@ function Invoke-TrayMenuRunner {
     param(
         [Parameter(Mandatory)] [string] $ExecutablePath,
         [Parameter(Mandatory)] [string] $TargetEvidenceDirectory,
+        [Parameter(Mandatory)] [string] $ExpectedAppMvid,
         [int] $TimeoutMilliseconds = 60000
     )
 
@@ -62,7 +89,7 @@ function Invoke-TrayMenuRunner {
     $startInfo.RedirectStandardError = $true
     $startInfo.StandardOutputEncoding = $utf8
     $startInfo.StandardErrorEncoding = $utf8
-    foreach ($argument in @('--tray-menu', '--evidence-directory', $TargetEvidenceDirectory)) {
+    foreach ($argument in @('--tray-menu', '--evidence-directory', $TargetEvidenceDirectory, '--expected-app-mvid', $ExpectedAppMvid)) {
         $startInfo.ArgumentList.Add($argument)
     }
 
@@ -92,11 +119,15 @@ function Invoke-TrayMenuRunner {
     }
 }
 
-$runnerResult = Invoke-TrayMenuRunner -ExecutablePath $resolvedRunner -TargetEvidenceDirectory $EvidenceDirectory
+$runnerResult = Invoke-TrayMenuRunner -ExecutablePath $resolvedRunner -TargetEvidenceDirectory $EvidenceDirectory -ExpectedAppMvid $expectedAppMvid
 if ([string]::IsNullOrWhiteSpace($runnerResult.Stdout)) {
     throw "托盘菜单验证子命令未输出 JSON 报告（exit=$($runnerResult.ExitCode)）：$($runnerResult.Stderr.Trim())"
 }
 $measured = $runnerResult.Stdout | ConvertFrom-Json -Depth 12 -ErrorAction Stop
+if ([string]::IsNullOrWhiteSpace([string]$measured.ProductAssemblyMvid) -or
+    -not [string]::Equals([string]$measured.ProductAssemblyMvid, $expectedAppMvid, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "托盘菜单验证子命令报告的产品程序集 MVID 与候选程序集不一致（expected=$expectedAppMvid, actual=$($measured.ProductAssemblyMvid)）。"
+}
 
 $reportPath = Join-Path $EvidenceDirectory 'tray-menu-report.json'
 $report = [pscustomobject]@{
@@ -105,8 +136,10 @@ $report = [pscustomobject]@{
     ApartmentState = [string] [Threading.Thread]::CurrentThread.ApartmentState
     AssemblyPath = $resolvedAssembly
     AssemblySHA256 = (Get-FileHash -LiteralPath $resolvedAssembly -Algorithm SHA256).Hash
+    AssemblyMvid = $expectedAppMvid
     RunnerPath = $resolvedRunner
     RunnerSHA256 = (Get-FileHash -LiteralPath $resolvedRunner -Algorithm SHA256).Hash
+    RunnerProductAssemblyMvid = $measured.ProductAssemblyMvid
     SourceSHA256 = (Get-FileHash -LiteralPath (Join-Path $repoRoot 'src/MinminCountdown/TrayIconHost.cs') -Algorithm SHA256).Hash
     EvidenceDirectory = $EvidenceDirectory
     ReportPath = $reportPath

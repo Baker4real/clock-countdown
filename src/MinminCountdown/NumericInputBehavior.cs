@@ -388,8 +388,8 @@ internal sealed class NumericInputController<TValue>(
     }
 }
 
-// #330：在既有暖粉 TextBox 上提供可复用的整数步进、只允许整数交互输入与可空数值同步行为。
-// 保留单层暖金焦点、1/2 DIP 错误边框、对比度基线与系统对比度语义，供后续 #331 复用到其他数值字段。
+// #330：在共享输入 TextBox 上提供可复用的整数步进、只允许整数交互输入与可空数值同步行为。
+// 保留单层焦点边界、1/2 DIP 错误边框、对比度基线与系统对比度语义，供后续 #331 复用到其他数值字段。
 internal static class NumericInputBehavior
 {
     public static readonly DependencyProperty IsEnabledProperty =
@@ -537,7 +537,7 @@ internal static class NumericInputBehavior
     }
 }
 
-// #331：在既有暖粉 TextBox 上提供可复用的本地小数步进（含千位分隔与指定小数位格式化）、
+// #331：在共享输入 TextBox 上提供可复用的本地小数步进（含千位分隔与指定小数位格式化）、
 // 交互输入过滤、失焦规范化显示与可空 decimal 同步行为（如主窗口显示设置月薪）。
 internal static class DecimalNumericInputBehavior
 {

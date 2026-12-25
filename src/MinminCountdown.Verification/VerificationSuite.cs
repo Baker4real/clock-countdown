@@ -120,6 +120,7 @@ internal static partial class VerificationSuite
         Run(results, "reminder-delivery-dismiss-all-single-transaction-retry-isolates-new-arrivals", VerifyReminderDeliveryDismissAllSingleTransactionRetry);
         Run(results, "reminder-delivery-countdown-target-change-invalidates-unacknowledged-relative-occurrences", VerifyReminderDeliveryCountdownTargetChangeInvalidation);
         Run(results, "reminder-delivery-note-completion-clears-active-snoozes-and-handles-races", VerifyReminderDeliveryNoteCompletionClearsSnoozesAndHandlesRaces);
+        Run(results, "reminder-delivery-unshown-and-failed-surfaces-always-force-close-on-cleanup", VerifyReminderDeliveryUnshownSurfaceForceCloseCleanup);
         Run(results, "validation-report-contract-facts-and-projection-lifecycle", VerifyValidationReportContractFactsAndProjectionLifecycle);
         Run(results, "validation-report-contract-manifest-modes-and-diagnostics", VerifyValidationReportContractManifestModesAndDiagnostics);
         Run(results, "validation-report-contract-reference-baseline-deferral", VerifyValidationReportContractReferenceBaselineDeferral);

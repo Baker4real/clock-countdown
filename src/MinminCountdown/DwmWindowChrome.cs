@@ -80,14 +80,34 @@ internal static class DwmWindowChrome
         var result = ApplyFrame(window, MainWindowEvents, logger, resolvedHost);
         if (result == DwmWindowChromeResult.Applied)
         {
-            // #360：管理窗只补原生暖粉边框请求；失败保留既有 DWM 圆角/投影，不打开整窗透明。
-            TryApplyBorderColor(
-                window,
-                "PeachLineColor",
-                "PeachLineBrush",
-                MainWindowEvents,
-                logger,
-                resolvedHost);
+            // #360/#425：管理窗请求原生 1 DIP 边框并随系统对比度切换实时同步；
+            // 仅边框失败时保留既有 DWM 圆角/投影，不打开整窗透明。
+            var closed = false;
+            void SyncMainBorderColor()
+            {
+                if (closed)
+                {
+                    return;
+                }
+
+                TryApplyBorderColor(
+                    window,
+                    "PeachLineColor",
+                    "PeachLineBrush",
+                    MainWindowEvents,
+                    logger,
+                    resolvedHost);
+            }
+
+            void OnMainPaletteChanged(object? sender, EventArgs args) => SyncMainBorderColor();
+
+            SyncMainBorderColor();
+            ApplicationTheme.PaletteChanged += OnMainPaletteChanged;
+            window.Closed += (_, _) =>
+            {
+                closed = true;
+                ApplicationTheme.PaletteChanged -= OnMainPaletteChanged;
+            };
         }
 
         return result;

@@ -30,7 +30,7 @@ internal static class SecondaryWindowDwmChromeScenario
         "系统不支持 DWM 圆角、投影或边框色时（较旧 Windows、DWM 返回失败或抛出异常），提醒中心与规则编辑器均照常显示并可操作，保持非分层不透明与直角回退，由内容边界承担 1 DIP 暖边，并写出与管理窗口同类的回退诊断事件（#324）";
     internal const string MainWindowDwmBorderFactName = "MainWindowDwmWarmBorderRequestAndFallback";
     internal const string MainWindowDwmBorderFactMeaning =
-        "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 暖粉边；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360）";
+        "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 边框，并在系统对比度与自定义调色板切换时实时同步、关闭后退订不泄漏；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360/#425）";
 
     internal static IReadOnlyList<FactDescriptor> Facts { get; } =
     [
@@ -136,7 +136,6 @@ internal static class SecondaryWindowDwmChromeScenario
                 $"MinminCountdown-main-dwm-360-{Guid.NewGuid():N}.settings.json");
             var logPath = settingsPath + ".diagnostic.jsonl";
             MainWindow? main = null;
-            HolidayCalendar? calendar = null;
             try
             {
                 using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
@@ -144,7 +143,6 @@ internal static class SecondaryWindowDwmChromeScenario
                 var workspace = DesktopWorkspace.Load(
                     settingsPath,
                     new SettingsStore(clock: new FixedClock(FixtureUtc)));
-                calendar = new HolidayCalendar(AppContext.BaseDirectory);
                 main = new MainWindow(
                     workspace,
                     new DiagnosticLogger(logPath),
@@ -168,10 +166,68 @@ internal static class SecondaryWindowDwmChromeScenario
                     failures.Add($"管理窗{label} DWMWA_BORDER_COLOR 调用次数错误：actual={borderCalls.Length}, expected={expectBorderCall}。");
                 if (expectBorderCall && borderCalls.Length == 1)
                 {
-                    var expectedColor = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
+                    var expectedDayColor = DwmWindowChrome.ToColorRef(ApplicationTheme.DayColorFor("PeachLineBrush"));
                     var handle = new WindowInteropHelper(main).Handle;
-                    if (borderCalls[0].Value != expectedColor || borderCalls[0].Handle != handle)
-                        failures.Add($"管理窗{label} 暖边 COLORREF 或 HWND 不符：value=0x{borderCalls[0].Value:X6}, expected=0x{expectedColor:X6}。");
+                    if (borderCalls[0].Value != expectedDayColor || borderCalls[0].Handle != handle)
+                        failures.Add($"管理窗{label} 边框 COLORREF 或 HWND 不符：value=0x{borderCalls[0].Value:X6}, expected=0x{expectedDayColor:X6}。");
+
+                    if (!expectBorderFallbackLog)
+                    {
+                        var classicBlackText = Color.FromRgb(0xFF, 0xFF, 0xFF);
+                        var customWindowText = Color.FromRgb(0x00, 0xFF, 0x80);
+                        using (var contrastScope = ApplicationTheme.OverrideHighContrastForValidation(true))
+                        {
+                            // 经典高对比黑（Window == Control == #000000）
+                            contrastScope.ChangeColors(new ApplicationTheme.SystemContrastPalette(
+                                Window: Color.FromRgb(0x00, 0x00, 0x00),
+                                WindowText: classicBlackText,
+                                Control: Color.FromRgb(0x00, 0x00, 0x00),
+                                ControlText: classicBlackText,
+                                Highlight: Color.FromRgb(0x1A, 0xEB, 0xFF),
+                                HighlightText: Color.FromRgb(0x00, 0x00, 0x00),
+                                GrayText: Color.FromRgb(0x3F, 0xF2, 0x3F)));
+                            Settle(main);
+                            AssertLastBorderColor(
+                                host,
+                                $"管理窗{label}（经典高对比黑）",
+                                DwmWindowChrome.ToColorRef(classicBlackText),
+                                failures);
+
+                            // 自定义高对比调色板（Window != Control 且 WindowText != ControlText）
+                            contrastScope.ChangeColors(new ApplicationTheme.SystemContrastPalette(
+                                Window: Color.FromRgb(0x08, 0x10, 0x18),
+                                WindowText: customWindowText,
+                                Control: Color.FromRgb(0x22, 0x30, 0x44),
+                                ControlText: Color.FromRgb(0xFF, 0xF4, 0x7A),
+                                Highlight: Color.FromRgb(0x1A, 0xEB, 0xFF),
+                                HighlightText: Color.FromRgb(0x00, 0x00, 0x00),
+                                GrayText: Color.FromRgb(0x7C, 0xE8, 0x9B)));
+                            Settle(main);
+                            AssertLastBorderColor(
+                                host,
+                                $"管理窗{label}（自定义 Window!=Control 高对比）",
+                                DwmWindowChrome.ToColorRef(customWindowText),
+                                failures);
+                        }
+
+                        Settle(main);
+                        AssertLastBorderColor(host, $"管理窗{label}（恢复暮色海岸日间）", expectedDayColor, failures);
+
+                        var callsBeforeClose = host.Calls.Count;
+                        CloseWindow(main);
+                        main = null;
+
+                        using (ApplicationTheme.OverrideHighContrastForValidation(true))
+                        {
+                            WindowValidationInput.Pump(Application.Current.Dispatcher);
+                        }
+                        WindowValidationInput.Pump(Application.Current.Dispatcher);
+
+                        if (host.Calls.Count != callsBeforeClose)
+                        {
+                            failures.Add($"管理窗{label} 关闭后仍收到 {host.Calls.Count - callsBeforeClose} 次 DWM 边框色更新（未注销 PaletteChanged）");
+                        }
+                    }
                 }
                 var entries = ReadDiagnosticEntries(logPath);
                 var hasBorderFallback = entries.Any(entry =>
@@ -186,7 +242,6 @@ internal static class SecondaryWindowDwmChromeScenario
             finally
             {
                 if (main is not null) CloseWindow(main);
-                calendar?.Dispose();
                 DeleteSettingsFiles(settingsPath);
                 DeleteFileIfPresent(logPath);
             }

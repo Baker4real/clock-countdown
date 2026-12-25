@@ -155,9 +155,10 @@ internal static class MotionValidationContractHarness
     [
         "MotionHoverDuration", "MotionPressDuration", "MotionPopupEnterDuration",
         "MotionPopupExitDuration", "MotionIndicatorDuration", "MotionRevealExpandDuration",
-        "MotionRevealCollapseDuration", "MotionWorkspaceEnterDuration", "MotionCheckTickDuration"
+        "MotionRevealCollapseDuration", "MotionWorkspaceEnterDuration", "MotionCheckTickDuration",
+        "MotionNoteCompletionExitDuration", "MotionStatusSuccessFadeDuration"
     ];
-    private static readonly double[] EnabledMilliseconds = [120, 100, 140, 90, 160, 180, 130, 110, 100];
+    private static readonly double[] EnabledMilliseconds = [120, 100, 140, 90, 160, 180, 130, 110, 100, 160, 200];
     // Quartic ease-out stays inside the 10%-90% sample band for
     // 0.9^(1/4) - 0.1^(1/4) of a transition: about 37 ms of the shortest 90 ms
     // token. One- or two-tick frame gaps cannot skip that band; a longer stall can.
@@ -963,6 +964,17 @@ internal static class MotionValidationContractHarness
                 result.Failures.Add("偏好恢复失败：" + error.Message);
             }
 
+            var durationsRestoredByApply = false;
+            try
+            {
+                _theme.Apply();
+                durationsRestoredByApply = DurationKeys.All(key => Equals(_application.Resources[key], saved[key]));
+            }
+            catch (Exception error)
+            {
+                result.Failures.Add("主题动效恢复失败：" + error.Message);
+            }
+
             foreach (var item in saved)
             {
                 _application.Resources[item.Key] = item.Value;
@@ -972,7 +984,9 @@ internal static class MotionValidationContractHarness
             result.PreferenceRestored =
                 !ApplicationTheme.HasAnimationPreferenceOverrideForValidation &&
                 ApplicationTheme.ClientAreaAnimationEnabled == SystemParameters.ClientAreaAnimation;
-            result.ResourcesRestored = saved.All(item => Equals(_application.Resources[item.Key], item.Value));
+            result.ResourcesRestored =
+                durationsRestoredByApply &&
+                saved.All(item => Equals(_application.Resources[item.Key], item.Value));
             if (!result.SystemPreferenceUnchanged || !result.PreferenceRestored || !result.ResourcesRestored)
             {
                 result.Failures.Add("系统偏好、输入偏好或 token 资源没有恢复。");

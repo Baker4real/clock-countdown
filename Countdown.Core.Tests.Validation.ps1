@@ -13,6 +13,35 @@ try {
     Assert-Equal 'Assert-CountdownApplicationValidationReport,Complete-CountdownReferenceBaselineDeferral,Enable-CountdownReferenceBaselineDeferral,Get-CountdownVisualBaseline' `
         ($exportedValidationCommands -join ',') 'Countdown.Validation exports only the four live validation helpers'
 
+    # Get-CountdownVisualBaseline 功能断言：真实仓库解析、合成源码解析、缺文件与缺版本常量失败路径。
+    $liveVisualBaseline = Get-CountdownVisualBaseline -RepositoryRoot $PSScriptRoot
+    Assert-Equal $true ($liveVisualBaseline.Version -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}-v[0-9]+$') 'Get-CountdownVisualBaseline parses live baseline version format'
+    Assert-Equal "assets/ui-references/main-window/864x1000/$($liveVisualBaseline.Version)" $liveVisualBaseline.Main.RelativeDirectory 'Get-CountdownVisualBaseline derives live main baseline relative directory'
+    Assert-Equal "assets/ui-references/floating-window/520x390/$($liveVisualBaseline.Version)" $liveVisualBaseline.Floating.RelativeDirectory 'Get-CountdownVisualBaseline derives live floating baseline relative directory'
+    Assert-Equal $true (Test-Path -LiteralPath $liveVisualBaseline.Main.ManifestPath -PathType Leaf) 'Get-CountdownVisualBaseline points to existing live main manifest'
+    Assert-Equal $true (Test-Path -LiteralPath $liveVisualBaseline.Floating.ManifestPath -PathType Leaf) 'Get-CountdownVisualBaseline points to existing live floating manifest'
+
+    $synthBaselineRepo = Join-Path $validationTestRoot 'synth-visual-baseline'
+    $synthSourceDir = Join-Path $synthBaselineRepo 'src\MinminCountdown.WindowVerification'
+    [void] [System.IO.Directory]::CreateDirectory($synthSourceDir)
+    $synthSourcePath = Join-Path $synthSourceDir 'VisualReferenceBaseline.cs'
+    [System.IO.File]::WriteAllText($synthSourcePath, 'internal static class VisualReferenceBaseline { public const string Version = "2099-01-02-v42"; }', $utf8NoBom)
+    $synthBaseline = Get-CountdownVisualBaseline -RepositoryRoot $synthBaselineRepo
+    Assert-Equal '2099-01-02-v42' $synthBaseline.Version 'Get-CountdownVisualBaseline parses synthetic Version constant'
+    Assert-Equal 'assets/ui-references/main-window/864x1000/2099-01-02-v42' $synthBaseline.Main.RelativeDirectory 'Get-CountdownVisualBaseline builds synthetic main relative directory'
+    Assert-Equal (Join-Path $synthBaselineRepo 'assets\ui-references\floating-window\520x390\2099-01-02-v42\manifest.json') $synthBaseline.Floating.ManifestPath 'Get-CountdownVisualBaseline builds synthetic floating manifest path'
+
+    $missingBaselineRepo = Join-Path $validationTestRoot 'missing-visual-baseline'
+    [void] [System.IO.Directory]::CreateDirectory($missingBaselineRepo)
+    $missingBaselineThrew = $false
+    try { Get-CountdownVisualBaseline -RepositoryRoot $missingBaselineRepo | Out-Null } catch { $missingBaselineThrew = $true }
+    Assert-Equal $true $missingBaselineThrew 'Get-CountdownVisualBaseline fails when VisualReferenceBaseline.cs is missing'
+
+    [System.IO.File]::WriteAllText($synthSourcePath, 'internal static class VisualReferenceBaseline { public const string Version = "invalid-version"; }', $utf8NoBom)
+    $invalidBaselineError = $null
+    try { Get-CountdownVisualBaseline -RepositoryRoot $synthBaselineRepo | Out-Null } catch { $invalidBaselineError = $_.Exception.Message }
+    Assert-Equal $true ($null -ne $invalidBaselineError -and $invalidBaselineError.Contains('找不到视觉基线版本常量')) 'Get-CountdownVisualBaseline rejects invalid Version constant format'
+
     $validationApplicationReport = [ordered]@{
         Valid = $true
         ValidationReportContractBehavior = $true

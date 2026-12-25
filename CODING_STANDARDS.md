@@ -25,7 +25,7 @@ WPF 把 `FocusVisualStyle` 装饰层画在实际拿到键盘焦点的元素上�
 - 验证代码里关于焦点的断言（焦点可见、单层描边、焦点样式）读实际获焦的元素：Tab 进入后取 `Keyboard.FocusedElement`，或对复合控件读具体的模板部件。
 - 评审时对 diff 里新增或改动的每条焦点断言，确认被检查的元素就是焦点会落到的那个；对不上就记为缺陷。
 
-反例：`ValidationReport.KeyboardAndDialogs.cs` 的 Tab 路径焦点可见判定原先读日期框自身的 `FocusVisualStyle`，日期框挂着装饰层样式就通过了；装饰层实际画在 `PART_Button` 上，双层描边因此没被拦下。`8b18cb0f` 把这条判定改为读 `PART_TextBox` 的边框，`WindowValidationScenarios.cs` 的单层描边检查也加上了两个日期框的 `PART_Button`。
+反例：`ValidationReport.KeyboardAndDialogs.cs` 的 Tab 路径焦点可见判定原先读日期框自身的 `FocusVisualStyle`，日期框挂着装饰层样式就通过了；装饰层实际画在 `PART_Button` 上，双层描边因此没被拦下。`8b18cb0f` 把这条判定改为读 `PART_TextBox` 的边框，`WindowValidationScenarios.MainWindow.cs` 与 `WindowValidationScenarios.MainWindow.Interactions.cs` 的单层描边检查也加上了两个日期框的 `PART_Button`。
 
 ## 键盘焦点约定写在样式上，新窗口要进焦点核对
 
@@ -41,7 +41,7 @@ WPF 把 `FocusVisualStyle` 装饰层画在实际拿到键盘焦点的元素上�
 同一个窗口的验证探针按顺序跑，共用一份窗口状态：工作区、展开态、筛选、键盘焦点、打开的弹层和滚动偏移。探针改了状态却不复原，后面的探针就从错的起点开始，失败报在别的探针里，离原因很远。`ScrollViewer` 的偏移最容易漏：内容收起时显示的偏移归零，请求偏移却还记着，内容再展开就回到旧位置（WPF 的 `ScrollContentPresenter.CoerceOffsets` 只重算 `_computedOffset`）。
 
 - diff 新增或改动探针时，逐项核对它改过的状态都在 `finally` 里复原；滚动过的 `ScrollViewer`（包括 Tab 走过、`BringIntoView` 带动的）先滚回原位，再收起内容。
-- 探针内同时覆写多个进程级验证作用域（如 `OverrideSystemContrastForValidation` 与 `OverrideAnimationPreferenceForValidation`）时，严格使用嵌套 `using` 按后进先出（LIFO）顺序释放，禁止交错手工 `Dispose()` 破坏前序主题或动画状态快照。
+- 探针内同时覆写多个进程级验证作用域（如 `OverrideHighContrastForValidation` 与 `OverrideAnimationPreferenceForValidation`）时，严格使用嵌套 `using` 按后进先出（LIFO）顺序释放，禁止交错手工 `Dispose()` 破坏前序主题或动画状态快照。
 - `OverrideAnimationPreferenceForValidation(true)` 仅覆写 `ApplicationTheme.ClientAreaAnimationEnabled` 标志，不会自动改写 `Application.Resources` 中已落盘的 `Motion*Duration`（Windows Server 与 GitHub Actions `windows-latest` 默认 `SystemParameters.ClientAreaAnimation == false`，前序 `theme.Apply()` 会把各时长 token 写成 `00:00:00`）；进入该作用域并测试读取 `Motion*Duration` 的动效前须调用 `theme.Apply()`，退出作用域后在 `finally` 再次 `theme.Apply()` 还原宿主实况。
 - 非空 `ReminderCenterWindow` 的 `OnClosing` 会拦截普通 `Close()`，验证夹具的 `finally` 收尾统一调用 `ForceClose()`（由 Tooling 的 `validation:reminder-center-finally-force-close` 静态守住），必要时一并核对窗口 `IsLoaded == false` 与 `ApplicationTheme.PaletteChanged` 订阅基线零增长。
 - 探针内打开的 `Popup`（如 `PreferencesPopup`、`FilterPopup`）必须在返回前或 `finally` 中对称关闭，避免在前景锁环境下滞留并拉高 `PaletteChanged` 订阅基线；向 `Popup` 注入原生鼠标悬停前，须先对 `Popup` 自身内容根（独立 `HwndSource`）与目标控件执行 `UpdateLayout()`，仅刷新宿主 `Window` 不能保证弹层坐标就绪（反例：#403 `MainTagLifecycleAndPickerScenario.WithPopupPointerHover` 与 #404 `ThemeLayeredControlSurfaceScenario.VerifyHighContrastAndRestore`）。
@@ -58,11 +58,11 @@ Windows 高对比度主题下，`SystemColorRole.Window` 与 `SystemColorRole.Co
 
 反例：#370 提醒中心第二行幽灵延伸按钮（「完成便签 / 打开来源」）前景绑定 `InlineActionEditBrush`（`WindowText`），悬停与键盘聚焦背景复用 `OverlayHoverBrush`（`Control`）。经典高对比黑下 `Window` 与 `Control` 同为纯黑，常规高对比探针与读底层 `Surface` 的断言均未报警；改用 `Window != Control` 调色板并检查顶层 `FocusCapsule` 后暴露表面分裂，`87f8e64` 为幽灵模板补充 `contrastHoverBackgroundKey: "SecondaryCapsuleHoverBrush"`（`Window`）才闭合。
 
-## 进程级静态事件订阅在完成、中断与卸载时配对注销
+## 进程级静态事件与 LayoutUpdated 订阅在完成、中断与卸载时配对注销
 
-挂载在控件、控制器或验证夹具上的进程级静态事件（如 `ApplicationTheme.PaletteChanged`、`SystemEvents.*`、`CompositionTarget.Rendering`）会把订阅者钉成静态强引用根；控件离开可视化树、窗口关闭或动画中断后，订阅者与整棵子树都无法回收，且后续触发还会回调到已失效元素。
+挂载在控件、控制器或验证夹具上的进程级静态事件（如 `ApplicationTheme.PaletteChanged`、`SystemEvents.*`、`CompositionTarget.Rendering`）以及视觉树 `LayoutUpdated` 会把订阅者钉成强引用根或高频回调源；控件离开可视化树、窗口关闭或动画中断后，订阅者与整棵子树都无法回收，且后续触发还会回调到已失效元素。产品源码中的静态事件与按目标接收方区分的 `LayoutUpdated` 配对退订同时由 Tooling 的 `csharp:paired-event-unsubscriptions` 静态守卫检查。
 
-- diff 新增进程级静态事件订阅时，核对是否在所有终结路径（正常完成、取消/中断、控件 `Unloaded` 或窗口 `Closed`）配对注销，或改用不持强引用的弱订阅；只注销其中一条路径的记为缺陷。
+- diff 新增进程级静态事件或 `LayoutUpdated` 订阅时，核对是否在所有终结路径（正常完成、取消/中断、控件 `Unloaded` 或窗口 `Closed`）对同一目标接收方配对注销，或改用不持强引用的弱订阅；只注销其中一条路径或错配目标接收方的记为缺陷。
 - 复用同一控制器对象重复附着时，确认不会叠加重复订阅，重附着前先清理旧订阅或幂等去重。
 
 反例：#306 `ScrollBarMotionController` 在附着滚动条时订阅 `ApplicationTheme.PaletteChanged`，只依赖控件存活期刷新画刷，未在 `Unloaded` 卸载路径配对注销；控件移除后仍被主题静态事件强引用。`1f89a0e` 补齐 `Unloaded` 注销与重新加载重订阅后消除泄漏。
@@ -88,7 +88,7 @@ WPF 在 `ScrollViewer` 的 `PART_ScrollContentPresenter`（或其父容器）上
 ## 面板子项原位重锚定保持幂等，装饰图退出读屏树
 
 - diff 在 `Panel.Children` 中重排已有子项相对锚点的位置时，禁止先取 `IndexOf(anchor)` 再 `Remove(child)` 后直接用旧索引 `Insert`：当 `child` 原先位于 `anchor` 之前时，移除会使 `anchor` 索引前移 1 位，导致同一调用每次刷新奇偶互换视觉树与键盘 Tab 顺序。须先移除再重新计算 `IndexOf(anchor)`（如幂等辅助 `MoveChildBefore`），已紧邻锚点前则直接跳过（反例：#410 首轮基线暴露 `MainWindow.xaml.cs` 的 `MoveChild` 致 `CrossInterfaceKeyboardOrder` 奇偶翻转，由 `24299e4` 修复）。
-- 纯装饰性角色插画或空态贴图禁止直接用普通 `<Image>` 落入 UIA 树，统一使用 `SilentDecorativeImage`（`OnCreateAutomationPeer()` 返回 `null`）避免屏幕阅读器误朗读装饰节点（反例：#408 `CountdownEmptyMascot`/`NotesEmptyMascot` 曾进入 UIA 树，由 `b99679a` 修复）。
+- 纯装饰性角色插画或空态贴图禁止直接用普通 `<Image>` 落入 UIA 树，统一使用 `SilentDecorativeImage`（`OnCreateAutomationPeer()` 返回 `null`）避免屏幕阅读器误朗读装饰节点，并由 Tooling 的 `xaml:no-raw-decorative-image` 静态守卫检查（反例：#408 `CountdownEmptyMascot`/`NotesEmptyMascot` 曾进入 UIA 树，由 `b99679a` 修复）。
 
 ## 进程入口迁移保留完整异常与收尾边界
 

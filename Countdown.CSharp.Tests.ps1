@@ -20,8 +20,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 # 与 Core 及验证套件入口一致按 UTF-8 输出：启动器的隐藏控制台沿用 936 代码页，
 # 不设置时阶段日志里的中文是 GBK 字节，共享控制台的 pwsh 子进程也随之按 GBK 输出。
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.BuildPreflight.psm1') -Force
 if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) {
-    Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.BuildPreflight.psm1') -Force
     $env:DOTNET_ROOT = Split-Path -Parent (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
 }
 $script:assertions = 0
@@ -753,7 +753,8 @@ function Save-DiagnosticConcurrencyFailureEvidence {
         [AllowEmptyCollection()] [object[]] $WorkerOutputs
     )
 
-    $createdumpRoot = 'D:\Codex\tools\dotnet\10.0\shared\Microsoft.NETCore.App'
+    $resolvedDotnetRoot = Split-Path -Parent (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
+    $createdumpRoot = Join-Path $resolvedDotnetRoot 'shared\Microsoft.NETCore.App'
     $createdumpPath = $null
     if (Test-Path -LiteralPath $createdumpRoot -PathType Container) {
         $latestCreatedump = Get-ChildItem -LiteralPath $createdumpRoot -Directory |
@@ -767,7 +768,7 @@ function Save-DiagnosticConcurrencyFailureEvidence {
     if ([string]::IsNullOrWhiteSpace($createdumpPath)) {
         $createdumpPath = Join-Path $createdumpRoot '10.0.15\createdump.exe'
     }
-    $evidenceRoot = 'D:\agents\run-evidence\migration-preflight-20260825T013156Z\clock-countdown-instance-activation-tests\diag-concurrency'
+    $evidenceRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'clock-countdown-instance-activation-tests\diag-concurrency'
     $runId = '{0}-{1}' -f `
         [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssfffffffZ'),
         [guid]::NewGuid().ToString('N')
@@ -1432,7 +1433,7 @@ function Invoke-ManagedTestRootPurge {
     $lastPurgedCount = $null
     $lastError = $null
     $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-    $purgeTempRoot = 'D:\Codex\.codex\tmp'
+    $purgeTempRoot = [System.IO.Path]::GetTempPath()
     if (-not (Test-Path -LiteralPath $purgeTempRoot -PathType Container)) {
         New-Item -ItemType Directory -Path $purgeTempRoot -Force | Out-Null
     }
@@ -1541,7 +1542,7 @@ function Invoke-ManagedTestRootPurge {
 }
 
 function Invoke-InstanceActivationProcessTests {
-    $dotnet = 'D:\Codex\tools\dotnet\10.0\dotnet.exe'
+    $dotnet = (Resolve-CountdownBuildDotnet -RepositoryRoot $PSScriptRoot).Path
     $sourceApplication = Join-Path $PSScriptRoot 'src\MinminCountdown\bin\Release\net10.0-windows\MinminCountdown.dll'
     $sourceValidationRunner = Join-Path $PSScriptRoot 'src\MinminCountdown.WindowVerification\bin\Release\net10.0-windows\win-x64\MinminCountdown.WindowVerification.dll'
     $testTempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
@@ -2114,7 +2115,8 @@ for ($index = 0; $index -lt $WriteCount; $index++) {
                 ) '前台授权只绑定命名管道真实 server PID'
             $expectedStateBefore = switch ($InstanceActivationTestState) {
                 'Tray' { 'Tray' }
-                'Hidden' { 'Hidden' }
+                # #213：托盘图标在应用运行期间常驻，直接 Hide 悬浮窗后的激活前状态统一报告为 Tray。
+                'Hidden' { 'Tray' }
                 'Minimized' { 'Minimized' }
                 default { 'VisibleNormal' }
             }

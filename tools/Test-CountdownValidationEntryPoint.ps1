@@ -204,12 +204,39 @@ try {
         [string]::IsNullOrWhiteSpace($cliOrphanEvidenceResult.Stdout)
     Add-Check 'cli-rejects-evidence-directory-without-tray-menu' $cliOrphanEvidencePassed (
         "exit=$($cliOrphanEvidenceResult.ExitCode); stderr=$($cliOrphanEvidenceResult.Stderr.Trim())")
+
+    $bogusMvid = '00000000-0000-0000-0000-000000000001'
+    $cliPopupMvidMismatch = Invoke-RunnerProcess -Arguments @('--popup-contract', '--expected-app-mvid', $bogusMvid)
+    $cliPopupMvidMismatchPassed =
+        $cliPopupMvidMismatch.ExitCode -ne 0 -and
+        $cliPopupMvidMismatch.Stderr.Contains('MVID', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliPopupMvidMismatch.Stdout)
+    Add-Check 'cli-rejects-popup-contract-with-mismatched-app-mvid' $cliPopupMvidMismatchPassed (
+        "exit=$($cliPopupMvidMismatch.ExitCode); stderr=$($cliPopupMvidMismatch.Stderr.Trim())")
+
+    $mvidTrayEvidenceDir = Join-Path $testRoot 'cli-tray-mvid-mismatch'
+    [void][IO.Directory]::CreateDirectory($mvidTrayEvidenceDir)
+    $cliTrayMvidMismatch = Invoke-RunnerProcess -Arguments @('--tray-menu', '--evidence-directory', $mvidTrayEvidenceDir, '--expected-app-mvid', $bogusMvid)
+    $cliTrayMvidMismatchPassed =
+        $cliTrayMvidMismatch.ExitCode -ne 0 -and
+        $cliTrayMvidMismatch.Stderr.Contains('MVID', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliTrayMvidMismatch.Stdout)
+    Add-Check 'cli-rejects-tray-menu-with-mismatched-app-mvid' $cliTrayMvidMismatchPassed (
+        "exit=$($cliTrayMvidMismatch.ExitCode); stderr=$($cliTrayMvidMismatch.Stderr.Trim())")
+
+    $cliOrphanMvidResult = Invoke-RunnerProcess -Arguments @('--expected-app-mvid', $bogusMvid)
+    $cliOrphanMvidPassed =
+        $cliOrphanMvidResult.ExitCode -ne 0 -and
+        $cliOrphanMvidResult.Stderr.Contains('--expected-app-mvid', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliOrphanMvidResult.Stdout)
+    Add-Check 'cli-rejects-orphan-expected-app-mvid' $cliOrphanMvidPassed (
+        "exit=$($cliOrphanMvidResult.ExitCode); stderr=$($cliOrphanMvidResult.Stderr.Trim())")
 }
 catch {
     Add-Check 'validation-entrypoint-probe-executed' $false $_.Exception.Message
 }
 
-$expectedCheckCount = 8
+$expectedCheckCount = 11
 $failed = @($checks | Where-Object { -not $_.Passed }).Count
 $valid = $failed -eq 0 -and $checks.Count -eq $expectedCheckCount
 [pscustomobject]@{

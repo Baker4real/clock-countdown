@@ -17,7 +17,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "D5E96D39F3AFF6A766062D35B01C72BC2C3C8162F75EAA11FC2DD62DAC055BF1",
+    "aggregateSha256": "F90EDD1879AB1C97F56A56F2D02FAD09B75D547DC943D35BDCA671DAB45F7604",
     "files": [
       {
         "path": "assets/floating-plush/dusk-bay.png",
@@ -85,7 +85,7 @@
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
-        "sha256": "4AE09EF92219FC7E14409C554A5FAA2564DFD2996EB6068A6553C93D1AA5CA72"
+        "sha256": "3D63A85FD65A65F6BA7DB16BEF75037EB3D1D1222C9EBF9B7F54F3C605711825"
       },
       {
         "path": "src/MinminCountdown/ColorEmojiRendering.cs",
@@ -223,7 +223,7 @@
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "8202A2AB12358D59897A8962CBFA0D6247F1246ED8720D0E7863E0A818885C9C",
+    "sha256": "81DEB3395AA779C1C6D22E4D4E002AD273E9C1BD25F4565643AEDA00D11F6025",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -558,7 +558,7 @@
       "beijingTime": "2032-05-18T10:15:30+08:00",
       "width": 864,
       "height": 1000,
-      "pngSha256": "FDE69E38A1582A6EADBA87A281B9D792723C200CB94156DB9D44A983577D5143",
+      "pngSha256": "F760295455E8E9C35A6E91BD25D758534E0048C451D9BD91056AF5770703461E",
       "stateFingerprint": {
         "algorithm": "SHA-256 of canonical UTF-8 main-window capture state",
         "sha256": "B5C41C27A9BB482464888854C80B9C6B9A6BF96E70B7628292292DC3D293FE19",

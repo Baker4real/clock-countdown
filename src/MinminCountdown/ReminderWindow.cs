@@ -433,6 +433,15 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             return;
         }
 
+        PropertyChangedEventHandler? titlePropertyChanged = null;
+        PropertyChangedEventHandler? failurePropertyChanged = null;
+        PropertyChangedEventHandler? customSnoozePropertyChanged = null;
+        EventHandler? customSnoozeErrorFocusRequested = null;
+        EventHandler? customSnoozeCancelled = null;
+        ReminderRowVisuals? visuals = null;
+        var rowInserted = false;
+        try
+        {
         var isCountdown = item.Source.Kind == ReminderSourceKind.Countdown;
         var sourceLabel = isCountdown ? "倒计时" : "便签";
         var sourceIcon = new Border
@@ -586,7 +595,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             ApplyTitlePresentation();
         }
 
-        PropertyChangedEventHandler titlePropertyChanged = (_, args) =>
+        titlePropertyChanged = (_, args) =>
         {
             if (args.PropertyName is nameof(ReminderCenterEntryViewModel.IsTitleExpanded) or
                 nameof(ReminderCenterEntryViewModel.IsTitleOverflowing))
@@ -838,11 +847,10 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             row,
             $"{(item.Source.Kind == ReminderSourceKind.Countdown ? "倒计时" : "便签")}提醒：{item.Source.DisplayText}；计划 {DateDisplay.FullMoment(item.Key.ScheduledUtc)} 北京时间");
 
-        ReminderRowVisuals? visuals = null;
         var snoozeMenu = CreateSnoozeContextMenu(item, viewModel, snooze, () => visuals);
         snooze.ContextMenu = snoozeMenu;
 
-        PropertyChangedEventHandler customSnoozePropertyChanged = (_, args) =>
+        customSnoozePropertyChanged = (_, args) =>
         {
             if (visuals is null)
             {
@@ -860,14 +868,14 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
                 PopupMotionBehavior.CloseContextMenu(visuals.SnoozeMenu, immediate: true);
             }
         };
-        EventHandler customSnoozeErrorFocusRequested = (_, _) =>
+        customSnoozeErrorFocusRequested = (_, _) =>
         {
             if (visuals is not null)
             {
                 FocusFirstInvalidCustomSnoozeField(visuals, viewModel);
             }
         };
-        EventHandler customSnoozeCancelled = (_, _) =>
+        customSnoozeCancelled = (_, _) =>
         {
             if (visuals is not null)
             {
@@ -902,7 +910,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             }
         }
 
-        PropertyChangedEventHandler failurePropertyChanged = (_, args) =>
+        failurePropertyChanged = (_, args) =>
         {
             if (args.PropertyName == nameof(ReminderCenterEntryViewModel.IsFailureVisible))
             {
@@ -916,11 +924,11 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
         void DetachVisualHandlers()
         {
-            viewModel.PropertyChanged -= titlePropertyChanged;
-            viewModel.PropertyChanged -= failurePropertyChanged;
-            viewModel.PropertyChanged -= customSnoozePropertyChanged;
-            viewModel.CustomSnoozeValidationErrorFocusRequested -= customSnoozeErrorFocusRequested;
-            viewModel.CustomSnoozeCancelled -= customSnoozeCancelled;
+            if (titlePropertyChanged is not null) viewModel.PropertyChanged -= titlePropertyChanged;
+            if (failurePropertyChanged is not null) viewModel.PropertyChanged -= failurePropertyChanged;
+            if (customSnoozePropertyChanged is not null) viewModel.PropertyChanged -= customSnoozePropertyChanged;
+            if (customSnoozeErrorFocusRequested is not null) viewModel.CustomSnoozeValidationErrorFocusRequested -= customSnoozeErrorFocusRequested;
+            if (customSnoozeCancelled is not null) viewModel.CustomSnoozeCancelled -= customSnoozeCancelled;
         }
 
         visuals = new ReminderRowVisuals(
@@ -942,8 +950,25 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         row.Loaded += (_, _) => ScheduleRenderedProbe(visuals, viewModel);
 
         _itemsHost.Children.Insert(insertionIndex, row);
+        rowInserted = true;
+        }
+        catch
+        {
+            if (!rowInserted)
+            {
+                if (titlePropertyChanged is not null) viewModel.PropertyChanged -= titlePropertyChanged;
+                if (failurePropertyChanged is not null) viewModel.PropertyChanged -= failurePropertyChanged;
+                if (customSnoozePropertyChanged is not null) viewModel.PropertyChanged -= customSnoozePropertyChanged;
+                if (customSnoozeErrorFocusRequested is not null) viewModel.CustomSnoozeValidationErrorFocusRequested -= customSnoozeErrorFocusRequested;
+                if (customSnoozeCancelled is not null) viewModel.CustomSnoozeCancelled -= customSnoozeCancelled;
+                _viewModel.Remove(item.Key, out _);
+            }
+
+            throw;
+        }
+
         UpdateTitle();
-        if (_contentRendered)
+        if (_contentRendered && visuals is not null)
         {
             ScheduleRenderedProbe(visuals, viewModel);
         }

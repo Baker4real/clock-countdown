@@ -3,7 +3,6 @@
 [CmdletBinding()]
 param(
     [string] $AssemblyPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'app/MinminCountdown.dll'),
-    [string] $ValidationAssemblyPath,
     [string] $RunnerPath = (Join-Path (Split-Path -Parent $PSScriptRoot) 'window-verification/MinminCountdown.WindowVerification.exe')
 )
 
@@ -31,6 +30,33 @@ if (-not (Test-Path -LiteralPath $RunnerPath -PathType Leaf)) {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $resolvedAssembly = (Resolve-Path -LiteralPath $AssemblyPath).Path
 $resolvedRunner = (Resolve-Path -LiteralPath $RunnerPath).Path
+
+function Get-CandidateProductAssemblyMvid {
+    param([Parameter(Mandatory)] [string] $Path)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        $peReader = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            if (-not $peReader.HasMetadata) {
+                throw "候选程序集不含 .NET 元数据：$Path"
+            }
+            $metadataReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
+            $assemblyName = $metadataReader.GetString($metadataReader.GetAssemblyDefinition().Name)
+            if ($assemblyName -cne 'MinminCountdown') {
+                throw "候选程序集不是产品程序集 MinminCountdown（实际='$assemblyName'）：$Path"
+            }
+            return $metadataReader.GetGuid($metadataReader.GetModuleDefinition().Mvid).ToString('D')
+        }
+        finally {
+            $peReader.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+$expectedAppMvid = Get-CandidateProductAssemblyMvid -Path $resolvedAssembly
 
 function Invoke-WindowVerificationSubcommand {
     param(
@@ -80,7 +106,7 @@ function Invoke-WindowVerificationSubcommand {
 $failures = [Collections.Generic.List[string]]::new()
 $contractReport = $null
 try {
-    $runResult = Invoke-WindowVerificationSubcommand -ExecutablePath $resolvedRunner -Arguments @('--popup-contract')
+    $runResult = Invoke-WindowVerificationSubcommand -ExecutablePath $resolvedRunner -Arguments @('--popup-contract', '--expected-app-mvid', $expectedAppMvid)
     if (-not [string]::IsNullOrWhiteSpace($runResult.Stdout)) {
         try {
             $contractReport = $runResult.Stdout | ConvertFrom-Json -Depth 20 -ErrorAction Stop
@@ -94,6 +120,10 @@ try {
     }
 
     if ($null -ne $contractReport) {
+        if ([string]::IsNullOrWhiteSpace([string]$contractReport.ProductAssemblyMvid) -or
+            -not [string]::Equals([string]$contractReport.ProductAssemblyMvid, $expectedAppMvid, [StringComparison]::OrdinalIgnoreCase)) {
+            $failures.Add("弹层动效子命令报告的产品程序集 MVID 与候选程序集不一致（expected=$expectedAppMvid, actual=$($contractReport.ProductAssemblyMvid)）。")
+        }
         foreach ($failure in @($contractReport.Failures)) {
             if (-not [string]::IsNullOrWhiteSpace([string] $failure)) {
                 $failures.Add([string] $failure)
@@ -138,8 +168,10 @@ catch {
     Suite = 'PopupValidationContract'
     AssemblyPath = $resolvedAssembly
     AssemblySHA256 = (Get-FileHash -LiteralPath $resolvedAssembly -Algorithm SHA256).Hash
+    AssemblyMvid = $expectedAppMvid
     RunnerPath = $resolvedRunner
     RunnerSHA256 = (Get-FileHash -LiteralPath $resolvedRunner -Algorithm SHA256).Hash
+    RunnerProductAssemblyMvid = if ($null -ne $contractReport) { $contractReport.ProductAssemblyMvid } else { $null }
     HarnessSHA256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash
     Results = if ($null -ne $contractReport) { $contractReport.Results } else { @() }
     CaptureComposite = if ($null -ne $contractReport) { $contractReport.CaptureComposite } else { $null }

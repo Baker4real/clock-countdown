@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
+using MinminCountdown.WindowVerification;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfPath = System.Windows.Shapes.Path;
 using WpfRectangle = System.Windows.Shapes.Rectangle;
@@ -18,6 +19,22 @@ namespace MinminCountdown;
 // #364：真实双窗中的四色标签、共享芯片、双幽灵动作、首项主角与底栏状态验收。
 internal static class MainWindowIssue364PolishScenario
 {
+    internal const string FactName = "MainTagPaletteChipsGhostActionsHeroAndStatus";
+    internal const string FactMeaning =
+        "管理窗口四色单选支持中文可访问名、真实指针/键盘与按标签数轮换，管理行/选择器展示 10x10 暖边色块；" +
+        "三处共享 # 标签芯片、双幽灵动作、首条未到期主角标题旁「最近期待」微章、完整 30 字标题不侵入剩余时间列、" +
+        "空态/细删除线，以及底栏静默/筛选摘要/成功 3 秒加 200ms 淡出/悬停焦点暂停/错误常驻和 720+52 几何均符合 #364/#389";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            theme => Run(theme, FactMeaning),
+            weightMs: 29900,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private static readonly string[] ColorNames = ["暖白色", "蜜桃色", "便签黄色", "珊瑚色"];
     private static readonly string[] ColorValues = ["#FFF7E8", "#FBAE90", "#FEF5DC", "#F9DFDB"];
     private static readonly ApplicationTheme.SystemContrastPalette ContrastPalette = new(

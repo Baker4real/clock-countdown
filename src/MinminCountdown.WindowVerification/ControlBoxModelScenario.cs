@@ -15,6 +15,29 @@ namespace MinminCountdown.WindowVerification;
 // 模板属性只作辅助诊断；通过判定必须来自布局矩形、TextBoxView 变换和焦点环实际像素。
 internal static class ControlBoxModelScenario
 {
+    internal const string FormAlignmentFactName = "FormControlSurfaceAlignmentAndFocusRingOutset";
+    internal const string FormAlignmentFactMeaning =
+        "全局基础按钮与管理窗口主次按钮可见面填满标称框，单层键盘焦点环宽 2 DIP，管理主行动外扩 4 DIP，其他按钮外扩 3 DIP，四边实际像素不被裁剪。" +
+        "倒计时、筛选日期、标签新建与显示设置同行输入和动作顶底差不超过 0.5 DIP。便签正文 46 DIP，日期和保存取消 40 DIP，提醒和标签 41 DIP，顶对齐（#358/#363/#389）";
+    internal const string TextPaddingFactName = "TextBoxSinglePaddingAndPlaceholderAlignment";
+    internal const string TextPaddingFactMeaning =
+        "共享 TextBox 与日期文本宿主只消费一次 Padding；月薪、上下班、新标签/改名/搜索、便签、快速新增、提醒时刻与数值间隔实测文字左起点为 11..12 DIP，" +
+        "倒计时名称/时刻与管理窗便签搜索的正文和 36 DIP 占位在 1 DIP 内重合，悬浮搜索正文/占位为 32 DIP，首字符切换不跳动且不遮碰图标（#358/#366）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FormAlignmentFactName,
+            FormAlignmentFactMeaning,
+            () => RunFormAlignment(FormAlignmentFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            TextPaddingFactName,
+            TextPaddingFactMeaning,
+            theme => RunTextPadding(theme, TextPaddingFactMeaning),
+            weightMs: 2000)
+    ];
+
     private const double GeometryTolerance = 0.5;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 

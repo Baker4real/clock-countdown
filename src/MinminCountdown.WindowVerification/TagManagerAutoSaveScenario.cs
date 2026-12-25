@@ -14,6 +14,27 @@ namespace MinminCountdown.WindowVerification;
 // 删除标签保持取消默认确认与“只解除关联、不删记录”语义。
 internal static class TagManagerAutoSaveScenario
 {
+    internal const string AutoSaveFactName = "TagManagerAutoSaveOnEnterAndBlur";
+    internal const string AutoSaveFactMeaning =
+        "标签管理行移除“保存”按钮并保留“删除”与新建流程；名称输入框按 Enter 与失焦各提交一次改名并同步四处界面，内容未变化（含仅首尾空白）不产生提交也不重建行（#308）";
+    internal const string ErrorsEscDeleteFactName = "TagManagerRenameErrorsEscDiscardAndDelete";
+    internal const string ErrorsEscDeleteFactMeaning =
+        "标签管理重名或空名失败时错误贴在该行、保留用户输入并把焦点放回该输入框，修正即清；Esc 放弃未提交改名并关闭弹层返焦，删除标签保持取消默认确认与只解除关联、不删记录语义（#308）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            AutoSaveFactName,
+            AutoSaveFactMeaning,
+            () => RunAutoSaveOnEnterAndBlur(AutoSaveFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            ErrorsEscDeleteFactName,
+            ErrorsEscDeleteFactMeaning,
+            () => RunErrorsEscDiscardAndDelete(ErrorsEscDeleteFactMeaning),
+            weightMs: 2000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 8, 12, 1, 0, 0, TimeSpan.Zero);
 
     internal static (bool Passed, string Explanation) RunAutoSaveOnEnterAndBlur(string meaning)

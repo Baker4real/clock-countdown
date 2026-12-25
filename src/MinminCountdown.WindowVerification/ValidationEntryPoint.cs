@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using MinminCountdown.Core;
@@ -7,23 +8,9 @@ namespace MinminCountdown;
 
 internal static class ValidationEntryPoint
 {
-    internal static bool IsRequested(IReadOnlyList<string> arguments) =>
-        arguments.Any(argument => !string.Equals(argument, "--", StringComparison.Ordinal));
-
-    internal static int Run(IReadOnlyList<string> arguments)
+    internal static int Run(ValidationHostOptions options)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        ValidationHostOptions options;
-        try
-        {
-            options = ValidationHostOptions.Parse(arguments);
-        }
-        catch (Exception exception)
-        {
-            CliOutput.WriteError($"{exception.GetType().FullName}: {exception.Message}");
-            return 1;
-        }
-
         if (!options.ValidateOnly)
         {
             CliOutput.WriteError("System.ArgumentException: 窗口验证报告必须显式使用 --validate-only。");
@@ -126,5 +113,103 @@ internal static class ValidationEntryPoint
         {
             unhandledExceptions?.Dispose();
         }
+    }
+
+    internal static int RunSourceSmoke(ValidationHostOptions options)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        if (!options.SourceSmoke)
+        {
+            CliOutput.WriteError("System.ArgumentException: 源码冒烟必须显式使用 --source-smoke。");
+            return 1;
+        }
+
+        DiagnosticLogger? logger = null;
+        ValidationUnhandledExceptionHandler? unhandledExceptions = null;
+        try
+        {
+            ApplicationValidation.PrepareRuntime();
+            var app = new App();
+            app.InitializeComponent();
+            var productionStartup = typeof(App).GetMethod(
+                "OnStartup",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                ?.CreateDelegate<StartupEventHandler>(app)
+                ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
+            app.Startup -= productionStartup;
+            ApplicationTheme.WriteDayPalette(app.Resources);
+
+            var applicationRoot = ApplicationPaths.ResolveApplicationRoot();
+            var settingsPath = ApplicationValidation.ResolveSettingsPath(options, applicationRoot);
+            if (File.Exists(settingsPath))
+            {
+                throw new InvalidOperationException($"--source-smoke 要求空设置临时路径，但文件已存在：{settingsPath}");
+            }
+
+            var diagnosticPath = options.DiagnosticLogPath ??
+                                 Path.Combine(applicationRoot, "logs", "application.jsonl");
+            logger = new DiagnosticLogger(diagnosticPath);
+            logger.Info("ProcessStarted");
+            unhandledExceptions = new ValidationUnhandledExceptionHandler(app, logger);
+
+            var report = ApplicationValidation.RunSourceSmoke(
+                options,
+                applicationRoot,
+                logger,
+                app.Resources,
+                unhandledExceptions);
+            if (unhandledExceptions.FatalExitRequested)
+            {
+                return 1;
+            }
+
+            var commandArgs = Environment.GetCommandLineArgs();
+            var runnerPath = commandArgs.Length > 0 && File.Exists(commandArgs[0])
+                ? Path.GetFullPath(commandArgs[0])
+                : Path.GetFullPath(Environment.ProcessPath ?? string.Empty);
+            var productDllCandidate = Path.Combine(
+                Path.GetDirectoryName(runnerPath) ?? AppContext.BaseDirectory,
+                "MinminCountdown.dll");
+            var productPath = File.Exists(productDllCandidate)
+                ? Path.GetFullPath(productDllCandidate)
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "MinminCountdown.dll"));
+
+            var enriched = new Dictionary<string, object?>(report, StringComparer.Ordinal)
+            {
+                ["RunnerAssemblyPath"] = runnerPath,
+                ["RunnerAssemblySha256"] = ComputeFileSha256(runnerPath),
+                ["ProductAssemblyPath"] = productPath,
+                ["ProductAssemblySha256"] = File.Exists(productPath) ? ComputeFileSha256(productPath) : null,
+                ["EmptySettingsConserved"] = !File.Exists(settingsPath)
+            };
+            if (enriched["EmptySettingsConserved"] is not true)
+            {
+                throw new InvalidOperationException($"--source-smoke 意外写入了空设置文件：{settingsPath}");
+            }
+
+            CliOutput.WriteJson(enriched);
+            logger.Info("SourceSmokeCompleted");
+            return 0;
+        }
+        catch (Exception) when (unhandledExceptions?.FatalExitRequested == true)
+        {
+            return 1;
+        }
+        catch (Exception exception)
+        {
+            logger?.Error("FatalUnhandledException", exception);
+            CliOutput.WriteError($"{exception.GetType().FullName}: {exception.Message}");
+            return 1;
+        }
+        finally
+        {
+            unhandledExceptions?.Dispose();
+        }
+    }
+
+    private static string ComputeFileSha256(string path)
+    {
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 }

@@ -15,6 +15,16 @@ namespace MinminCountdown.WindowVerification;
 // #321：沿 #297 的真实窗口与公共视觉树 seam 验收长标题，不向产品添加验证钩子。
 internal static class ReminderCenterLongTitleScenario
 {
+    internal const string FactName = "ReminderCenterLongTitleDisclosure";
+    internal const string FactMeaning =
+        "长标题在真实提醒中心收起为两行省略，键盘展开/收起显示全文并同步可访问名，整行保留完整正文；" +
+        "相对时间原位更新不改展开状态、焦点或滚动（#321）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 2500)
+    ];
+
     private const string LongTitle =
         "周五下班前请记得把季度复盘的结论、风险与下周行动项整理到共享文档，逐项确认负责人和截止时间，" +
         "再检查客户反馈里尚未回复的问题，把需要跨团队协调的事项单独标注，并在离开办公室前同步最终进展。";

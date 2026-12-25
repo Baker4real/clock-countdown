@@ -15,6 +15,27 @@ namespace MinminCountdown.WindowVerification;
 // 管理窗实心齿轮与浮窗描边齿轮保持独立），以及四处文本字形矢量化后的描边、可访问名、命中区、Tab 与提示合同。
 internal static class IconGeometryAndVectorIconsScenario
 {
+    internal const string SharedGeometriesFactName = "SharedIconGeometriesFrozenAndDeduplicated";
+    internal const string SharedGeometriesFactMeaning =
+        "全部图标几何集中为 App.xaml 冻结共享 Geometry 资源，同类图标跨窗口与代码复用同一冻结实例，管理窗实心齿轮与浮窗描边齿轮保留各自独立几何（#307）";
+    internal const string VectorizedGlyphsFactName = "VectorizedTextGlyphIconsPreserveAccessibilityAndGeometry";
+    internal const string VectorizedGlyphsFactMeaning =
+        "日历翻月、悬浮搜索清除、主窗添加按钮加号与悬浮便签「…」四处文本字形改为共享冻结矢量 Path，描边规格一致，可访问名、命中区、Tab 顺序、提示与 #319 原生菜单不变（#307）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            SharedGeometriesFactName,
+            SharedGeometriesFactMeaning,
+            () => RunSharedGeometries(SharedGeometriesFactMeaning),
+            weightMs: 1000),
+        FactDescriptor.Single(
+            VectorizedGlyphsFactName,
+            VectorizedGlyphsFactMeaning,
+            () => RunVectorizedTextGlyphIcons(VectorizedGlyphsFactMeaning),
+            weightMs: 2000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 1, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] SharedIconResourceKeys =

@@ -17,6 +17,37 @@ namespace MinminCountdown.WindowVerification;
 // #322：规则编辑器单一实心主行动、未提交输入不丢、列表按内容取高、各工作区高度可达性与既有契约回归。
 internal static class ReminderRulesEditorScenario
 {
+    internal const string PrimaryAndDirtyFactName = "ReminderRulesEditorSinglePrimaryActionAndDirtyAccept";
+    internal const string PrimaryAndDirtyFactMeaning =
+        "规则编辑器仅窗口级「完成」使用实心主行动，表单提交为次级按钮；有未提交输入时点「完成」自动提交有效输入、拦住无效输入并保留草稿，不悄悄丢弃（#322）";
+    internal const string LayoutAndReachabilityFactName = "ReminderRulesEditorContentSizedListAndReachableActions";
+    internal const string LayoutAndReachabilityFactMeaning =
+        "规则编辑器在少规则与多规则下列表按内容取高、超上限后列表内滚动、列表与表单间距不超过区块间距、初始高度随内容且不超上限，688/826/1032 DIP 工作区高度下底部按钮与缩放手柄均可达，且取消、8 条上限与字段校验位置不变（#322）";
+    internal const string HeaderCardsPlaceholdersAndUnitsFactName = "ReminderRulesEditorHeaderCardsPlaceholdersAndUnits";
+    internal const string HeaderCardsPlaceholdersAndUnitsFactMeaning =
+        "提醒规则编辑器标题保留并将 0/8 条计数胶囊化，36x36 DIP 关闭按钮排除拖拽命中且与底部取消/Esc 一样放弃草稿；" +
+        "空态暖白浅卡、规则卡与独立暖白表单卡分层，无 min/max 窗口样式；月日 13x13 glyph 与「选择月份/选择日期」静默占位在未选、选择及清空恢复时正确，" +
+        "固定间隔和倒计时提前量显示分钟，日历周期单位实时切换天/周/个月/年（#367）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            PrimaryAndDirtyFactName,
+            PrimaryAndDirtyFactMeaning,
+            () => RunSinglePrimaryActionAndDirtyAccept(PrimaryAndDirtyFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            LayoutAndReachabilityFactName,
+            LayoutAndReachabilityFactMeaning,
+            () => RunContentSizedListAndReachableActions(LayoutAndReachabilityFactMeaning),
+            weightMs: 2500),
+        FactDescriptor.Single(
+            HeaderCardsPlaceholdersAndUnitsFactName,
+            HeaderCardsPlaceholdersAndUnitsFactMeaning,
+            () => RunIssue367HeaderCardsPlaceholdersAndUnits(HeaderCardsPlaceholdersAndUnitsFactMeaning),
+            weightMs: 16300)
+    ];
+
     private const double MaximumInitialWindowHeight = 790;
     private const double WorkAreaMargin = 18;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);

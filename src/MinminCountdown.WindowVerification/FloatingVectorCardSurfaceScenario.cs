@@ -11,6 +11,17 @@ namespace MinminCountdown.WindowVerification;
 // 集成 owner 注册为 FloatingVectorCardSurfacesGeometryAndContrast 后运行；本文件不修改共享 Program。
 internal static class FloatingVectorCardSurfaceScenario
 {
+    internal const string FactName = "FloatingVectorCardSurfacesGeometryAndContrast";
+    internal const string FactMeaning =
+        "悬浮窗倒计时次项与便签卡使用 #EBFFFDFB 半透明暖白、12 DIP 圆角和 1 DIP #F2DCD0 柔边；" +
+        "次项右界≤396并保留54 DIP角色安全区，319 DIP便签卡与4 DIP滚动条保持净间距且正文不越界；" +
+        "Ink/Body/Muted在合成底对比度达标且白字负控制可辨，系统高对比Window/WindowText直角硬边换色与关闭恢复（#359）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, () => Run(FactMeaning), weightMs: 2000)
+    ];
+
     private static readonly Color DaySurface = ParseColor("#EBFFFEFD");
     private static readonly Color DayBorder = ParseColor("#D2CCE2");
     private static readonly Color ShellCanvas = ParseColor("#EEEAF9");

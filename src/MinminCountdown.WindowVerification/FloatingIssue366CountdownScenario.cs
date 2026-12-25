@@ -17,6 +17,17 @@ namespace MinminCountdown.WindowVerification;
 // #366：从真实悬浮窗观察下班系统卡、主次导轨与金额显示/遮罩的稳定几何和隐私边界。
 internal static class FloatingIssue366CountdownScenario
 {
+    internal const string FactName = "FloatingWorkdayCompletionCeremonySecondaryRailsAndStableEarnings";
+    internal const string FactMeaning =
+        "下班系统卡使用指定暖金微光与柔边、30 DIP 内容边距与 24/15/13 排版，标题右侧蜜桃满行高徽章含 10x10 共享凹弧四芒星矢量，下班时刻与休息副文案沿左阅读轴对齐；" +
+        "主次导轨分色，次项 2.5x20/55%/顶底 8 DIP 且剩余列保持 194；今日已赚显示与遮罩同为半角 ¥、同字族字重、" +
+        "至少 3ch 数字槽加空白区且切换同宽，真实 hover 加深；系统卡不持久化、筛选退出且高对比隐藏装饰（#366）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, () => Run(FactMeaning), weightMs: 4000)
+    ];
+
     private static readonly TimeSpan BeijingOffset = TimeSpan.FromHours(8);
     private static readonly DateTimeOffset WorkEndUtc =
         new DateTimeOffset(2030, 7, 15, 18, 0, 0, BeijingOffset).ToUniversalTime();

@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="..\MinminCountdown.Core\MinminCountdown.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\MinminCountdown.WindowVerification\ValidationReportContract.cs" Link="ValidationReportContract.cs" />
+    <Compile Include="..\MinminCountdown.WindowVerification\IsolatedBatchProcess.cs" Link="IsolatedBatchProcess.cs" />
+  </ItemGroup>
 </Project>

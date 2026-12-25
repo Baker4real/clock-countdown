@@ -20,6 +20,16 @@ namespace MinminCountdown.WindowVerification;
 // 下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变。
 internal static class FloatingWorkdayCompletionScenario
 {
+    internal const string FactName = "FloatingWorkdayCompletionBottomNoDuplicateAndCardMask";
+    internal const string FactMeaning =
+        "下班收尾期间悬浮窗底部改为鼓励语并退出自动化树、不含金额文字；收尾卡内金额支持指针、键盘回车/空格与自动化 Invoke 切换遮罩且遮罩态子树与 ToolTip 不泄密、焦点环规范且状态不持久化；" +
+        "月薪为零时折叠金额行、不复读底栏鼓励文案且不伪造金额或遮罩按钮，下班起点、北京时间次日零点终点、筛选与日历未覆盖当年守卫均保持不变（#317）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 3000)
+    ];
+
     private const decimal FixtureMonthlySalary = 4910.04m; // 2030-07 有 23 个工作日，日薪精确 213.48 元
     private const string DailyCapDigits = "213.48";
     private const string DailyCapText = "今日已赚 ¥213.48";

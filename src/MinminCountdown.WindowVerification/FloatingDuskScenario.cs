@@ -14,6 +14,20 @@ namespace MinminCountdown.WindowVerification;
 
 internal static partial class FloatingDuskScenario
 {
+    internal const string FactName = "FloatingDuskWorkdayReadingAndContrast";
+    internal const string FactMeaning =
+        "夏季工作日 16:31:24 显示 01 时 28 分 36 秒，下一秒原位更新。核对实际工时车位、分段光照、补班与休息日、跨年日历恢复、焦点和系统对比度（#382/#383）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            Run,
+            weightMs: 38400,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private static readonly DateTimeOffset Now = new DateTimeOffset(2030, 7, 17, 16, 31, 24, TimeSpan.FromHours(8)).ToUniversalTime();
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme)

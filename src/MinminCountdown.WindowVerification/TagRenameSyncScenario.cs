@@ -16,6 +16,15 @@ namespace MinminCountdown.WindowVerification;
 // 同时核对倒计时行其他内容、键盘焦点与非零滚动位置不变。不向产品程序集新增验证钩子。
 internal static class TagRenameSyncScenario
 {
+    internal const string FactName = "MainTagRenameSyncsAcrossAllSurfaces";
+    internal const string FactMeaning =
+        "标签管理改名后，管理窗口倒计时行、便签卡、筛选标签与标签选择器立即显示新名称，倒计时行同步更新标签名称与颜色且行的其他内容、键盘焦点和滚动位置不变（#298）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, () => Run(FactMeaning), weightMs: 2000)
+    ];
+
     private const string InitialTagName = "项目旧名";
     private const string InitialTagColor = "#F4B183";
     private const string ManagerRenamedTagName = "项目新名";

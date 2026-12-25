@@ -17,6 +17,29 @@ namespace MinminCountdown.WindowVerification;
 // 文本/箭头双入口打开日历、只读中文日期、Esc 取消还原、日历键盘导航与最长日期完整显示的独立窗口验证。
 internal static class DatePickerSingleBoxScenario
 {
+    internal const string GeometryFactName = "DatePickerSingleBoxGeometryAndFocus";
+    internal const string GeometryFactMeaning =
+        "六处日期框均采用单一外框且与下拉框高度、圆角与箭头列宽一致，箭头位于边界之内、无内层双边与缝隙；" +
+        "整框键盘焦点只画单层边界（有效暖金/错误危险色且不挤布局、系统对比度可区分、禁用态同步），箭头按钮仍为 Tab 停靠点（#312）";
+    internal const string InteractionFactName = "DatePickerSingleBoxInteractionAndLongestDateFit";
+    internal const string InteractionFactMeaning =
+        "六处日期框均支持点击文字区与箭头打开主题化日历并渲染 7+6×7 月视图，保持只读中文日期格式、Esc 取消并还原旧日期、日历方向键导航与焦点归还，" +
+        "且最长日期「2031 年 12 月 31 日」在全部六处完整无裁切（含规则编辑器最小宽与提醒中心最小宽）（#312）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            GeometryFactName,
+            GeometryFactMeaning,
+            theme => RunGeometryAndFocus(theme, GeometryFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            InteractionFactName,
+            InteractionFactMeaning,
+            theme => RunInteractionAndLongestDateFit(theme, InteractionFactMeaning),
+            weightMs: 2500)
+    ];
+
     private const double GeometryTolerance = 0.5;
     private const double ExpectedArrowColumnWidth = 36.0;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);

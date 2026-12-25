@@ -16,6 +16,27 @@ namespace MinminCountdown.WindowVerification;
 // 以及四类规则名称、类型化领域记录、规则 ID 与持久化 JSON 不变。
 internal static class ReminderRulesEditorCopyAndPreviewScenario
 {
+    internal const string PlainLabelsFactName = "ReminderRulesEditorPlainLanguageLabelsAndAccessibility";
+    internal const string PlainLabelsFactMeaning =
+        "规则编辑器表单不再出现“日历频率 / 重复间隔 / 日历选择”等实现用语，改用最终日常词表；字段可访问名与可见标签一致且 LabeledBy 关系保持完整；四个规则类型名、类型化领域记录、规则 ID 与持久化 JSON 不变（#323）";
+    internal const string LivePreviewFactName = "ReminderRulesEditorLivePreviewMatchesSavedSummary";
+    internal const string LivePreviewFactMeaning =
+        "规则编辑器表单中的一句话预览随所有输入实时更新，在四类规则与各日历周期下均与保存后规则行摘要完全一致，并在输入未补全或越界时给出清晰提示、适配系统高对比度（#323）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            PlainLabelsFactName,
+            PlainLabelsFactMeaning,
+            () => RunPlainLanguageLabelsAndAccessibility(PlainLabelsFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            LivePreviewFactName,
+            LivePreviewFactMeaning,
+            () => RunLivePreviewMatchesSavedSummary(LivePreviewFactMeaning),
+            weightMs: 2000)
+    ];
+
     private const string IncompletePreviewText = "请完善上方设置以生成预览";
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 

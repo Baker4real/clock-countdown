@@ -37,6 +37,16 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
         "核对全部场景在键盘触发与减弱动画模式及中途切换减弱动画下的首帧到位与零残余动画时钟，" +
         "并验证秒位跳动/批量操作/稳定刷新零演出、工作日下班到站(180ms)唯一一次点亮与全反例不重播，以及 WPF/Win32 隐藏与最小化停止视觉更新、恢复首帧直出当前准确时间且零补播（#409）";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            Run,
+            weightMs: 15900,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private static readonly DateTimeOffset BaseWorkdayUtc = new(2030, 7, 17, 8, 31, 24, TimeSpan.Zero); // 2030-07-17 16:31:24 +08:00 (周三，夏季)
 
     [DllImport("user32.dll")]

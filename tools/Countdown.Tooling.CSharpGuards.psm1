@@ -254,6 +254,336 @@ function Invoke-ToolingCSharpPathIconBoundsCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 剥离 C# 单行/多行注释，同时保留普通与逐字字符串字面量（避免误截断 "https://..."）。
+function Remove-CSharpComments {
+    param([AllowEmptyString()] [string] $Source)
+    if ([string]::IsNullOrEmpty($Source)) { return '' }
+    $pattern = '(?s)@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*.*?\*/'
+    return [regex]::Replace($Source, $pattern, {
+        param($m)
+        $val = $m.Value
+        if ($val.StartsWith('//') -or $val.StartsWith('/*')) { return '' }
+        return $val
+    })
+}
+
+# 静态防假绿门禁 1：核对全部 WindowVerification 场景事实声明与 FactRegistry 1:1 对齐、零孤儿场景、零重复名、
+# 精确匹配单锚点 ExpectedFactCount 与 CONTEXT.md，并禁止 Program.cs 回退硬编码事实或 5/6 分片死分支。
+function Get-FactRegistryParityIssues {
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $WindowVerificationCSharp,
+        [AllowEmptyString()] [string] $ContextMarkdown = ''
+    )
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+    if (-not $WindowVerificationCSharp.Contains('FactRegistry.cs')) {
+        $issues.Add('缺少 src/MinminCountdown.WindowVerification/FactRegistry.cs')
+        return [pscustomobject]@{ Issues = @($issues); ExpectedCount = 0; ActualFactCount = 0; RegisteredScenarios = 0; FactNames = @() }
+    }
+
+    $registrySource = Remove-CSharpComments -Source ([string] $WindowVerificationCSharp['FactRegistry.cs'])
+    $expectedMatch = [regex]::Match($registrySource, '\bExpectedFactCount\s*=\s*(?<count>\d+)\s*;')
+    if (-not $expectedMatch.Success) {
+        $issues.Add('FactRegistry.cs 缺少 ExpectedFactCount 常量锚点')
+        return [pscustomobject]@{ Issues = @($issues); ExpectedCount = 0; ActualFactCount = 0; RegisteredScenarios = 0; FactNames = @() }
+    }
+    $expectedCount = [int] $expectedMatch.Groups['count'].Value
+
+    # 禁止 5 分片或 6 分片死分支回退
+    foreach ($checkFile in @('FactRegistry.cs', 'Program.cs')) {
+        if ($WindowVerificationCSharp.Contains($checkFile)) {
+            $src = Remove-CSharpComments -Source ([string] $WindowVerificationCSharp[$checkFile])
+            if ($src -match '\bshardTotal\s*==\s*[56]\b') {
+                $issues.Add("$checkFile 重新出现了已清理的 5/6 分片死分支（shardTotal == 5/6）")
+            }
+        }
+    }
+
+    # 禁止 Program.cs 重新硬编码事实常量或旧分片调度器
+    if ($WindowVerificationCSharp.Contains('Program.cs')) {
+        $programSrc = Remove-CSharpComments -Source ([string] $WindowVerificationCSharp['Program.cs'])
+        if ($programSrc -match '\bconst\s+string\s+\w*(?:FactName|FactMeaning)\s*=') {
+            $issues.Add('Program.cs 不得重新硬编码 *FactName / *FactMeaning 常量，应就地声明在各自场景类并经 FactRegistry 汇聚')
+        }
+        if ($programSrc -match '\b(?:FactRegistration|SelectShardFacts)\b') {
+            $issues.Add('Program.cs 不得恢复旧 FactRegistration / SelectShardFacts 分片逻辑')
+        }
+    }
+
+    # 解析 FactRegistry.cs 中注册的全部 ..<Scenario>.Facts 列表
+    $registeredScenarios = [System.Collections.Generic.List[string]]::new()
+    $registeredSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($spreadMatch in [regex]::Matches($registrySource, '\.\.\s*(?<cls>[A-Za-z_]\w*)\s*\.\s*Facts\b')) {
+        $clsName = $spreadMatch.Groups['cls'].Value
+        if (-not $registeredSet.Add($clsName)) {
+            $issues.Add("FactRegistry.cs 重复注册了场景 $clsName.Facts")
+        }
+        else {
+            $registeredScenarios.Add($clsName)
+        }
+    }
+
+    # 扫描全部 WindowVerification 源码中声明了 Facts / FactDescriptor.Single / FactDescriptor.Split 的场景类
+    $declaredByClass = [ordered]@{}
+    $classDeclRegex = [regex]'(?m)^\s*(?:internal|public)\s+static\s+(?:partial\s+)?class\s+(?<cls>[A-Za-z_]\w*)\b'
+    $constStringRegex = [regex]'(?s)(?:internal|private|public)\s+const\s+string\s+(?<name>[A-Za-z_]\w*)\s*=\s*(?<rhs>[^;]+);'
+    $descriptorCallRegex = [regex]'(?s)FactDescriptor\s*\.\s*(?<kind>Single|Split)\s*\(\s*(?<firstArg>"[^"]+"|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)'
+
+    foreach ($entry in $WindowVerificationCSharp.GetEnumerator()) {
+        $fileName = [string] $entry.Key
+        if ($fileName -ceq 'FactRegistry.cs') { continue }
+        $source = Remove-CSharpComments -Source ([string] $entry.Value)
+        $hasFactsProp = $source -match '\bIReadOnlyList\s*<\s*FactDescriptor\s*>\s+Facts\b'
+        $descriptorMatches = @($descriptorCallRegex.Matches($source))
+        if (-not $hasFactsProp -and $descriptorMatches.Count -eq 0) { continue }
+
+        $clsMatch = $classDeclRegex.Match($source)
+        if (-not $clsMatch.Success) {
+            $issues.Add("$fileName 声明了 FactDescriptor 但无法识别 static class 名称")
+            continue
+        }
+        $clsName = $clsMatch.Groups['cls'].Value
+        if (-not $hasFactsProp) {
+            $issues.Add("$fileName ($clsName) 使用了 FactDescriptor 但未声明 IReadOnlyList<FactDescriptor> Facts")
+        }
+        if ($descriptorMatches.Count -eq 0) {
+            $issues.Add("$fileName ($clsName) 声明了 Facts 但不包含任何 FactDescriptor.Single/Split 条目")
+        }
+
+        $localConsts = @{}
+        foreach ($cm in $constStringRegex.Matches($source)) {
+            $rhs = $cm.Groups['rhs'].Value.Trim()
+            $literalParts = @([regex]::Matches($rhs, '"(?<val>(?:\\.|[^"\\])*)"') | ForEach-Object { $_.Groups['val'].Value })
+            if ($literalParts.Count -gt 0) {
+                $localConsts[$cm.Groups['name'].Value] = ($literalParts -join '')
+            }
+        }
+
+        $factNamesInClass = [System.Collections.Generic.List[string]]::new()
+        foreach ($dm in $descriptorMatches) {
+            $rawArg = $dm.Groups['firstArg'].Value.Trim()
+            if ($rawArg.StartsWith('"') -and $rawArg.EndsWith('"')) {
+                $factNamesInClass.Add($rawArg.Substring(1, $rawArg.Length - 2))
+            }
+            elseif ($localConsts.ContainsKey($rawArg)) {
+                $factNamesInClass.Add([string] $localConsts[$rawArg])
+            }
+            else {
+                $issues.Add("$fileName ($clsName) 的 FactDescriptor.$($dm.Groups['kind'].Value) 首位参数 '$rawArg' 无法解析为确定事实名常量")
+            }
+        }
+
+        if ($declaredByClass.Contains($clsName)) {
+            $issues.Add("重复的场景类 Facts 声明：$clsName ($fileName)")
+        }
+        else {
+            $declaredByClass[$clsName] = [pscustomobject]@{
+                FileName = $fileName
+                FactNames = @($factNamesInClass)
+            }
+        }
+    }
+
+    # 1-to-1 双向校验：零孤儿场景、零缺失场景
+    foreach ($clsName in $declaredByClass.Keys) {
+        if (-not $registeredSet.Contains($clsName)) {
+            $issues.Add("孤儿场景未注册到 FactRegistry.cs：$clsName ($($declaredByClass[$clsName].FileName))")
+        }
+    }
+    foreach ($clsName in $registeredScenarios) {
+        if (-not $declaredByClass.Contains($clsName)) {
+            $issues.Add("FactRegistry.cs 引用了未声明 Facts 的场景：$clsName")
+        }
+    }
+
+    # 汇总全部事实名，检查零重复与总数 == ExpectedFactCount
+    $allFactNames = [System.Collections.Generic.List[string]]::new()
+    $seenFactNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($clsName in $registeredScenarios) {
+        if (-not $declaredByClass.Contains($clsName)) { continue }
+        foreach ($fn in $declaredByClass[$clsName].FactNames) {
+            $allFactNames.Add($fn)
+            if (-not $seenFactNames.Add($fn)) {
+                $issues.Add("存在重复的验证事实名称：$fn（$clsName）")
+            }
+        }
+    }
+
+    if ($allFactNames.Count -ne $expectedCount) {
+        $issues.Add("静态扫描到的独立验证事实总数（$($allFactNames.Count)）与 FactRegistry.ExpectedFactCount（$expectedCount）不一致")
+    }
+
+    # 校验 CONTEXT.md 中的事实总数锚点同步
+    if (-not [string]::IsNullOrWhiteSpace($ContextMarkdown)) {
+        $contextMatch = [regex]::Match($ContextMarkdown, '精确\s*(?<count>\d+)\s*条独立窗口事实')
+        if (-not $contextMatch.Success) {
+            $issues.Add('CONTEXT.md 缺少「精确 N 条独立窗口事实」锚点说明')
+        }
+        elseif ([int] $contextMatch.Groups['count'].Value -ne $expectedCount) {
+            $issues.Add("CONTEXT.md 事实总数（$($contextMatch.Groups['count'].Value)）与 FactRegistry.ExpectedFactCount（$expectedCount）不一致")
+        }
+    }
+
+    [pscustomobject]@{
+        Issues = @($issues)
+        ExpectedCount = $expectedCount
+        ActualFactCount = $allFactNames.Count
+        RegisteredScenarios = $registeredScenarios.Count
+        FactNames = @($allFactNames)
+    }
+}
+
+function Invoke-ToolingFactRegistryParityCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $WindowVerificationCSharp
+    )
+
+    if ($null -eq $WindowVerificationCSharp) {
+        $WindowVerificationCSharp = Get-ToolingWindowVerificationCSharpByName -RepositoryRoot $RepositoryRoot
+    }
+
+    $validRegistry = @"
+internal static class FactRegistry
+{
+    internal const int ExpectedFactCount = 3;
+    private static void Build() { var x = new[] { ..AlphaScenario.Facts, ..BetaScenario.Facts }; }
+}
+"@
+    $validAlpha = @"
+internal static class AlphaScenario
+{
+    internal const string FirstFactName = "AlphaOne";
+    internal const string SecondFactName = "AlphaTwo";
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } = [
+        FactDescriptor.Single(FirstFactName, "一", Run),
+        FactDescriptor.Single(SecondFactName, "二", Run)
+    ];
+}
+"@
+    $validBeta = @"
+internal static class BetaScenario
+{
+    internal const string FactName = "BetaOne";
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } = [
+        FactDescriptor.Split(FactName, "三", Run, 1000, [])
+    ];
+}
+"@
+    $validProgram = 'internal static class Program { static int Main(string[] args) => 0; }'
+    $validContext = '默认 `MinminCountdown.WindowVerification` 产出精确 3 条独立窗口事实。'
+
+    $selfTestCases = @(
+        @{
+            Name = 'valid-registry'
+            ExpectZero = $true
+            Files = @{ 'FactRegistry.cs' = $validRegistry; 'Program.cs' = $validProgram; 'AlphaScenario.cs' = $validAlpha; 'BetaScenario.cs' = $validBeta }
+            Context = $validContext
+        },
+        @{
+            Name = 'unregistered-orphan-scenario'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+                'OrphanScenario.cs' = 'internal static class OrphanScenario { internal const string FactName = "Orphan"; internal static IReadOnlyList<FactDescriptor> Facts { get; } = [ FactDescriptor.Single(FactName, "孤儿", Run) ]; }'
+            }
+            Context = $validContext
+        },
+        @{
+            Name = 'missing-registered-scenario'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry.Replace('..BetaScenario.Facts', '..BetaScenario.Facts, ..GhostScenario.Facts')
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+            }
+            Context = $validContext
+        },
+        @{
+            Name = 'fact-count-mismatch'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry.Replace('ExpectedFactCount = 3;', 'ExpectedFactCount = 4;')
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+            }
+            Context = $validContext.Replace('3 条', '4 条')
+        },
+        @{
+            Name = 'duplicate-fact-name'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta.Replace('"BetaOne"', '"AlphaOne"')
+            }
+            Context = $validContext
+        },
+        @{
+            Name = 'program-hardcoded-fact-regression'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry
+                'Program.cs' = 'internal static class Program { internal const string OldFactName = "Legacy"; }'
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+            }
+            Context = $validContext
+        },
+        @{
+            Name = 'commented-out-registry-spread'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = $validRegistry.Replace('..BetaScenario.Facts', '// ..BetaScenario.Facts')
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+            }
+            Context = $validContext
+        },
+        @{
+            Name = 'dead-5-6-shard-branch-regression'
+            ExpectZero = $false
+            Files = @{
+                'FactRegistry.cs' = ($validRegistry + "`nclass Dummy { void M(int shardTotal) { if (shardTotal == 5) {} } }")
+                'Program.cs' = $validProgram
+                'AlphaScenario.cs' = $validAlpha
+                'BetaScenario.cs' = $validBeta
+            }
+            Context = $validContext
+        }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $selfTestCases) {
+        $caseScan = Get-FactRegistryParityIssues -WindowVerificationCSharp $case.Files -ContextMarkdown $case.Context
+        $caseIssues = @($caseScan.Issues)
+        if ($case.ExpectZero -and $caseIssues.Count -ne 0) {
+            $selfTestFailures.Add("self-test $($case.Name): expected 0 issues, got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+        elseif (-not $case.ExpectZero -and $caseIssues.Count -eq 0) {
+            $selfTestFailures.Add("self-test $($case.Name): expected >=1 issue, got 0")
+        }
+    }
+
+    $contextText = [System.IO.File]::ReadAllText((Join-Path $RepositoryRoot 'CONTEXT.md'))
+    $scan = Get-FactRegistryParityIssues -WindowVerificationCSharp $WindowVerificationCSharp -ContextMarkdown $contextText
+    $problems = @($selfTestFailures) + @($scan.Issues)
+    $detail = if ($problems.Count -eq 0) {
+        "FactRegistry 与 $($scan.RegisteredScenarios) 个场景类 1:1 匹配全部 $($scan.ActualFactCount) 条独立事实（锚点=$($scan.ExpectedCount)，无孤儿场景、无重复名、无 Program.cs 硬编码事实与 5/6 分片死分支）；自检 $($selfTestCases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -262,4 +592,6 @@ Export-ModuleMember -Function `
     Get-UnmaterializedLabeledByLeaks,
     Invoke-ToolingLabeledByPeerMaterializedCheck,
     Get-UnboundedCodePathIconLeaks,
-    Invoke-ToolingCSharpPathIconBoundsCheck
+    Invoke-ToolingCSharpPathIconBoundsCheck,
+    Get-FactRegistryParityIssues,
+    Invoke-ToolingFactRegistryParityCheck

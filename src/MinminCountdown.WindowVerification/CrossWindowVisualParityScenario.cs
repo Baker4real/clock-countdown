@@ -25,6 +25,11 @@ internal static class CrossWindowVisualParityScenario
         "统一排版/间距/8与12 DIP圆角/十项动效时长，确认框 144 DPI 标准 2-4 行正文无垂直滚动条且超长可滚，" +
         "托盘菜单、筛选芯片、清除筛选与居中悬浮快速新增（x=260）均通过 144 DPI 实拍核验（#407）";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 4500)
+    ];
+
     private static readonly DateTimeOffset FixedUtc = new(2026, 7, 17, 8, 31, 24, TimeSpan.Zero);
 
     private static readonly ApplicationTheme.SystemContrastPalette DarkHighContrast = new(

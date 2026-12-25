@@ -16,6 +16,16 @@ namespace MinminCountdown.WindowVerification;
 // #303：只经真实管理窗口、公共模板/视觉树、自动化属性和真实窗口消息验收输入焦点与错误状态。
 internal static class InputFocusAndErrorScenario
 {
+    internal const string FactName = "MainCountdownInputFocusAndErrorStates";
+    internal const string FactMeaning =
+        "文本框、下拉框与日期框使用 #357 InputSlotHoverBorderBrush 悬停边和主行动色焦点；倒计时编辑器的有效焦点、错误无焦点与错误有焦点" +
+        "分别为 2/1/2 DIP 且不挤布局，首错聚焦、修正即清、帮助文本与礼貌播报保持，系统对比度映射不同系统角色（#303/#357）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 2500)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
     internal static void Run()

@@ -22,6 +22,35 @@ namespace MinminCountdown.WindowVerification;
 // #324：提醒中心与规则编辑器改为不透明无边框窗口，支持与不支持 DWM 系统圆角/投影/边框色两种环境的独立窗口验证。
 internal static class SecondaryWindowDwmChromeScenario
 {
+    internal const string SecondaryDwmSupportedFactName = "SecondaryWindowsUseDwmRoundedChromeAndBorderColor";
+    internal const string SecondaryDwmSupportedFactMeaning =
+        "提醒中心与规则编辑器改为不透明无边框窗口，支持系统窗铬时请求系统圆角、投影与 1 DIP 暖色边框并随系统对比度切换同步更新；提醒中心不抢焦点/不置顶/头部拖动/右上首次放置保留手动位置，规则编辑器居中/夹取/高度与缩放手柄可达均保持不变（#324）";
+    internal const string SecondaryDwmFallbackFactName = "SecondaryWindowsFallbackSquareChromeWhenDwmUnsupported";
+    internal const string SecondaryDwmFallbackFactMeaning =
+        "系统不支持 DWM 圆角、投影或边框色时（较旧 Windows、DWM 返回失败或抛出异常），提醒中心与规则编辑器均照常显示并可操作，保持非分层不透明与直角回退，由内容边界承担 1 DIP 暖边，并写出与管理窗口同类的回退诊断事件（#324）";
+    internal const string MainWindowDwmBorderFactName = "MainWindowDwmWarmBorderRequestAndFallback";
+    internal const string MainWindowDwmBorderFactMeaning =
+        "管理窗口首个 HWND 初始化在支持环境请求 DWMWA_BORDER_COLOR=当前 PeachLineColor 的原生 1 DIP 暖粉边；不支持系统不调用，仅边框返回失败时保留既有圆角/投影、记录 MainWindowDwmBorderColorFallback 且不抛异常（#360）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            SecondaryDwmSupportedFactName,
+            SecondaryDwmSupportedFactMeaning,
+            () => RunSupportedDwmChrome(SecondaryDwmSupportedFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            SecondaryDwmFallbackFactName,
+            SecondaryDwmFallbackFactMeaning,
+            () => RunUnsupportedDwmChromeFallback(SecondaryDwmFallbackFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            MainWindowDwmBorderFactName,
+            MainWindowDwmBorderFactMeaning,
+            () => RunMainWindowBorderColor(MainWindowDwmBorderFactMeaning),
+            weightMs: 1500)
+    ];
+
     private const int GwlExStyle = -20;
     private const uint WsExLayered = 0x00080000;
     private const int DwmwaWindowCornerPreference = 33;

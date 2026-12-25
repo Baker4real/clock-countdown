@@ -13,6 +13,28 @@ namespace MinminCountdown.WindowVerification;
 
 internal static class MainCoastScenario
 {
+    internal const string FactName = "MainCoastWorkbenchAndNearestCountdown";
+    internal const string FactMeaning = "管理窗口海岸页头、最近目标与快速录入（#389）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Split(
+            FactName,
+            FactMeaning,
+            theme => Run(theme),
+            wholeWeightMs: 63000,
+            splitUnits:
+            [
+                new FactExecutionUnit(FactName + "#0", "管理窗口海岸页头、最近目标与快速录入（#389，分片 0）", 14900, theme => RunPart(theme, 0)),
+                new FactExecutionUnit(FactName + "#1", "管理窗口海岸页头、最近目标与快速录入（#389，分片 1）", 14500, theme => RunPart(theme, 1)),
+                new FactExecutionUnit(FactName + "#2", "管理窗口海岸页头、最近目标与快速录入（#389，分片 2）", 14500, theme => RunPart(theme, 2)),
+                new FactExecutionUnit(FactName + "#3", "管理窗口海岸页头、最近目标与快速录入（#389，分片 3）", 14500, theme => RunPart(theme, 3)),
+                new FactExecutionUnit(FactName + "#4", "管理窗口海岸页头、最近目标与快速录入（#389，分片 4）", 12900, theme => RunPart(theme, 4)),
+                new FactExecutionUnit(FactName + "#5", "管理窗口海岸页头、最近目标与快速录入（#389，分片 5）", 12900, theme => RunPart(theme, 5)),
+                new FactExecutionUnit(FactName + "#6", "管理窗口海岸页头、最近目标与快速录入（#389，分片 6）", 12900, theme => RunPart(theme, 6))
+            ])
+    ];
+
     private static readonly string[] ExpectedLayers = ["bay", "tram", "cinnamoroll", "mymelody", "kuromi", "petals"];
 
     internal static (bool Loaded, bool Exclusive) InspectSharedScene(MainWindow main)

@@ -1135,6 +1135,235 @@ function Invoke-ToolingNativeHelpersSingleSourceCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 静态防假绿门禁 2：禁止 Countdown.CSharp.Tests.ps1 回退硬编码窗口事实字典或拆分事实子键表，
+# 强制经 Countdown.WindowFactManifest.psm1 动态消费 WindowVerification --list-facts 并用活体负例验证门禁不假绿。
+function Get-HardcodedWindowFactsIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [Parameter(Mandatory)] [string[]] $KnownFactNames,
+        [Parameter(Mandatory)] [int] $ExpectedCount
+    )
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+    $knownSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $KnownFactNames, [System.StringComparer]::Ordinal)
+
+    # 1) 必须调用动态清单获取与分片归并
+    $commandCalls = @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))
+    $hasManifestFetch = @($commandCalls | Where-Object { $_.GetCommandName() -eq 'Get-CountdownWindowFactManifest' }).Count -gt 0
+    $hasShardMerge = @($commandCalls | Where-Object { $_.GetCommandName() -eq 'Merge-CountdownWindowShardResults' }).Count -gt 0
+    if (-not $hasManifestFetch) {
+        $issues.Add('Countdown.CSharp.Tests.ps1 必须经 Get-CountdownWindowFactManifest 动态读取 WindowVerification --list-facts')
+    }
+    if (-not $hasShardMerge) {
+        $issues.Add('Countdown.CSharp.Tests.ps1 必须经 Merge-CountdownWindowShardResults 按动态清单归并分片事实')
+    }
+
+    # 2) 单一事实总数锚点必须与 FactRegistry.ExpectedFactCount 一致
+    $anchorAssigns = @($Ast.FindAll({
+        param($n)
+        $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $n.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+        $n.Left.VariablePath.UserPath -eq 'expectedStandaloneFactCount'
+    }, $true))
+    if ($anchorAssigns.Count -ne 1) {
+        $issues.Add("Countdown.CSharp.Tests.ps1 必须且只能声明 1 处 `$expectedStandaloneFactCount 锚点（当前=$($anchorAssigns.Count)）")
+    }
+    else {
+        $anchorValText = $anchorAssigns[0].Right.Extent.Text.Trim()
+        if ($anchorValText -ne [string] $ExpectedCount) {
+            $issues.Add("Countdown.CSharp.Tests.ps1 的 `$expectedStandaloneFactCount（$anchorValText）与 FactRegistry.ExpectedFactCount（$ExpectedCount）不一致")
+        }
+    }
+
+    # 3) 禁止把哈希表字面量赋给 $windowVerificationFacts，或任何哈希表包含 >=2 个已知独立事实名
+    foreach ($assign in @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true))) {
+        if ($assign.Left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+            $varName = $assign.Left.VariablePath.UserPath
+            if ($varName -eq 'windowVerificationFacts') {
+                $rhsHashtables = @($assign.Right.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true))
+                if ($rhsHashtables.Count -gt 0) {
+                    $issues.Add("第 $($assign.Extent.StartLineNumber) 行禁止把硬编码哈希表赋给 `$windowVerificationFacts")
+                }
+            }
+            if ($varName -in @('mainCoastSubKeys', 'allowedSubKeys')) {
+                $issues.Add("第 $($assign.Extent.StartLineNumber) 行禁止重新硬编码拆分事实子键变量 `$$varName")
+            }
+        }
+    }
+
+    foreach ($ht in @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true))) {
+        $matchedKeys = [System.Collections.Generic.List[string]]::new()
+        foreach ($kvp in $ht.KeyValuePairs) {
+            $k = $kvp.Item1.Extent.Text.Trim("'", '"')
+            if ($knownSet.Contains($k)) {
+                $matchedKeys.Add($k)
+            }
+        }
+        if ($matchedKeys.Count -ge 2) {
+            $issues.Add("第 $($ht.Extent.StartLineNumber) 行哈希表硬编码了 $($matchedKeys.Count) 条独立窗口事实名（示例：$($matchedKeys[0]), $($matchedKeys[1])）")
+        }
+    }
+
+    # 4) 禁止硬编码 <FactName>#<N> 拆分事实子键字面量
+    foreach ($strNode in @($Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true))) {
+        $val = $strNode.Value
+        if ($val -match '^(?<base>[A-Za-z0-9_]+)#\d+$' -and $knownSet.Contains($Matches['base'])) {
+            $issues.Add("第 $($strNode.Extent.StartLineNumber) 行硬编码了拆分事实子键 '$val'（应由 --list-facts 的 executionUnits 动态提供）")
+        }
+    }
+
+    @($issues)
+}
+
+function Invoke-ToolingNoHardcodedWindowFactsCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $WindowVerificationCSharp
+    )
+
+    $manifestModulePath = Join-Path $RepositoryRoot 'tools/Countdown.WindowFactManifest.psm1'
+    if (-not (Test-Path -LiteralPath $manifestModulePath -PathType Leaf)) {
+        return [pscustomobject]@{ Passed = $false; Detail = '缺少 tools/Countdown.WindowFactManifest.psm1' }
+    }
+    Import-Module $manifestModulePath -Global -Force
+
+    # 从 FactRegistry 静态扫描拿到真实事实名与锚点总数
+    $csharpModulePath = Join-Path $RepositoryRoot 'tools/Countdown.Tooling.CSharpGuards.psm1'
+    Import-Module $csharpModulePath -Global -Force
+    if ($null -eq $WindowVerificationCSharp) {
+        $WindowVerificationCSharp = Get-ToolingWindowVerificationCSharpByName -RepositoryRoot $RepositoryRoot
+    }
+    $parity = Get-FactRegistryParityIssues -WindowVerificationCSharp $WindowVerificationCSharp -ContextMarkdown ''
+    $knownNames = @($parity.FactNames)
+    $expectedCount = [int] $parity.ExpectedCount
+
+    # 1) 合成 AST 自检（4 例）
+    $astCases = @(
+        @{
+            Name = 'dynamic-consumer-valid'
+            ExpectZero = $true
+            Source = "`$expectedStandaloneFactCount = 2`n`$cat = Get-CountdownWindowFactManifest -RunnerPath `$r -ExpectedCount `$expectedStandaloneFactCount`n`$windowVerificationFacts = `$cat.FactMeanings`n`$merged = Merge-CountdownWindowShardResults -Catalog `$cat -RawShardFacts `$raw"
+        },
+        @{
+            Name = 'hardcoded-fact-dict-rejected'
+            ExpectZero = $false
+            Source = "`$expectedStandaloneFactCount = 2`n`$windowVerificationFacts = [ordered]@{ AlphaFact = 'a'; BetaFact = 'b' }`n`$cat = Get-CountdownWindowFactManifest -RunnerPath `$r -ExpectedCount `$expectedStandaloneFactCount`n`$merged = Merge-CountdownWindowShardResults -Catalog `$cat -RawShardFacts `$raw"
+        },
+        @{
+            Name = 'hardcoded-split-subkeys-rejected'
+            ExpectZero = $false
+            Source = "`$expectedStandaloneFactCount = 2`n`$cat = Get-CountdownWindowFactManifest -RunnerPath `$r -ExpectedCount `$expectedStandaloneFactCount`n`$sub = 'AlphaFact#0'`n`$merged = Merge-CountdownWindowShardResults -Catalog `$cat -RawShardFacts `$raw"
+        },
+        @{
+            Name = 'missing-dynamic-manifest-rejected'
+            ExpectZero = $false
+            Source = "`$expectedStandaloneFactCount = 2`n`$windowVerificationFacts = `$other"
+        }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $astCases) {
+        $tokens = $null
+        $errors = $null
+        $caseAst = [System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors)
+        $caseIssues = @(Get-HardcodedWindowFactsIssues -Ast $caseAst -KnownFactNames @('AlphaFact', 'BetaFact') -ExpectedCount 2)
+        if ($case.ExpectZero -and $caseIssues.Count -ne 0) {
+            $selfTestFailures.Add("ast-self-test $($case.Name): expected 0 issues, got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+        elseif (-not $case.ExpectZero -and $caseIssues.Count -eq 0) {
+            $selfTestFailures.Add("ast-self-test $($case.Name): expected >=1 issue, got 0")
+        }
+    }
+
+    # 2) 活体可证伪负例 + 正控自检（针对 Assert-CountdownWindowFactManifest 与 Merge-CountdownWindowShardResults）
+    $syntheticManifest = [pscustomobject]@{
+        schemaVersion = 1
+        factCount = 2
+        defaultShardCount = 2
+        facts = @(
+            [pscustomobject]@{
+                name = 'AlphaFact'
+                meaning = '事实甲'
+                weightMs = 1000
+                profile = 'Regular'
+                isSplit = $true
+                executionUnits = @(
+                    [pscustomobject]@{ unitName = 'AlphaFact#0'; meaning = '甲0'; weightMs = 500; profile = 'Regular'; shardIndex = 0 },
+                    [pscustomobject]@{ unitName = 'AlphaFact#1'; meaning = '甲1'; weightMs = 500; profile = 'Regular'; shardIndex = 1 }
+                )
+            },
+            [pscustomobject]@{
+                name = 'BetaFact'
+                meaning = '事实乙'
+                weightMs = 1000
+                profile = 'Regular'
+                isSplit = $false
+                executionUnits = @(
+                    [pscustomobject]@{ unitName = 'BetaFact'; meaning = '事实乙'; weightMs = 1000; profile = 'Regular'; shardIndex = 1 }
+                )
+            }
+        )
+        shards = @(
+            [pscustomobject]@{ shardIndex = 0; unitNames = @('AlphaFact#0'); estimatedWeightMs = 500 },
+            [pscustomobject]@{ shardIndex = 1; unitNames = @('AlphaFact#1', 'BetaFact'); estimatedWeightMs = 1500 }
+        )
+    }
+
+    $validCatalog = $null
+    try {
+        $validCatalog = Assert-CountdownWindowFactManifest -Manifest $syntheticManifest -ExpectedCount 2
+        $okMerge = Merge-CountdownWindowShardResults -Catalog $validCatalog -RawShardFacts @{ 'AlphaFact#0' = $true; 'AlphaFact#1' = $true; 'BetaFact' = $true }
+        if ($okMerge.MergedFacts.Count -ne 2 -or -not $okMerge.MergedFacts['AlphaFact'] -or -not $okMerge.MergedFacts['BetaFact']) {
+            $selfTestFailures.Add('live-self-test valid-merge: merged results unexpected')
+        }
+    }
+    catch {
+        $selfTestFailures.Add("live-self-test valid-positive-control threw: $($_.Exception.Message)")
+    }
+
+    $negativeProbes = @(
+        @{ Name = 'empty-manifest'; Action = { Assert-CountdownWindowFactManifest -Manifest ([pscustomobject]@{ schemaVersion = 1; factCount = 0; defaultShardCount = 1; facts = @(); shards = @([pscustomobject]@{ shardIndex = 0; unitNames = @() }) }) -ExpectedCount 2 } },
+        @{ Name = 'anchor-mismatch'; Action = { Assert-CountdownWindowFactManifest -Manifest $syntheticManifest -ExpectedCount 3 } },
+        @{ Name = 'duplicate-fact'; Action = {
+            $dup = [pscustomobject]@{
+                schemaVersion = 1; factCount = 2; defaultShardCount = 1
+                facts = @(
+                    [pscustomobject]@{ name = 'DupFact'; meaning = 'a'; isSplit = $false; executionUnits = @([pscustomobject]@{ unitName = 'DupFact' }) },
+                    [pscustomobject]@{ name = 'DupFact'; meaning = 'b'; isSplit = $false; executionUnits = @([pscustomobject]@{ unitName = 'DupFact' }) }
+                )
+                shards = @([pscustomobject]@{ shardIndex = 0; unitNames = @('DupFact') })
+            }
+            Assert-CountdownWindowFactManifest -Manifest $dup -ExpectedCount 2
+        } },
+        @{ Name = 'missing-split-unit'; Action = { Merge-CountdownWindowShardResults -Catalog $validCatalog -RawShardFacts @{ 'AlphaFact#0' = $true; 'BetaFact' = $true } } },
+        @{ Name = 'missing-single-fact'; Action = { Merge-CountdownWindowShardResults -Catalog $validCatalog -RawShardFacts @{ 'AlphaFact#0' = $true; 'AlphaFact#1' = $true } } },
+        @{ Name = 'unexpected-fact-key'; Action = { Merge-CountdownWindowShardResults -Catalog $validCatalog -RawShardFacts @{ 'AlphaFact#0' = $true; 'AlphaFact#1' = $true; 'BetaFact' = $true; 'UnregisteredFact' = $true } } }
+    )
+    foreach ($probe in $negativeProbes) {
+        $threw = $false
+        try { & $probe.Action | Out-Null } catch { $threw = $true }
+        if (-not $threw) {
+            $selfTestFailures.Add("live-self-test $($probe.Name): expected throw, but succeeded")
+        }
+    }
+
+    # 3) 扫描真实 Countdown.CSharp.Tests.ps1
+    $csharpTestsPath = Join-Path $RepositoryRoot 'Countdown.CSharp.Tests.ps1'
+    $tokens = $null
+    $errors = $null
+    $csharpAst = [System.Management.Automation.Language.Parser]::ParseFile($csharpTestsPath, [ref] $tokens, [ref] $errors)
+    $realIssues = @(Get-HardcodedWindowFactsIssues -Ast $csharpAst -KnownFactNames $knownNames -ExpectedCount $expectedCount)
+
+    $problems = @($selfTestFailures) + @($realIssues)
+    $detail = if ($problems.Count -eq 0) {
+        "Countdown.CSharp.Tests.ps1 已彻底移除硬编码 84 事实字典与拆分映射，改为经 Get-CountdownWindowFactManifest/Merge-CountdownWindowShardResults 动态消费（锚点=$expectedCount）；AST 自检 $($astCases.Count) 例 + 活体正反例 $($negativeProbes.Count + 1) 例全过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-JoinPathScriptLeaves,
     Get-CiWorkflowScripts,
@@ -1167,4 +1396,6 @@ Export-ModuleMember -Function `
     Get-SuiteLauncherMandatoryStageIssues,
     Invoke-ToolingSuiteNonInteractiveStageCheck,
     Get-NativeHelperDuplicationIssues,
-    Invoke-ToolingNativeHelpersSingleSourceCheck
+    Invoke-ToolingNativeHelpersSingleSourceCheck,
+    Get-HardcodedWindowFactsIssues,
+    Invoke-ToolingNoHardcodedWindowFactsCheck

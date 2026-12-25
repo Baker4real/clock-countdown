@@ -23,6 +23,11 @@ internal static class CountdownKeyboardBadgeAndResetScenario
 {
     internal const string FactName = "CountdownKeyboardBadgeAndReset";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 6000)
+    ];
+
     internal const string FactMeaning =
         "管理窗口未到期倒计时支持行内焦点 Alt+↑/↓/Home 键盘调序（抑制长按连发、边界静默无写盘、重建后焦点留在原触发按钮并礼貌播报新位次、" +
         "拖拽或筛选/提醒来源/内联编辑/少于两条时禁用）、主角卡「最近期待」与「优先关注」徽章切换（含 864/720 DIP 30 字长标题零裁切不侵入剩余列）、" +

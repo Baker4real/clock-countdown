@@ -21,6 +21,30 @@ namespace MinminCountdown.WindowVerification;
 // 确认与 10 秒撤销、卡片 Delete 行为不变，以及指针动效、键盘即时与减弱动画即时。
 internal static class FloatingNoteOverflowMenuScenario
 {
+    internal const string NativeAndLazyFactName = "FloatingNoteOverflowMenuNativeAndLazy";
+    internal const string NativeAndLazyFactMeaning =
+        "悬浮窗便签「…」懒创建并跨卡复用原生 ContextMenu / MenuItem；#360 菜单 Surface 为纯暖瓷+透明安全槽+暖棕阴影，" +
+        "项常态透明零框、0,1/12,8 间距并带 14×14 铅笔/垃圾桶，危险聚焦为砖红+浅白且 ≥4.5:1；自动化角色、对象名、高对比去阴影与实拍保持完整";
+    internal const string InteractionsAndMotionFactName = "FloatingNoteOverflowMenuInteractionsAndMotion";
+    internal const string InteractionsAndMotionFactMeaning =
+        "悬浮窗便签「…」支持方向键移动、Enter/空格激活编辑与删除（删除保持以取消为安全默认的确认框与 10 秒撤销，卡片 Delete 行为不变）、" +
+        "Esc 立即关闭并把焦点还给「…」触发器、点外部关闭；危险项键盘高亮用 DangerBrush 且浅白字 ≥4.5:1（#360）；指针/键盘/减弱动画时序不变（#319）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            NativeAndLazyFactName,
+            NativeAndLazyFactMeaning,
+            theme => RunNativeAndLazy(theme, NativeAndLazyFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            InteractionsAndMotionFactName,
+            InteractionsAndMotionFactMeaning,
+            theme => RunInteractionsAndMotion(theme, InteractionsAndMotionFactMeaning),
+            weightMs: 14200,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 1, 0, 0, TimeSpan.Zero);
 
     private const string FirstNoteText = "整理周报并发送";

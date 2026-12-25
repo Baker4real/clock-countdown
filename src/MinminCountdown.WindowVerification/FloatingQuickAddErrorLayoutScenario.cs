@@ -19,6 +19,22 @@ namespace MinminCountdown.WindowVerification;
 // 出错态下“添加”完整位于视口内且可点击，展开回顶、收起态命中高度与 Tab 顺序均保持不变。
 internal static class FloatingQuickAddErrorLayoutScenario
 {
+    internal const string FactName = "FloatingQuickAddActionPinnedInErrorState";
+    internal const string FactMeaning =
+        "悬浮窗快速新增使用 319 DIP 纯暖白固定闭环外壳、四边 1 DIP/6 DIP 圆角/12 DIP 阴影、24 DIP 顶壳与固定 18x3 珊瑚短标；" +
+        "字段区接入共享滚动渐隐而底栏及 1 DIP 分隔固定；提醒按钮含铃铛和动态条数，零规则摘要折叠，显隐复用可中断 HeightRevealMotion；" +
+        "原有出错可达、展开回顶、170 DIP 限高与 Tab 顺序不变（#318/#366）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            theme => Run(theme, FactMeaning),
+            weightMs: 15300,
+            profile: FactCostProfile.SleepHeavy)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
     private sealed class UndoClock : IClock

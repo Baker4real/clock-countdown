@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
+using MinminCountdown.WindowVerification;
 using WpfPath = System.Windows.Shapes.Path;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
@@ -15,6 +16,23 @@ namespace MinminCountdown;
 // 弹层分别测量 Surface 与透明外槽；动效只观察真实 Rendering 帧，不用源码形状代替行为。
 internal static class MainWindowIssue362PolishScenario
 {
+    internal const string FactName = "MainWindowPopupAxesFilterPreferencesHeaderAndMotion";
+    internal const string FactMeaning =
+        "管理窗口筛选和标签弹层在两工作区分别测量可视面与 10 DIP 透明外槽，两页右轴均距窗边 30 DIP。" +
+        "筛选激活画刷/半粗体往返、日期清除 40 DIP 齐平与重置前 1 DIP 分隔线齐全；显式取消恢复持久化值、清错、关闭并返焦齿轮，" +
+        "Esc/窗外轻触保留草稿。便签小屋 16x16、描边 1.5 DIP、标题 x=30、页签 14x14 图标、216 槽、工具区高 44。" +
+        "指针切页 110ms、Ctrl+1/2 即时，更多选项两行可中断高度揭示且键盘即时（#362）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            theme => Run(theme, FactMeaning),
+            weightMs: 11900,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private const double Tolerance = 0.5;
     private static readonly Thickness ExpectedSafetySlot = new(10, 6, 10, 14);
 

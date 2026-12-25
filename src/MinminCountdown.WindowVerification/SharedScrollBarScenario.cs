@@ -19,6 +19,28 @@ namespace MinminCountdown.WindowVerification;
 // 仅用变换消费 MotionHoverDuration 并尊重系统减弱动画、四类滚动交互正常、悬浮窗 4 DIP 滚动条不变。
 internal static class SharedScrollBarScenario
 {
+    internal const string GeometryFactName = "SharedScrollBarRestingThinAndExpandBehavior";
+    internal const string GeometryFactMeaning =
+        "共享滚动条在管理窗口列表与窗口级滚动、提醒中心、规则编辑器与弹层内静止可见宽 4 DIP、悬停命中轨或拖动展开到 10 DIP、命中轨保持 10 DIP 且颜色对邻近表面对比度不低于 3:1，悬浮窗 4 DIP 滚动条不变（#306）";
+    internal const string MotionFactName = "SharedScrollBarMotionAndInteractionsWork";
+    internal const string MotionFactMeaning =
+        "共享滚动条展开与收起仅以变换消费 MotionHoverDuration 缓出过渡并在系统关闭动画时直接到位，滚轮、拖动滑块、键盘翻页与点击轨道翻页照常可用（#306）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            GeometryFactName,
+            GeometryFactMeaning,
+            theme => RunRestingThinAndExpandBehavior(theme, GeometryFactMeaning),
+            weightMs: 13300),
+        FactDescriptor.Single(
+            MotionFactName,
+            MotionFactMeaning,
+            theme => RunMotionAndInteractions(theme, MotionFactMeaning),
+            weightMs: 7100,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private const double ExpectedHitRailDip = 10.0;
     private const double ExpectedRestingDip = 4.0;
     private const double ExpectedExpandedDip = 10.0;

@@ -22,6 +22,38 @@ namespace MinminCountdown.WindowVerification;
 // 与管理窗口显示设置上下班时间三处。全部通过真实窗口、公共视觉树、键盘输入与自动化 peer 验收。
 internal static class TimeInputSpreadScenario
 {
+    internal const string RuleEditorFactName = "RuleEditorTimeInputTypingValidationAndPreview";
+    internal const string RuleEditorFactMeaning =
+        "规则编辑器首次提醒与日历本地时刻改为单一可键入 HH:mm 文本框：支持直接键入与上下键分段步进、失焦与提交校验、暖金/危险边框不挤布局、" +
+        "实时规则预览同步与精确持久化领域值，保留 LabeledBy 标签关系并适配系统对比度（#329）";
+    internal const string CustomSnoozeFactName = "ReminderCenterCustomSnoozeTypeableTimeInput";
+    internal const string CustomSnoozeFactMeaning =
+        "提醒中心懒创建自定义稍后时间改为单一可键入 HH:mm 文本框：保留懒创建与默认值、支持直接键入与上下键步进、非法格式与不晚于当前北京时间错误紧贴下方且带错误边框、" +
+        "合法稍后精确持久化，保留 LabeledBy 与系统对比度（#329）";
+    internal const string WorkHoursFactName = "MainWorkHoursTypeableTimeInputAndValidation";
+    internal const string WorkHoursFactMeaning =
+        "管理窗口显示设置上下班时间接入可键入 HH:mm 与上下键分段步进：支持失焦与提交校验非法格式与下班不晚于上班、错误贴于对应字段下方并带错误边框、" +
+        "保留 LabeledBy 标签关系，保存后精确持久化并驱动工作日计算（#329）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            RuleEditorFactName,
+            RuleEditorFactMeaning,
+            () => RunRuleEditorTimeInput(RuleEditorFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            CustomSnoozeFactName,
+            CustomSnoozeFactMeaning,
+            () => RunReminderCenterCustomSnoozeTimeInput(CustomSnoozeFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            WorkHoursFactName,
+            WorkHoursFactMeaning,
+            () => RunWorkHoursTimeInput(WorkHoursFactMeaning),
+            weightMs: 1500)
+    ];
+
     // 2038-07-08 01:00:00 UTC == 2038-07-08 09:00:00 +08:00（北京时间）
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 

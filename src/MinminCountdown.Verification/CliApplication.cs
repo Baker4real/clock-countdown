@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Globalization;
+using MinminCountdown;
 using MinminCountdown.Core;
 
 namespace MinminCountdown.Verification;
@@ -27,6 +29,7 @@ internal static class CliApplication
                 "mutex-name" => RunMutexName(invocation),
                 "mutex-probe" => RunMutexProbe(invocation),
                 "hold-mutex" => RunHoldMutex(invocation),
+                "batch-watchdog-probe" => RunBatchWatchdogProbe(invocation),
                 _ => throw new CliUsageException($"未知命令：{invocation.Command}")
             };
         }
@@ -262,6 +265,63 @@ internal static class CliApplication
             FileShare.Read);
         JsonSerializer.Serialize(stream, marker, JsonOptions);
         stream.Flush(flushToDisk: true);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private static int RunBatchWatchdogProbe(CliInvocation invocation)
+    {
+        invocation.EnsureOnlyOptions("--mode", "--child-pid-file");
+        var mode = invocation.GetRequiredValue("--mode");
+        switch (mode)
+        {
+            case "echo":
+                Console.OutputEncoding = new UTF8Encoding(false);
+                Console.Out.Write("{\"Ok\":true,\"Message\":\"isolated-batch-ok\"}");
+                return ExitCodes.Success;
+
+            case "sleep":
+                Thread.Sleep(TimeSpan.FromSeconds(60));
+                return ExitCodes.Success;
+
+            case "crash-dialog":
+                // 仅在隔离桌面子批测试中弹出，用户桌面不可见；模拟 CrashRpt / WER 崩溃弹窗。
+                _ = MessageBoxW(
+                    IntPtr.Zero,
+                    "Error launching CrashSender.exe",
+                    "IsolatedBatchWatchdogProbe has stopped working",
+                    0);
+                return ExitCodes.Success;
+
+            case "job-parent":
+            {
+                var childPidFile = Path.GetFullPath(invocation.GetRequiredValue("--child-pid-file"));
+                var (exePath, prefix) = IsolatedBatchProcess.ResolveCurrentExecutable();
+                if (exePath is null)
+                {
+                    throw new InvalidOperationException("无法解析父进程可执行路径。");
+                }
+
+                var childArgs = prefix.Concat(["batch-watchdog-probe", "--mode", "sleep"]).ToArray();
+                using var child = IsolatedBatchProcess.Start(
+                    "job-child",
+                    exePath,
+                    childArgs,
+                    Environment.CurrentDirectory,
+                    useIsolatedDesktop: true,
+                    timeoutSeconds: 60,
+                    watchdogPollIntervalMs: 500);
+                var tmpFile = childPidFile + ".tmp";
+                File.WriteAllText(tmpFile, child.ProcessId.ToString(CultureInfo.InvariantCulture), new UTF8Encoding(false));
+                File.Move(tmpFile, childPidFile, overwrite: true);
+                Thread.Sleep(TimeSpan.FromSeconds(60));
+                return ExitCodes.Success;
+            }
+
+            default:
+                throw new CliUsageException($"未知 batch-watchdog-probe 模式：{mode}");
+        }
     }
 
     private static bool HasUtf8Bom(ReadOnlySpan<byte> content)

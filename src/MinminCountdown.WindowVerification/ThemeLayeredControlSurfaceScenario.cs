@@ -16,6 +16,17 @@ namespace MinminCountdown.WindowVerification;
 // #357：从真实控件模板测量三级边界、主行动渐变、状态反馈和系统高对比往返。
 internal static class ThemeLayeredControlSurfaceScenario
 {
+    internal const string FactName = "ThemeLayeredControlSurfacesAndContrast";
+    internal const string FactMeaning =
+        "真实 TextBox/ComboBox/DatePicker、全局与管理窗口次级按钮及主行动模板逐层测量白槽/玫瑰边/1 DIP 顶缘、" +
+        "软胶囊常态与 hover/pressed、浓墨图文对比、冻结纵向渐变/最亮端文字对比与 1 DIP 内高光；" +
+        "系统高对比按 Window/WindowText/Highlight/HighlightText 实心映射并在关闭后恢复（#357）；共享下拉与日历天/月/年真实指针 hover 为 #FCEAE3，选中与今天描边优先（#360）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, theme => Run(theme, FactMeaning), weightMs: 3500)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
     private static readonly SystemContrastPaletteFixture HighContrastPalette = new(
         System.Windows.Media.Color.FromRgb(0x0A, 0x10, 0x1C),

@@ -17,6 +17,27 @@ namespace MinminCountdown.WindowVerification;
 // #320：沿 #297 的真实窗口、公共视觉树与自动化 peer seam 验收稍后提醒菜单按钮、两行动作区与懒创建自定义输入。
 internal static class ReminderCenterSnoozeMenuScenario
 {
+    internal const string TwoRowLayoutFactName = "ReminderCenterTwoRowLayoutAndLazyCustomSnooze";
+    internal const string TwoRowLayoutFactMeaning =
+        "提醒中心在默认 460 与最小 400 DIP 宽度下动作区恰为两行，两行左缘对齐、互不重叠且不裁切，第二行保持固有宽度；" +
+        "条目不预创建自定义稍后控件，首次选「自定义」才创建并展开日期、时分与确认按钮，无效自定义时间错误紧邻其下（#320）";
+    internal const string SnoozeMenuFactName = "ReminderCenterSnoozeMenuBehaviorAndDomainSemantics";
+    internal const string SnoozeMenuFactMeaning =
+        "提醒中心稍后提醒菜单应用 #360 纯暖瓷 Surface/透明安全槽/暖棕阴影与菜单项透明零框，五项齐全且「明天 09:00」与「自定义」之间有不可聚焦 1 DIP 暖粉分隔线；" +
+        "角色为 Menu/MenuItem，支持方向键/Enter/Esc 与 Esc 回焦，选预设一次完成稍后；送达、失败重试与关闭语义不变（#320/#360）";
+    internal const string LeftAxisFlowAndMotionMenuFactName = "ReminderCenterLeftAxisFlowAndMotionMenu";
+    internal const string LeftAxisFlowAndMotionMenuFactMeaning =
+        "提醒中心便签来源 40x40 DIP 容器带 1 DIP 暖边，文档 18x18 等比居中，打开来源 14x14 等比缩放；" +
+        "原计划时间在 460 DIP 同行、400 DIP 将「（北京时间）」整体换行，标题、计划时间、两行动作与自定义稍后表单共享左轴；" +
+        "稍后菜单使用 MotionContextMenu，真实 140/90ms 锚定缩放与淡入淡出、顶层 HWND、键盘 Enter/Esc 回焦及 reduced-motion 即时路径均通过（#367）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(TwoRowLayoutFactName, TwoRowLayoutFactMeaning, RunTwoRowLayoutAndLazyCustomSnooze, weightMs: 2000),
+        FactDescriptor.Single(SnoozeMenuFactName, SnoozeMenuFactMeaning, RunSnoozeMenuBehaviorAndDomainSemantics, weightMs: 3000),
+        FactDescriptor.Single(LeftAxisFlowAndMotionMenuFactName, LeftAxisFlowAndMotionMenuFactMeaning, RunIssue367VisualFlowAndMotionMenu, weightMs: 3000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 1, 0, 0, TimeSpan.Zero);
 
     private static readonly string[] ExpectedMenuHeaders =

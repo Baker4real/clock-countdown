@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
+using MinminCountdown.WindowVerification;
 using WpfPath = System.Windows.Shapes.Path;
 
 namespace MinminCountdown;
@@ -13,6 +14,21 @@ namespace MinminCountdown;
 // #361：工具 harness 证明原语帧行为；这里证明双窗与专用模板确实调用这些原语。
 internal static class MotionFoundationScenario
 {
+    internal const string FactName = "WorkspaceAndDedicatedCheckboxMotionWired";
+    internal const string FactMeaning =
+        "管理窗口与悬浮窗指针切页真实 Rendering 中间帧为 Opacity 0.35→1 配同向 4 DIP 微滑，Ctrl+1、页签 Space 与程序切换首帧即时；" +
+        "真实 MainTopmostCheck/MainNoteCompletionCheck 模板仅指针勾选产生 0.65→1 对勾中间帧，取消、Space 与程序刷新首帧无时钟（#361）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            theme => (Run(theme), FactMeaning),
+            weightMs: 3500,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     internal static bool Run(ApplicationTheme theme)
     {
         try

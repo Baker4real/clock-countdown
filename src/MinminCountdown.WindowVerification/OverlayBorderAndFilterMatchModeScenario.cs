@@ -15,6 +15,30 @@ namespace MinminCountdown.WindowVerification;
 // 筛选匹配方式条件披露与弹层焦点生命周期的独立窗口验证。
 internal static class OverlayBorderAndFilterMatchModeScenario
 {
+    internal const string OverlayBordersFactName = "OverlaySurfaceBordersMeetContrastWithoutShadow";
+    internal const string OverlayBordersFactMeaning =
+        "筛选、标签管理、显示设置与标签选择四个业务弹层（含主窗两处与浮窗一处标签选择器）及共享下拉/日历均有左右 10、上 6、下 14 DIP 透明安全槽，" +
+        "真实可视 Surface 为 #FFFFFE 配 1 DIP #E6CBC0 和 #1E3B190D/20/6/270° 暖棕弥散阴影，外槽尺寸比 Surface 增加 20×20 DIP；" +
+        "系统高对比开启与换色时去阴影并映射 Window/WindowText 1 DIP 硬边，关闭后完整恢复（#360；沿用原事实 ID）";
+    internal const string FilterMatchModeFactName = "FilterMatchModeDisclosureAndOverlayFocusLifecycle";
+    internal const string FilterMatchModeFactMeaning =
+        "筛选弹层仅在已选不少于两个具体标签时显示并可聚焦匹配方式（默认任一匹配），0/1 个标签或「无标签」时完全折叠且不可聚焦；" +
+        "「无标签」位于同标签芯片组并与具体标签互斥，筛选结果语义不变；四类弹层均保持打开聚焦首项、层内 Tab 循环与 Esc 关闭返焦生命周期（#305）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            OverlayBordersFactName,
+            OverlayBordersFactMeaning,
+            theme => RunOverlayBordersAndContrast(theme, OverlayBordersFactMeaning),
+            weightMs: 7600),
+        FactDescriptor.Single(
+            FilterMatchModeFactName,
+            FilterMatchModeFactMeaning,
+            theme => RunFilterMatchModeAndFocusLifecycle(theme, FilterMatchModeFactMeaning),
+            weightMs: 8900)
+    ];
+
     private const double MinimumBorderContrast = 3.0;
     private const double GeometryTolerance = 0.5;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);

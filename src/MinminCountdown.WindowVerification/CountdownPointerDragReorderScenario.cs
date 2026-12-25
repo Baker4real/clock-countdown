@@ -23,6 +23,11 @@ internal static class CountdownPointerDragReorderScenario
         "管理窗口未到期倒计时支持整卡任意非按钮区域指针拖拽排序（含主角卡与边缘自动滚动）、已到期不可拖且边界夹紧、" +
         "取消与零位移不写盘、拖拽期每秒刷新不打断及到期/保存失败安全回退，并在筛选/提醒来源/内联编辑/少于两条时禁用且适配系统对比度与减弱动画（#413）";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 6000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 2, 0, 0, TimeSpan.Zero);
 
     private const uint WmMouseMove = 0x0200;

@@ -15,6 +15,16 @@ namespace MinminCountdown.WindowVerification;
 // 而数值碰巧相同但语义不同的字面量保持不变。
 internal static class SpacingTokenWiringScenario
 {
+    internal const string FactName = "SpacingTokensWiredAcrossWindows";
+    internal const string FactMeaning =
+        "SpacingUnit/SpacingFieldRow/SpacingBlockGap/SpacingCardPadding 四个间距 token 在主窗口、悬浮窗、提醒中心、规则编辑器与标签选择器" +
+        "的同值同义位置真正消费资源值，碰巧同值但语义不同的字面量保持不变，默认值几何与现役一致（#311）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, () => Run(FactMeaning), weightMs: 1500)
+    ];
+
     private const double Tolerance = 0.01;
     private const double DefaultUnit = 8;
     private const double DefaultFieldRow = 10;

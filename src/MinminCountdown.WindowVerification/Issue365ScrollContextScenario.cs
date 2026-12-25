@@ -13,6 +13,37 @@ namespace MinminCountdown.WindowVerification;
 // #365：真实滚动与 RenderTargetBitmap 验收 sticky 顶缘护板和共享滚动上下文提示。
 internal static class Issue365ScrollContextScenario
 {
+    internal const string FactName = "FloatingStickyDateStripAndSharedScrollContextHint";
+    internal const string FactMeaning =
+        "16 张长便签在中段与底端真实滚动时，同步位移的同卡底护板覆盖日期条下沿外 2 DIP 且不漏正文残字，" +
+        "sticky 日期条保持 100% 不透明；六个真实列表与虚拟化夹具按 offset/viewport/extent 在滚动 1.2 秒后显示上 0.18/下 0.10、" +
+        "共享上下各 18 DIP、sticky 日期条下沿起 18 DIP 渐隐，sticky 另有独立不透明护板；边界立即归零，覆盖布局/内容/工作区重算、系统对比度往返及 0→30→0（#365）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Split(
+            FactName,
+            FactMeaning,
+            _ => Run(FactMeaning),
+            wholeWeightMs: 67700,
+            splitUnits:
+            [
+                new FactExecutionUnit(
+                    FactName + "#0",
+                    FactMeaning + "（双窗分片）",
+                    47700,
+                    _ => RunDualWindowPart(FactMeaning),
+                    FactCostProfile.SleepHeavy),
+                new FactExecutionUnit(
+                    FactName + "#1",
+                    FactMeaning + "（次级与虚拟列表分片）",
+                    20000,
+                    _ => RunSecondaryAndVirtualizedPart(FactMeaning),
+                    FactCostProfile.SleepHeavy)
+            ],
+            profile: FactCostProfile.SleepHeavy)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2032, 3, 5, 1, 0, 0, TimeSpan.Zero);
 
     internal static (bool Passed, string Explanation) Run(string meaning)

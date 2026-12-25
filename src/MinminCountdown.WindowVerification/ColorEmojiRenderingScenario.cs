@@ -24,6 +24,11 @@ internal static class ColorEmojiRenderingScenario
         "同时保持 ♡/✓/✕/→/普通中文与 U+FE0E 文本变体单色及零 Emoji 快路径；真实管理窗 TextBox（含 🌸hua、选区与高对比）、" +
         "渐变倒计时标题、便签正文、标签芯片、悬浮窗与确认框均实测彩色像素，截断省略号隐藏溢出 Emoji 且保留完整可访问名";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 4000)
+    ];
+
     private static readonly DateTimeOffset FixedUtc = new(2026, 7, 17, 8, 31, 24, TimeSpan.Zero);
 
     private static readonly ApplicationTheme.SystemContrastPalette DarkHighContrast = new(

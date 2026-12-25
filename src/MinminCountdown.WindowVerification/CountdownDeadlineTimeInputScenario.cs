@@ -19,6 +19,29 @@ namespace MinminCountdown.WindowVerification;
 // 上下键分段步进与回绕、失焦/提交校验、焦点落位、1/2 DIP 错误边框、无布局位移、标签关系与高对比度。
 internal static class CountdownDeadlineTimeInputScenario
 {
+    internal const string TypingFactName = "MainCountdownDeadlineTimeTypingAndStepping";
+    internal const string TypingFactMeaning =
+        "管理窗口倒计时截止时刻改为单一可键入 HH:mm:ss 文本框：新增默认当前北京时间、直接键入与编辑保存保持精确领域值，" +
+        "光标按时/分/秒分段支持上下键步进与边界回绕，复用 TimeInputBehavior 兼顾 HH:mm 格式（#328）";
+    internal const string ValidationFactName = "MainCountdownDeadlineTimeValidationAndAccessibility";
+    internal const string ValidationFactMeaning =
+        "倒计时截止时刻在失焦与提交时校验空值、越界与非时刻文本，错误行贴字段下方且礼貌播报，提交失败聚焦时间框（含收起态重展开），" +
+        "有效/出错无焦/出错有焦为 2/1/2 DIP 不挤布局且修正即清，保留可见标签 LabeledBy 与等价可访问名并适配系统对比度（#328）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            TypingFactName,
+            TypingFactMeaning,
+            () => RunTypingAndStepping(TypingFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            ValidationFactName,
+            ValidationFactMeaning,
+            () => RunValidationAndAccessibility(ValidationFactMeaning),
+            weightMs: 2000)
+    ];
+
     private const string ExpectedTimeError = "截止时刻请使用 HH:mm:ss。";
     // 2038-07-08 01:23:45 UTC == 2038-07-08 09:23:45 +08:00（北京时间）
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 23, 45, TimeSpan.Zero);

@@ -415,45 +415,15 @@ try {
 
     if ($coreOverlapWpfMode) {
         # 严格门禁保护 + 护航后双路收口：
-        # 1) SV 门禁前仅运行 0.1s 零子进程 SourceContracts，随后零 CPU 等 SV 跨过门禁，避免拉慢 SV 门禁；
-        # 2) SV 跨过门禁后在 SV 尾段依次跑 ReleaseContract + Validation + MainDomain + InstallStatus，落盘 CORE_PRE_CSHARP_DONE；
-        # 3) CSharp 弹层门禁期零 CPU 让行；
-        # 4) CSharp 跨过门禁后主进程先单路跑 InstallerFakePorts（护航 AppVal 尾段）+ InstallerValidation（护航 Shard 2/3 头部敏感窗），
-        #    护航窗结束后派生唯一子进程 RealInstallCheckAndDeployEntry（DeployEntry 单路 + RealInstallCheck 2 路），
-        #    主进程同步完成 InstallerRealExe，确保 Core + InstallValidate 早于 CSharp 收口。
+        # 1) 先运行 0.1s 零子进程 SourceContracts，随后零 CPU 等 CSharp 弹层门禁完成；
+        # 2) CSharp 跨过弹层门禁后依次单路跑 ReleaseContract + Validation + MainDomain + InstallStatus + InstallerFakePorts（护航 AppVal 尾段）；
+        # 3) 等 CSharp 跨过 Shard 2/3 低并发护航窗后派生唯一子进程 RealInstallCheckAndDeployEntry，
+        #    主进程同步完成 InstallerValidation + InstallerRealExe，确保 Core + InstallValidate 早于 CSharp 收口。
         $previousNestedConcurrency = $env:COUNTDOWN_CORE_CONCURRENCY
         $env:COUNTDOWN_CORE_CONCURRENCY = '1'
         try {
             . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.SourceContracts.ps1')
             Write-TestSegmentTiming -Name 'SourceContracts'
-
-            $svMainDoneFile = $env:MINMIN_SUITE_SV_POPUPS_DONE_FILE
-            if (-not [string]::IsNullOrWhiteSpace($svMainDoneFile)) {
-                $svMainWait = [System.Diagnostics.Stopwatch]::StartNew()
-                while (-not [System.IO.File]::Exists($svMainDoneFile) -and $svMainWait.Elapsed.TotalSeconds -lt 95) {
-                    Start-Sleep -Milliseconds 150
-                }
-            }
-            Write-TestSegmentTiming -Name 'WaitSvPopupsGate'
-
-            try {
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.ReleaseContract.ps1')
-                Write-TestSegmentTiming -Name 'ReleaseContract'
-
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Validation.ps1')
-                Write-TestSegmentTiming -Name 'Validation'
-
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.MainDomain.ps1')
-                Write-TestSegmentTiming -Name 'MainDomain'
-
-                . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.InstallStatus.ps1')
-                Write-TestSegmentTiming -Name 'InstallStatus'
-            }
-            finally {
-                if (-not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE)) {
-                    try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE, 'done') } catch { }
-                }
-            }
 
             $csDoneFile = $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE
             if (-not [string]::IsNullOrWhiteSpace($csDoneFile)) {
@@ -463,6 +433,18 @@ try {
                 }
             }
             Write-TestSegmentTiming -Name 'WaitCSharpPopupsGate'
+
+            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.ReleaseContract.ps1')
+            Write-TestSegmentTiming -Name 'ReleaseContract'
+
+            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Validation.ps1')
+            Write-TestSegmentTiming -Name 'Validation'
+
+            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.MainDomain.ps1')
+            Write-TestSegmentTiming -Name 'MainDomain'
+
+            . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.InstallStatus.ps1')
+            Write-TestSegmentTiming -Name 'InstallStatus'
 
             $script:InstallerSegmentMode = 'FakePortsOnly'
             try { . (Join-Path $PSScriptRoot 'Countdown.Core.Tests.Installer.ps1') }
@@ -533,10 +515,6 @@ finally {
             try { if (-not $worker.Process.HasExited) { $worker.Process.Kill($true) } } catch { }
             $worker.Process.Dispose()
         }
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE) -and
-        -not [System.IO.File]::Exists($env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE)) {
-        try { [System.IO.File]::WriteAllText($env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE, 'done') } catch { }
     }
 }
 Write-TestSegmentTotal

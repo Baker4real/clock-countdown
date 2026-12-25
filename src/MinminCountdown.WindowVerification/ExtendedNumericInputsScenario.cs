@@ -23,6 +23,27 @@ namespace MinminCountdown.WindowVerification;
 // 对比度、系统对比度主题、LabeledBy 标签关系与零 WPF-UI 资源污染。
 internal static class ExtendedNumericInputsScenario
 {
+    internal const string RepeatAndLeadFactName = "RuleEditorRepeatAndLeadNumericInputs";
+    internal const string RepeatAndLeadFactMeaning =
+        "规则编辑器每隔几个周期（1..999）与提前分钟（0..5256000）均支持上下键/滚轮步进、范围校验、越界当场提示与不变错误文案，ViewModel 属性均为可空整数，且焦点、错误边、对比度、系统对比度与标签关系均符合契约（#331）";
+    internal const string MonthlySalaryFactName = "MonthlySalaryDecimalInputAndDownstreamContract";
+    internal const string MonthlySalaryFactMeaning =
+        "主窗口显示设置月薪支持两位小数与千位分隔显示、上下键与获焦滚轮步进、范围/格式校验及不变错误文案与位置、单层暖金焦点与 1/2 DIP 危险错误边（不挤布局）、对比度与系统对比度、LabeledBy 标签关系、零 WPF-UI 资源污染，且月薪为零时悬浮窗仍显示鼓励语等下游行为不变（#331）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            RepeatAndLeadFactName,
+            RepeatAndLeadFactMeaning,
+            () => RunRuleEditorRepeatAndLeadInputs(RepeatAndLeadFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            MonthlySalaryFactName,
+            MonthlySalaryFactMeaning,
+            () => RunMonthlySalaryDecimalInputAndDownstream(MonthlySalaryFactMeaning),
+            weightMs: 2000)
+    ];
+
     private const string ExpectedCalendarIntervalError = "每隔几个周期必须是 1 到 999。";
     private const string ExpectedRelativeOffsetError = "倒计时相对提醒必须提前 0 到 5256000 分钟，且派生时间晚于当前北京时间。";
     private const string ExpectedSalaryFormatError = "月薪格式无效。";

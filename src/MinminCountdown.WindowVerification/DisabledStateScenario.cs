@@ -14,6 +14,15 @@ namespace MinminCountdown.WindowVerification;
 // 运行中换色与退出恢复、错误态禁用边界、本地属性保留，以及去重后的模板结构与死代码移除验收。
 internal static class DisabledStateScenario
 {
+    internal const string FactName = "DisabledStateUnifiedAndPreserved";
+    internal const string FactMeaning =
+        "全部受影响控件的禁用透明度与系统对比度分支收为单一可复用定义；日间与系统对比度（含换色与恢复）下禁用外观、分段样式继承保留与退出确认死代码删除均通过（#310）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, theme => Run(theme, FactMeaning), weightMs: 3000)
+    ];
+
     private const double ExpectedDisabledOpacity = 0.45;
     private const double OpacityTolerance = 0.001;
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 1, 0, 0, TimeSpan.Zero);

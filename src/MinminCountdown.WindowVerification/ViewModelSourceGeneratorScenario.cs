@@ -13,6 +13,16 @@ namespace MinminCountdown.WindowVerification;
 // 保持对外属性名、访问级别、PropertyChanged 通知时机、命令 CanExecute 转换不变，且不引入消息总线。
 internal static class ViewModelSourceGeneratorScenario
 {
+    internal const string FactName = "ReminderViewModelsUseSourceGeneratorsWithoutBehaviorDrift";
+    internal const string FactMeaning =
+        "提醒中心与规则编辑器的全部 ViewModel 均改由 CommunityToolkit.Mvvm 源生成器生成属性与命令，不引入消息总线；" +
+        "对外属性名、访问级别、PropertyChanged 通知时机、命令 CanExecute 条件与实时预览/脏态/校验行为保持不变（#332）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, () => Run(FactMeaning), weightMs: 800)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 10, 1, 0, 0, TimeSpan.Zero);
 
     private const string ObservablePropertyGeneratorName =

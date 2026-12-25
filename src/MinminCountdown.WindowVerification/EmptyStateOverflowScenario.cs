@@ -16,6 +16,23 @@ namespace MinminCountdown.WindowVerification;
 // 行、滚动条和操作按钮都从 WPF 公共视觉树读取，判定与本文件末尾记录一起属于窗口验证项目。
 internal static class EmptyStateOverflowScenario
 {
+    internal const string FactName = "MainListOverflowScrollsAndReachesActions";
+    internal const string FactMeaning =
+        "两个列表真实溢出时保留滚动条，滚轮、thumb 与 PageDown 能滚动并到底，末行与每行操作都能滚进视口（#248）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            () =>
+            {
+                var probe = Run();
+                return (probe.AllPassed, probe.Explain(FactMeaning));
+            },
+            weightMs: 2500)
+    ];
+
     private static readonly EmptyStateWindowCase[] WindowCases =
     [
         new("864x1000", new Rect(0, 0, 1920, 1032), 1, null),

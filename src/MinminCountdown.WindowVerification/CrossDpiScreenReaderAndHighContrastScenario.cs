@@ -34,6 +34,11 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
         "六大已开表面实时深色/浅色自定义系统对比度换色与恢复（含装饰占位隐藏、零标签色回写及最不利合成底色 4.5/5.1/3.0 对比度），" +
         "以及纯键盘闭环、单层焦点环无鼠标残留、UIA 金额隐私/零装饰/零重复计数与五项独立失败反例（#408）";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 20100)
+    ];
+
     private static readonly DateTimeOffset FixedUtc = new(2026, 7, 17, 8, 31, 24, TimeSpan.Zero); // 2026-07-17 16:31:24 +08:00
 
     private static readonly ApplicationTheme.SystemContrastPalette DarkHighContrast = new(

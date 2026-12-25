@@ -119,6 +119,13 @@ internal static partial class VerificationSuite
         Run(results, "reminder-delivery-dismiss-all-single-transaction-retry-isolates-new-arrivals", VerifyReminderDeliveryDismissAllSingleTransactionRetry);
         Run(results, "reminder-delivery-countdown-target-change-invalidates-unacknowledged-relative-occurrences", VerifyReminderDeliveryCountdownTargetChangeInvalidation);
         Run(results, "reminder-delivery-note-completion-clears-active-snoozes-and-handles-races", VerifyReminderDeliveryNoteCompletionClearsSnoozesAndHandlesRaces);
+        Run(results, "validation-report-contract-facts-and-projection-lifecycle", VerifyValidationReportContractFactsAndProjectionLifecycle);
+        Run(results, "validation-report-contract-manifest-modes-and-diagnostics", VerifyValidationReportContractManifestModesAndDiagnostics);
+        Run(results, "validation-report-contract-reference-baseline-deferral", VerifyValidationReportContractReferenceBaselineDeferral);
+        Run(results, "isolated-batch-process-normal-json-succeeds-without-dismissals", VerifyIsolatedBatchProcessPositiveControl);
+        Run(results, "isolated-batch-process-job-kills-child-on-parent-abort", VerifyIsolatedBatchProcessJobObjectKillsChildOnParentAbort);
+        Run(results, "isolated-batch-process-crash-dialog-watchdog-dismisses-without-hanging", VerifyIsolatedBatchProcessCrashDialogWatchdogDismissesWithoutHanging);
+        Run(results, "isolated-batch-process-timeout-terminates-hung-job", VerifyIsolatedBatchProcessTimeoutTerminatesHungJob);
         if (externalSettingsPath is not null)
         {
             Run(

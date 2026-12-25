@@ -18,6 +18,17 @@ namespace MinminCountdown.WindowVerification;
 // #315：从真实入口观察展开后的焦点与连续触发；重入探针只排在 Dispatcher 输入队列，不读取产品实现。
 internal static class FloatingNoteSearchScenario
 {
+    internal const string FactName = "FloatingNoteSearchExpandsAndFocusesWithoutReentry";
+    internal const string FactMeaning =
+        "悬浮窗从 Ctrl+F、搜索按钮和提示条词钮展开搜索都在布局后聚焦输入框，连续触发不在入口返回前重入；" +
+        "#366 补齐 14x14 放大镜、32 DIP 文本/占位、非空 28x28 清除与清空保焦、28 DIP 底栏蜜桃激活槽、" +
+        "140 字无断行词末尾可达且不被清除钮遮碰、101 字提示 310 DIP 省略及可中断高度揭示，共享搜索词与 Esc 语义不变";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 2500)
+    ];
+
     private const string SearchTerm = "布局";
     private const string SharedFilterTerm = "管理窗共享词";
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);

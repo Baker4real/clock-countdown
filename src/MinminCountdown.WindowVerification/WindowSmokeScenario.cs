@@ -15,6 +15,37 @@ namespace MinminCountdown.WindowVerification;
 // #297：后续窗口事实的最小承载骨架。只使用产品现有构造入口、公共视觉树和自动化 peer。
 internal static class WindowSmokeScenario
 {
+    internal const string FloatingSmokeFactName = "FloatingWindowRendersAndFindsManagerButton";
+    internal const string FloatingSmokeFactMeaning =
+        "悬浮窗在隔离桌面完成首帧，并能按自动化标识找到“打开管理窗口”按钮（#297）";
+    internal const string ReminderCenterSmokeFactName = "ReminderCenterRendersAndFindsAcknowledgeAll";
+    internal const string ReminderCenterSmokeFactMeaning =
+        "提醒中心在隔离桌面完成首帧，并能按自动化标识找到“全部知道了”按钮（#297）";
+    internal const string ReminderRulesEditorSmokeFactName = "ReminderRulesEditorRendersAndFindsMode";
+    internal const string ReminderRulesEditorSmokeFactMeaning =
+        "规则编辑器在隔离桌面完成首帧，并能按自动化标识找到“提醒规则类型”下拉框（#297）";
+    internal const string ConfirmationDialogSmokeFactName = "ConfirmationDialogRendersAndFindsCancel";
+    internal const string ConfirmationDialogSmokeFactMeaning =
+        "确认框在隔离桌面完成首帧，并能按自动化标识找到“取消”按钮（#297）";
+    internal const string ConfirmationDialogTitleFactName = "ConfirmationDialogTitleAppearsOnce";
+    internal const string ConfirmationDialogTitleFactMeaning =
+        "确认框标题在可见树只出现一次，窗口名称不变；危险删除/退出使用砖红警示圆标、普通完成使用暖珊瑚对勾圆标，均不进入自动化朗读树，正文行高 24 DIP；" +
+        "取消仍是唯一安全默认、Enter/Esc 不执行危险动作且自动化标识不变（#314/#368）";
+    internal const string ConfirmationDialogResourcesFactName = "ConfirmationDialogReusesLocalWpfUiResources";
+    internal const string ConfirmationDialogResourcesFactMeaning =
+        "连续打开多个确认框复用同一份局部 WPF-UI 资源字典，WPF-UI 资源不进入应用级资源；运行中切换系统对比度配色后已开与新开确认框配色正确、纯装饰语义圆标隐藏，" +
+        "关闭系统对比度后圆标与暖粉日间配色恢复（#314/#368）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FloatingSmokeFactName, FloatingSmokeFactMeaning, RunFloating, weightMs: 800),
+        FactDescriptor.Single(ReminderCenterSmokeFactName, ReminderCenterSmokeFactMeaning, RunReminderCenter, weightMs: 800),
+        FactDescriptor.Single(ReminderRulesEditorSmokeFactName, ReminderRulesEditorSmokeFactMeaning, RunReminderRulesEditor, weightMs: 800),
+        FactDescriptor.Single(ConfirmationDialogSmokeFactName, ConfirmationDialogSmokeFactMeaning, RunConfirmationDialog, weightMs: 800),
+        FactDescriptor.Single(ConfirmationDialogTitleFactName, ConfirmationDialogTitleFactMeaning, RunConfirmationDialogTitle, weightMs: 800),
+        FactDescriptor.Single(ConfirmationDialogResourcesFactName, ConfirmationDialogResourcesFactMeaning, RunConfirmationDialogResources, weightMs: 800)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
     internal static void RunFloating()

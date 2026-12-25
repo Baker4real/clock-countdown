@@ -1,7 +1,26 @@
 namespace MinminCountdown;
 
+internal enum ValidationHostMode
+{
+    StandaloneFacts,
+    ListFacts,
+    ValidateOnly,
+    SourceSmoke,
+    StandaloneBatchA,
+    StandaloneBatchB,
+    StandaloneBatchC
+}
+
+/// <summary>
+/// 独立窗口验证程序（MinminCountdown.WindowVerification）的统一命令行选项解析模块。
+/// 所有验证模式（默认 84 事实 / 分片 / 单事实 / --list-facts / --validate-only / --source-smoke / 子批模式及后续子命令）
+/// 共用同一入口与互斥校验。
+/// </summary>
 internal sealed record ValidationHostOptions(
+    ValidationHostMode Mode,
     bool ValidateOnly,
+    bool SourceSmoke,
+    bool ListFacts,
     bool ExerciseNoteAdd,
     bool ExercisePersistenceFailures,
     bool ExerciseTagInteractions,
@@ -10,11 +29,72 @@ internal sealed record ValidationHostOptions(
     bool ExerciseDispatcherFatalDiagnostic,
     string? SettingsFile,
     string? DiagnosticLogPath,
-    bool NightMigrationOnly)
+    bool NightMigrationOnly,
+    string? FactFilter,
+    int ShardIndex,
+    int ShardTotal,
+    string? BatchAssetRoot,
+    string? BatchRestoreUtcIso,
+    string? BatchPopupsDoneFile,
+    string? BatchGateFile)
 {
     public static ValidationHostOptions Parse(IReadOnlyList<string> arguments)
     {
+        if (arguments.Count > 0)
+        {
+            var first = arguments[0];
+            if (string.Equals(first, "--validate-standalone-batch-a", StringComparison.Ordinal))
+            {
+                if (arguments.Count is < 2 or > 3 || string.IsNullOrWhiteSpace(arguments[1]))
+                {
+                    throw new ArgumentException("--validate-standalone-batch-a 需要 <assetRoot> [gateFile]。");
+                }
+
+                return CreateBatchOptions(
+                    ValidationHostMode.StandaloneBatchA,
+                    assetRoot: arguments[1],
+                    restoreUtcIso: null,
+                    popupsDoneFile: null,
+                    gateFile: arguments.Count >= 3 ? arguments[2] : null);
+            }
+
+            if (string.Equals(first, "--validate-standalone-batch-b", StringComparison.Ordinal))
+            {
+                if (arguments.Count is < 3 or > 5 ||
+                    string.IsNullOrWhiteSpace(arguments[1]) ||
+                    string.IsNullOrWhiteSpace(arguments[2]))
+                {
+                    throw new ArgumentException(
+                        "--validate-standalone-batch-b 需要 <assetRoot> <restoreUtcIso> [popupsDoneFile] [gateFile]。");
+                }
+
+                return CreateBatchOptions(
+                    ValidationHostMode.StandaloneBatchB,
+                    assetRoot: arguments[1],
+                    restoreUtcIso: arguments[2],
+                    popupsDoneFile: arguments.Count >= 4 ? arguments[3] : null,
+                    gateFile: arguments.Count >= 5 ? arguments[4] : null);
+            }
+
+            if (string.Equals(first, "--validate-standalone-batch-c", StringComparison.Ordinal))
+            {
+                if (arguments.Count != 2 || string.IsNullOrWhiteSpace(arguments[1]))
+                {
+                    throw new ArgumentException("--validate-standalone-batch-c 需要 <assetRoot>。");
+                }
+
+                return CreateBatchOptions(
+                    ValidationHostMode.StandaloneBatchC,
+                    assetRoot: arguments[1],
+                    restoreUtcIso: null,
+                    popupsDoneFile: null,
+                    gateFile: null);
+            }
+        }
+
         var validateOnly = false;
+        var sourceSmoke = false;
+        var listFacts = false;
         var exerciseNoteAdd = false;
         var exercisePersistenceFailures = false;
         var exerciseTagInteractions = false;
@@ -24,12 +104,35 @@ internal sealed record ValidationHostOptions(
         string? settingsFile = null;
         string? diagnosticLogPath = null;
         var nightMigrationOnly = false;
+        string? factFilter = null;
+        var hasShard = false;
+        var shardIndex = 0;
+        var shardTotal = 1;
 
         for (var index = 0; index < arguments.Count; index++)
         {
+            if (string.Equals(arguments[index], "--", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var option = NormalizeOption(arguments[index]);
             switch (option)
             {
+                case "listfacts":
+                    listFacts = true;
+                    break;
+                case "sourcesmoke":
+                    sourceSmoke = true;
+                    break;
+                case "fact":
+                    factFilter = ReadTextValue(arguments, ref index, arguments[index], "--fact 需要指定独立验证事实名称。").Trim();
+                    break;
+                case "factshard":
+                    (shardIndex, shardTotal) = ParseShardValue(
+                        ReadTextValue(arguments, ref index, arguments[index], "--fact-shard 需要形如 <index>/<total> 的值。"));
+                    hasShard = true;
+                    break;
                 case "validateonly":
                     validateOnly = true;
                     break;
@@ -55,24 +158,46 @@ internal sealed record ValidationHostOptions(
                     exerciseDispatcherFatalDiagnostic = true;
                     break;
                 case "settingsfile":
-                    settingsFile = ReadValue(arguments, ref index, arguments[index]);
+                    settingsFile = ReadPathValue(arguments, ref index, arguments[index]);
                     break;
                 case "diagnosticlogpath":
-                    diagnosticLogPath = ReadValue(arguments, ref index, arguments[index]);
+                    diagnosticLogPath = ReadPathValue(arguments, ref index, arguments[index]);
                     break;
                 default:
                     throw new ArgumentException($"不支持的启动参数：{arguments[index]}");
             }
         }
 
-        if (nightMigrationOnly &&
-            (!validateOnly || exerciseNoteAdd || exercisePersistenceFailures || exerciseTagInteractions || exerciseFatalDiagnostic || exerciseRestoreWriteFailure || exerciseDispatcherFatalDiagnostic))
+        var hasExercise = exerciseNoteAdd || exercisePersistenceFailures || exerciseTagInteractions ||
+                          exerciseFatalDiagnostic || exerciseRestoreWriteFailure || exerciseDispatcherFatalDiagnostic;
+        var hasFactSelection = factFilter is not null || hasShard;
+        var explicitModes = (validateOnly ? 1 : 0) + (sourceSmoke ? 1 : 0) + (listFacts ? 1 : 0);
+        if (explicitModes > 1)
+        {
+            throw new ArgumentException("--validate-only、--source-smoke 与 --list-facts 互斥，不能同时指定。");
+        }
+
+        if (listFacts && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null))
+        {
+            throw new ArgumentException("--list-facts 不能与其他运行参数组合。");
+        }
+
+        if (factFilter is not null && hasShard)
+        {
+            throw new ArgumentException("--fact 与 --fact-shard 不能同时指定。");
+        }
+
+        if (hasFactSelection && (validateOnly || sourceSmoke || hasExercise || nightMigrationOnly || settingsFile is not null || diagnosticLogPath is not null))
+        {
+            throw new ArgumentException("--fact / --fact-shard 仅用于默认独立验证事实模式。");
+        }
+
+        if (nightMigrationOnly && (!validateOnly || hasExercise))
         {
             throw new ArgumentException("--night-migration-only 只能单独与 --validate-only 一起使用。");
         }
 
-        if ((exerciseNoteAdd || exercisePersistenceFailures || exerciseTagInteractions || exerciseFatalDiagnostic || exerciseRestoreWriteFailure || exerciseDispatcherFatalDiagnostic) &&
-            !validateOnly)
+        if (hasExercise && !validateOnly)
         {
             throw new ArgumentException("exercise 参数只能与 --validate-only 一起使用。");
         }
@@ -82,8 +207,29 @@ internal sealed record ValidationHostOptions(
             throw new ArgumentException("--validate-only 必须显式指定 --settings-file。");
         }
 
+        if (sourceSmoke && string.IsNullOrWhiteSpace(settingsFile))
+        {
+            throw new ArgumentException("--source-smoke 必须显式指定 --settings-file。");
+        }
+
+        if (!validateOnly && !sourceSmoke && (settingsFile is not null || diagnosticLogPath is not null))
+        {
+            throw new ArgumentException("--settings-file 与 --diagnostic-log-path 仅支持与 --validate-only 或 --source-smoke 一起使用。");
+        }
+
+        var mode = listFacts
+            ? ValidationHostMode.ListFacts
+            : sourceSmoke
+                ? ValidationHostMode.SourceSmoke
+                : validateOnly
+                    ? ValidationHostMode.ValidateOnly
+                    : ValidationHostMode.StandaloneFacts;
+
         return new ValidationHostOptions(
+            mode,
             validateOnly,
+            sourceSmoke,
+            listFacts,
             exerciseNoteAdd,
             exercisePersistenceFailures,
             exerciseTagInteractions,
@@ -92,7 +238,56 @@ internal sealed record ValidationHostOptions(
             exerciseDispatcherFatalDiagnostic,
             settingsFile,
             diagnosticLogPath,
-            nightMigrationOnly);
+            nightMigrationOnly,
+            factFilter,
+            shardIndex,
+            shardTotal,
+            BatchAssetRoot: null,
+            BatchRestoreUtcIso: null,
+            BatchPopupsDoneFile: null,
+            BatchGateFile: null);
+    }
+
+    private static ValidationHostOptions CreateBatchOptions(
+        ValidationHostMode mode,
+        string assetRoot,
+        string? restoreUtcIso,
+        string? popupsDoneFile,
+        string? gateFile) =>
+        new(
+            mode,
+            ValidateOnly: false,
+            SourceSmoke: false,
+            ListFacts: false,
+            ExerciseNoteAdd: false,
+            ExercisePersistenceFailures: false,
+            ExerciseTagInteractions: false,
+            ExerciseFatalDiagnostic: false,
+            ExerciseRestoreWriteFailure: false,
+            ExerciseDispatcherFatalDiagnostic: false,
+            SettingsFile: null,
+            DiagnosticLogPath: null,
+            NightMigrationOnly: false,
+            FactFilter: null,
+            ShardIndex: 0,
+            ShardTotal: 1,
+            BatchAssetRoot: assetRoot,
+            BatchRestoreUtcIso: restoreUtcIso,
+            BatchPopupsDoneFile: popupsDoneFile,
+            BatchGateFile: gateFile);
+
+    private static (int Index, int Total) ParseShardValue(string rawValue)
+    {
+        var parts = rawValue.Split('/');
+        if (parts.Length != 2 ||
+            !int.TryParse(parts[0], out var index) ||
+            !int.TryParse(parts[1], out var total) ||
+            total < 1 || index < 0 || index >= total)
+        {
+            throw new ArgumentException($"无效的 --fact-shard 参数：{rawValue}");
+        }
+
+        return (index, total);
     }
 
     private static string NormalizeOption(string value)
@@ -106,16 +301,16 @@ internal sealed record ValidationHostOptions(
             .ToLowerInvariant();
     }
 
-    private static string ReadValue(IReadOnlyList<string> arguments, ref int index, string option)
+    private static string ReadPathValue(IReadOnlyList<string> arguments, ref int index, string option)
     {
-        return Path.GetFullPath(ReadTextValue(arguments, ref index, option));
+        return Path.GetFullPath(ReadTextValue(arguments, ref index, option, $"{option} 缺少路径值。"));
     }
 
-    private static string ReadTextValue(IReadOnlyList<string> arguments, ref int index, string option)
+    private static string ReadTextValue(IReadOnlyList<string> arguments, ref int index, string option, string missingMessage)
     {
         if (++index >= arguments.Count || string.IsNullOrWhiteSpace(arguments[index]))
         {
-            throw new ArgumentException($"{option} 缺少路径值。");
+            throw new ArgumentException(missingMessage);
         }
 
         return arguments[index];

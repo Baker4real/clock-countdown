@@ -24,6 +24,11 @@ internal static class CountdownCrossWindowSyncAndRestartScenario
 {
     internal const string FactName = "CountdownCrossWindowSyncAndRestart";
 
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 7000)
+    ];
+
     internal const string FactMeaning =
         "管理窗口与悬浮窗实时同步倒计时排序（指针拖拽、键盘 Alt+↑/↓/Home、自定义序删除与10秒撤销、恢复时间排序与10秒撤销）；" +
         "工作日无筛选下「距离下班」与「下班啦」系统卡保持首位而自定义个人倒计时紧随其后，休息日/节假日/日历未就绪/筛选态下自定义首项自动升为主项；" +

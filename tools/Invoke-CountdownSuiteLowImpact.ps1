@@ -103,14 +103,10 @@ $suiteMutex = [System.Threading.Mutex]::new($false, 'Local\MinminCountdown.Suite
 $mutexHeld = $false
 $coreConcurrencyScoped = $false
 $previousCoreConcurrency = $null
-$previousSvPopupsDoneFile = $null
 $previousCSharpPopupsDoneFile = $null
 $previousCSharpEscortDoneFile = $null
-$previousCorePreCSharpDoneFile = $null
-$suiteSvPopupsDonePath = $null
 $suiteCSharpPopupsDonePath = $null
 $suiteCSharpEscortDonePath = $null
-$suiteCorePreCSharpDonePath = $null
 try {
     try { $mutexHeld = $suiteMutex.WaitOne(0) }
     catch [System.Threading.AbandonedMutexException] { $mutexHeld = $true }
@@ -159,41 +155,25 @@ try {
         $resolvedDotnet = Resolve-CountdownBuildDotnet -RepositoryRoot $repoRoot
         $env:DOTNET_ROOT = Split-Path -Parent $resolvedDotnet.Path
     }
-    # Core 与重型 WPF 阶段（SourceValidation/CSharp）同轮并发时，把 Core 限流为 2 路零嵌套扇出模式：
-    # 前 ~29s 单进程跑纯脚本轻量段覆盖 SourceValidation 0..35s 弹层门禁，随后主进程跑 Installer+DeployEntry、
-    # 仅起 1 个子进程跑 RealInstallCheck+Validation（内部统一 COUNTDOWN_CORE_CONCURRENCY=1 禁止嵌套扇出），
-    # 整段 Core 约 125-145s 收口，远早于 CSharp Phase 2 起跑且不制造多路 CPU 峰值。
+    # Core 与重型 WPF 阶段（CSharp）同轮并发时，把 Core 限流为 2 路零嵌套扇出模式，
+    # 通过 CSharp 弹层门闸与护航窗门闸错峰收口；SourceValidation 已瘦身为轻量空设置冒烟，不再需要跨阶段弹层门闸。
     $previousCoreConcurrency = $env:COUNTDOWN_CORE_CONCURRENCY
-    $previousSvPopupsDoneFile = $env:MINMIN_SUITE_SV_POPUPS_DONE_FILE
     $previousCSharpPopupsDoneFile = $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE
     $previousCSharpEscortDoneFile = $env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE
-    $previousCorePreCSharpDoneFile = $env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE
     $coreConcurrencyScoped = $false
-    $suiteSvPopupsDonePath = $null
     $suiteCSharpPopupsDonePath = $null
     $suiteCSharpEscortDonePath = $null
-    $suiteCorePreCSharpDonePath = $null
     if ([string]::IsNullOrWhiteSpace($previousCoreConcurrency) -and
         $MaxParallel -gt 1 -and
         ('Core' -in $Stage) -and
-        (('SourceValidation' -in $Stage) -or ('CSharp' -in $Stage))) {
+        ('CSharp' -in $Stage)) {
         $env:COUNTDOWN_CORE_CONCURRENCY = '2'
         $coreConcurrencyScoped = $true
         $gateToken = [guid]::NewGuid().ToString('N')
-        if ('SourceValidation' -in $Stage) {
-            $suiteSvPopupsDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-sv-popups-done-$gateToken.flag"
-            $env:MINMIN_SUITE_SV_POPUPS_DONE_FILE = $suiteSvPopupsDonePath
-        }
-        if ('CSharp' -in $Stage) {
-            $suiteCSharpPopupsDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-csharp-popups-done-$gateToken.flag"
-            $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE = $suiteCSharpPopupsDonePath
-            $suiteCSharpEscortDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-csharp-escort-done-$gateToken.flag"
-            $env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE = $suiteCSharpEscortDonePath
-            if ('SourceValidation' -in $Stage) {
-                $suiteCorePreCSharpDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-core-pre-csharp-done-$gateToken.flag"
-                $env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE = $suiteCorePreCSharpDonePath
-            }
-        }
+        $suiteCSharpPopupsDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-csharp-popups-done-$gateToken.flag"
+        $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE = $suiteCSharpPopupsDonePath
+        $suiteCSharpEscortDonePath = Join-Path ([System.IO.Path]::GetTempPath()) "minmin-suite-csharp-escort-done-$gateToken.flag"
+        $env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE = $suiteCSharpEscortDonePath
     }
     $pwsh = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $stageTable = @{
@@ -306,15 +286,11 @@ finally {
     if ($coreConcurrencyScoped) {
         if ($null -eq $previousCoreConcurrency) { Remove-Item Env:COUNTDOWN_CORE_CONCURRENCY -ErrorAction SilentlyContinue }
         else { $env:COUNTDOWN_CORE_CONCURRENCY = $previousCoreConcurrency }
-        if ($null -eq $previousSvPopupsDoneFile) { Remove-Item Env:MINMIN_SUITE_SV_POPUPS_DONE_FILE -ErrorAction SilentlyContinue }
-        else { $env:MINMIN_SUITE_SV_POPUPS_DONE_FILE = $previousSvPopupsDoneFile }
         if ($null -eq $previousCSharpPopupsDoneFile) { Remove-Item Env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE -ErrorAction SilentlyContinue }
         else { $env:MINMIN_SUITE_CSHARP_POPUPS_DONE_FILE = $previousCSharpPopupsDoneFile }
         if ($null -eq $previousCSharpEscortDoneFile) { Remove-Item Env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE -ErrorAction SilentlyContinue }
         else { $env:MINMIN_SUITE_CSHARP_ESCORT_DONE_FILE = $previousCSharpEscortDoneFile }
-        if ($null -eq $previousCorePreCSharpDoneFile) { Remove-Item Env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE -ErrorAction SilentlyContinue }
-        else { $env:MINMIN_SUITE_CORE_PRE_CSHARP_DONE_FILE = $previousCorePreCSharpDoneFile }
-        foreach ($flagPath in @($suiteSvPopupsDonePath, $suiteCSharpPopupsDonePath, $suiteCSharpEscortDonePath, $suiteCorePreCSharpDonePath)) {
+        foreach ($flagPath in @($suiteCSharpPopupsDonePath, $suiteCSharpEscortDonePath)) {
             if (-not [string]::IsNullOrWhiteSpace($flagPath) -and [System.IO.File]::Exists($flagPath)) {
                 try { [System.IO.File]::Delete($flagPath) } catch { }
             }

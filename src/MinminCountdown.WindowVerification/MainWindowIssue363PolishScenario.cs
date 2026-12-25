@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
+using MinminCountdown.WindowVerification;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfPath = System.Windows.Shapes.Path;
@@ -15,6 +16,22 @@ namespace MinminCountdown;
 // #363：在真实管理窗口中验收便签编辑卡、搜索、短轨、批量横幅与分组动效。
 internal static class MainWindowIssue363PolishScenario
 {
+    internal const string FactName = "MainWindowNoteEditorSearchBatchAndGroupMotion";
+    internal const string FactMeaning =
+        "管理窗口便签编辑卡标签去冗余图标，正文 46 DIP、日期和保存取消 40 DIP、提醒和标签 41 DIP，14x14 铃铛与第四列同行摘要回收列表视口。" +
+        "搜索非空显示 24x24 清除且清空保焦；短轨 3x12/左距 11 且对比度≥3:1；蜜桃批量横幅有直播计数、对勾/垃圾桶和透明危险删除；" +
+        "横幅、状态及日期分组复用可中断 HeightRevealMotion，键盘/reduced 首帧即时（#363）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            FactName,
+            FactMeaning,
+            theme => Run(theme, FactMeaning),
+            weightMs: 4500,
+            profile: FactCostProfile.TimingSensitive)
+    ];
+
     private const double Tolerance = 0.5;
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)

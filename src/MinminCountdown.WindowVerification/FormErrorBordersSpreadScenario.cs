@@ -18,6 +18,29 @@ namespace MinminCountdown.WindowVerification;
 // 原有播报不变、系统对比度可区分）铺到其余全部错误表单并产出次级界面实拍。
 internal static class FormErrorBordersSpreadScenario
 {
+    internal const string MainAndFloatingFactName = "MainAndFloatingFormErrorBordersSpread";
+    internal const string MainAndFloatingFactMeaning =
+        "主窗口便签增改、显示设置多字段、标签管理新建与行改名、主/浮标签选择器与悬浮快速新增均按统一规则呈现 1/2 DIP 危险错误边框与 2 DIP 暖金焦点且零布局位移，" +
+        "修正即清、提交聚焦首错、HelpText 同步、播报不变并区分系统对比度；悬浮搜索确认无校验错误态并保持暖金焦点（#313）";
+    internal const string SecondaryWindowsFactName = "SecondaryWindowsFormErrorBordersSpread";
+    internal const string SecondaryWindowsFactMeaning =
+        "规则编辑器全部错误字段（含模式、首次日期/时刻、固定与自定义间隔、提前分钟、重复周期/间隔与按月按年选择器）及提醒中心自定义稍后日期/时间" +
+        "均按统一规则呈现 1/2 DIP 危险边框与 2 DIP 暖金焦点且零布局位移，修正即清、提交聚焦首错、HelpText 同步、原有播报不变并区分系统对比度（#313）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            MainAndFloatingFactName,
+            MainAndFloatingFactMeaning,
+            () => RunMainAndFloating(MainAndFloatingFactMeaning),
+            weightMs: 7600),
+        FactDescriptor.Single(
+            SecondaryWindowsFactName,
+            SecondaryWindowsFactMeaning,
+            () => RunSecondaryWindows(SecondaryWindowsFactMeaning),
+            weightMs: 2500)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
     private const double Tolerance = 0.05;
 

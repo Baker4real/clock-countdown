@@ -20,6 +20,17 @@ namespace MinminCountdown.WindowVerification;
 // 指针/键盘/Invoke 均可切换；三模式反复切换后仍保持一致；直播区播报走公开 provider 探测。
 internal static class FloatingBottomStatusAutomationScenario
 {
+    internal const string FactName = "FloatingBottomStatusPublicAutomationTree";
+    internal const string FactMeaning =
+        "悬浮窗底部状态以互斥的鼓励语无 peer 元素与可朗读/可调用状态元素进出自动化树；鼓励语不在树中，金额与日历状态名称同步，" +
+        "遮罩态子树不泄密且指针与键盘均可切换；#366 金额显示/遮罩同为半角 ¥、同字族字重与宽度，至少 3ch 数字槽加空白区，" +
+        "可点击时真实 hover 加深并在离开恢复，三模式往返同步，直播区播报正常工作（#316/#366）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, Run, weightMs: 2500)
+    ];
+
     private const decimal FixtureMonthlySalary = 4910.04m; // 2030-07 有 23 个工作日，日薪精确 213.48 元
     private const string InitialAmountDigits = "53.37";
     private const string InitialAmountText = "今日已赚 ¥53.37";

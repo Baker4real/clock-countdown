@@ -16,6 +16,17 @@ namespace MinminCountdown.WindowVerification;
 // 首屏双卡容量，以及外置窄轨纵向滚动槽与无溢出/多条溢出全状态垂直右轴锁定的端到端验收场景。
 internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
 {
+    internal const string FactName = "ReminderCenterCreamHierarchyGhostActionsAndRightAxisLock";
+    internal const string FactMeaning =
+        "提醒中心采用暖奶油窗底与清透暖瓷卡片色温层级、顶栏计数胶囊与幽灵收起、12/8 DIP 同心圆角、紧凑主次与第二行幽灵延伸动作及 460x520 首屏双卡容量；" +
+        "外置窄轨纵向滚动槽按可见性动态同步 12/2 DIP 右边距，使单条无溢出与十条以上溢出在 460/400 DIP 宽度下卡片右外缘均与收起按钮右外缘对齐在 0.5 DIP 内，" +
+        "静止浅陶土滑块保 8 DIP 间隙、悬停命中轨或拖动展开点亮强调色并适配系统对比度与边缘渐隐（#370/#375）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(FactName, FactMeaning, theme => Run(theme, FactMeaning), weightMs: 22000)
+    ];
+
     private static readonly DateTimeOffset BaseUtc = new(2038, 7, 10, 9, 0, 0, TimeSpan.Zero);
 
     internal static (bool Passed, string Explanation) Run(ApplicationTheme theme, string meaning)

@@ -15,7 +15,27 @@ namespace MinminCountdown.WindowVerification;
 internal static class ConfirmationStartupChromeScenario
 {
     internal const string ConfirmationFactName = "ConfirmationDialogUsesNativeWarmChromeAndSingleSurface";
+    internal const string ConfirmationFactMeaning =
+        "危险删除/退出与普通完成确认在支持 DWM 时请求系统圆角、柔和阴影与 PeachLine COLORREF 原生 1 DIP 暖边；不支持或仅原生暖边失败时由唯一内容根承担 8 DIP 圆角与 1 DIP 暖边，无框套框；" +
+        "危险/完成语义圆标不进入自动化树、正文 24 DIP、取消保持 Enter/Esc 安全默认（#368）";
     internal const string StartupFactName = "StartupDialogsUseNativeWarmChromeStylesAndDrag";
+    internal const string StartupFactMeaning =
+        "设置恢复与单实例激活失败窗请求 DWM 圆角、阴影与 FloatingCoastRule 原生边框。回退时内容根绘制 8 DIP 圆角与单层 1 DIP 边框。" +
+        "靛蓝主按钮与珍珠白次按钮用 9 DIP 圆角，只有标题空白可拖动。恢复窗初始聚焦退出，核对备份读回、失败回滚、恢复播报及已有实例唤起（#368/#406）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            ConfirmationFactName,
+            ConfirmationFactMeaning,
+            () => RunConfirmationNativeChrome(ConfirmationFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            StartupFactName,
+            StartupFactMeaning,
+            () => RunStartupNativeChromeAndStyles(StartupFactMeaning),
+            weightMs: 23000)
+    ];
 
     internal static (bool Passed, string Explanation) RunConfirmationNativeChrome(string meaning)
     {

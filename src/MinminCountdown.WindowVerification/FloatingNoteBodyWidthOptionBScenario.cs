@@ -20,6 +20,29 @@ namespace MinminCountdown.WindowVerification;
 // 搜索展开与滚动条带内粘性置顶互不遮挡、滚动提示、≥36 DIP 命中区以及 520×390 外壳与玩偶/x≤396 安全区不变。
 internal static class FloatingNoteBodyWidthOptionBScenario
 {
+    internal const string GeometryFactName = "FloatingNoteBodyWidthOptionBGeometryAndDateStrip";
+    internal const string GeometryFactMeaning =
+        "悬浮窗便签采用方案 B 上缘单行日期（319 DIP 卡宽内 36/245/36 列、正文可用 237 DIP、18 DIP 日期条与 4 DIP 间距、" +
+        "RadiusChip 圆角、pastel 轮换、系统高对比度映射、有日期与无日期文案及 ≥36 DIP 命中区，520×390 外壳与玩偶/x≤396 安全区不变）（#335）";
+    internal const string ScrollSearchFactName = "FloatingNoteBodyWidthOptionBScrollSearchTagsAndSticky";
+    internal const string ScrollSearchFactMeaning =
+        "悬浮窗便签方案 B 下验证长便签自然折行、5 个标签绑定与筛选、唯一外层滚动与滚动提示、" +
+        "视口裁切与搜索展开时的上缘单行粘性置顶不覆盖搜索槽/底部命令栏/勾选/…菜单且回顶归零（#335）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            GeometryFactName,
+            GeometryFactMeaning,
+            () => RunGeometryAndDateStrip(GeometryFactMeaning),
+            weightMs: 2000),
+        FactDescriptor.Single(
+            ScrollSearchFactName,
+            ScrollSearchFactMeaning,
+            () => RunScrollSearchTagsAndSticky(ScrollSearchFactMeaning),
+            weightMs: 3000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2030, 7, 15, 1, 0, 0, TimeSpan.Zero);
 
     private const string SearchKeyword = "方案B锚点";

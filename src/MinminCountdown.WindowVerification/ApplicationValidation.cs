@@ -138,6 +138,141 @@ internal static class ApplicationValidation
         }
     }
 
+    public static IReadOnlyDictionary<string, object?> RunSourceSmoke(
+        ValidationHostOptions options,
+        string applicationRoot,
+        DiagnosticLogger logger,
+        ResourceDictionary resources,
+        ValidationUnhandledExceptionHandler unhandledExceptions)
+    {
+        PrepareRuntime();
+        using var validationWorkArea = MonitorWorkAreaResolver.OverrideForValidation(
+            new MonitorWorkArea(new Rect(0, 0, 2560, 1600), 1, 1));
+        var settingsPath = ResolveSettingsPath(options, applicationRoot);
+        MainWindow? mainWindow = null;
+        FloatingWindow? floatingWindow = null;
+        FloatingTrayController? floatingTrayController = null;
+        HolidayCalendar? calendar = null;
+        var mainCreatedAndLoaded = false;
+        var floatingCreatedAndLoaded = false;
+        var mainClosed = false;
+        var floatingClosed = false;
+        var iconLoaded = false;
+        var loadedCountdowns = -1;
+        var loadedNotes = -1;
+        var loadedTags = -1;
+
+        try
+        {
+            var desktopWorkspace = DesktopWorkspace.Load(settingsPath);
+            loadedCountdowns = desktopWorkspace.Snapshot.Settings.Countdowns.Count;
+            loadedNotes = desktopWorkspace.Snapshot.Settings.Notes.Count;
+            loadedTags = desktopWorkspace.Snapshot.Settings.Tags.Count;
+            using var theme = new ApplicationTheme(resources);
+            theme.Apply();
+            calendar = new HolidayCalendar(applicationRoot, AppContext.BaseDirectory);
+            mainWindow = new MainWindow(
+                desktopWorkspace,
+                calendar,
+                logger,
+                AppContext.BaseDirectory)
+            {
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20_000,
+                Top = -20_000,
+                Opacity = 0
+            };
+            mainWindow.ApplyTheme();
+            floatingWindow = new FloatingWindow(
+                desktopWorkspace,
+                calendar,
+                mainWindow,
+                AppContext.BaseDirectory)
+            {
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Opacity = 1
+            };
+            floatingTrayController = new FloatingTrayController(
+                floatingWindow,
+                Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
+                static () => true,
+                foregroundInterop: null,
+                attachShellNotifyIcon: false,
+                openManager: () => ManagerWindowRestore.ShowPreservingState(mainWindow));
+            mainWindow.MinimizeToTrayRequested += (_, _) =>
+                ManagerWindowRestore.HideManagerOnly(mainWindow);
+            floatingWindow.ApplyTheme();
+
+            mainWindow.Closed += (_, _) => mainClosed = true;
+            floatingWindow.Closed += (_, _) => floatingClosed = true;
+
+            mainWindow.Show();
+            WindowValidationInput.Pump(mainWindow.Dispatcher);
+            mainWindow.UpdateLayout();
+            floatingWindow.Show();
+            WindowValidationInput.Pump(floatingWindow.Dispatcher);
+            floatingWindow.UpdateLayout();
+            floatingWindow.Reanchor();
+            WindowValidationInput.Pump(floatingWindow.Dispatcher);
+
+            mainCreatedAndLoaded = mainWindow.IsLoaded && mainWindow.Content is FrameworkElement;
+            floatingCreatedAndLoaded = floatingWindow.IsLoaded && floatingWindow.Content is FrameworkElement;
+            iconLoaded = mainWindow.Icon is not null;
+
+            if (unhandledExceptions.FatalExitRequested)
+            {
+                return new Dictionary<string, object?>();
+            }
+
+            floatingWindow.Close();
+            mainWindow.Close();
+            WindowValidationInput.Pump(Application.Current.Dispatcher);
+        }
+        finally
+        {
+            floatingTrayController?.Dispose();
+            foreach (Window window in Application.Current.Windows.Cast<Window>().ToArray())
+            {
+                window.Close();
+            }
+
+            calendar?.Dispose();
+            logger.Info("ValidationResourcesReleased");
+        }
+
+        var valid = mainCreatedAndLoaded &&
+                    floatingCreatedAndLoaded &&
+                    mainClosed &&
+                    floatingClosed &&
+                    iconLoaded &&
+                    loadedCountdowns == 0 &&
+                    loadedNotes == 0 &&
+                    loadedTags == 0 &&
+                    !unhandledExceptions.FatalExitRequested;
+        if (!valid)
+        {
+            throw new InvalidOperationException(
+                $"源码空设置双窗冒烟未通过：mainLoaded={mainCreatedAndLoaded}, floatingLoaded={floatingCreatedAndLoaded}, " +
+                $"mainClosed={mainClosed}, floatingClosed={floatingClosed}, iconLoaded={iconLoaded}, " +
+                $"counts={loadedCountdowns}/{loadedNotes}/{loadedTags}。");
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["Valid"] = true,
+            ["Mode"] = "SourceSmoke",
+            ["MainWindowCreatedAndClosed"] = mainCreatedAndLoaded && mainClosed,
+            ["FloatingWindowCreatedAndClosed"] = floatingCreatedAndLoaded && floatingClosed,
+            ["LoadedCountdowns"] = loadedCountdowns,
+            ["LoadedNotes"] = loadedNotes,
+            ["LoadedTags"] = loadedTags,
+            ["WindowIconLoaded"] = iconLoaded
+        };
+    }
+
     private const string RenderEvenWhenNoDisplayDevicesSwitch =
         "Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable";
 

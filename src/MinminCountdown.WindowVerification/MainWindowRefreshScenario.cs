@@ -20,6 +20,29 @@ namespace MinminCountdown.WindowVerification;
 //    提醒“打开来源”重新显示时在首帧前刷新一次，首帧内容与最新设置一致。
 internal static class MainWindowRefreshScenario
 {
+    internal const string NoteSearchCoalesceFactName = "MainNoteSearchCoalescesAndPreservesTagControls";
+    internal const string NoteSearchCoalesceFactMeaning =
+        "管理窗口便签搜索连续输入合并约 150 毫秒后仅渲染一次，按 Enter 立即单次渲染无重复尾随，清除与悬浮窗共享筛选同步双向一致；" +
+        "搜索不重建标签选择器、筛选标签和标签管理行，仅标签集合变化时更新（#302）";
+    internal const string HiddenDeferRefreshFactName = "MainWindowHiddenDefersRebuildsAndRefreshesFirstFrame";
+    internal const string HiddenDeferRefreshFactMeaning =
+        "管理窗口隐藏期间多次工作区改动不重建行控件并保留未保存草稿与筛选条件，经提醒“打开来源”、悬浮窗入口和托盘菜单重新显示时在首帧前仅刷新一次且首帧内容与最新设置一致（#302）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            NoteSearchCoalesceFactName,
+            NoteSearchCoalesceFactMeaning,
+            () => RunNoteSearchAndTagControls(NoteSearchCoalesceFactMeaning),
+            weightMs: 2000,
+            profile: FactCostProfile.TimingSensitive),
+        FactDescriptor.Single(
+            HiddenDeferRefreshFactName,
+            HiddenDeferRefreshFactMeaning,
+            () => RunHiddenDeferAndFirstFrameRefresh(HiddenDeferRefreshFactMeaning),
+            weightMs: 2000)
+    ];
+
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);
 
     internal static (bool Passed, string Explanation) RunNoteSearchAndTagControls(string meaning)

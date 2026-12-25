@@ -23,6 +23,56 @@ namespace MinminCountdown.WindowVerification;
 // 5) 系统对比度开启时装饰带布局空间收起不留空白（含运行中切换与对比度下新开窗口），关闭后恢复原样。
 internal static class MainWindowAlignmentAndPolishScenario
 {
+    internal const string AlignmentAndNoteRowsFactName = "MainWindowCommandBarHeaderAndNoteRowsAligned";
+    internal const string AlignmentAndNoteRowsFactMeaning =
+        "管理窗口命令栏三枚命令按钮等高居中并与数量文字共用垂直中线、右缘对齐内容区右缘，页签对称槽保持 51 DIP 外部高度；" +
+        "切页前后主标题水平位置不变并保留两页标题装饰；便签新增与编辑态正文列吸收剩余宽度、行尾留白等于行首留白且取消内边距与次级按钮一致（#304）";
+    internal const string WorkspaceSlidingPillFactName = "MainWorkspaceSlidingPillGeometryFocusAndContrast";
+    internal const string WorkspaceSlidingPillFactMeaning =
+        "管理窗口工作区页签使用 #362 的 216×50 对称暖边槽、共享 14x14 图标与底层 38/19 PinkTint 滑动胶囊；胶囊与 Surface 重合、不可命中且退出自动化树，" +
+        "选中/未选中 hover、单层焦点环、reduced pointer 点击与 Ctrl+1/2/隐藏揭示的首个真实 Rendering 帧及系统对比度 2 DIP Highlight 往返均符合 #337，命令栏和内容区零漂移";
+    internal const string NotesSlidingPillGeometryFactName = "MainNotesSlidingPillGeometryBordersAndContrast";
+    internal const string NotesSlidingPillGeometryFactMeaning =
+        "便签未完成/已完成工具条保持 42 DIP 并与搜索同中线，对称 CardAlt/PeachLine 槽承载底层 32/16 PeachTint 滑动胶囊；" +
+        "两段无 #707070 冷灰边，保留 #363 的 3×12/左距 11/圆角 1.5 暖橙短轨、完整数量徽章、hover、Tab 与可访问名，reduced pointer 点击后的首个真实 Rendering 帧即目标几何且无 Width/Translate 时钟，系统对比度 2 DIP Highlight 往返符合 #338";
+    internal const string NotesSlidingPillDynamicFactName = "MainNotesSlidingPillDynamicCountGeometry";
+    internal const string NotesSlidingPillDynamicFactMeaning =
+        "新增、完成、撤销与筛选让便签计数经过 0、9、113 等位数变化时，变更前订阅的首个真实 Rendering 帧即证明激活段自身 Width 与非激活兄弟变宽造成的 X 移动都即时清钟贴合，" +
+        "不再播放 160ms，数量徽章始终完整位于胶囊内部（#338）";
+    internal const string EmptyAndHighContrastRibbonFactName = "MainWindowEmptyStateAffordanceAndHighContrastRibbonCollapse";
+    internal const string EmptyAndHighContrastRibbonFactMeaning =
+        "管理窗口首次空态填写引导常态可辨认为可点（暖粉底色、#357 SecondaryCapsuleBorderBrush 轻柔暖边、≥7:1 浓墨图文与方向提示、悬停/焦点/系统对比度），点击只聚焦表单输入不新增不清草稿；" +
+        "系统对比度开启时装饰带布局空间收起不留空白，关闭后恢复原样（#304/#357）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            AlignmentAndNoteRowsFactName,
+            AlignmentAndNoteRowsFactMeaning,
+            () => RunCommandBarHeaderAndNoteRows(AlignmentAndNoteRowsFactMeaning),
+            weightMs: 2500),
+        FactDescriptor.Single(
+            WorkspaceSlidingPillFactName,
+            WorkspaceSlidingPillFactMeaning,
+            theme => RunWorkspaceSlidingPill(theme, WorkspaceSlidingPillFactMeaning),
+            weightMs: 3000),
+        FactDescriptor.Single(
+            NotesSlidingPillGeometryFactName,
+            NotesSlidingPillGeometryFactMeaning,
+            theme => RunNotesSlidingPillGeometry(theme, NotesSlidingPillGeometryFactMeaning),
+            weightMs: 3000),
+        FactDescriptor.Single(
+            NotesSlidingPillDynamicFactName,
+            NotesSlidingPillDynamicFactMeaning,
+            theme => RunNotesSlidingPillDynamicCounts(theme, NotesSlidingPillDynamicFactMeaning),
+            weightMs: 10000),
+        FactDescriptor.Single(
+            EmptyAndHighContrastRibbonFactName,
+            EmptyAndHighContrastRibbonFactMeaning,
+            theme => RunEmptyStateAndHighContrastRibbon(theme, EmptyAndHighContrastRibbonFactMeaning),
+            weightMs: 2500)
+    ];
+
     private const double GeometryTolerance = 0.5;
     private const double MinimumCompactHitTarget = 24.0;
     private const double MinimumSecondaryHitHeight = 28.0;

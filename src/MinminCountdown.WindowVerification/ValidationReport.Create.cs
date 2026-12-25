@@ -1243,7 +1243,6 @@ internal static partial class ValidationReport
 
         var report = new ValidationReportProjection
         {
-            ["WorkdayCalendarModuleDeep"] = Must(holidayCalendarInterfaceBehavior, "兼容字段由工作日历真实 interface 行为计算"),
             ["ReminderEditingInterfaceBehavior"] = Must(reminderEditingInterfaceBehavior, "提醒编辑 interface 统一模式、时间、间隔与既有提醒保留行为"),
             ["CalendarReminderBehavior"] = Must(calendarReminderBehavior, "日历提醒覆盖类型化规则、北京时间 occurrence、错过合并与 Ical.Net 失败闭锁"),
             ["RuntimeReceiptInterfaceBehavior"] = Must(

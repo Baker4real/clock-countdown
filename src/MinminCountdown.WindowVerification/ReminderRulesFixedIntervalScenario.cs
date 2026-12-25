@@ -18,6 +18,27 @@ namespace MinminCountdown.WindowVerification;
 // ViewModel 可空数值属性与不变外部行为）及视觉/无障碍/资源隔离契约。
 internal static class ReminderRulesFixedIntervalScenario
 {
+    internal const string NumericFactName = "ReminderRulesEditorFixedIntervalNumericInput";
+    internal const string NumericFactMeaning =
+        "规则编辑器固定间隔支持上下键与滚轮在 1 到 1440 整数范围内增减、超出范围或非法输入当场提示且错误文案不变；ViewModel 属性为可空数值且对外保存、脏态与预览行为不变（#330）";
+    internal const string VisualFactName = "ReminderRulesEditorFixedIntervalVisualAndIsolationContract";
+    internal const string VisualFactMeaning =
+        "规则编辑器固定间隔输入满足单层焦点描边、暖金焦点与危险错误边框（不挤布局）、对比度基线、系统对比度主题、可见标签 LabeledBy 关系，且 WPF-UI 资源不进入应用级资源、其他窗口外观不受影响（#330）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            NumericFactName,
+            NumericFactMeaning,
+            () => RunFixedIntervalNumericInput(NumericFactMeaning),
+            weightMs: 1500),
+        FactDescriptor.Single(
+            VisualFactName,
+            VisualFactMeaning,
+            () => RunFixedIntervalVisualAndIsolation(VisualFactMeaning),
+            weightMs: 2000)
+    ];
+
     private const string ExpectedIntervalError = "自定义提醒必须是 1 到 1440 分钟。";
     private const string IncompletePreviewText = "请完善上方设置以生成预览";
     private static readonly DateTimeOffset FixtureUtc = new(2038, 7, 8, 1, 0, 0, TimeSpan.Zero);

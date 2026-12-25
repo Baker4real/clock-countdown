@@ -72,6 +72,7 @@ $requiredPaths = @(
     'tools/Countdown.BuildPreflight.psm1',
     'tools/Countdown.NativeHelpers.psm1',
     'tools/Test-CountdownNativeHelpers.ps1',
+    'tools/Countdown.WindowFactManifest.psm1',
     'tools/Invoke-CountdownCoreSegment.ps1',
     'tools/Test-CountdownCoreSegment.ps1',
     'tools/Countdown.SuiteRun.psm1',
@@ -386,6 +387,16 @@ Register-ToolingCheck -Name 'release-contract:csproj-content-parity' -Action {
 Register-ToolingCheck -Name 'validation:control-name-lookups' -Action {
     $r = Invoke-ToolingControlNameLookupsCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'validation:control-name-lookups' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'validation:fact-registry-parity' -Action {
+    $r = Invoke-ToolingFactRegistryParityCheck -RepositoryRoot $repoRoot -WindowVerificationCSharp (Get-CachedWindowVerificationCSharp)
+    Add-ToolingCheck -Name 'validation:fact-registry-parity' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'powershell:no-hardcoded-window-facts' -Action {
+    $r = Invoke-ToolingNoHardcodedWindowFactsCheck -RepositoryRoot $repoRoot -WindowVerificationCSharp (Get-CachedWindowVerificationCSharp)
+    Add-ToolingCheck -Name 'powershell:no-hardcoded-window-facts' -Passed $r.Passed -Detail $r.Detail
 }
 
 Register-ToolingCheck -Name 'validation:reminder-center-finally-force-close' -Action {

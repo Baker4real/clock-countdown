@@ -17,6 +17,37 @@ namespace MinminCountdown.WindowVerification;
 // 筛选、分段、重置、引导及全部观察都走公开 WPF 控件行为与视觉树。
 internal static class EmptyStateScenario
 {
+    internal const string ViewportFactName = "MainEmptyStatesFitListViewport";
+    internal const string ViewportFactMeaning =
+        "两个列表的首次、筛选无结果与分段无内容空态在首选、工作区缩小、720×560 与 DPI 变化窗口里都没有虚假滚动范围，" +
+        "在列表实际视口居中且滚进窗口后完整可见（#248）";
+    internal const string GuidanceFactName = "MainEmptyStatesGuideToSingleAddEntry";
+    internal const string GuidanceFactMeaning =
+        "首次空态给说明与只聚焦表单、保留草稿的轻量填写引导，筛选无结果只给重置且重置恢复结果，" +
+        "分段无内容说明记录在另一分段，空态里没有写着「添加」的第二个入口（#248）";
+
+    internal static IReadOnlyList<FactDescriptor> Facts { get; } =
+    [
+        FactDescriptor.Single(
+            ViewportFactName,
+            ViewportFactMeaning,
+            () =>
+            {
+                var probe = RunViewport();
+                return (probe.Passed, probe.Explain(ViewportFactMeaning));
+            },
+            weightMs: 3500),
+        FactDescriptor.Single(
+            GuidanceFactName,
+            GuidanceFactMeaning,
+            () =>
+            {
+                var probe = RunGuidance();
+                return (probe.AllPassed, probe.Explain(GuidanceFactMeaning));
+            },
+            weightMs: 2500)
+    ];
+
     private const string NoMatchSearch = "__empty_state_probe_no_match__";
     private const int MeasurementsPerWindow = 6;
 

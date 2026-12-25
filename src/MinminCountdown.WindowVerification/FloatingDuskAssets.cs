@@ -86,7 +86,7 @@ internal static partial class FloatingDuskScenario
     private static void VerifyLoaded(FloatingWindow window)
     {
         var scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
-        var layers = VisualDescendants<CoastLayer>(window).ToArray();
+        var layers = VisualDescendants<SilentDecorativeImage>(window).ToArray();
         Require(layers.Length == 6 && layers.All(i => i.IsVisible && i.Source is BitmapSource { IsFrozen: true } bitmap &&
             bitmap.PixelWidth == Math.Ceiling(i.ActualWidth * scale)) && window.FloatingThemeBackdrop.Background == Brushes.Transparent,
             "海湾或其他图层缺失，不能通过美术验收");

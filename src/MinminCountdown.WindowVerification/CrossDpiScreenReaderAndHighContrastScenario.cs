@@ -631,7 +631,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
                 floating.FloatingPlushScene.Visibility == Visibility.Visible &&
                 floating.FloatingDayRasterScene.Visibility == Visibility.Visible &&
                 center.CoastHeaderImage.Visibility == Visibility.Visible &&
-                FindByAutomationId<ReminderCoastImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId).Visibility == Visibility.Visible &&
+                FindByAutomationId<SilentDecorativeImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId).Visibility == Visibility.Visible &&
                 main.NoteText.Template?.FindName("InputSlotTopInset", main.NoteText) is Border { Visibility: Visibility.Visible } &&
                 main.NoteDate.Template?.FindName("InputSlotTopInset", main.NoteDate) is Border { Visibility: Visibility.Visible },
                 "AC2 退出系统对比度后，各窗口装饰层或输入框顶缘内凹未完整复现。", failures);
@@ -1310,7 +1310,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
             ("Floating.CoastReflection", floating.CoastReflection),
             ("Floating.CoastSignature", floating.CoastSignature),
             ("ReminderCenter.CoastHeader", center.CoastHeaderImage),
-            ("ReminderRules.CoastHeader", FindByAutomationId<ReminderCoastImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId))
+            ("ReminderRules.CoastHeader", FindByAutomationId<SilentDecorativeImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId))
         };
         foreach (var (name, element) in collapsedElements)
         {
@@ -1892,7 +1892,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
         {
             if (peer is FrameworkElementAutomationPeer { Owner: FrameworkElement owner })
             {
-                var isDecorative = owner is MainCoastImage or CoastLayer or ReminderCoastImage or SilentTextBlock or SilentDecorativeBorder
+                var isDecorative = owner is SilentDecorativeImage or SilentTextBlock or SilentDecorativeBorder
                     || owner.Name is "CountdownEmptyMascot" or "NotesEmptyMascot" or "CountdownTitleMotif" or "NotesTitleMotif"
                         or "MainWorkspaceTabIndicator" or "NotesSegmentIndicator";
                 if (isDecorative && (peer.IsControlElement() || peer.IsContentElement()))

@@ -1366,7 +1366,7 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
         return hit is not null && (ReferenceEquals(hit, target) || target.IsAncestorOf(hit));
     }
 
-    private static bool AlphaAvoidsLayer(CoastLayer layer, FrameworkElement root, Rect rectInRoot, byte threshold)
+    private static bool AlphaAvoidsLayer(SilentDecorativeImage layer, FrameworkElement root, Rect rectInRoot, byte threshold)
     {
         if (!layer.IsVisible)
         {

@@ -270,8 +270,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private const double NoteCardBodyFontSize = 16;
     private const double NoteCardBodyLineHeight = 23;
     private const double NoteCardDetailLineHeight = 18;
-    // #153：标签芯片单行不折字，集合由 WrapPanel 先折行；超长芯片按此上限省略并以 ToolTip 提供全文。
-    internal const double TagChipMaxWidth = 148;
     // #247/#389/#391：行内编辑与删除为 64×34（AlignRowCommands）；便签卡首行带按 34 DIP 对齐中线。
     private const double RowActionMinHeight = 34;
     // #152/#208：便签完成勾选的真实 DIP 命中槽，与 MainNoteCompletionCheck 模板 Surface 同为 28×28。
@@ -421,8 +419,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string? _filterTagsRenderSignature;
     private string? _tagManagerRenderSignature;
     private readonly List<TagManagerRowState> _tagManagerRowStates = [];
-    private readonly List<Action> _tagSelectorSummaryDetachers = [];
-    private bool _syncingMainTagSelectorSummary;
     private bool _committingTagRename;
     private bool _restoringTagRenameFocus;
     private bool _suppressTagRenameOnClose;
@@ -546,8 +542,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainWindowScrollHost, MainCommandBarZone);
         PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(NoteTags.Popup, MainLayoutSurface);
-        PopupFocusLifecycle.ClipToCanvas(CountdownTags.Popup, MainLayoutSurface);
+        NoteTags.FitSummaryToTriggerWidth = true;
+        NoteTags.ConfigurePopupHost(MainLayoutSurface);
+        CountdownTags.FitSummaryToTriggerWidth = true;
+        CountdownTags.ConfigurePopupHost(MainLayoutSurface);
         LoadCharacterAssets(assetRoot);
         ConfigureControls();
         _ = new ScrollContextHint(CountdownListRegion, presenter => ScrollContextHint.RowSpan(presenter, CountdownRows));
@@ -1895,11 +1893,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             _desktopWorkspace.UndoChanged -= OnMainUndoChanged;
             _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
             _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
-            foreach (var detach in _tagSelectorSummaryDetachers)
-            {
-                detach();
-            }
-            _tagSelectorSummaryDetachers.Clear();
             _lastNotesFocus = null;
             _focusBeforeHide = null;
         };
@@ -1982,8 +1975,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         BindNotesSegment(CompletedNotesSegment, showCompleted: true);
         CountdownTags.CreateRequested += CreateTagFromSelector;
         NoteTags.CreateRequested += CreateTagFromSelector;
-        AttachMainTagSelectorSummaryFormatting(CountdownTags);
-        AttachMainTagSelectorSummaryFormatting(NoteTags);
         NewTagInput.TextChanged += (_, _) => ClearNewTagError();
         foreach (var radio in NewTagColorRadios())
         {
@@ -6391,278 +6382,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         internal bool Detached { get; set; }
     }
 
-    internal static string FormatTagSelectorSummary(
-        IReadOnlyList<string> selectedNames,
-        double availableTextWidthDip,
-        Func<string, double>? measureWidth = null)
-    {
-        ArgumentNullException.ThrowIfNull(selectedNames);
-        if (selectedNames.Count == 0)
-        {
-            return "选择标签";
-        }
-
-        const int maxChars = 18;
-        bool Fits(string candidate) =>
-            candidate.Length <= maxChars &&
-            (measureWidth is null || availableTextWidthDip <= 0 || measureWidth(candidate) <= availableTextWidthDip);
-
-        static string TrimTo(string value, int limit)
-        {
-            if (limit <= 1)
-            {
-                return "…";
-            }
-
-            return value.Length <= limit ? value : ColorEmojiText.TruncateSafe(value, limit);
-        }
-
-        string FitSingle(string value)
-        {
-            if (Fits(value))
-            {
-                return value;
-            }
-
-            var upper = Math.Min(value.Length, maxChars);
-            for (var length = upper; length >= 2; length--)
-            {
-                var candidate = ColorEmojiText.TruncateSafe(value, length);
-                if (Fits(candidate))
-                {
-                    return candidate;
-                }
-            }
-
-            return value.Length > 0 ? ColorEmojiText.FirstTextElement(value) + "…" : "…";
-        }
-
-        if (selectedNames.Count == 1)
-        {
-            return FitSingle(selectedNames[0]);
-        }
-
-        if (selectedNames.Count == 2)
-        {
-            var first = selectedNames[0];
-            var second = selectedNames[1];
-            var direct = $"{first}、{second}";
-            if (Fits(direct))
-            {
-                return direct;
-            }
-
-            var maxTotalChars = maxChars - 1;
-            for (var total = maxTotalChars; total >= 4; total--)
-            {
-                var firstBudget = Math.Min(first.Length, Math.Max(2, (total + 1) / 2));
-                var secondBudget = Math.Min(second.Length, Math.Max(2, total - firstBudget));
-                var leftover = total - firstBudget - secondBudget;
-                if (leftover > 0)
-                {
-                    if (first.Length > firstBudget)
-                    {
-                        var give = Math.Min(leftover, first.Length - firstBudget);
-                        firstBudget += give;
-                        leftover -= give;
-                    }
-
-                    if (leftover > 0 && second.Length > secondBudget)
-                    {
-                        secondBudget += Math.Min(leftover, second.Length - secondBudget);
-                    }
-                }
-
-                var candidate = $"{TrimTo(first, firstBudget)}、{TrimTo(second, secondBudget)}";
-                if (Fits(candidate))
-                {
-                    return candidate;
-                }
-            }
-
-            return FitSingle(direct);
-        }
-
-        var suffix = string.Create(CultureInfo.InvariantCulture, $" +{selectedNames.Count - 1}");
-        var firstName = selectedNames[0];
-        var combined = firstName + suffix;
-        if (Fits(combined))
-        {
-            return combined;
-        }
-
-        var maxHeadChars = Math.Max(2, maxChars - suffix.Length);
-        var headUpper = Math.Min(firstName.Length, maxHeadChars);
-        for (var length = headUpper; length >= 2; length--)
-        {
-            var head = length < firstName.Length ? ColorEmojiText.TruncateSafe(firstName, length) : firstName;
-            var candidate = head + suffix;
-            if (Fits(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return (firstName.Length > 0 ? ColorEmojiText.FirstTextElement(firstName) + "…" : "…") + suffix;
-    }
-
-    private void AttachMainTagSelectorSummaryFormatting(TagSelector selector)
-    {
-        if (selector.PopupTrigger.Content is not StackPanel content ||
-            content.Children.OfType<TextBlock>().FirstOrDefault() is not { } triggerText)
-        {
-            return;
-        }
-
-        var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
-            TextBlock.TextProperty,
-            typeof(TextBlock));
-        var sourceDescriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
-            ColorEmojiText.SourceTextProperty,
-            typeof(TextBlock));
-        void OnSummarySourceChanged(object? _, EventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
-        void OnSizeChanged(object _, SizeChangedEventArgs __) => SyncMainTagSelectorSummary(selector, triggerText);
-        void OnTriggerPreparePlacement(object _, RoutedEventArgs __) => UpdateMainTagSelectorPopupPlacement(selector);
-        void OnTriggerKeyPreparePlacement(object _, KeyEventArgs args)
-        {
-            if (args.Key is Key.Enter or Key.Space)
-            {
-                UpdateMainTagSelectorPopupPlacement(selector);
-            }
-        }
-        void OnPopupOpenedPlacement(object? _, EventArgs __) => UpdateMainTagSelectorPopupPlacement(selector);
-
-        descriptor?.AddValueChanged(triggerText, OnSummarySourceChanged);
-        sourceDescriptor?.AddValueChanged(triggerText, OnSummarySourceChanged);
-        selector.SizeChanged += OnSizeChanged;
-        selector.PopupTrigger.PreviewMouseLeftButtonDown += OnTriggerPreparePlacement;
-        selector.PopupTrigger.PreviewKeyDown += OnTriggerKeyPreparePlacement;
-        selector.Popup.Opened += OnPopupOpenedPlacement;
-        _tagSelectorSummaryDetachers.Add(() =>
-        {
-            descriptor?.RemoveValueChanged(triggerText, OnSummarySourceChanged);
-            sourceDescriptor?.RemoveValueChanged(triggerText, OnSummarySourceChanged);
-            selector.SizeChanged -= OnSizeChanged;
-            selector.PopupTrigger.PreviewMouseLeftButtonDown -= OnTriggerPreparePlacement;
-            selector.PopupTrigger.PreviewKeyDown -= OnTriggerKeyPreparePlacement;
-            selector.Popup.Opened -= OnPopupOpenedPlacement;
-        });
-        SyncMainTagSelectorSummary(selector, triggerText);
-    }
-
-    private void UpdateMainTagSelectorPopupPlacement(TagSelector selector)
-    {
-        var popup = selector.Popup;
-        var trigger = selector.PopupTrigger;
-        if (!trigger.IsVisible || MainLayoutSurface.ActualHeight <= 0 || trigger.ActualHeight <= 0)
-        {
-            return;
-        }
-
-        Point triggerTopLeft;
-        Point triggerBottomLeft;
-        try
-        {
-            triggerTopLeft = trigger.TranslatePoint(new Point(0, 0), MainLayoutSurface);
-            triggerBottomLeft = trigger.TranslatePoint(new Point(0, trigger.ActualHeight), MainLayoutSurface);
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
-
-        var surface = OverlaySurfaceMaterial.ResolveVisibleSurface(popup);
-        var estimatedHeight = surface.ActualHeight;
-        if (estimatedHeight <= 0)
-        {
-            surface.Measure(new Size(460, 420));
-            estimatedHeight = surface.DesiredSize.Height;
-        }
-
-        if (estimatedHeight <= 0)
-        {
-            estimatedHeight = 260;
-        }
-
-        var spaceBelow = MainLayoutSurface.ActualHeight - triggerBottomLeft.Y;
-        var spaceAbove = triggerTopLeft.Y;
-        if (spaceBelow < estimatedHeight + 16 && spaceAbove > spaceBelow)
-        {
-            popup.Placement = PlacementMode.Top;
-            popup.VerticalOffset = surface.Margin.Bottom - 6;
-        }
-        else
-        {
-            popup.Placement = PlacementMode.Bottom;
-            popup.VerticalOffset = 2;
-        }
-    }
-
-    private void SyncMainTagSelectorSummary(TagSelector selector, TextBlock triggerText)
-    {
-        if (_syncingMainTagSelectorSummary)
-        {
-            return;
-        }
-
-        var trigger = selector.PopupTrigger;
-        var buttonWidth = trigger.ActualWidth > 0
-            ? trigger.ActualWidth
-            : !double.IsNaN(selector.Width) && selector.Width > 0
-                ? selector.Width
-                : trigger.MinWidth;
-        var availableWidth = Math.Max(
-            48,
-            buttonWidth - trigger.Padding.Left - trigger.Padding.Right - 2 - 20 - triggerText.Margin.Left - 2);
-        triggerText.MaxWidth = availableWidth;
-
-        var selectedNames = _desktopWorkspace.Snapshot.Settings.Tags
-            .Where(tag => selector.SelectedTagIds.Contains(tag.Id))
-            .Select(tag => tag.Name)
-            .ToArray();
-        if (selector.SelectedTagIds.Count > 0 && selectedNames.Length == 0)
-        {
-            return;
-        }
-
-        var dpi = VisualTreeHelper.GetDpi(triggerText).PixelsPerDip;
-        if (dpi <= 0)
-        {
-            dpi = 1.0;
-        }
-
-        var typeface = new Typeface(
-            triggerText.FontFamily,
-            triggerText.FontStyle,
-            triggerText.FontWeight,
-            triggerText.FontStretch);
-        var fontSize = triggerText.FontSize > 0 ? triggerText.FontSize : 13.0;
-        double Measure(string text) => new FormattedText(
-            text,
-            CultureInfo.CurrentUICulture,
-            triggerText.FlowDirection,
-            typeface,
-            fontSize,
-            Brushes.Black,
-            dpi).WidthIncludingTrailingWhitespace;
-
-        var formatted = FormatTagSelectorSummary(selectedNames, availableWidth, Measure);
-        if (string.Equals(ColorEmojiText.GetSourceText(triggerText), formatted, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _syncingMainTagSelectorSummary = true;
-        try
-        {
-            ColorEmojiText.SetText(triggerText, formatted);
-        }
-        finally
-        {
-            _syncingMainTagSelectorSummary = false;
-        }
-    }
-
     private void CreateTagFromSelector(object? sender, string name)
     {
         if (CreateTag(name, sender as TagSelector) is { } tag && sender is TagSelector selector)
@@ -7395,7 +7114,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             try
             {
-                return LoadImage(Path.Combine(characterRoot, file), width, height) ?? throw new FileNotFoundException(file);
+                return SharedBitmapLoader.Load(Path.Combine(characterRoot, file), width, height) ?? throw new FileNotFoundException(file);
             }
             catch (Exception error) when (MainCoast.IsAssetError(error))
             {
@@ -7437,32 +7156,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             useReferenceDecorations && _workspace == WorkspaceKind.Notes
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-    }
-
-    internal static BitmapImage? LoadImage(string path, int decodePixelWidth = 0, int decodePixelHeight = 0)
-    {
-        if (!File.Exists(path))
-        {
-            return null;
-        }
-
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        if (decodePixelWidth > 0)
-        {
-            image.DecodePixelWidth = decodePixelWidth;
-        }
-
-        if (decodePixelHeight > 0)
-        {
-            image.DecodePixelHeight = decodePixelHeight;
-        }
-
-        image.UriSource = new Uri(path, UriKind.Absolute);
-        image.EndInit();
-        image.Freeze();
-        return image;
     }
 }
 

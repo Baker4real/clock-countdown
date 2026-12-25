@@ -2285,12 +2285,12 @@ internal static partial class ValidationReport
         // The day mascot scene is a single transparent PNG. Reading the frozen
         // source avoids a WPF compositor edge case where an Image-only Canvas
         // captures as transparent even though its source is loaded and laid out.
-        if (scene.Children.OfType<CoastLayer>().Any(image => image.IsVisible))
+        if (scene.Children.OfType<SilentDecorativeImage>().Any(image => image.IsVisible))
         {
             var root = (FrameworkElement)VisualTreeHelper.GetParent(scene);
             var (rgba, pitch) = GetBgra32Pixels(RenderVisualToBitmap(scene, 520, 390));
             var composed = Pixels(root);
-            foreach (var layer in scene.Children.OfType<CoastLayer>().Where(i => i.IsVisible))
+            foreach (var layer in scene.Children.OfType<SilentDecorativeImage>().Where(i => i.IsVisible))
             {
                 // 在整窗合成里逐层拿掉玩偶和花瓣。既保留原 alpha 边界，也计入只在整窗可见的覆盖。
                 var opacity = layer.Opacity;
@@ -2312,7 +2312,7 @@ internal static partial class ValidationReport
                 if (changed < layer.ActualWidth * layer.ActualHeight * .05)
                     throw new InvalidOperationException($"{layer.Name} 未合成，整窗仅 {changed} 个可见像素");
             }
-            var silhouettes = scene.Children.OfType<CoastLayer>().Where(i => i.Name != "DuskPetals").Select(image =>
+            var silhouettes = scene.Children.OfType<SilentDecorativeImage>().Where(i => i.Name != "DuskPetals").Select(image =>
             {
                 if (!image.IsVisible || image.Source is not BitmapSource source) return (Rect?)null;
                 var (data, width) = GetBgra32Pixels(source);

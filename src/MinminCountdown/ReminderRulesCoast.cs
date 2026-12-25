@@ -57,9 +57,9 @@ internal static class ReminderRulesCoast
         ("InputSlotInsetBrush", "MainCoastTintBrush")
     ];
 
-    internal static ReminderCoastImage CreateHeaderImage()
+    internal static SilentDecorativeImage CreateHeaderImage()
     {
-        var image = new ReminderCoastImage
+        var image = new SilentDecorativeImage
         {
             Width = ReminderCoast.SceneWidth,
             Height = ReminderCoast.SceneHeight,
@@ -92,7 +92,7 @@ internal static class ReminderRulesCoast
         }
     }
 
-    internal static void RefreshHeader(Window window, ReminderCoast coast, ReminderCoastImage image)
+    internal static void RefreshHeader(Window window, ReminderCoast coast, SilentDecorativeImage image)
     {
         if (ApplicationTheme.HighContrastEnabled)
         {

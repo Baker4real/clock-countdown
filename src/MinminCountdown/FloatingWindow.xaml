@@ -98,14 +98,16 @@
     <Canvas x:Name="FloatingDayRasterScene"
             Panel.ZIndex="0"
             IsHitTestVisible="False">
-      <local:CoastLayer x:Name="DuskBay" Width="520" Height="390" />
+      <local:SilentDecorativeImage x:Name="DuskBay" Width="520" Height="390"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
       <Rectangle x:Name="DawnLight" Width="520" Height="390" IsHitTestVisible="False" />
       <Rectangle x:Name="PinkLight" Width="520" Height="390" IsHitTestVisible="False" />
-      <local:CoastLayer x:Name="DuskTram" Width="122" Height="40" Canvas.Left="206" Canvas.Top="224">
-        <Image.RenderTransform>
+      <local:SilentDecorativeImage x:Name="DuskTram" Width="122" Height="40" Canvas.Left="206" Canvas.Top="224"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality">
+        <local:SilentDecorativeImage.RenderTransform>
           <TranslateTransform x:Name="TramOffset" />
-        </Image.RenderTransform>
-      </local:CoastLayer>
+        </local:SilentDecorativeImage.RenderTransform>
+      </local:SilentDecorativeImage>
       <!-- 抵达时才显现。与停车后的车灯、站房五扇窗共用一个透明度时钟。 -->
       <Canvas x:Name="ArrivalLights" Opacity="0" IsHitTestVisible="False" Focusable="False"
               Canvas.Left="328" Canvas.Top="241" Width="88" Height="19">
@@ -1000,10 +1002,14 @@
     <Canvas x:Name="FloatingPlushScene"
             Panel.ZIndex="3"
             IsHitTestVisible="False">
-      <local:CoastLayer x:Name="DuskCloud" Width="116" Height="63" Canvas.Left="202" Canvas.Top="3" />
-      <local:CoastLayer x:Name="DuskFlowers" Width="113" Height="74" Canvas.Left="11" Canvas.Top="217" />
-      <local:CoastLayer x:Name="DuskStation" Width="102" Height="93" Canvas.Left="405" Canvas.Top="205" />
-      <local:CoastLayer x:Name="DuskPetals" Width="512" Height="34" Canvas.Left="4" Canvas.Top="264" />
+      <local:SilentDecorativeImage x:Name="DuskCloud" Width="116" Height="63" Canvas.Left="202" Canvas.Top="3"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+      <local:SilentDecorativeImage x:Name="DuskFlowers" Width="113" Height="74" Canvas.Left="11" Canvas.Top="217"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+      <local:SilentDecorativeImage x:Name="DuskStation" Width="102" Height="93" Canvas.Left="405" Canvas.Top="205"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+      <local:SilentDecorativeImage x:Name="DuskPetals" Width="512" Height="34" Canvas.Left="4" Canvas.Top="264"
+                                   Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
       <Image x:Name="DayMascotsImage"
              Width="520"
              Height="390"

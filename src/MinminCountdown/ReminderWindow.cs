@@ -38,7 +38,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
     private readonly Dictionary<ActiveReminderOccurrenceKey, ReminderCenterEntry> _entries = new();
     private readonly ReminderCenterViewModel _viewModel;
     private readonly ReminderCoast _coast;
-    private readonly ReminderCoastImage _coastHeaderImage;
+    private readonly SilentDecorativeImage _coastHeaderImage;
     private readonly Border _dragHeader;
     private readonly Style _secondaryActionButtonStyle;
     private readonly Style _snoozeButtonStyle;
@@ -99,7 +99,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         DataContext = _viewModel;
         AutomationProperties.SetName(this, "提醒中心");
 
-        _coastHeaderImage = new ReminderCoastImage
+        _coastHeaderImage = new SilentDecorativeImage
         {
             Width = ReminderCoast.SceneWidth,
             Height = ReminderCoast.SceneHeight,
@@ -373,7 +373,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
     internal Border DragHeader => _dragHeader;
 
-    internal ReminderCoastImage CoastHeaderImage => _coastHeaderImage;
+    internal SilentDecorativeImage CoastHeaderImage => _coastHeaderImage;
 
     internal void ReapplyPlacement() => ApplyAutomaticPlacementIfNeeded();
 

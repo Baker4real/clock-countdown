@@ -6,7 +6,6 @@ $publishedPayloadManifest = Get-Content -LiteralPath (
 $expectedBuildAssets = @(
     'sanrio-official-mymelody.png=>app\assets\sanrio-official-mymelody.png',
     'sanrio-official-cinnamoroll.png=>app\assets\sanrio-official-cinnamoroll.png',
-    'sanrio-official-kuromi.png=>app\assets\sanrio-official-kuromi.png',
     'assets\floating-plush\dusk-bay.png=>app\assets\floating-plush\dusk-bay.png',
     'assets\floating-plush\dusk-tram.png=>app\assets\floating-plush\dusk-tram.png',
     'assets\floating-plush\dusk-cinnamoroll.png=>app\assets\floating-plush\dusk-cinnamoroll.png',
@@ -46,7 +45,7 @@ Assert-Equal $false ('assets\floating-plush\SOURCES.md' -in @($releaseContract.I
 Assert-Equal $false ('tools\Countdown.BuildPreflight.psm1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight helper stays out of the office package'
 Assert-Equal $false ('tools\Test-CountdownBuildPreflight.ps1' -in @($releaseContract.PackageFiles)) 'PowerShell build preflight entry point stays out of the office package'
 Assert-Equal $false ('DESIGN.md' -in @($releaseContract.PackageFiles)) 'Design contract stays in the repository, outside the office package'
-Assert-Equal 17 @($releaseContract.BuildAssets).Count 'Release contract declares seventeen explicit application asset mappings'
+Assert-Equal 16 @($releaseContract.BuildAssets).Count 'Release contract declares sixteen explicit application asset mappings'
 Assert-Equal 0 @($releaseContract.BuildAssets | Where-Object { $_.PSObject.Properties.Name -contains 'SHA256' }).Count 'Build asset mappings carry no static SHA-256 pins'
 foreach ($removedProperty in @('IntegrityHashes', 'PackageTrustRoots', 'BuildInputFiles', 'SourceBuildFiles')) {
     Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains $removedProperty) "Release contract exposes no retired manual list: $removedProperty"
@@ -189,7 +188,12 @@ $packagedHolidayYears = @($releaseContract.OfflineHolidayDataFiles | ForEach-Obj
     })
 $actualDecemberCoverage = Test-CountdownHolidayYearCoverage -BeijingNow ([DateTimeOffset]'2026-12-01T00:00:00+08:00') -PackagedYears $packagedHolidayYears
 Assert-Equal $true ([bool] $actualDecemberCoverage.Covered) 'Actual packaged years pass the December 2026 coverage guard'
-Assert-Equal 30 @($releaseContract.RetiredRuntimeFiles).Count 'Release contract preserves the retired runtime cleanup set'
+Assert-Equal 31 @($releaseContract.RetiredRuntimeFiles).Count 'Release contract preserves the retired runtime cleanup set'
+Assert-Equal $true (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'sanrio-official-kuromi.png') -PathType Leaf) 'Archived repo-root sanrio-official-kuromi.png stays in repository'
+Assert-Equal $false ('sanrio-official-kuromi.png' -in @($releaseContract.PackageFiles)) 'Unreferenced kuromi standee stays outside the office package'
+Assert-Equal $false ('app\assets\sanrio-official-kuromi.png' -in @($releaseContract.PackageFiles)) 'Unreferenced kuromi standee no longer ships inside the application'
+Assert-Equal $false ('app\assets\sanrio-official-kuromi.png' -in @($releaseContract.InstalledFiles)) 'Unreferenced kuromi standee is not installed as a runtime file'
+Assert-Equal $true ('app\assets\sanrio-official-kuromi.png' -in @($releaseContract.RetiredRuntimeFiles)) 'Unreferenced kuromi standee is recorded in the retired-file anti-regression list'
 foreach ($retiredAsset in @(
         'assets\floating-plush\floating-plush-mymelody-reference.png',
         'assets\floating-plush\floating-plush-cinnamoroll-reference.png',

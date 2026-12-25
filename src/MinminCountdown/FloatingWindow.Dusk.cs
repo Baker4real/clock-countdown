@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.IO;
-using System.Windows.Automation.Peers;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,23 +10,10 @@ using MinminCountdown.Core;
 
 namespace MinminCountdown;
 
-internal sealed class CoastLayer : Image
-{
-    public CoastLayer()
-    {
-        IsHitTestVisible = false;
-        Focusable = false;
-        Stretch = Stretch.Fill;
-        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-    }
-
-    protected override AutomationPeer? OnCreateAutomationPeer() => null;
-}
-
 public sealed partial class FloatingWindow
 {
     private readonly SegmentIndicator _coastIndicator;
-    private readonly CoastLayer _seasonLayer = CreateSeasonLayer();
+    private readonly SilentDecorativeImage _seasonLayer = CreateSeasonLayer();
     private readonly Dictionary<string, BitmapImage?> _seasonCache = new(StringComparer.Ordinal);
     private double _coastScale;
     private bool _coastLoaded;
@@ -72,9 +57,16 @@ public sealed partial class FloatingWindow
         }
     }
 
-    private static CoastLayer CreateSeasonLayer()
+    private static SilentDecorativeImage CreateSeasonLayer()
     {
-        var layer = new CoastLayer { Width = 480, Height = 112, Visibility = Visibility.Collapsed };
+        var layer = new SilentDecorativeImage
+        {
+            Width = 480,
+            Height = 112,
+            Stretch = Stretch.Fill,
+            Visibility = Visibility.Collapsed
+        };
+        RenderOptions.SetBitmapScalingMode(layer, BitmapScalingMode.HighQuality);
         Canvas.SetLeft(layer, 20);
         Canvas.SetTop(layer, 188);
         return layer;
@@ -108,7 +100,7 @@ public sealed partial class FloatingWindow
         BitmapImage? source = null;
         try
         {
-            source = MainWindow.LoadImage(path, (int)Math.Ceiling(widthDip * scale));
+            source = SharedBitmapLoader.Load(path, (int)Math.Ceiling(widthDip * scale));
         }
         catch (Exception ex) when (ex is IOException or FileFormatException or NotSupportedException or UnauthorizedAccessException)
         {

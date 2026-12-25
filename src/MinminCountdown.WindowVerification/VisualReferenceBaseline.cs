@@ -83,7 +83,18 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/SharedMenuStyles.cs",
             "src/MinminCountdown/SharedMenuStyles.xaml",
             "src/MinminCountdown/KeyboardFocusPolicy.cs",
-            "src/MinminCountdown/UiControls.cs"
+            // ADR-0005：仅绑定实际参与管理窗口渲染的拆分控件模块，排除纯次级窗 ConfirmationDialog / SecondaryWindowChrome 与悬浮专属 InteractiveStatusTextBlock。
+            "src/MinminCountdown/DateAndComboAdapters.cs",
+            "src/MinminCountdown/DisabledStateBehavior.cs",
+            "src/MinminCountdown/InlineActionButton.cs",
+            "src/MinminCountdown/NoteSelectionCard.cs",
+            "src/MinminCountdown/OverlayPopupSurface.cs",
+            "src/MinminCountdown/ScrollContextHint.cs",
+            "src/MinminCountdown/SharedBitmapLoader.cs",
+            "src/MinminCountdown/SilentDecorativeImage.cs",
+            "src/MinminCountdown/SpacingAndVectorIcons.cs",
+            "src/MinminCountdown/TagSelectorControl.cs",
+            "src/MinminCountdown/UiAccessibilityAnnouncer.cs"
         };
 
         public static VisualReferenceMode ModeFromEnvironment() =>
@@ -958,7 +969,17 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/MotionBehavior.cs",
             "src/MinminCountdown/NoteCompletionExit.cs",
             "src/MinminCountdown/KeyboardFocusPolicy.cs",
-            "src/MinminCountdown/UiControls.cs"
+            // ADR-0005：仅绑定实际参与悬浮窗渲染的拆分控件模块，排除纯次级窗 ConfirmationDialog / SecondaryWindowChrome 与主窗专属 NoteSelectionCard / InlineActionButton。
+            "src/MinminCountdown/DateAndComboAdapters.cs",
+            "src/MinminCountdown/DisabledStateBehavior.cs",
+            "src/MinminCountdown/InteractiveStatusTextBlock.cs",
+            "src/MinminCountdown/OverlayPopupSurface.cs",
+            "src/MinminCountdown/ScrollContextHint.cs",
+            "src/MinminCountdown/SharedBitmapLoader.cs",
+            "src/MinminCountdown/SilentDecorativeImage.cs",
+            "src/MinminCountdown/SpacingAndVectorIcons.cs",
+            "src/MinminCountdown/TagSelectorControl.cs",
+            "src/MinminCountdown/UiAccessibilityAnnouncer.cs"
         };
 
         public static VisualReferenceMode ModeFromEnvironment() =>

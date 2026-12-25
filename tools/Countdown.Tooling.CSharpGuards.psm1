@@ -584,6 +584,67 @@ internal static class BetaScenario
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 禁止非 MainWindow 产品源码引用 MainWindow 静态成员（如 MainWindow.LoadImage / MainWindow.TagChipMaxWidth），
+# 防止底层控件、海岸装饰与悬浮窗重新长出向管理窗口的反向耦合（#424）。
+function Get-MainWindowStaticReferenceLeaks {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName)
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $staticRefPattern = [regex]'\bMainWindow\s*\.\s*(?<member>[A-Za-z_]\w*)'
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        if ($fileName -ieq 'MainWindow.xaml.cs' -or $fileName -ilike 'MainWindow.*.cs') { continue }
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        if (-not $raw.Contains('MainWindow')) { continue }
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+        foreach ($match in $staticRefPattern.Matches($masked)) {
+            $lineNumber = ($masked.Substring(0, $match.Index) -split "`n").Count
+            $member = $match.Groups['member'].Value
+            $leaks.Add("${fileName}:${lineNumber} 禁止在非 MainWindow 源码中引用 MainWindow.${member}（请改用共享模块）")
+        }
+    }
+
+    [pscustomobject]@{ Leaks = @($leaks); CheckedFiles = $checkedFiles }
+}
+
+function Invoke-ToolingNoMainWindowStaticRefsCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in @(
+            @{ Name = 'call-load-image'; Leaks = 1; Code = @{ 'FloatingWindow.Dusk.cs' = 'class F { object M(string p) => MainWindow.LoadImage(p); }' } },
+            @{ Name = 'read-tag-chip-max-width'; Leaks = 1; Code = @{ 'TagSelectorControl.cs' = 'class T { double W => MainWindow.TagChipMaxWidth; }' } },
+            @{ Name = 'mainwindow-self-allowed'; Leaks = 0; Code = @{ 'MainWindow.xaml.cs' = 'class MainWindow { static void H() {} void M() => MainWindow.H(); }' } },
+            @{ Name = 'mainwindow-partial-allowed'; Leaks = 0; Code = @{ 'MainWindow.Helpers.cs' = 'partial class MainWindow { void M() => MainWindow.H(); }' } },
+            @{ Name = 'instance-and-trivia-allowed'; Leaks = 0; Code = @{ 'App.xaml.cs' = 'class App { /* MainWindow.LoadImage */ MainWindow? _w; string S = "MainWindow.TagChipMaxWidth"; void M(object o) { if (o is MainWindow m) _w = m; } }' } },
+            @{ Name = 'shared-loader-clean'; Leaks = 0; Code = @{ 'MainCoast.cs' = 'class C { object M(string p) => SharedBitmapLoader.Load(p); }' } }
+        )) {
+        $caseLeaks = @((Get-MainWindowStaticReferenceLeaks -CodeByName $case.Code).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+    $scan = Get-MainWindowStaticReferenceLeaks -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个非 MainWindow 产品源码文件，对 MainWindow 静态成员引用归零；自检 6 例通过"
+    } else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -594,4 +655,6 @@ Export-ModuleMember -Function `
     Get-UnboundedCodePathIconLeaks,
     Invoke-ToolingCSharpPathIconBoundsCheck,
     Get-FactRegistryParityIssues,
-    Invoke-ToolingFactRegistryParityCheck
+    Invoke-ToolingFactRegistryParityCheck,
+    Get-MainWindowStaticReferenceLeaks,
+    Invoke-ToolingNoMainWindowStaticRefsCheck

@@ -4267,12 +4267,14 @@ exit 23
     # #155 源码契约：删除/完成/退出流的行为钉在实现面，运行态由上述探针共同钉住。
     $appHostSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\App.xaml.cs') -Raw -Encoding UTF8
-    $uiControlsSource = Get-Content -LiteralPath (
-        Join-Path $PSScriptRoot 'src\MinminCountdown\UiControls.cs') -Raw -Encoding UTF8
+    $confirmationDialogSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\ConfirmationDialog.cs') -Raw -Encoding UTF8
+    $accessibilityAnnouncerSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\UiAccessibilityAnnouncer.cs') -Raw -Encoding UTF8
     $floatingNotesDeleteSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.Notes.cs') -Raw -Encoding UTF8
     $confirmationDialogCtorBody = [regex]::Match(
-        $uiControlsSource,
+        $confirmationDialogSource,
         'public ConfirmationDialog\(\r?\n\s*Window owner,\r?\n\s*string title,\r?\n\s*string message,\r?\n\s*string confirmText = "确认删除",\r?\n\s*string confirmStyleKey = "DangerButton"\)',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true ($confirmationDialogCtorBody.Length -gt 0) '确认框构造参数化且删除场景保持「确认删除」+ DangerButton 默认（#155 源码契约）'
@@ -4344,8 +4346,8 @@ exit 23
         $updateInteractiveStateBody -match '_desktopWorkspace\.ExpireUndoIfDue\(\);') '应用节拍驱动工作区检查 10 秒撤销是否到期；validate-only 没有这个节拍（#214 源码契约）'
     # #156 源码契约：朗读退出映射、标签关系、快捷键与窗口复位钉在实现面，运行态由探针共同钉住。
     Assert-Equal $true (
-        $uiControlsSource -match 'internal sealed class SilentTextBlock : TextBlock' -and
-        $uiControlsSource -match 'protected override AutomationPeer\? OnCreateAutomationPeer\(\) => null;') 'SilentTextBlock 以无自动化 peer 退出控件朗读，是 aria-hidden 的 WPF 映射（#156 源码契约）'
+        $accessibilityAnnouncerSource -match 'internal sealed class SilentTextBlock : TextBlock' -and
+        $accessibilityAnnouncerSource -match 'protected override AutomationPeer\? OnCreateAutomationPeer\(\) => null;') 'SilentTextBlock 以无自动化 peer 退出控件朗读，是 aria-hidden 的 WPF 映射（#156 源码契约）'
     $mainWindowXamlSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\MainWindow.xaml') -Raw -Encoding UTF8
     $floatingWindowXamlSource = Get-Content -LiteralPath (
@@ -4420,7 +4422,7 @@ exit 23
             $narratorViolations.Add("$($narratorFile.Name): BindError TextProperty")
         }
     }
-    $narratorUiSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\UiControls.cs') -Raw -Encoding UTF8
+    $narratorUiSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\UiAccessibilityAnnouncer.cs') -Raw -Encoding UTF8
     $narratorAnnounceBody = [regex]::Match(
         $narratorUiSource,
         'public static void Announce\(TextBlock target, string text, Action<TextBlock>\? afterText = null\).*?\r?\n    public static void BindAnnouncedText',
@@ -4452,7 +4454,7 @@ exit 23
     $narratorViolationText = if ($narratorViolations.Count -eq 0) { '' } else { ' 越界：' + ($narratorViolations -join ', ') }
     Assert-Equal $true (
         $narratorRaiseFiles.Count -eq 1 -and
-        $narratorRaiseFiles[0] -eq 'UiControls.cs' -and
+        $narratorRaiseFiles[0] -eq 'UiAccessibilityAnnouncer.cs' -and
         $narratorViolations.Count -eq 0 -and
         $narratorTextAssignAt -ge 0 -and
         $narratorRaiseAt -gt $narratorTextAssignAt -and
@@ -4502,8 +4504,10 @@ exit 23
     # 已完成便签的删除线 + 弱化语义不得被视觉重构丢弃（AC1 删除线语义）。
     $mainWindowNotesSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\MainWindow.xaml.cs') -Raw -Encoding UTF8
-    $uiControlsSource = Get-Content -LiteralPath (
-        Join-Path $PSScriptRoot 'src\MinminCountdown\UiControls.cs') -Raw -Encoding UTF8
+    $tagSelectorSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\TagSelectorControl.cs') -Raw -Encoding UTF8
+    $overlayPopupSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\OverlayPopupSurface.cs') -Raw -Encoding UTF8
     $createNoteRowBody = [regex]::Match(
         $mainWindowNotesSource,
         'private FrameworkElement CreateNoteRow\(NoteRecord note, DateTimeOffset nowUtc, int visibleIndex\).*?\r?\n    private ',
@@ -4522,12 +4526,12 @@ exit 23
     Assert-Equal $true (
         $mainWindowNotesSource -match 'FindResource\("SpacingBlockGap"\)') '日期章节间距消费 SpacingBlockGap token（#153 源码契约）'
     Assert-Equal $true (
-        $uiControlsSource -match 'TextWrapping = TextWrapping\.NoWrap' -and
-        $uiControlsSource -match 'TextTrimming = TextTrimming\.CharacterEllipsis' -and
-        $uiControlsSource -match 'MaxWidth = (?:MainWindow\.)?TagChipMaxWidth' -and
-        $uiControlsSource -match 'ToolTip = tag\.Name') '共享标签芯片单行省略并携带全文提示（#153/#364 源码契约）'
+        $tagSelectorSource -match 'TextWrapping = TextWrapping\.NoWrap' -and
+        $tagSelectorSource -match 'TextTrimming = TextTrimming\.CharacterEllipsis' -and
+        $tagSelectorSource -match 'MaxWidth = (?:MainWindow\.)?TagChipMaxWidth' -and
+        $tagSelectorSource -match 'ToolTip = tag\.Name') '共享标签芯片单行省略并携带全文提示（#153/#364 源码契约）'
     Assert-Equal $true (
-        $uiControlsSource -match 'KeyboardNavigation\.SetTabNavigation\(surface, KeyboardNavigationMode\.Cycle\)') '弹层焦点生命周期在层内启用 Tab 循环（#153 源码契约）'
+        $overlayPopupSource -match 'KeyboardNavigation\.SetTabNavigation\(surface, KeyboardNavigationMode\.Cycle\)') '弹层焦点生命周期在层内启用 Tab 循环（#153 源码契约）'
     $appXamlSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\App.xaml') -Raw -Encoding UTF8
     # #197 字号阶梯与字族资源：实现前先钉住公开视觉合同，避免回退到散落字面量。
@@ -4559,7 +4563,7 @@ exit 23
         $appXamlSource.Contains('StringFormat={x:Static core:DateDisplay.FullDateBindingFormat}')) '#225 日期选择器消费统一中文日期格式'
     $visibleDateConsumers = @(
         'MainWindow.xaml.cs', 'ReminderWindow.cs', 'FloatingWindow.Notes.cs',
-        'FloatingWindow.Countdowns.cs', 'ReminderRulesEditorViewModel.cs', 'SettingsRecoveryWindow.cs', 'UiControls.cs')
+        'FloatingWindow.Countdowns.cs', 'ReminderRulesEditorViewModel.cs', 'SettingsRecoveryWindow.cs', 'DateAndComboAdapters.cs')
     foreach ($relativeDateConsumer in $visibleDateConsumers) {
         $dateConsumerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot "src\MinminCountdown\$relativeDateConsumer") -Raw -Encoding UTF8
         Assert-Equal $true ($dateConsumerSource.Contains('DateDisplay.')) "#225 $relativeDateConsumer 消费统一日期入口"

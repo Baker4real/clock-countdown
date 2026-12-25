@@ -1,16 +1,9 @@
-using System.IO;
 using System.Windows;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace MinminCountdown;
-
-public sealed class ReminderCoastImage : System.Windows.Controls.Image
-{
-    protected override AutomationPeer? OnCreateAutomationPeer() => null;
-}
 
 // Crops the approved dusk bay station vista for the reminder center header and
 // scopes the dusk coast palette locally to the reminder center window.
@@ -154,7 +147,7 @@ internal sealed class ReminderCoast(string assetRoot, DiagnosticLogger? logger)
         var decodeWidth = Math.Min(
             SourceWidthPx,
             (int)Math.Ceiling(SceneWidth * _scale * (SourceWidthPx / CropWidth)));
-        _bay ??= MainWindow.LoadImage(
+        _bay ??= SharedBitmapLoader.Load(
             Path.Combine(assetRoot, "assets", "floating-plush", "dusk-bay.png"),
             decodeWidth)
             ?? throw new FileNotFoundException("dusk-bay.png");

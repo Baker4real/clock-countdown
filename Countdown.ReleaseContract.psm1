@@ -20,11 +20,6 @@ $script:buildAssetDefinitions = @(
         Category = 'OfficialCharacter'
     },
     [pscustomobject]@{
-        SourcePath = 'sanrio-official-kuromi.png'
-        PublishedPath = 'app\assets\sanrio-official-kuromi.png'
-        Category = 'OfficialCharacter'
-    },
-    [pscustomobject]@{
         SourcePath = 'assets\floating-plush\dusk-bay.png'
         PublishedPath = 'app\assets\floating-plush\dusk-bay.png'
         Category = 'CurrentFloating'
@@ -283,7 +278,9 @@ function New-CountdownReleaseContractSnapshot {
         'app\assets\floating-plush\component-day-card-blank.png',
         'app\assets\floating-plush\component-day-mascots.png',
         'app\assets\main-decorations\main-countdown-scene-day.png',
-        'app\assets\main-decorations\main-notes-scene-day.png'
+        'app\assets\main-decorations\main-notes-scene-day.png',
+        # #417/#424（Pivot 1）：零生产引用的第三角色立绘移出发布载荷，仓库根源图按归档保留。
+        'app\assets\sanrio-official-kuromi.png'
     )
     # PackageFiles 与 InstalledFiles 都由实际载荷和固定文件类别派生；包内哈希由 Deployer
     # 在真实 ZIP 中生成 package-manifest.json，不在本 module 保存静态钉值。

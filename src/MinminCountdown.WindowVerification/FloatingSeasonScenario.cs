@@ -171,7 +171,7 @@ internal static partial class FloatingDuskScenario
     private static BitmapImage? VerifySeasonOverlay(FloatingWindow window, string season, bool expectTram)
     {
         var root = window.TaskWrap;
-        var extras = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
+        var extras = window.FloatingDayRasterScene.Children.OfType<SilentDecorativeImage>()
             .Where(layer => layer != window.DuskBay && layer != window.DuskTram && layer.IsVisible).ToArray();
         Require(root.RenderSize == new Size(520, 390) && window.DuskBay.IsVisible && window.DuskTram.IsVisible == expectTram &&
             extras.Length == (season == "summer" ? 0 : 1), $"{season} 美术验收失败，海湾、列车或季节图层不全");

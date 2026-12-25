@@ -1153,7 +1153,7 @@ internal static class MainTagLifecycleAndPickerScenario
         SettleLayout(main);
 
         // 另单独用 30 字长标签位于首位的 5 标签集合验证摘要必须保留 " +4" 且像素不裁切
-        var longFirstSummary = MainWindow.FormatTagSelectorSummary(
+        var longFirstSummary = TagSelector.FormatSummary(
             [LongTagName30, "生活", "Work", "旅行", "历史蓝标"],
             availableTextWidthDip: 140);
         measurements.Add($"{label}: longFirst5Summary='{longFirstSummary}'");
@@ -1287,7 +1287,7 @@ internal static class MainTagLifecycleAndPickerScenario
             .Where(b => Equals(b.Content, "编辑") || Equals(b.Content, "删除"))
             .ToArray();
         check(noteChips.Length == 5 &&
-              noteChips.All(chip => chip.ActualWidth <= MainWindow.TagChipMaxWidth + GeometryTolerance) &&
+              noteChips.All(chip => chip.ActualWidth <= SharedTagChip.TagChipMaxWidth + GeometryTolerance) &&
               noteChips.All(chip => noteActionBtns.All(btn => !Overlaps(Bounds(chip, root), Bounds(btn, root)))),
             "AC3: 便签卡 5 枚标签芯片（含 30 字长名）不得越出最大宽或挤占编辑/删除按钮");
 
@@ -1301,7 +1301,7 @@ internal static class MainTagLifecycleAndPickerScenario
             .Where(b => Equals(b.Content, "编辑") || Equals(b.Content, "删除"))
             .ToArray();
         check(cdChips.Length == 5 &&
-              cdChips.All(chip => chip.ActualWidth <= MainWindow.TagChipMaxWidth + GeometryTolerance) &&
+              cdChips.All(chip => chip.ActualWidth <= SharedTagChip.TagChipMaxWidth + GeometryTolerance) &&
               cdChips.All(chip => cdActionBtns.All(btn => !Overlaps(Bounds(chip, root), Bounds(btn, root)))),
             "AC3: 倒计时卡 5 枚标签芯片（含 30 字长名）不得越出最大宽或挤占编辑/删除按钮");
     }

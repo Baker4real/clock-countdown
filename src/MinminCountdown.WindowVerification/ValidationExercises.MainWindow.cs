@@ -2311,7 +2311,7 @@ internal static partial class ValidationExercises
                 var trimmed = chipText is not null &&
                     Format(chipText).WidthIncludingTrailingWhitespace > chipText.ActualWidth + 0.5;
                 if (chipText is null || chipText.TextWrapping != TextWrapping.NoWrap ||
-                    chip.ActualWidth > MainWindow.TagChipMaxWidth + 0.5 || chip.ActualWidth < Intrinsic(chip).Width - 0.5)
+                    chip.ActualWidth > SharedTagChip.TagChipMaxWidth + 0.5 || chip.ActualWidth < Intrinsic(chip).Width - 0.5)
                 {
                     Fail("标签芯片须单行、不超过 148 DIP 上限且不被挤压", $"标签{index + 1}");
                 }

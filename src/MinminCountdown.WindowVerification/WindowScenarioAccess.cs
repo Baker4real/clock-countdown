@@ -270,7 +270,7 @@ internal static class WindowScenarioAccess
         if (!window.FloatingPlushScene.IsVisible) return false;
         var layers = new[] { window.DuskCloud, window.DuskFlowers, window.DuskStation, window.DuskPetals,
             window.DuskTram, window.DuskBay };
-        var seasonLayers = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
+        var seasonLayers = window.FloatingDayRasterScene.Children.OfType<SilentDecorativeImage>()
             .Where(layer => layer != window.DuskBay && layer != window.DuskTram).ToArray();
         if (!window.ExpectsCoast())
             return window.DayMascotsImage.IsVisible && window.DayMascotsImage.Source is not null &&

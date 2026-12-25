@@ -5,11 +5,6 @@ using System.Windows.Media.Imaging;
 
 namespace MinminCountdown;
 
-public sealed class MainCoastImage : System.Windows.Controls.Image
-{
-    protected override System.Windows.Automation.Peers.AutomationPeer? OnCreateAutomationPeer() => null;
-}
-
 // A single immutable scene per size class. The two workspaces share both the decoded
 // layers and the horizon. Only the quiet sky to the left grows on wider displays.
 internal sealed class MainCoast(string root, DiagnosticLogger logger)
@@ -55,7 +50,7 @@ internal sealed class MainCoast(string root, DiagnosticLogger logger)
         {
             if (_layers.ContainsKey(name)) continue;
             var widthPx = Math.Min(source, (int)Math.Ceiling(dip * _scale));
-            var image = MainWindow.LoadImage(Path.Combine(root, "assets", "floating-plush", $"dusk-{name}.png"), widthPx)
+            var image = SharedBitmapLoader.Load(Path.Combine(root, "assets", "floating-plush", $"dusk-{name}.png"), widthPx)
                 ?? throw new FileNotFoundException($"dusk-{name}.png");
             _layers.Add(name, image);
         }

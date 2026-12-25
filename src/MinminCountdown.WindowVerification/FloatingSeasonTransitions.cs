@@ -151,7 +151,7 @@ internal static partial class FloatingDuskScenario
         Require(ReferenceEquals(cachedSpring, VerifySeasonArtwork(window, "spring")), "同 DPI 回切春季未复用缓存");
         var raised = MonitorGeometryValidation.InjectDpiChangeForValidation(window, 1.5);
         Require(raised is { Reached: true } && raised.BeforePixelsPerInch != raised.AfterPixelsPerInch, $"春季 DPI 注入失败 {raised}");
-        var scaledLayer = window.FloatingDayRasterScene.Children.OfType<CoastLayer>()
+        var scaledLayer = window.FloatingDayRasterScene.Children.OfType<SilentDecorativeImage>()
             .Single(layer => layer != window.DuskBay && layer != window.DuskTram && layer.IsVisible);
         var scaledSpring = scaledLayer.Source as System.Windows.Media.Imaging.BitmapImage;
         Require(scaledSpring is { IsFrozen: true } && !ReferenceEquals(cachedSpring, scaledSpring) &&

@@ -47,14 +47,14 @@
                 Focusable="False"
                 Panel.ZIndex="1"
                 IsHitTestVisible="False">
-          <local:MainCoastImage x:Name="CountdownReferenceDecoration"
+          <local:SilentDecorativeImage x:Name="CountdownReferenceDecoration"
                  Width="864"
                  Height="182"
                  Stretch="Fill"
                  RenderOptions.BitmapScalingMode="HighQuality"
                  IsHitTestVisible="False"
                  Visibility="Collapsed" />
-          <local:MainCoastImage x:Name="NotesReferenceDecoration"
+          <local:SilentDecorativeImage x:Name="NotesReferenceDecoration"
                  Width="864"
                  Height="182"
                  Stretch="Fill"
@@ -1192,9 +1192,9 @@
                     Panel.ZIndex="0"
                     Visibility="Collapsed"
                     IsHitTestVisible="False">
-              <Image x:Name="MyMelodyBackground" Canvas.Left="41" Canvas.Top="756" Width="226" Height="200" Stretch="Uniform" />
-              <Image x:Name="CinnamorollBackground" Canvas.Left="289" Canvas.Top="785" Width="282" Height="163" Stretch="Uniform" />
-              <Image x:Name="KuromiBackground" Canvas.Left="604" Canvas.Top="748" Width="200" Height="215" Stretch="Uniform" />
+              <local:SilentDecorativeImage x:Name="MyMelodyBackground" Canvas.Left="41" Canvas.Top="756" Width="226" Height="200" Stretch="Uniform" />
+              <local:SilentDecorativeImage x:Name="CinnamorollBackground" Canvas.Left="289" Canvas.Top="785" Width="282" Height="163" Stretch="Uniform" />
+              <local:SilentDecorativeImage x:Name="KuromiBackground" Canvas.Left="604" Canvas.Top="748" Width="200" Height="215" Stretch="Uniform" />
             </Canvas>
 
             <Canvas x:Name="CharacterPanelLayer"
@@ -1231,7 +1231,7 @@
                       BorderBrush="{DynamicResource CharacterLineBrush}"
                       BorderThickness="0"
                       CornerRadius="13"
-                      ClipToBounds="True"><Image x:Name="MyMelodyPanelCharacter" Height="119" Stretch="Uniform" /></Border>
+                      ClipToBounds="True"><local:SilentDecorativeImage x:Name="MyMelodyPanelCharacter" Height="119" Stretch="Uniform" /></Border>
               <Border x:Name="CinnamorollCharacterDock"
                       Canvas.Left="334"
                       Canvas.Top="13"
@@ -1241,7 +1241,7 @@
                       BorderBrush="{DynamicResource CharacterLineBrush}"
                       BorderThickness="0"
                       CornerRadius="13"
-                      ClipToBounds="True"><Image x:Name="CinnamorollPanelCharacter" Width="163" Stretch="Uniform" /></Border>
+                      ClipToBounds="True"><local:SilentDecorativeImage x:Name="CinnamorollPanelCharacter" Width="163" Stretch="Uniform" /></Border>
               <Border x:Name="KuromiCharacterDock"
                       Canvas.Left="694"
                       Width="89"
@@ -1250,7 +1250,7 @@
                       BorderBrush="{DynamicResource CharacterLineBrush}"
                       BorderThickness="0"
                       CornerRadius="13"
-                      ClipToBounds="True"><Image x:Name="KuromiPanelCharacter" Height="119" Stretch="Uniform" /></Border>
+                      ClipToBounds="True"><local:SilentDecorativeImage x:Name="KuromiPanelCharacter" Height="119" Stretch="Uniform" /></Border>
             </Canvas>
 
             <!-- 工作台骨架：顶部身份区 / 命令栏 / 装饰带占位 / 当前工作区主卡与列表区 / 底部动作区（issue #131 #135 #304）。 -->

@@ -25,7 +25,7 @@ internal sealed class ReminderRulesEditorWindow : Window
 
     private readonly ReminderRulesEditorViewModel _viewModel;
     private readonly ReminderCoast _coast;
-    private readonly ReminderCoastImage _coastHeaderImage;
+    private readonly SilentDecorativeImage _coastHeaderImage;
     private readonly BooleanToVisibilityConverter _visibilityConverter = new();
     private readonly StackPanel _rulesHost = new();
     private readonly TextBlock _countText = new();
@@ -159,7 +159,7 @@ internal sealed class ReminderRulesEditorWindow : Window
 
     internal Border DragHeader => _dragHeader;
 
-    internal ReminderCoastImage CoastHeaderImage => _coastHeaderImage;
+    internal SilentDecorativeImage CoastHeaderImage => _coastHeaderImage;
 
     internal void ReapplyPlacement()
     {

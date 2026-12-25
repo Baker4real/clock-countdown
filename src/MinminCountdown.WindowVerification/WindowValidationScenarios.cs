@@ -1110,8 +1110,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 tagChipSingleLine =
                     chip is not null &&
                     chip.Parent is WrapPanel &&
-                    Math.Abs(chip.MaxWidth - MainWindow.TagChipMaxWidth) <= 0.01 &&
-                    chip.ActualWidth <= MainWindow.TagChipMaxWidth + 0.01 &&
+                    Math.Abs(chip.MaxWidth - SharedTagChip.TagChipMaxWidth) <= 0.01 &&
+                    chip.ActualWidth <= SharedTagChip.TagChipMaxWidth + 0.01 &&
                     chipText is not null &&
                     chipText.TextWrapping == TextWrapping.NoWrap &&
                     chipText.TextTrimming == TextTrimming.CharacterEllipsis &&

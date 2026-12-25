@@ -433,6 +433,94 @@ function Invoke-ToolingWindowUiFontFamilyCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# XAML 中的纯装饰图像必须使用 local:SilentDecorativeImage（OnCreateAutomationPeer() => null），
+# 禁止使用裸 <Image> 避免向讲述人暴露无意义的空 ImageAutomationPeer（#424）。
+function Get-RawDecorativeImageLeaks {
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $XamlByName,
+        [AllowEmptyCollection()] [string[]] $AllowedLegacyKeys = @()
+    )
+    $presentation = 'http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+    $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
+    $allowedSet = [System.Collections.Generic.HashSet[string]]::new([string[]] $AllowedLegacyKeys, [System.StringComparer]::Ordinal)
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedRawImages = 0
+    $silentImages = 0
+
+    foreach ($entry in $XamlByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $doc = [xml]$entry.Value
+        $silentImages += @($doc.SelectNodes('//*[local-name()="SilentDecorativeImage"]')).Count
+        foreach ($img in @($doc.GetElementsByTagName('Image', $presentation))) {
+            $name = $img.GetAttribute('Name', $xamlNamespace)
+            if ([string]::IsNullOrWhiteSpace($name)) { $name = $img.GetAttribute('Name') }
+            $label = if ([string]::IsNullOrWhiteSpace($name)) { '<unnamed>' } else { $name }
+            $key = "${fileName}:${label}"
+            if ($allowedSet.Contains($key)) { continue }
+            $checkedRawImages++
+
+            $autoName = $img.GetAttribute('AutomationProperties.Name')
+            $isNonHitTest = $false
+            $cursor = $img
+            while ($null -ne $cursor -and $cursor -is [System.Xml.XmlElement]) {
+                if ($cursor.GetAttribute('IsHitTestVisible') -ieq 'False') {
+                    $isNonHitTest = $true
+                    break
+                }
+                $cursor = $cursor.ParentNode
+            }
+            $isInformative = (-not [string]::IsNullOrWhiteSpace($autoName)) -and (-not $isNonHitTest)
+            if (-not $isInformative) {
+                $leaks.Add("${key} 使用了裸装饰 <Image>，请改用 <local:SilentDecorativeImage>")
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedRawImages = $checkedRawImages
+        SilentImages = $silentImages
+    }
+}
+
+function Invoke-ToolingNoRawDecorativeImageCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $XamlByName
+    )
+    if ($null -eq $XamlByName) { $XamlByName = Get-ToolingApplicationXamlByName -RepositoryRoot $RepositoryRoot }
+    $xamlRoot = '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" ' +
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:MinminCountdown">{0}</Grid>'
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in @(
+            @{ Name = 'raw-unnamed-image'; Leaks = 1; Body = '<Image Source="deco.png" />' },
+            @{ Name = 'raw-nonhit-image'; Leaks = 1; Body = '<Image x:Name="Mascot" IsHitTestVisible="False" />' },
+            @{ Name = 'raw-named-inside-nonhit-canvas'; Leaks = 1; Body = '<Canvas IsHitTestVisible="False"><Image x:Name="Bg" AutomationProperties.Name="装饰" /></Canvas>' },
+            @{ Name = 'silent-decorative-image'; Leaks = 0; Body = '<local:SilentDecorativeImage x:Name="Mascot" Stretch="Uniform" />' },
+            @{ Name = 'informative-named-image'; Leaks = 0; Body = '<Image x:Name="Chart" AutomationProperties.Name="月度趋势图" />' }
+        )) {
+        $caseLeaks = @((Get-RawDecorativeImageLeaks -XamlByName @{ 'Case.xaml' = ($xamlRoot -f $case.Body) }).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+    # TODO(#426): 悬浮窗以下 3 个已折叠的旧暖粉占位 <Image> 将随 Story 19 (#426) 整体删除并改写 6 处悬浮探针；
+    # 仅豁免这 3 个精确名称，不阻止拦截任何其他裸装饰 <Image>；#426 删除后本豁免自然归零且可清理。
+    $legacyFloatingCollapsedImages = @(
+        'FloatingWindow.xaml:DayOuterShellImage',
+        'FloatingWindow.xaml:DayHeaderImage',
+        'FloatingWindow.xaml:DayMascotsImage'
+    )
+    $scan = Get-RawDecorativeImageLeaks -XamlByName $XamlByName -AllowedLegacyKeys $legacyFloatingCollapsedImages
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($XamlByName.Count) 个 XAML，$($scan.SilentImages) 处装饰图均使用 SilentDecorativeImage（裸装饰 <Image>=0，仅留 #426 待删旧占位 3 处）；自检 5 例通过"
+    } else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingApplicationXamlByName,
     Get-ToolingApplicationCodeByName,
@@ -445,4 +533,6 @@ Export-ModuleMember -Function `
     Get-ButtonSurfaceInsetMarginLeaks,
     Invoke-ToolingButtonSurfaceZeroMarginCheck,
     Get-WindowUiFontFamilyLeaks,
-    Invoke-ToolingWindowUiFontFamilyCheck
+    Invoke-ToolingWindowUiFontFamilyCheck,
+    Get-RawDecorativeImageLeaks,
+    Invoke-ToolingNoRawDecorativeImageCheck

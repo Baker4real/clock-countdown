@@ -905,8 +905,8 @@ internal sealed class ReminderRulesEditorWindow : Window
         _viewModel.ValidationErrorRaised += OnValidationErrorRaised;
         _viewModel.FormFocusRequested += OnFormFocusRequested;
         _viewModel.RuleEditCancelled += OnRuleEditCancelled;
-        _saveRuleButton.PreviewKeyDown += SuppressRepeatedActivation;
-        _acceptDraftButton.PreviewKeyDown += SuppressRepeatedActivation;
+        KeyboardFocusPolicy.SuppressRepeatActivation(_saveRuleButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(_acceptDraftButton);
         _firstDueTime.LostKeyboardFocus += (_, args) =>
         {
             if (!ReferenceEquals(args.NewFocus, _cancelRuleEditButton) &&
@@ -937,14 +937,6 @@ internal sealed class ReminderRulesEditorWindow : Window
 
     private void RefreshCoastHeader() =>
         ReminderRulesCoast.RefreshHeader(this, _coast, _coastHeaderImage);
-
-    private static void SuppressRepeatedActivation(object sender, KeyEventArgs args)
-    {
-        if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-        {
-            args.Handled = true;
-        }
-    }
 
     private void OnRuleEditCancelled(object? sender, EventArgs args)
     {

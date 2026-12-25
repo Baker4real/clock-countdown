@@ -1603,17 +1603,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         };
     }
 
-    private static void SuppressRepeatActivation(Button button)
-    {
-        button.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-            {
-                args.Handled = true;
-            }
-        };
-    }
-
     private static void AttachSingleLineSubmit(TextBox field, Action submit, Func<bool> scopeIsSafe)
     {
         field.PreviewKeyDown += (_, args) =>
@@ -1740,7 +1729,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
         BindWorkspaceTab(CountdownTab, WorkspaceKind.Countdowns);
         BindWorkspaceTab(NotesTab, WorkspaceKind.Notes);
-        SuppressRepeatActivation(ResetCountdownOrderButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(ResetCountdownOrderButton);
         ResetCountdownOrderButton.Click += (_, _) => ResetCountdownOrder();
         BindKeyboardAwareClick(FilterButton, immediate => PopupMotionBehavior.ToggleWithMode(FilterPopup, immediate));
         BindKeyboardAwareClick(TagManagerButton, immediate =>
@@ -1768,13 +1757,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         CountdownTime.TextChanged += (_, _) => OnCountdownTimeTextChanged();
         CountdownTime.LostKeyboardFocus += (_, _) => ValidateCountdownTimeOnBlur();
         SaveCountdownButton.Click += (_, _) => SaveCountdown();
-        SaveCountdownButton.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(SaveCountdownButton);
         AttachSingleLineSubmit(CountdownName, SaveCountdown, () => MainShortcutScopeIsSafe);
         AttachSingleLineSubmit(CountdownTime, SaveCountdown, () => MainShortcutScopeIsSafe);
         BindKeyboardAwareClick(PreferencesButton, immediate => PopupMotionBehavior.ToggleWithMode(PreferencesPopup, immediate));
@@ -1790,13 +1773,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             SetCountdownEditorExpanded(!_countdownEditorExpanded, animate));
         CancelCountdownEdit.Click += (_, _) => CancelCountdownEditAndRestoreFocus();
         AddEmptyCountdownButton.Click += (_, _) => FocusCountdownNameFromEmptyState();
-        SavePreferencesButton.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(SavePreferencesButton);
         SavePreferencesButton.Click += (_, _) => SavePreferences();
         CancelPreferencesButton.Click += (_, _) => CancelPreferences();
         foreach (var field in new[] { MonthlySalary, WorkStart, WorkEnd })
@@ -1836,13 +1813,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         WorkStart.LostKeyboardFocus += (_, _) => ValidateWorkStartOnBlur();
         WorkEnd.TextChanged += (_, _) => OnWorkEndTextChanged();
         WorkEnd.LostKeyboardFocus += (_, _) => ValidateWorkEndOnBlur();
-        SaveNoteButton.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(SaveNoteButton);
         SaveNoteButton.Click += (_, _) => SaveNote();
         CancelNoteEdit.Click += (_, _) => CancelNoteEditAndRestoreFocus();
         AddEmptyNoteButton.Click += (_, _) => FocusNoteTextFromEmptyState();
@@ -1916,10 +1887,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         ClearSelectedNotesButton.PreviewKeyDown += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.LostKeyboardFocus += (_, _) => _clearNoteSelectionPointerInitiated = false;
         ClearSelectedNotesButton.Unloaded += (_, _) => _clearNoteSelectionPointerInitiated = false;
-        SuppressRepeatActivation(CompleteSelectedNotesButton);
-        SuppressRepeatActivation(DeleteSelectedNotesButton);
-        SuppressRepeatActivation(ClearSelectedNotesButton);
-        SuppressRepeatActivation(MainStatusUndoButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(CompleteSelectedNotesButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(DeleteSelectedNotesButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(ClearSelectedNotesButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(MainStatusUndoButton);
         NoteBatchActionsBanner.PreviewKeyDown += (_, args) =>
         {
             if (args.Handled || args.Key != Key.Escape || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
@@ -2864,7 +2835,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             edit.Click += OnEditCountdown;
             var delete = InlineActionButton.Create(
                 this, InlineActionSurface.MainRow, InlineActionIntent.Delete, record.Id, $"删除倒计时 {record.Name}", "倒计时");
-            SuppressRepeatActivation(delete);
+            KeyboardFocusPolicy.SuppressRepeatActivation(delete);
             delete.Click += OnDeleteCountdown;
             AlignRowCommands(edit, delete);
             // #247：主阅读轴与辅助带之间按 8px 基准间距分开；辅助带与动作取同一上边距，两者中线保持一致。
@@ -3724,7 +3695,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         edit.Click += OnEditNote;
         var delete = InlineActionButton.Create(
             this, InlineActionSurface.MainRow, InlineActionIntent.Delete, note.Id, $"删除便签 {note.Text}", "便签");
-        SuppressRepeatActivation(delete);
+        KeyboardFocusPolicy.SuppressRepeatActivation(delete);
         delete.Click += OnDeleteNote;
         AlignRowCommands(edit, delete);
         var actions = new StackPanel

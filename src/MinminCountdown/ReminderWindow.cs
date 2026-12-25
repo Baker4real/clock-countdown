@@ -175,7 +175,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         _acknowledgeAll.SetBinding(
             Button.CommandProperty,
             new Binding(nameof(ReminderCenterViewModel.AcknowledgeAllCommand)));
-        GuardButtonRepeatActivation(_acknowledgeAll);
+        KeyboardFocusPolicy.SuppressRepeatActivation(_acknowledgeAll);
         // #215/#400：头部右端「收起」在暮色海岸页头上使用不透明珍珠白次级胶囊以保证清晰对比度，点击将窗口最小化到任务栏；关闭守卫不变。
         var unitSpacing = SpacingTokens.Resolve(this, SpacingTokens.Unit);
         _minimizeToTaskbar = UiAccessibility.Name(
@@ -698,7 +698,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             ButtonBase.CommandProperty,
             nameof(ReminderCenterEntryViewModel.RetryCommand),
             viewModel);
-        GuardButtonRepeatActivation(retryButton);
+        KeyboardFocusPolicy.SuppressRepeatActivation(retryButton);
         var retryHint = new TextBlock
         {
             Margin = new Thickness(unitSpacing, 0, 0, 0),
@@ -756,7 +756,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.AcknowledgeCommand),
             viewModel);
-        GuardButtonRepeatActivation(acknowledge);
+        KeyboardFocusPolicy.SuppressRepeatActivation(acknowledge);
         // #320/#372/#374：时长选择与「稍后提醒」合并为 34 DIP 紧凑单一菜单按钮，常态绑定 CardAltBrush 清透浅暖瓷与柔和陶土边，
         // 悬停与按压继续复用共享次级胶囊平滑过渡；预设档位一次选择即稍后，自定义输入在首次选择「自定义」时才懒创建。
         var snooze = UiAccessibility.Name(
@@ -799,7 +799,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.CompleteCommand),
             viewModel);
-        GuardButtonRepeatActivation(complete);
+        KeyboardFocusPolicy.SuppressRepeatActivation(complete);
         var openSource = UiAccessibility.Name(
             new Button
             {
@@ -1407,13 +1407,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
                 Tag = option
             };
             AutomationProperties.SetAutomationId(menuItem, automationId);
-            menuItem.PreviewKeyDown += (_, args) =>
-            {
-                if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-                {
-                    args.Handled = true;
-                }
-            };
+            KeyboardFocusPolicy.SuppressRepeatActivation(menuItem);
             menuItem.KeyDown += (_, args) =>
             {
                 if (args.Handled || args.Key != Key.Space || args.IsRepeat ||
@@ -1630,17 +1624,6 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         }
     }
 
-    private static void GuardButtonRepeatActivation(Button button)
-    {
-        button.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
-            {
-                args.Handled = true;
-            }
-        };
-    }
-
     private void ApplyCustomSnoozePresentation(ReminderRowVisuals visuals, ReminderCenterEntryViewModel viewModel)
     {
         if (viewModel.IsCustomSnoozeVisible)
@@ -1811,7 +1794,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.ConfirmCustomSnoozeCommand),
             viewModel);
-        GuardButtonRepeatActivation(customConfirm);
+        KeyboardFocusPolicy.SuppressRepeatActivation(customConfirm);
         var customCancel = UiAccessibility.Name(
             new Button
             {
@@ -1834,7 +1817,7 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
             Button.CommandProperty,
             nameof(ReminderCenterEntryViewModel.CancelCustomSnoozeCommand),
             viewModel);
-        GuardButtonRepeatActivation(customCancel);
+        KeyboardFocusPolicy.SuppressRepeatActivation(customCancel);
         var customTimeRow = new WrapPanel
         {
             Margin = new Thickness(0, unitSpacing, 0, 0)

@@ -247,7 +247,12 @@ internal static partial class ValidationExercises
         {
             var interactionSources = new[]
             {
+                "src/MinminCountdown/CheckBoxTickMotion.cs",
+                "src/MinminCountdown/HeightRevealMotion.cs",
                 "src/MinminCountdown/MotionBehavior.cs",
+                "src/MinminCountdown/PopupMotionBehavior.cs",
+                "src/MinminCountdown/ScrollBarMotionBehavior.cs",
+                "src/MinminCountdown/WorkspaceEntryMotion.cs",
                 "src/MinminCountdown.Core/DateDisplay.cs",
                 "src/MinminCountdown.Core/NoteOrdering.cs",
                 "src/MinminCountdown.Core/DesktopWorkspace.cs",
@@ -257,14 +262,18 @@ internal static partial class ValidationExercises
             };
             Must(
                 interactionSources
+                    .Append("src/MinminCountdown/DisclosureMotion.cs")
                     .Append("src/MinminCountdown/SegmentIndicator.cs")
                     .All(path => VisualReferenceBaseline.Main.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)) &&
                 interactionSources
                     .Append("src/MinminCountdown/FloatingBottomStatus.cs")
                     .Append("src/MinminCountdown/HolidayCalendar.cs")
                     .Append("src/MinminCountdown.Core/FloatingCountdownProjection.cs")
-                    .All(path => VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)),
-                "视觉基线源码绑定漏掉了交互行为源码。");
+                    .All(path => VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)) &&
+                !VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(
+                    "src/MinminCountdown/DisclosureMotion.cs",
+                    StringComparer.Ordinal),
+                "视觉基线源码绑定漏掉了交互行为源码或误绑定主窗专属 DisclosureMotion。");
             foreach (var relativePath in VisualReferenceBaseline.Main.CanonicalSourcePaths
                          .Concat(VisualReferenceBaseline.Floating.CanonicalSourcePaths)
                          .Distinct(StringComparer.Ordinal))
@@ -298,12 +307,12 @@ internal static partial class ValidationExercises
                     nonOpaqueFrame,
                     CountdownSettings.Empty)),
                 "主窗口视觉基线未拒绝含非不透明像素的实拍帧。");
-            WriteVisualReferenceFixtureSource(sourceRoot, "src/MinminCountdown/MotionBehavior.cs", "// drift");
+            WriteVisualReferenceFixtureSource(sourceRoot, "src/MinminCountdown/PopupMotionBehavior.cs", "// drift");
             Must(
                 VisualReferenceBaseline.Main.Run(validate, mainFrames).Diagnostics
                     .SequenceEqual(new[] { "SourceHashesMatch" }, StringComparer.Ordinal),
                 "主窗口视觉基线未只以源码哈希门禁拒绝改动过的绑定源码。");
-            WriteVisualReferenceFixtureSource(sourceRoot, "src/MinminCountdown/MotionBehavior.cs", string.Empty);
+            WriteVisualReferenceFixtureSource(sourceRoot, "src/MinminCountdown/PopupMotionBehavior.cs", string.Empty);
 
             // ROI 帧只有 (100,50) 起 200x100 的不透明矩形；左上角 alpha=32 的像素不算内容。
             var floatingFrames = new[]

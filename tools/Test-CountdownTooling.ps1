@@ -439,6 +439,11 @@ Register-ToolingCheck -Name 'csharp:no-scattered-brush-resource-writes' -Action 
     Add-ToolingCheck -Name 'csharp:no-scattered-brush-resource-writes' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'csharp:paired-event-unsubscriptions' -Action {
+    $r = Invoke-ToolingPairedEventUnsubscriptionCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'csharp:paired-event-unsubscriptions' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'powershell:forced-move-item' -Action {
     $r = Invoke-ToolingForcedMoveItemCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'powershell:forced-move-item' -Passed $r.Passed -Detail $r.Detail

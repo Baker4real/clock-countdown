@@ -826,13 +826,7 @@ public sealed partial class FloatingWindow : Window
         FloatingIncome.Invoked += OnEarningsToggleInvoked;
         FloatingIncome.MouseEnter += OnEarningsMouseEnter;
         FloatingIncome.MouseLeave += OnEarningsMouseLeave;
-        FloatingFilterSummaryClearButton.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(FloatingFilterSummaryClearButton);
         FloatingFilterSummaryClearButton.Click += (_, _) =>
         {
             var returnFocus = FloatingFilterSummaryClearButton.IsKeyboardFocusWithin;
@@ -876,21 +870,9 @@ public sealed partial class FloatingWindow : Window
             ClearGenericQuickAddSaveFailureMessage();
         };
         FloatingTags.SelectionChanged += (_, _) => ClearGenericQuickAddSaveFailureMessage();
-        FloatingManageReminderRules.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(FloatingManageReminderRules);
         FloatingManageReminderRules.Click += (_, _) => OpenFloatingReminderRulesEditor();
-        FloatingAddNote.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(FloatingAddNote);
         FloatingAddNote.Click += (_, _) => AddNote();
         FloatingNoteEntry.IsVisibleChanged += (_, args) =>
         {
@@ -937,13 +919,7 @@ public sealed partial class FloatingWindow : Window
             searchKeyboardInitiated = false;
             ToggleNoteSearch(immediate);
         };
-        FloatingDeleteUndoButton.PreviewKeyDown += (_, args) =>
-        {
-            if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
-            {
-                args.Handled = true;
-            }
-        };
+        KeyboardFocusPolicy.SuppressRepeatActivation(FloatingDeleteUndoButton);
         FloatingDeleteUndoButton.Click += (_, _) => CommitFloatingUndo();
         FloatingDeleteUndoButton.MouseEnter += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, true);
         FloatingDeleteUndoButton.MouseLeave += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Floating, false);

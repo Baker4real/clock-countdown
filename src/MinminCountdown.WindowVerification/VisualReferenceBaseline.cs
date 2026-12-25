@@ -77,7 +77,14 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/MainCountdownBlockRenderer.cs",
             "src/MinminCountdown/MinminCountdown.csproj",
             "src/MinminCountdown.WindowVerification/MinminCountdown.WindowVerification.csproj",
+            // ADR-0005：按实际参与管理窗口渲染的 7 个聚焦动效模块精确绑定。
+            "src/MinminCountdown/CheckBoxTickMotion.cs",
+            "src/MinminCountdown/DisclosureMotion.cs",
+            "src/MinminCountdown/HeightRevealMotion.cs",
             "src/MinminCountdown/MotionBehavior.cs",
+            "src/MinminCountdown/PopupMotionBehavior.cs",
+            "src/MinminCountdown/ScrollBarMotionBehavior.cs",
+            "src/MinminCountdown/WorkspaceEntryMotion.cs",
             "src/MinminCountdown/NoteCompletionExit.cs",
             "src/MinminCountdown/SegmentIndicator.cs",
             "src/MinminCountdown/SharedMenuStyles.cs",
@@ -966,7 +973,13 @@ internal static class VisualReferenceBaseline
             "src/MinminCountdown/HolidayCalendar.cs",
             "src/MinminCountdown/MinminCountdown.csproj",
             "src/MinminCountdown.WindowVerification/MinminCountdown.WindowVerification.csproj",
+            // ADR-0005：仅绑定实际参与悬浮窗渲染的 6 个聚焦动效模块，排除主窗专属 DisclosureMotion.cs。
+            "src/MinminCountdown/CheckBoxTickMotion.cs",
+            "src/MinminCountdown/HeightRevealMotion.cs",
             "src/MinminCountdown/MotionBehavior.cs",
+            "src/MinminCountdown/PopupMotionBehavior.cs",
+            "src/MinminCountdown/ScrollBarMotionBehavior.cs",
+            "src/MinminCountdown/WorkspaceEntryMotion.cs",
             "src/MinminCountdown/NoteCompletionExit.cs",
             "src/MinminCountdown/KeyboardFocusPolicy.cs",
             // ADR-0005：仅绑定实际参与悬浮窗渲染的拆分控件模块，排除纯次级窗 ConfirmationDialog / SecondaryWindowChrome 与主窗专属 NoteSelectionCard / InlineActionButton。

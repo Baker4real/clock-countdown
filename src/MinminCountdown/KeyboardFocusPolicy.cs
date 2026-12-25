@@ -17,6 +17,24 @@ internal static class KeyboardFocusPolicy
         DependencyProperty.RegisterAttached("PointerFocusPending", typeof(bool), typeof(KeyboardFocusPolicy),
             new FrameworkPropertyMetadata(false));
 
+    private static readonly KeyEventHandler SuppressRepeatActivationHandler = OnSuppressRepeatActivation;
+
+    // #427：统一阻断按钮与菜单项长按 Enter / Space 产生的键盘自动连发激活，避免四窗各自重复接线。
+    internal static void SuppressRepeatActivation(UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.PreviewKeyDown -= SuppressRepeatActivationHandler;
+        element.PreviewKeyDown += SuppressRepeatActivationHandler;
+    }
+
+    private static void OnSuppressRepeatActivation(object sender, KeyEventArgs args)
+    {
+        if (args.IsRepeat && args.Key is Key.Enter or Key.Space)
+        {
+            args.Handled = true;
+        }
+    }
+
     internal static void RegisterClassHandlers()
     {
         EventManager.RegisterClassHandler(typeof(Control), UIElement.PreviewMouseLeftButtonDownEvent,

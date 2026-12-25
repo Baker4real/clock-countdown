@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -372,6 +373,7 @@ internal static class ControlBoxModelScenario
             Settle(center);
             VerifyPlainInput(center, FindByAutomationId<TextBox>(center, "ReminderEntryCustomSnoozeTime"),
                 "10:30", "HH:mm", failures);
+            VerifyTextBoxContentHostPaddingLifecycle(main, failures);
         }
         catch (Exception exception)
         {
@@ -723,6 +725,142 @@ internal static class ControlBoxModelScenario
             throw new InvalidOperationException($"{label}：无法测量首字符或光标矩形（长度 {input.Text.Length}，聚焦 {input.IsKeyboardFocused}）。");
         }
         return new TextGeometry(origin.X, caret);
+    }
+
+    // #427：验证 TextBoxContentHostPaddingPolicy 在初始折叠再展开场景下仍清除双倍 Padding，
+    // 卸载后不再残留全局 LayoutUpdated 回调并可被 GC 回收，重新挂载后再次生效。
+    private static void VerifyTextBoxContentHostPaddingLifecycle(
+        Window owner,
+        ICollection<string> failures)
+    {
+        var anchor = new Button { Content = "anchor", Width = 60, Height = 32 };
+        var panel = new StackPanel();
+        panel.Children.Add(anchor);
+        var hostWindow = new Window
+        {
+            Width = 260,
+            Height = 160,
+            Content = panel,
+            Owner = owner
+        };
+
+        try
+        {
+            ShowWindow(hostWindow);
+
+            var collapsedBox = new TextBox
+            {
+                Width = 180,
+                Height = 40,
+                Visibility = Visibility.Collapsed
+            };
+            panel.Children.Add(collapsedBox);
+            Settle(hostWindow);
+
+            collapsedBox.Visibility = Visibility.Visible;
+            Settle(hostWindow);
+            VerifyPlainInput(hostWindow, collapsedBox, "展开校验", placeholderText: null, failures);
+
+            if (collapsedBox.Template?.FindName("PART_ContentHost", collapsedBox) is not ScrollViewer host)
+            {
+                failures.Add("折叠展开 TextBox 缺少 PART_ContentHost。");
+                return;
+            }
+
+            // 正向对照：仍在视觉树内加载时，写入非零 host.Padding 后触发布局必须被策略清零。
+            host.Padding = new Thickness(9, 0, 0, 0);
+            panel.Margin = new Thickness(1);
+            Settle(hostWindow);
+            if (host.Padding != default)
+            {
+                failures.Add($"加载态 TextBox PART_ContentHost.Padding 未在布局后被策略清零：actual={host.Padding}。");
+            }
+
+            // 卸载验证：移出视觉树后，宿主窗口触发布局不得再回调已卸载控件的 LayoutUpdated。
+            Keyboard.Focus(anchor);
+            Settle(hostWindow);
+            panel.Children.Remove(collapsedBox);
+            Settle(hostWindow);
+
+            var sentinelPadding = new Thickness(9, 0, 0, 0);
+            host.Padding = sentinelPadding;
+            panel.Margin = new Thickness(2);
+            Settle(hostWindow);
+            panel.Margin = new Thickness(0);
+            Settle(hostWindow);
+            if (host.Padding != sentinelPadding)
+            {
+                failures.Add(
+                    $"卸载后 TextBox PART_ContentHost 仍残留全局 LayoutUpdated 回调并改写了 Padding：expected={sentinelPadding}，actual={host.Padding}。");
+            }
+
+            // 复用验证：重新挂回视觉树（模拟弹层关闭后再打开）后策略再次清零。
+            panel.Children.Add(collapsedBox);
+            Settle(hostWindow);
+            if (host.Padding != default)
+            {
+                failures.Add($"重新挂载 TextBox 后 PART_ContentHost.Padding 未重新清零：actual={host.Padding}。");
+            }
+
+            Keyboard.Focus(anchor);
+            Settle(hostWindow);
+            panel.Children.Remove(collapsedBox);
+            Settle(hostWindow);
+
+            // GC 回收验证：独立卸载的 TextBox 与 PART_ContentHost 不再被全局 ContextLayoutManager 强引用钉死。
+            var (weakBox, weakHost, loadedPaddingCleared) =
+                CreateAndUnloadEphemeralTextBox(hostWindow, panel);
+            if (!loadedPaddingCleared)
+            {
+                failures.Add("临时卸载验证 TextBox 加载后 PART_ContentHost.Padding 未清零。");
+            }
+
+            for (var attempt = 0; attempt < 8 && (weakBox.IsAlive || weakHost.IsAlive); attempt++)
+            {
+                panel.Margin = new Thickness(attempt % 2);
+                Settle(hostWindow);
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+
+            if (weakHost.IsAlive || weakBox.IsAlive)
+            {
+                failures.Add(
+                    $"卸载后的 TextBox/PART_ContentHost 仍被强引用滞留无法 GC 回收（hostAlive={weakHost.IsAlive}，boxAlive={weakBox.IsAlive}）。");
+            }
+        }
+        finally
+        {
+            hostWindow.Close();
+            WindowValidationInput.Pump(hostWindow.Dispatcher);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Box, WeakReference Host, bool LoadedPaddingCleared)
+        CreateAndUnloadEphemeralTextBox(Window hostWindow, StackPanel panel)
+    {
+        var box = new TextBox
+        {
+            Width = 180,
+            Height = 40,
+            Visibility = Visibility.Collapsed
+        };
+        panel.Children.Add(box);
+        Settle(hostWindow);
+        box.Visibility = Visibility.Visible;
+        Settle(hostWindow);
+
+        var host = box.Template?.FindName("PART_ContentHost", box) as ScrollViewer
+            ?? throw new InvalidOperationException("临时卸载验证 TextBox 缺少 PART_ContentHost。");
+        var cleared = host.Padding == default;
+        var weakBox = new WeakReference(box);
+        var weakHost = new WeakReference(host);
+
+        panel.Children.Remove(box);
+        Settle(hostWindow);
+        return (weakBox, weakHost, cleared);
     }
 
     private static void RequireAlignedRow(

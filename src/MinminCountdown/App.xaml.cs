@@ -14,7 +14,9 @@ namespace MinminCountdown;
 
 // TextBoxBase copies Padding to PART_ContentHost after every template application.
 // The shared template consumes that value once as Margin; clear the copied host value
-// after the current template/layout pass, including controls first shown while collapsed.
+// after the current template/layout pass, including controls first shown while collapsed,
+// while unsubscribing LayoutUpdated on Unloaded/Detach so unloaded controls leave zero
+// lingering global layout callbacks (#427).
 internal static class TextBoxContentHostPaddingPolicy
 {
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
@@ -22,6 +24,12 @@ internal static class TextBoxContentHostPaddingPolicy
         typeof(bool),
         typeof(TextBoxContentHostPaddingPolicy),
         new FrameworkPropertyMetadata(false, OnIsEnabledChanged));
+
+    private static readonly DependencyProperty ControllerProperty = DependencyProperty.RegisterAttached(
+        "Controller",
+        typeof(PaddingController),
+        typeof(TextBoxContentHostPaddingPolicy),
+        new PropertyMetadata(null));
 
     public static void SetIsEnabled(DependencyObject target, bool value) =>
         target.SetValue(IsEnabledProperty, value);
@@ -31,21 +39,135 @@ internal static class TextBoxContentHostPaddingPolicy
 
     private static void OnIsEnabledChanged(DependencyObject target, DependencyPropertyChangedEventArgs args)
     {
-        if (target is not ScrollViewer host || args.NewValue is not true) return;
-        ScheduleClear(host);
-        host.Loaded += (_, _) => ScheduleClear(host);
-        host.LayoutUpdated += (_, _) =>
+        if (target is not ScrollViewer host)
         {
-            if (host.Padding != default) ScheduleClear(host);
-        };
+            return;
+        }
+
+        if (args.NewValue is true)
+        {
+            if (host.ReadLocalValue(ControllerProperty) is PaddingController)
+            {
+                return;
+            }
+
+            var controller = new PaddingController(host);
+            host.SetValue(ControllerProperty, controller);
+            controller.Attach();
+        }
+        else if (host.ReadLocalValue(ControllerProperty) is PaddingController existing)
+        {
+            existing.Detach();
+            host.ClearValue(ControllerProperty);
+        }
     }
 
-    private static void ScheduleClear(ScrollViewer host)
+    private sealed class PaddingController(ScrollViewer host)
     {
-        host.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+        private readonly ScrollViewer _host = host;
+        private bool _attached;
+        private bool _layoutUpdatedSubscribed;
+        private long _generation;
+
+        internal void Attach()
         {
-            if (host.Padding != default) host.Padding = default;
-        }));
+            if (_attached)
+            {
+                return;
+            }
+
+            _attached = true;
+            _host.Loaded += OnLoaded;
+            _host.Unloaded += OnUnloaded;
+            _host.IsVisibleChanged += OnIsVisibleChanged;
+            ScheduleClear();
+            if (_host.IsLoaded)
+            {
+                SubscribeLayoutUpdated();
+            }
+        }
+
+        internal void Detach()
+        {
+            if (!_attached)
+            {
+                return;
+            }
+
+            _attached = false;
+            _generation++;
+            _host.Loaded -= OnLoaded;
+            _host.Unloaded -= OnUnloaded;
+            _host.IsVisibleChanged -= OnIsVisibleChanged;
+            UnsubscribeLayoutUpdated();
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs args)
+        {
+            if (!_attached)
+            {
+                return;
+            }
+
+            SubscribeLayoutUpdated();
+            ScheduleClear();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs args)
+        {
+            _generation++;
+            UnsubscribeLayoutUpdated();
+        }
+
+        private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (_attached && args.NewValue is true)
+            {
+                ScheduleClear();
+            }
+        }
+
+        private void OnLayoutUpdated(object? sender, EventArgs args)
+        {
+            if (_attached && _host.IsLoaded && _host.Padding != default)
+            {
+                ScheduleClear();
+            }
+        }
+
+        private void SubscribeLayoutUpdated()
+        {
+            if (_layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _host.LayoutUpdated += OnLayoutUpdated;
+            _layoutUpdatedSubscribed = true;
+        }
+
+        private void UnsubscribeLayoutUpdated()
+        {
+            if (!_layoutUpdatedSubscribed)
+            {
+                return;
+            }
+
+            _host.LayoutUpdated -= OnLayoutUpdated;
+            _layoutUpdatedSubscribed = false;
+        }
+
+        private void ScheduleClear()
+        {
+            var generation = _generation;
+            _host.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+            {
+                if (_attached && generation == _generation && _host.Padding != default)
+                {
+                    _host.Padding = default;
+                }
+            }));
+        }
     }
 }
 
@@ -772,6 +894,9 @@ public sealed partial class App : Application
 
     protected override void OnExit(ExitEventArgs eventArgs)
     {
+        DispatcherUnhandledException -= OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
         _theme?.Dispose();
         _theme = null;
         _reminderDeliveryCoordinator?.Dispose();

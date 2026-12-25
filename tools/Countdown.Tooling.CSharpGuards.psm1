@@ -1156,6 +1156,299 @@ function Invoke-ToolingNoScatteredBrushWritesCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 校验 src/MinminCountdown/ 中进程级静态事件（SystemEvents.*、SystemParameters.*、CompositionTarget.*、
+# ApplicationTheme.PaletteChanged/SystemPreferenceChanged、InputManager.*、CommandManager.*、
+# AppDomain.CurrentDomain.*、TaskScheduler.*、UiAccessibility.Announced）以及 LayoutUpdated 订阅 (+=)
+# 在同一类型内均具备配对退订 (-=)，并禁止直接订阅无法退订的匿名 lambda/delegate（#427）。
+function Get-UnpairedStaticOrLayoutEventLeaks {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName)
+
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $typeDeclPattern = [regex]'(?:(?<![:,])\b(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|ref|file)\s+(?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|ref|file)\s+)*|(?m)^\s*)(?:class|struct|record(?:\s+(?:class|struct))?)\s+(?<name>[A-Za-z_]\w*)\b[^;{]*\{'
+    $eventOpPattern = [regex]@'
+(?x)
+(?<event>
+    (?:global::)?(?:Microsoft\.Win32\.)?SystemEvents\.[A-Za-z_]\w*
+  | (?:global::)?(?:System\.Windows\.)?SystemParameters\.[A-Za-z_]\w*
+  | (?:global::)?(?:System\.Windows\.Media\.)?CompositionTarget\.[A-Za-z_]\w*
+  | (?:global::)?ApplicationTheme\.(?:PaletteChanged|SystemPreferenceChanged)
+  | (?<![A-Za-z0-9_\.])SystemPreferenceChanged\b
+  | (?:global::)?(?:System\.Windows\.Input\.)?InputManager\.(?:Current\.)?[A-Za-z_]\w*
+  | (?:global::)?(?:System\.Windows\.Input\.)?CommandManager\.[A-Za-z_]\w*
+  | (?:global::)?(?:System\.)?AppDomain\.CurrentDomain\.[A-Za-z_]\w*
+  | (?:global::)?(?:System\.Threading\.Tasks\.)?TaskScheduler\.[A-Za-z_]\w*
+  | (?:global::)?UiAccessibility\.Announced\b
+  | (?:(?:\b[A-Za-z_][\w\.\?\(\)]*\s*\.\s*))?LayoutUpdated\b
+)
+\s*(?<op>\+=|-=)\s*(?<rhs>[^;\r\n]+)
+'@
+    $lambdaRhsPattern = [regex]'^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_]\w*)\s*=>|^delegate\b'
+    $delegateCtorPattern = [regex]'^new\s+[A-Za-z_][\w\.<>,\s]*\(\s*(?<target>[^)]+?)\s*\)$'
+
+    $normalizeEventKey = {
+        param([string] $RawEvent)
+        $clean = ($RawEvent -replace '\s+', '') -replace '^global::', ''
+        if ($clean -match '(?:^|\.)LayoutUpdated$') { return 'LayoutUpdated' }
+        if ($clean -match '^Microsoft\.Win32\.(SystemEvents\..+)$') { return $Matches[1] }
+        if ($clean -match '^System\.Windows\.(SystemParameters\..+)$') { return $Matches[1] }
+        if ($clean -match '^System\.Windows\.Media\.(CompositionTarget\..+)$') { return $Matches[1] }
+        if ($clean -match '^System\.Windows\.Input\.InputManager\.(?:Current\.)?([A-Za-z_]\w*)$') { return "InputManager.$($Matches[1])" }
+        if ($clean -match '^InputManager\.(?:Current\.)?([A-Za-z_]\w*)$') { return "InputManager.$($Matches[1])" }
+        if ($clean -match '^System\.Windows\.Input\.(CommandManager\..+)$') { return $Matches[1] }
+        if ($clean -match '^System\.(AppDomain\.CurrentDomain\..+)$') { return $Matches[1] }
+        if ($clean -match '^System\.Threading\.Tasks\.(TaskScheduler\..+)$') { return $Matches[1] }
+        if ($clean -ceq 'SystemPreferenceChanged') { return 'ApplicationTheme.SystemPreferenceChanged' }
+        return $clean
+    }
+
+    $normalizeHandler = {
+        param([string] $RawRhs)
+        $trimmed = $RawRhs.Trim()
+        # 裁掉表达式体末尾的闭合花括号（如 Closed += (_, _) => ApplicationTheme.PaletteChanged -= h; }）
+        $trimmed = $trimmed -replace '\s*\}\s*$', ''
+        if ($lambdaRhsPattern.IsMatch($trimmed)) {
+            return [pscustomobject]@{ IsLambda = $true; Key = '<lambda>' }
+        }
+        $candidate = $trimmed
+        $ctorMatch = $delegateCtorPattern.Match($candidate)
+        if ($ctorMatch.Success) {
+            $candidate = $ctorMatch.Groups['target'].Value.Trim()
+            if ($lambdaRhsPattern.IsMatch($candidate)) {
+                return [pscustomobject]@{ IsLambda = $true; Key = '<lambda>' }
+            }
+        }
+        $candidate = ($candidate -replace '\s+', '') -replace '^this\.', ''
+        return [pscustomobject]@{ IsLambda = $false; Key = $candidate }
+    }
+
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+    $checkedSubscriptions = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+
+        $eventMatches = @($eventOpPattern.Matches($masked))
+        if ($eventMatches.Count -eq 0) { continue }
+
+        $braceStack = [System.Collections.Generic.Stack[int]]::new()
+        $bracePairs = @{}
+        for ($i = 0; $i -lt $masked.Length; $i++) {
+            $ch = $masked[$i]
+            if ($ch -eq '{') { $braceStack.Push($i) }
+            elseif ($ch -eq '}' -and $braceStack.Count -gt 0) { $bracePairs[$braceStack.Pop()] = $i }
+        }
+
+        $typeSpans = [System.Collections.Generic.List[object]]::new()
+        foreach ($tm in $typeDeclPattern.Matches($masked)) {
+            $openIdx = $tm.Index + $tm.Length - 1
+            if ($bracePairs.ContainsKey($openIdx)) {
+                $typeSpans.Add([pscustomobject]@{
+                    Name = $tm.Groups['name'].Value
+                    Open = $openIdx
+                    Close = [int]$bracePairs[$openIdx]
+                })
+            }
+        }
+
+        $resolveEnclosingType = {
+            param([int] $Pos)
+            $best = $null
+            foreach ($span in $typeSpans) {
+                if ($span.Open -lt $Pos -and $span.Close -gt $Pos) {
+                    if ($null -eq $best -or $span.Open -gt $best.Open) {
+                        $best = $span
+                    }
+                }
+            }
+            if ($null -eq $best) {
+                return [pscustomobject]@{ Key = '<top>'; Name = '<top>' }
+            }
+            return [pscustomobject]@{ Key = "$($best.Name)@$($best.Open)"; Name = $best.Name }
+        }
+
+        $subscribes = [System.Collections.Generic.List[object]]::new()
+        $unsubscribes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+        foreach ($em in $eventMatches) {
+            $eventKey = & $normalizeEventKey $em.Groups['event'].Value
+            $op = $em.Groups['op'].Value
+            $handler = & $normalizeHandler $em.Groups['rhs'].Value
+            $typeInfo = & $resolveEnclosingType $em.Index
+
+            if ($op -eq '+=') {
+                $checkedSubscriptions++
+                $lineNumber = ($masked.Substring(0, $em.Index) -split "`n").Count
+                $subscribes.Add([pscustomobject]@{
+                    LineNumber = $lineNumber
+                    TypeKey = $typeInfo.Key
+                    TypeName = $typeInfo.Name
+                    EventKey = $eventKey
+                    HandlerKey = $handler.Key
+                    IsLambda = $handler.IsLambda
+                })
+            }
+            elseif (-not $handler.IsLambda) {
+                [void]$unsubscribes.Add("$($typeInfo.Key)|$eventKey|$($handler.Key)")
+            }
+        }
+
+        foreach ($sub in $subscribes) {
+            if ($sub.IsLambda) {
+                $leaks.Add("${fileName}:$($sub.LineNumber) ($($sub.TypeName)) 禁止向 $($sub.EventKey) 订阅匿名 lambda/delegate（无法配对退订 -=）")
+                continue
+            }
+            $pairKey = "$($sub.TypeKey)|$($sub.EventKey)|$($sub.HandlerKey)"
+            if (-not $unsubscribes.Contains($pairKey)) {
+                $leaks.Add("${fileName}:$($sub.LineNumber) ($($sub.TypeName)) 订阅了 $($sub.EventKey) += $($sub.HandlerKey)，但同类型内缺少配对退订 $($sub.EventKey) -= $($sub.HandlerKey)")
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedFiles = $checkedFiles
+        CheckedSubscriptions = $checkedSubscriptions
+    }
+}
+
+function Invoke-ToolingPairedEventUnsubscriptionCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+
+    $selfTestCases = @(
+        @{
+            Name = 'clean-paired-palette-and-layout'
+            Leaks = 0
+            Code = @{
+                'Clean.cs' = @'
+internal sealed class CleanHost
+{
+    void Attach(ScrollViewer host) { host.LayoutUpdated += OnLayout; ApplicationTheme.PaletteChanged += OnPalette; }
+    void Detach(ScrollViewer host) { host.LayoutUpdated -= OnLayout; ApplicationTheme.PaletteChanged -= OnPalette; }
+    void OnLayout(object? s, EventArgs e) {}
+    void OnPalette(object? s, EventArgs e) {}
+}
+'@
+            }
+        },
+        @{
+            Name = 'clean-paired-delegate-variable-and-system-events'
+            Leaks = 0
+            Code = @{
+                'CleanMenu.cs' = @'
+internal static class CleanMenu
+{
+    static void Apply(ContextMenu menu)
+    {
+        EventHandler refresh = (_, _) => {};
+        menu.Opened += (_, _) => { ApplicationTheme.PaletteChanged += refresh; };
+        menu.Closed += (_, _) => ApplicationTheme.PaletteChanged -= refresh;
+    }
+}
+internal sealed class ThemeHost
+{
+    void Attach() { Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPref; SystemParameters.StaticPropertyChanged += OnParam; }
+    void Detach() { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPref; SystemParameters.StaticPropertyChanged -= OnParam; }
+}
+'@
+            }
+        },
+        @{
+            Name = 'comments-and-strings-ignored'
+            Leaks = 0
+            Code = @{
+                'Docs.cs' = 'class D { /* host.LayoutUpdated += (_, _) => {}; */ string S = "SystemEvents.UserPreferenceChanged += OnX;"; }'
+            }
+        },
+        @{
+            Name = 'unpaired-layout-updated-lambda-leak'
+            Leaks = 1
+            Code = @{
+                'App.xaml.cs' = 'internal static class TextBoxContentHostPaddingPolicy { static void Attach(ScrollViewer host) { host.LayoutUpdated += (_, _) => { }; } }'
+            }
+        },
+        @{
+            Name = 'unpaired-layout-updated-named-handler'
+            Leaks = 1
+            Code = @{
+                'LeakyLayout.cs' = 'internal sealed class Leaky { void A(UIElement e) { e.LayoutUpdated += OnLayout; } void OnLayout(object? s, EventArgs a) {} }'
+            }
+        },
+        @{
+            Name = 'unpaired-system-events-static-leak'
+            Leaks = 1
+            Code = @{
+                'LeakySys.cs' = 'internal sealed class LeakySys { void A() { SystemEvents.UserPreferenceChanged += OnPref; } }'
+            }
+        },
+        @{
+            Name = 'unpaired-composition-target-rendering-leak'
+            Leaks = 1
+            Code = @{
+                'LeakyRender.cs' = 'internal sealed class LeakyRender { void A() { CompositionTarget.Rendering += OnRender; } }'
+            }
+        },
+        @{
+            Name = 'unpaired-input-manager-leak'
+            Leaks = 1
+            Code = @{
+                'LeakyInput.cs' = 'internal sealed class LeakyInput { void A() { InputManager.Current.PreProcessInput += OnInput; } }'
+            }
+        },
+        @{
+            Name = 'unpaired-task-scheduler-leak'
+            Leaks = 1
+            Code = @{
+                'LeakyTask.cs' = 'internal sealed class LeakyTask { void A() { TaskScheduler.UnobservedTaskException += OnEx; } }'
+            }
+        },
+        @{
+            Name = 'sibling-class-unsubscribe-does-not-satisfy'
+            Leaks = 1
+            Code = @{
+                'TwoClasses.cs' = 'internal sealed class ClassA { void A() { ApplicationTheme.PaletteChanged += OnP; } } internal sealed class ClassB { void B() { ApplicationTheme.PaletteChanged -= OnP; } }'
+            }
+        },
+        @{
+            Name = 'mismatched-handler-name-leak'
+            Leaks = 1
+            Code = @{
+                'Mismatch.cs' = 'internal sealed class M { void A() { SystemParameters.StaticPropertyChanged += OnA; } void D() { SystemParameters.StaticPropertyChanged -= OnB; } }'
+            }
+        }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $selfTestCases) {
+        $caseLeaks = @((Get-UnpairedStaticOrLayoutEventLeaks -CodeByName $case.Code).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+
+    $scan = Get-UnpairedStaticOrLayoutEventLeaks -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个产品源码文件，共核对 $($scan.CheckedSubscriptions) 处进程级静态事件与 LayoutUpdated 订阅，全部在同类型内配对退订；自检 $($selfTestCases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -1174,4 +1467,6 @@ Export-ModuleMember -Function `
     Get-RawPInvokeLeaks,
     Invoke-ToolingNoRawPInvokeCheck,
     Get-ScatteredBrushResourceWriteLeaks,
-    Invoke-ToolingNoScatteredBrushWritesCheck
+    Invoke-ToolingNoScatteredBrushWritesCheck,
+    Get-UnpairedStaticOrLayoutEventLeaks,
+    Invoke-ToolingPairedEventUnsubscriptionCheck

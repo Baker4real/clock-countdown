@@ -3605,8 +3605,8 @@ internal sealed partial class MainWindowValidationScenariosRunner
         element.TransformToAncestor(window).TransformBounds(
             new Rect(new Point(0, 0), element.RenderSize));
 
-    // #240：按现有排版与适配算法为同一文本新建一组分格，供就地更新后的几何对照。
-    internal Grid BuildCountdownBlocksForValidation(string remaining, bool isPrimary)
+    // #240：按现有排版与适配算法为同一结构化投影新建一组分格，供就地更新后的几何对照。
+    internal Grid BuildCountdownBlocksForValidation(RemainingProjection remaining, bool isPrimary)
     {
         var host = new MainCountdownBlocksHost
         {
@@ -5282,10 +5282,12 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
 
             var deco = window.FloatingNotesDecoText;
             var decoLeft = window.FloatingNotesDecoTextLeft;
-            // #149/#387：520 暮蓝海岸便签以花瓣饰层替代旧手写尾注，非海岸回退态保持 13 DIP 手写体且不可命中/聚焦。
-            var expectsCoast = window.ExpectsCoast();
+            // #149/#387：520 暮蓝海岸便签以花瓣饰层替代旧手写尾注，旧手写节点保持隐藏且不可命中/聚焦。
             var handwrittenDecorationLands =
-                (expectsCoast ? !deco.IsVisible && !decoLeft.IsVisible : deco.IsVisible && decoLeft.IsVisible) &&
+                !deco.IsVisible &&
+                !decoLeft.IsVisible &&
+                window.DuskPetals.IsVisible &&
+                !window.DuskPetals.IsHitTestVisible &&
                 !deco.IsHitTestVisible &&
                 !decoLeft.IsHitTestVisible &&
                 !deco.Focusable &&

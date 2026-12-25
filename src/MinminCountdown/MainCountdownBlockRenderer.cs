@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using MinminCountdown.Core;
 
 namespace MinminCountdown;
 
@@ -14,17 +15,18 @@ internal static class MainCountdownBlockRenderer
     private const double CountdownRemainingUnitFontSize = 13;
     private const double CountdownRemainingBaseFontSize = 20;
 
-    internal static void Render(MainWindow window, MainCountdownBlocksHost host, string remaining)
+    internal static void Render(MainWindow window, MainCountdownBlocksHost host, RemainingProjection remaining)
     {
         host.Surface.Children.Clear();
-        var pairs = ParseMainRemainingPairs(remaining);
-        host.ShapeKey = RemainingPair.ShapeKey(pairs, remaining);
-        host.DpiScale = VisualTreeHelper.GetDpi(window).PixelsPerDip;
-        if (pairs is null || pairs.Count == 0)
+        var parts = remaining.BlockParts;
+        host.ShapeKey = remaining.ShapeKey;
+        var dpiScale = VisualTreeHelper.GetDpi(window).PixelsPerDip;
+        host.DpiScale = dpiScale;
+        if (parts.Count == 0)
         {
             var fallback = new TextBlock
             {
-                Text = remaining,
+                Text = remaining.BlockFallbackText ?? remaining.Text,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = CountdownRemainingBaseFontSize,
@@ -40,7 +42,7 @@ internal static class MainCountdownBlockRenderer
             Typography.SetNumeralAlignment(fallback, FontNumeralAlignment.Tabular);
             host.Surface.Children.Add(fallback);
             host.Values = [];
-            host.LastRenderedText = remaining;
+            host.LastRenderedText = remaining.Text;
             return;
         }
 
@@ -58,10 +60,10 @@ internal static class MainCountdownBlockRenderer
         var blockPadding = 3;
         var pairGap = 10;
 
-        var valueBlocks = pairs
-            .Select(pair => new TextBlock
+        var valueBlocks = parts
+            .Select(part => new TextBlock
             {
-                Text = pair.Value,
+                Text = part.Value,
                 MinWidth = host.IsPrimary ? 28 : 25,
                 Padding = new Thickness(blockPadding, 0, blockPadding, 0),
                 FontSize = valueFontSize,
@@ -94,15 +96,15 @@ internal static class MainCountdownBlockRenderer
         double RequiredWidth(double font, double padding, double gap)
         {
             var total = 0d;
-            for (var index = 0; index < pairs.Count; index++)
+            for (var index = 0; index < parts.Count; index++)
             {
                 var valueWidth = ValueBlockWidth(index, font, padding);
-                var unitWidth = MeasureMainText(pairs[index].Unit, unitFace, CountdownRemainingUnitFontSize);
+                var unitWidth = MeasureText(parts[index].BlockUnit, unitFace, CountdownRemainingUnitFontSize, dpiScale);
                 var blockWidth = Math.Max(
                     host.IsPrimary ? blockWidthPrimary : blockWidthSecondary,
                     Math.Ceiling(valueWidth) + blockWidthReserve);
                 total += blockWidth + unitWidth + unitGap;
-                if (index < pairs.Count - 1)
+                if (index < parts.Count - 1)
                 {
                     total += gap;
                 }
@@ -147,14 +149,14 @@ internal static class MainCountdownBlockRenderer
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center
         };
-        for (var index = 0; index < pairs.Count; index++)
+        for (var index = 0; index < parts.Count; index++)
         {
             var value = valueBlocks[index];
             value.FontSize = valueFontSize;
             value.Padding = new Thickness(blockPadding, 0, blockPadding, 0);
             value.SetResourceReference(
                 TextBlock.ForegroundProperty,
-                host.IsPrimary && pairs[index].Unit == "秒" ? "EnamelRoseBrush" : "InkBrush");
+                host.IsPrimary && parts[index].Unit == RemainingPartUnit.Second ? "EnamelRoseBrush" : "InkBrush");
             value.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var block = new Border
             {
@@ -168,7 +170,7 @@ internal static class MainCountdownBlockRenderer
             block.Child = value;
             var unit = new TextBlock
             {
-                Text = pairs[index].Unit,
+                Text = parts[index].BlockUnit,
                 Margin = new Thickness(unitGap, 0, 0, 0),
                 FontSize = CountdownRemainingUnitFontSize,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -189,10 +191,13 @@ internal static class MainCountdownBlockRenderer
 
         host.Surface.Children.Add(values);
         host.Values = valueBlocks;
-        host.LastRenderedText = remaining;
+        host.LastRenderedText = remaining.Text;
     }
 
-    private static double MeasureMainText(string text, Typeface typeface, double fontSize)
+    /// <summary>
+    ///     测量单位字等无排版变体的文本宽度（数值宽度以真实 TextBlock 测量为准），使用窗口真实 DPI 缩放比。
+    /// </summary>
+    internal static double MeasureText(string text, Typeface typeface, double fontSize, double pixelsPerDip)
     {
         var formatted = new FormattedText(
             text,
@@ -201,42 +206,7 @@ internal static class MainCountdownBlockRenderer
             typeface,
             fontSize,
             Brushes.Black,
-            1);
+            pixelsPerDip);
         return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
-    }
-
-    internal static IReadOnlyList<RemainingPair>? ParseMainRemainingPairs(string remaining)
-    {
-        if (string.Equals(remaining, "已到期", StringComparison.Ordinal))
-        {
-            return null;
-        }
-        var tokens = remaining.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0 || tokens.Length % 2 != 0)
-        {
-            return null;
-        }
-        var pairs = new List<RemainingPair>(tokens.Length / 2);
-        for (var index = 0; index < tokens.Length; index += 2)
-        {
-            if (!long.TryParse(tokens[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
-            {
-                return null;
-            }
-            var unit = tokens[index + 1] switch
-            {
-                "天" => "天",
-                "小时" => "时",
-                "分钟" => "分",
-                "秒" => "秒",
-                _ => null
-            };
-            if (unit is null)
-            {
-                return null;
-            }
-            pairs.Add(new RemainingPair(tokens[index], unit));
-        }
-        return pairs;
     }
 }

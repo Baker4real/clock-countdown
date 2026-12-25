@@ -258,7 +258,7 @@ internal static partial class ValidationReport
                 "距离下班",
                 "七月倒计时");
             var expiredFallbackProbe = referenceWindow.BuildRemainingBlocksForValidation(
-                "已到期",
+                CountdownFormatting.ProjectRemaining(TimeSpan.Zero, "Second", omitZeroDays: true),
                 isPrimary: false);
             var expiredFallbackProbeRow = new Border
             {

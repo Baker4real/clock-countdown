@@ -305,15 +305,23 @@ internal static partial class ValidationExercises
                     "主要倒计时 分格按需近期，1 天 00 小时 00 分钟 28 秒",
                     "倒计时 分格按需远期，100 天 00 小时 00 分钟 18 秒");
 
-                // 就地更新后的分格须与按新文本重新排版的结果一致（等宽数字无宽度漂移），且数值不裁切。
+                // 就地更新后的分格须与按新投影重新排版的结果一致（等宽数字无宽度漂移），且数值不裁切。
+                var nearMainProjection = CountdownFormatting.ProjectRemaining(
+                    t0.AddDays(1).AddSeconds(40), t0.AddSeconds(11.25), "Second", omitZeroDays: false);
+                var farMainProjection = CountdownFormatting.ProjectRemaining(
+                    t0.AddDays(100).AddSeconds(30), t0.AddSeconds(11.25), "Second", omitZeroDays: false);
+                var nearFloatingProjection = CountdownFormatting.ProjectRemaining(
+                    t0.AddDays(1).AddSeconds(40), t0.AddSeconds(11.25), "Second", omitZeroDays: true);
+                var farFloatingProjection = CountdownFormatting.ProjectRemaining(
+                    t0.AddDays(100).AddSeconds(30), t0.AddSeconds(11.25), "Second", omitZeroDays: true);
                 var mainInPlaceGeometryMatchesFreshFit =
-                    RemainingBlocksMatchFreshMainFit(main, MainText(nearId), nearSecondsText, isPrimary: true) &&
-                    RemainingBlocksMatchFreshMainFit(main, MainText(farId), farSecondsText, isPrimary: false) &&
+                    RemainingBlocksMatchFreshMainFit(main, MainText(nearId), nearMainProjection, isPrimary: true) &&
+                    RemainingBlocksMatchFreshMainFit(main, MainText(farId), farMainProjection, isPrimary: false) &&
                     RemainingValuesFitWithoutClipping(MainSurface(nearId)) &&
                     RemainingValuesFitWithoutClipping(MainSurface(farId));
                 var floatingInPlaceGeometryMatchesFreshFit =
-                    RemainingBlocksMatchFreshFloatingFit(floating, Cluster(nearName), nearSecondsText, isPrimary: true) &&
-                    RemainingBlocksMatchFreshFloatingFit(floating, Cluster(farName), farSecondsText, isPrimary: false) &&
+                    RemainingBlocksMatchFreshFloatingFit(floating, Cluster(nearName), nearFloatingProjection, isPrimary: true) &&
+                    RemainingBlocksMatchFreshFloatingFit(floating, Cluster(farName), farFloatingProjection, isPrimary: false) &&
                     RemainingValuesFitWithoutClipping(Cluster(nearName)) &&
                     RemainingValuesFitWithoutClipping(Cluster(farName));
 
@@ -630,21 +638,21 @@ internal static partial class ValidationExercises
     private static bool RemainingBlocksMatchFreshMainFit(
         MainWindow main,
         TextBlock remainingText,
-        string text,
+        RemainingProjection remaining,
         bool isPrimary) =>
         remainingText.Tag is MainCountdownBlocksHost host &&
         RemainingBlockPairs(host.Surface).Count > 0 &&
         RemainingBlocksGeometry(host.Surface) ==
-            RemainingBlocksGeometry(main.BuildCountdownBlocksForValidation(text, isPrimary));
+            RemainingBlocksGeometry(main.BuildCountdownBlocksForValidation(remaining, isPrimary));
 
     private static bool RemainingBlocksMatchFreshFloatingFit(
         FloatingWindow floating,
         Grid? cluster,
-        string text,
+        RemainingProjection remaining,
         bool isPrimary) =>
         cluster is not null &&
         RemainingBlockPairs(cluster).Count > 0 &&
-        floating.BuildRemainingBlocksForValidation(text, isPrimary) is Grid fresh &&
+        floating.BuildRemainingBlocksForValidation(remaining, isPrimary) is Grid fresh &&
         RemainingBlocksGeometry(cluster) == RemainingBlocksGeometry(fresh) &&
         AutomationProperties.GetItemStatus(cluster) == AutomationProperties.GetItemStatus(fresh) &&
         AutomationProperties.GetName(cluster) == AutomationProperties.GetName(fresh);

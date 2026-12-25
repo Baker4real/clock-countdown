@@ -2715,10 +2715,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 if (_countdownRemainingTexts.TryGetValue(record.Id, out var remaining))
                 {
-                    SetCountdownRemainingText(remaining, CountdownFormatting.FormatRemaining(
+                    SetCountdownRemainingText(remaining, CountdownFormatting.ProjectRemaining(
                         record.TargetUtc,
                         effectiveNowUtc,
-                        snapshot.Settings.Preferences.DisplayPrecision));
+                        snapshot.Settings.Preferences.DisplayPrecision,
+                        omitZeroDays: false));
                 }
             }
 
@@ -2801,10 +2802,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 if (_countdownRemainingTexts.TryGetValue(record.Id, out var remaining))
                 {
-                    SetCountdownRemainingText(remaining, CountdownFormatting.FormatRemaining(
+                    SetCountdownRemainingText(remaining, CountdownFormatting.ProjectRemaining(
                         record.TargetUtc,
                         effectiveNowUtc,
-                        snapshot.Settings.Preferences.DisplayPrecision));
+                        snapshot.Settings.Preferences.DisplayPrecision,
+                        omitZeroDays: false));
                 }
 
                 if (refreshTags && _countdownTagChips.TryGetValue(record.Id, out var tagChips))
@@ -2942,10 +2944,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 IsHitTestVisible = false
             };
             remaining.SetResourceReference(TextBlock.FontFamilyProperty, "NumeralFontFamily");
-            var remainingValue = CountdownFormatting.FormatRemaining(
+            var remainingProjection = CountdownFormatting.ProjectRemaining(
                 record.TargetUtc,
                 effectiveNowUtc,
-                snapshot.Settings.Preferences.DisplayPrecision);
+                snapshot.Settings.Preferences.DisplayPrecision,
+                omitZeroDays: false);
             var blocksHost = new MainCountdownBlocksHost
             {
                 Surface = new Grid
@@ -2958,7 +2961,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 IsPrimary = isPrimary
             };
             remaining.Tag = blocksHost;
-            SetCountdownRemainingText(remaining, remainingValue);
+            SetCountdownRemainingText(remaining, remainingProjection);
             remaining.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
             // #148：到期剩余文字不得用删除红/强调轨色当字。
             // 主项到期回落主项数字色，次项到期回落正文色；「已到期」文案继续显示。
@@ -3093,8 +3096,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    private void SetCountdownRemainingText(TextBlock textBlock, string text)
+    private void SetCountdownRemainingText(TextBlock textBlock, RemainingProjection remaining)
     {
+        var text = remaining.Text;
         var blocksHost = textBlock.Tag as MainCountdownBlocksHost;
         var dpiScale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         // #240：剩余文本与 DPI 都未变时整拍跳过，分格与承载可访问名称的文字都不动。
@@ -3108,7 +3112,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         textBlock.Text = text;
         if (blocksHost is not null)
         {
-            UpdateMainCountdownBlocks(blocksHost, text, dpiScale);
+            UpdateMainCountdownBlocks(blocksHost, remaining, dpiScale);
         }
         textBlock.FontSize = CountdownRemainingBaseFontSize;
         var availableWidth = CountdownRemainingColumnWidth - CountdownRemainingLeftMargin;
@@ -3140,20 +3144,20 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     // #240：分格形状（分格数、单位与每格位数）与 DPI 不变时保留分格与数值实例，只改数值文字；
     // 否则按现有排版与适配算法重建。
-    private void UpdateMainCountdownBlocks(MainCountdownBlocksHost host, string remaining, double dpiScale)
+    private void UpdateMainCountdownBlocks(MainCountdownBlocksHost host, RemainingProjection remaining, double dpiScale)
     {
-        var pairs = MainCountdownBlockRenderer.ParseMainRemainingPairs(remaining);
+        var parts = remaining.BlockParts;
         if (host.DpiScale == dpiScale &&
-            pairs is { Count: > 0 } &&
-            pairs.Count == host.Values.Count &&
-            string.Equals(host.ShapeKey, RemainingPair.ShapeKey(pairs, remaining), StringComparison.Ordinal))
+            parts.Count > 0 &&
+            parts.Count == host.Values.Count &&
+            string.Equals(host.ShapeKey, remaining.ShapeKey, StringComparison.Ordinal))
         {
-            for (var index = 0; index < pairs.Count; index++)
+            for (var index = 0; index < parts.Count; index++)
             {
-                host.Values[index].Text = pairs[index].Value;
+                host.Values[index].Text = parts[index].Value;
             }
 
-            host.LastRenderedText = remaining;
+            host.LastRenderedText = remaining.Text;
             return;
         }
 
@@ -3199,7 +3203,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 note.Id,
                 DateLabel = FormatNoteDateLabel(note.Date, effectiveNowUtc),
-                Details = FormatNoteDetails(snapshot.Settings, note, effectiveNowUtc)
+                Details = ReminderSchedule.ProjectNoteReminderSummary(
+                    snapshot.Settings,
+                    note,
+                    effectiveNowUtc,
+                    NoteReminderSummaryStyle.ManagerDetail).Text
             })
         });
         if (skipUnchanged && string.Equals(timeSignature, _noteTimeRenderSignature, StringComparison.Ordinal))
@@ -3214,7 +3222,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 if (_noteReminderSummaryTexts.TryGetValue(note.Id, out var summary))
                 {
-                    summary.Text = FormatNoteDetails(snapshot.Settings, note, effectiveNowUtc);
+                    summary.Text = ReminderSchedule.ProjectNoteReminderSummary(
+                        snapshot.Settings,
+                        note,
+                        effectiveNowUtc,
+                        NoteReminderSummaryStyle.ManagerDetail).Text;
                     AutomationProperties.SetName(summary, $"便签卡提醒摘要：{summary.Text}");
                 }
             }
@@ -3748,7 +3760,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             TextBlock.ForegroundProperty,
             note.IsCompleted ? "MutedBrush" : "InkBrush");
         content.Children.Add(noteText);
-        var details = FormatNoteDetails(_desktopWorkspace.Snapshot.Settings, note, nowUtc);
+        var details = ReminderSchedule.ProjectNoteReminderSummary(
+            _desktopWorkspace.Snapshot.Settings,
+            note,
+            nowUtc,
+            NoteReminderSummaryStyle.ManagerDetail).Text;
         if (!string.IsNullOrWhiteSpace(details))
         {
             var detailText = new TextBlock
@@ -3889,62 +3905,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         };
         glyph.SetResourceReference(WpfPath.StrokeProperty, brushKey);
         return glyph;
-    }
-
-    private static string FormatNoteDetails(NoteRecord note, DateTimeOffset nowUtc)
-        => FormatNoteDetails(
-            CountdownSettings.Empty with { Notes = new[] { note } },
-            note,
-            nowUtc);
-
-    private static string FormatNoteDetails(
-        CountdownSettings settings,
-        NoteRecord note,
-        DateTimeOffset nowUtc)
-    {
-        if (note.ReminderRules.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        if (note.ReminderRules.Count == 1 &&
-            note.ReminderRules[0] is AbsoluteOnceReminderRule once)
-        {
-            if (settings.ReminderStates.TryGetValue(once.Id, out var state) &&
-                state.HandledThroughUtc >= once.ScheduledUtc)
-            {
-                return "已提醒";
-            }
-
-            var suffix = note.IsCompleted ? "（已暂停）" : string.Empty;
-            return $"一次提醒 {DateDisplay.Deadline(once.ScheduledUtc)}{suffix}";
-        }
-
-        if (note.ReminderRules.Count == 1 &&
-            note.ReminderRules[0] is FixedIntervalReminderRule repeating)
-        {
-            var fixedNext = ReminderSchedule.GetNextDueUtc(settings, note, nowUtc);
-            if (note.IsCompleted)
-            {
-                return $"每 {repeating.Interval.Minutes} 分钟（已暂停）";
-            }
-
-            return $"下次 {DateDisplay.Deadline(fixedNext!.Value)} · 每 {repeating.Interval.Minutes} 分钟";
-        }
-
-        var summary = note.ReminderRules.Count == 1 ? "日历重复" : $"{note.ReminderRules.Count} 条提醒";
-        var nextReminder = ReminderSchedule.GetNextDueUtc(
-            settings,
-            note,
-            nowUtc);
-        if (note.IsCompleted)
-        {
-            return $"{summary}（已暂停）";
-        }
-
-        return nextReminder is null
-            ? summary
-            : $"下次 {DateDisplay.Deadline(nextReminder.Value)} · {summary}";
     }
 
     private const string CountdownTimeFormatErrorMessage = "截止时刻请使用 HH:mm:ss。";

@@ -44,7 +44,7 @@ public sealed partial class FloatingWindow : Window
     private bool _quickAddExpanded;
     private bool _submittingQuickAdd;
     private bool _earningsHidden;
-    private bool _bottomIncomeHovered;
+    private bool _earningsHovered;
     private long _lastRenderedClockSecond = long.MinValue;
     private DesktopWorkspaceSnapshot? _lastRenderedSnapshot;
     private string? _lastRenderedCalendarState;
@@ -125,14 +125,14 @@ public sealed partial class FloatingWindow : Window
     internal bool UsesDedicatedThemePalette =>
         _activeTheme is not null &&
         SurfacesFollowActiveTheme &&
-        ReferenceEquals(FloatingTitle.Foreground, FindResource(_coast ? "FloatingClockInkBrush" : _activeTheme.HeaderTextBrushKey)) &&
+        ReferenceEquals(FloatingTitle.Foreground, FindResource("FloatingClockInkBrush")) &&
         ReferenceEquals(FloatingReminderRulesSummary.Foreground, FindResource(_activeTheme.NoteInputTextBrushKey)) &&
         ReferenceEquals(FloatingNoteTextError.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
         ReferenceEquals(FloatingNoteDateError.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
         ReferenceEquals(FloatingReminderMessage.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
         ReferenceEquals(FloatingNoteMessage.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
-        ReferenceEquals(FloatingCountdownsButton.Style, FindResource(_coast ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton")) &&
-        ReferenceEquals(FloatingNotesButton.Style, FindResource(_coast ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton")) &&
+        ReferenceEquals(FloatingCountdownsButton.Style, FindResource("DuskHeaderSegmentButton")) &&
+        ReferenceEquals(FloatingNotesButton.Style, FindResource("DuskHeaderSegmentButton")) &&
         ReferenceEquals(MinimizeToTrayButton.Style, FindResource("FloatingHeaderIconButton")) &&
         ReferenceEquals(OpenManagerButton.Style, FindResource("FloatingHeaderIconButton")) &&
         ReferenceEquals(CloseFloatingButton.Style, FindResource("FloatingHeaderIconButton")) &&
@@ -145,10 +145,10 @@ public sealed partial class FloatingWindow : Window
         IsTransparent(TaskCard.BorderBrush) &&
         IsTransparent(FloatingHeaderSurface.Background) &&
         IsTransparent(FloatingHeaderSurface.BorderBrush) &&
-        (_coast && (!_coastReady || _recovery) ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
+        (!_coastReady || _recovery ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
             IsTransparent(FloatingThemeBackdrop.Background)) &&
         IsTransparent(FloatingThemeBackdrop.BorderBrush) &&
-        FloatingRows.Margin.Equals(_coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
+        FloatingRows.Margin.Equals(new Thickness(11, 0, 11, 0));
 
     internal IReadOnlyList<string> DayRasterComponentAssetNames =>
     [
@@ -167,9 +167,14 @@ public sealed partial class FloatingWindow : Window
 
     internal bool DayRasterDecorationsAreNonInteractive =>
         !FloatingDayRasterScene.IsHitTestVisible &&
-        !DayOuterShellImage.IsHitTestVisible &&
-        !DayHeaderImage.IsHitTestVisible &&
-        !DayMascotsImage.IsHitTestVisible;
+        !FloatingPlushScene.IsHitTestVisible &&
+        !DuskBay.IsHitTestVisible &&
+        !DuskTram.IsHitTestVisible &&
+        !DuskCloud.IsHitTestVisible &&
+        !DuskFlowers.IsHitTestVisible &&
+        !DuskStation.IsHitTestVisible &&
+        !DuskPetals.IsHitTestVisible &&
+        !_seasonLayer.IsHitTestVisible;
 
     internal bool DynamicHeaderControlsRemainWpf =>
         VisualTreeHelper.GetParent(FloatingTitle) is Border dragHandle &&
@@ -196,11 +201,10 @@ public sealed partial class FloatingWindow : Window
                 return false;
             }
 
-            if (!_coast) return DayMascotsImage.Visibility == Visibility.Visible && DayMascotsImage.Source is not null;
             var seasonOk = _coastSeason is null
                 ? _seasonLayer.Visibility == Visibility.Collapsed
                 : _seasonLayer.Source is not null && _seasonLayer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed);
-            return DayMascotsImage.Visibility == Visibility.Collapsed && _coastReady && seasonOk &&
+            return _coastReady && seasonOk &&
                 DuskCloud.Visibility == Visibility.Visible && DuskCloud.Source is not null &&
                 DuskTram.Source is not null && DuskTram.Visibility == (_panorama && !_recovery ? Visibility.Visible : Visibility.Collapsed) &&
                 new[] { DuskBay, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
@@ -593,15 +597,12 @@ public sealed partial class FloatingWindow : Window
         FloatingThemeBackdrop.BorderBrush = contrast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
         FloatingHeaderSurface.Background = contrast ? ThemeBrush("CanvasBrush") : Brushes.Transparent;
         FloatingHeaderSurface.BorderBrush = contrast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
-        FloatingRows.Margin = new Thickness(9, 13, 10, 0);
         SetRasterTranslation(FloatingTitle, -1, -1);
         SetRasterTranslation(FloatingHeaderSegmentTrack, 0, 1);
         SetRasterTranslation(FloatingCountdownsButton, 0, 1);
         SetRasterTranslation(FloatingNotesButton, 0, 1);
         SetRasterTranslation(OpenManagerButton, -1, -1);
         SetRasterTranslation(CloseFloatingButton, 0, 0);
-        SetRasterTranslation(FloatingIncome, 2, 3);
-        SetRasterTranslation(FloatingEncouragement, 2, 3);
         FloatingNoteEntry.Background = ThemeBrush("PanelBrush");
         FloatingNoteEntry.BorderBrush = ThemeBrush(nextTheme.BorderBrushKey);
         FloatingNoteActionRow.Background = ThemeBrush("PanelBrush");
@@ -618,7 +619,6 @@ public sealed partial class FloatingWindow : Window
                 RenderingBias = RenderingBias.Performance
             };
         SettingsRecoveryCompletedStatus.Foreground = ApplicationThemeBrush("DuskInkBrush");
-        ApplyPlushSceneTheme(nextTheme);
         ArrangeClockScene();
     }
 
@@ -733,14 +733,6 @@ public sealed partial class FloatingWindow : Window
             ? brush.Color
             : throw new InvalidOperationException($"悬浮窗主题资源不是纯色画刷：{resourceKey}");
 
-    private void ApplyPlushSceneTheme(FloatingThemePalette theme)
-    {
-        DayMascotsImage.Visibility = ApplicationTheme.HighContrastEnabled ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private string PlushGlowColor() =>
-        ThemeBrush(FloatingThemePalette.Daylight.PlushGlowBrushKey).ToString() ?? string.Empty;
-
     private void SetActiveThemeBrush(string activeResourceKey, string sourceResourceKey) =>
         Resources[activeResourceKey] = ApplicationThemeBrush(sourceResourceKey);
 
@@ -832,16 +824,8 @@ public sealed partial class FloatingWindow : Window
     private void WireEvents()
     {
         FloatingIncome.Invoked += OnEarningsToggleInvoked;
-        FloatingIncome.MouseEnter += (_, _) =>
-        {
-            _bottomIncomeHovered = true;
-            ApplyEarningsHover(FloatingIncome);
-        };
-        FloatingIncome.MouseLeave += (_, _) =>
-        {
-            _bottomIncomeHovered = false;
-            ApplyEarningsHover(FloatingIncome);
-        };
+        FloatingIncome.MouseEnter += OnEarningsMouseEnter;
+        FloatingIncome.MouseLeave += OnEarningsMouseLeave;
         FloatingFilterSummaryClearButton.PreviewKeyDown += (_, args) =>
         {
             if (args.IsRepeat && args.Key is Key.Space or Key.Enter)
@@ -1315,11 +1299,11 @@ public sealed partial class FloatingWindow : Window
         {
             ApplyWorkdayCompletionIncome(_workdayCompletionIncome, new(FloatingBottomStatusKind.Status, string.Empty));
             _workdayCompletionIncome.Invoked -= OnEarningsToggleInvoked;
-            _workdayCompletionIncome.MouseEnter -= OnWorkdayIncomeMouseEnter;
-            _workdayCompletionIncome.MouseLeave -= OnWorkdayIncomeMouseLeave;
+            _workdayCompletionIncome.MouseEnter -= OnEarningsMouseEnter;
+            _workdayCompletionIncome.MouseLeave -= OnEarningsMouseLeave;
             _workdayCompletionIncome = null;
         }
-        _workdayIncomeHovered = false;
+        _earningsHovered = FloatingIncome.IsMouseOver;
         ClearNoteDateStampStickyEntries();
         SetClockLayout(countdownView, nowUtc);
         UpdateCoastTime(nowUtc, snapshot.Settings.Preferences, countdownView);
@@ -1331,7 +1315,7 @@ public sealed partial class FloatingWindow : Window
                 FloatingRows.Children.Add(BuildWorkdayCompletionRow(snapshot.Settings.Preferences.WorkEnd));
             foreach (var row in countdownView.Rows)
             {
-                FloatingRows.Children.Add(row.IsPrimary ? BuildClock(row) : BuildWarmPaperCountdownRow(row));
+                FloatingRows.Children.Add(row.IsPrimary ? BuildClock(row) : BuildCoastCountdownRow(row));
             }
 
             if (countdownView.EmptyStateText is { } emptyStateText)
@@ -1430,36 +1414,34 @@ public sealed partial class FloatingWindow : Window
                 continue;
             }
 
+            var remaining = row.RemainingProjection;
             if (blocks.DpiScale == dpiScale)
             {
-                if (string.Equals(blocks.Text, row.Remaining, StringComparison.Ordinal))
+                if (string.Equals(blocks.Text, remaining.Text, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                var pairs = ParseRemainingPairs(row.Remaining);
-                if (pairs is { Count: > 0 } &&
-                    pairs.Count == blocks.Values.Count &&
-                    string.Equals(
-                        RemainingPair.ShapeKey(pairs, row.Remaining),
-                        blocks.ShapeKey,
-                        StringComparison.Ordinal))
+                var parts = remaining.BlockParts;
+                if (parts.Count > 0 &&
+                    parts.Count == blocks.Values.Count &&
+                    string.Equals(remaining.ShapeKey, blocks.ShapeKey, StringComparison.Ordinal))
                 {
-                    for (var index = 0; index < pairs.Count; index++)
+                    for (var index = 0; index < parts.Count; index++)
                     {
-                        blocks.Values[index].Text = pairs[index].Value;
+                        blocks.Values[index].Text = parts[index].Value;
                     }
 
-                    AutomationProperties.SetName(blocks.Element, row.Remaining);
-                    blocks.Text = row.Remaining;
+                    AutomationProperties.SetName(blocks.Element, remaining.Text);
+                    blocks.Text = remaining.Text;
                     UiAccessibility.Name(rowRoot, CountdownRowAccessibleName(row));
                     continue;
                 }
             }
 
             var fresh = row.IsPrimary
-                ? BuildClockReading(row.Remaining, _personal)
-                : BuildRemainingBlocks(row.Remaining, isPrimary: false, coast: _workday || _personal);
+                ? BuildClockReading(remaining, _personal)
+                : BuildRemainingBlocks(remaining, isPrimary: false);
             var childIndex = host.Children.IndexOf(blocks.Element);
             host.Children.RemoveAt(childIndex);
             Grid.SetColumn(fresh.Element, Grid.GetColumn(blocks.Element));
@@ -1589,7 +1571,6 @@ public sealed partial class FloatingWindow : Window
         var wasIncome = FloatingIncome.IsInvokable;
         var wasUnavailable = FloatingIncome.Text == FloatingBottomStatus.CalendarUnavailableText;
         var bottomBrushKey = ResolveEarningsBrushKey(
-            FloatingIncome,
             bottomPresentation.Text,
             bottomPresentation.Kind == FloatingBottomStatusKind.Earnings);
         FloatingBottomStatus.Apply(
@@ -1597,8 +1578,8 @@ public sealed partial class FloatingWindow : Window
             FloatingEncouragement,
             bottomPresentation,
             bottomBrushKey,
-            _coast ? "PlatformIndigoBrush" : "DecoTextSoftBrush",
-            (FontFamily)FindResource(_coast ? "UiFontFamily" : "HandwrittenDecoFontFamily"));
+            "PlatformIndigoBrush",
+            (FontFamily)FindResource("UiFontFamily"));
         if (FloatingIncome.IsInvokable != wasIncome || wasUnavailable != (bottomPresentation.Text == FloatingBottomStatus.CalendarUnavailableText) ||
             _workdayCompletionIncome is not null && FloatingEncouragement.FontWeight != FontWeights.Normal)
             ArrangeCoastFooter();
@@ -1608,31 +1589,36 @@ public sealed partial class FloatingWindow : Window
         }
     }
 
-    private void OnWorkdayIncomeMouseEnter(object? sender, MouseEventArgs args)
-    {
-        _workdayIncomeHovered = true;
-        if (_workdayCompletionIncome is not null) ApplyEarningsHover(_workdayCompletionIncome);
-    }
+    private void OnEarningsMouseEnter(object? sender, MouseEventArgs args) => SetEarningsHovered(true);
 
-    private void OnWorkdayIncomeMouseLeave(object? sender, MouseEventArgs args)
+    private void OnEarningsMouseLeave(object? sender, MouseEventArgs args) => SetEarningsHovered(false);
+
+    private void SetEarningsHovered(bool hovered)
     {
-        _workdayIncomeHovered = false;
-        if (_workdayCompletionIncome is not null) ApplyEarningsHover(_workdayCompletionIncome);
+        _earningsHovered = hovered;
+        if (_workdayCompletionIncome is { } completionIncome)
+        {
+            ApplyEarningsHover(completionIncome);
+        }
+
+        if (FloatingIncome.Visibility == Visibility.Visible)
+        {
+            ApplyEarningsHover(FloatingIncome);
+        }
     }
 
     private void ApplyEarningsHover(InteractiveStatusTextBlock target)
     {
-        var key = ResolveEarningsBrushKey(target, target.Text, target.IsInvokable);
+        var key = ResolveEarningsBrushKey(target.Text, target.IsInvokable);
         FloatingBottomStatus.SetForegroundResourceReferenceIfChanged(target, key);
     }
 
-    private string ResolveEarningsBrushKey(InteractiveStatusTextBlock target, string text, bool invokable)
-    {
-        var hovered = ReferenceEquals(target, FloatingIncome) ? _bottomIncomeHovered : _workdayIncomeHovered;
-        return text == FloatingBottomStatus.CalendarUnavailableText ? "DuskDangerBrush"
-            : _coast ? hovered && invokable ? "FloatingClockInkBrush" : "PlatformIndigoBrush"
-            : hovered && invokable ? ActiveTheme.TextBrushKey : ActiveTheme.MutedBrushKey;
-    }
+    private string ResolveEarningsBrushKey(string text, bool invokable) =>
+        text == FloatingBottomStatus.CalendarUnavailableText
+            ? "DuskDangerBrush"
+            : _earningsHovered && invokable
+                ? "FloatingClockInkBrush"
+                : "PlatformIndigoBrush";
 
     private void UpdateHeaderDateTitle(DateTimeOffset nowUtc)
     {
@@ -1697,7 +1683,7 @@ public sealed partial class FloatingWindow : Window
             TextAlignment = TextAlignment.Center,
             Width = _notes ? CalendarIndexNoteCardWidth : double.NaN
         };
-        empty.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : ActiveTheme.MutedBrushKey);
+        empty.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
         return empty;
     }
 
@@ -1779,7 +1765,7 @@ public sealed partial class FloatingWindow : Window
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
-        message.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : ActiveTheme.MutedBrushKey);
+        message.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
         panel.Children.Add(message);
         var clear = UiAccessibility.Name(
             new Button
@@ -2955,7 +2941,6 @@ internal sealed class FloatingScrollBarThumb : Thumb
 
 internal sealed record FloatingThemePalette(
     string PanelBrushKey,
-    string BackdropBrushKey,
     string BorderBrushKey,
     string HeaderBrushKey,
     string HeaderTextBrushKey,
@@ -2970,15 +2955,10 @@ internal sealed record FloatingThemePalette(
     string ErrorBrushKey,
     string TextBrushKey,
     string MutedBrushKey,
-    string PrimaryCountdownAccentBrushKey,
-    string PlushGlowBrushKey,
-    double PlushGlowBlurRadius,
-    double PlushGlowOpacity,
-    double PlushGlowDepth)
+    string PlushGlowBrushKey)
 {
     internal static FloatingThemePalette Daylight { get; } = new(
         "FloatingDayPanelBrush",
-        "FloatingDayBackdropBrush",
         "FloatingDayBorderBrush",
         "FloatingDayHeaderBrush",
         "FloatingDayHeaderTextBrush",
@@ -2993,10 +2973,6 @@ internal sealed record FloatingThemePalette(
         "FloatingDayErrorBrush",
         "FloatingDayTextBrush",
         "FloatingDayMutedBrush",
-        "FloatingDayPrimaryCountdownAccentBrush",
-        "FloatingDayPlushGlowBrush",
-        8,
-        0.08,
-        0);
+        "FloatingDayPlushGlowBrush");
 
 }

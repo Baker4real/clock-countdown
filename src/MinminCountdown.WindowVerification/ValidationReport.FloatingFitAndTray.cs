@@ -522,29 +522,32 @@ internal static partial class ValidationReport
 
     private static void VerifyFloatingZeroDayBlocks(FloatingWindow window)
     {
-        foreach (var sample in new[]
+        foreach (var sample in new (TimeSpan Remaining, string Precision, string ExpectedUnits)[]
         {
-            ("0 天", ""), ("0 天 06 小时", "时"), ("0 天 06 小时 49 分钟", "时,分"),
-            ("0 天 06 小时 49 分钟 00 秒", "时,分,秒"),
-            ("1 天 06 小时 49 分钟 00 秒", "天,时,分,秒"),
-            ("999 天 13 小时 18 分钟 59 秒", "天,时,分,秒"),
-            ("2000000 天 00 小时 00 分钟 00 秒", "天,时,分,秒")
+            (TimeSpan.FromHours(6), "Day", ""),
+            (TimeSpan.FromHours(6), "Hour", "时"),
+            (TimeSpan.FromHours(6) + TimeSpan.FromMinutes(49), "Minute", "时,分"),
+            (TimeSpan.FromHours(6) + TimeSpan.FromMinutes(49), "Second", "时,分,秒"),
+            (TimeSpan.FromDays(1) + TimeSpan.FromHours(6) + TimeSpan.FromMinutes(49), "Second", "天,时,分,秒"),
+            (TimeSpan.FromDays(999) + TimeSpan.FromHours(13) + TimeSpan.FromMinutes(18) + TimeSpan.FromSeconds(59), "Second", "天,时,分,秒"),
+            (TimeSpan.FromDays(2_000_000), "Second", "天,时,分,秒")
         })
         {
+            var projection = CountdownFormatting.ProjectRemaining(sample.Remaining, sample.Precision, omitZeroDays: true);
             foreach (var isPrimary in new[] { true, false })
             {
-                var element = window.BuildRemainingBlocksForValidation(sample.Item1, isPrimary);
+                var element = window.BuildRemainingBlocksForValidation(projection, isPrimary);
                 var width = isPrimary ? 380 : 194;
                 element.Measure(new Size(width, isPrimary ? 74 : 60));
                 element.Arrange(new Rect(0, 0, width, element.DesiredSize.Height));
                 var cluster = element as Grid;
                 var pairs = RemainingBlockPairs(cluster).ToArray();
-                if (string.Join(",", pairs.Select(pair => pair.Unit.Text)) != sample.Item2 ||
-                    (sample.Item2.Length == 0 && element is not TextBlock { Text: "少于 1 天" }) ||
-                    (sample.Item2.Length > 0 && (cluster is null || Math.Abs(cluster.Width - width) > 0.01 ||
+                if (string.Join(",", pairs.Select(pair => pair.Unit.Text)) != sample.ExpectedUnits ||
+                    (sample.ExpectedUnits.Length == 0 && element is not TextBlock { Text: "少于 1 天" }) ||
+                    (sample.ExpectedUnits.Length > 0 && (cluster is null || Math.Abs(cluster.Width - width) > 0.01 ||
                          !RemainingClusterIsSingleLine(cluster) || pairs.Any(pair => pair.Value.FontSize < (isPrimary ? 13 : 12)) ||
                          pairs.Any(pair => BoundsIn(pair.Block, cluster).Left < -.5 || BoundsIn(pair.Unit, cluster).Right > width + .5))))
-                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{sample.Item1}, primary={isPrimary}, " +
+                    throw new InvalidOperationException($"#229 零天省略或非零分格合同失败：{projection.Text}, primary={isPrimary}, " +
                         string.Join(" / ", pairs.Select(p => $"{p.Value.Text}{p.Unit.Text} {p.Value.FontSize} DIP, {BoundsIn(p.Block, element)}, " +
                             $"unit={BoundsIn(p.Unit, element)}, single={TextBlockLinesFit(p.Value)}")));
             }

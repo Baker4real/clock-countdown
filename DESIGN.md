@@ -13,7 +13,7 @@ intent: 固化单一日间「暮蓝金霞」方向的视觉、组件、跨窗映
 
 设计读取：这是桌面时间与便签管理控件，面向高频工作台使用者，用暮蓝金霞海湾氛围、珍珠白/薄雾紫表面、站台靛釉面主行动、海岸冷紫边界与圆角分段控件表达，保留项目既有的分层海湾与三只三丽鸥玩偶（玉桂狗、美乐蒂、酷洛米）视觉锚点，以及用户已有四色标签创建色板与历史标签颜色。
 
-已退役方向：旧版「暖纸时间轴」（方向 B）与旧版「便签暖粉日间」（#407 随 PRD #377 全应用统一退场）均不再作为现行视觉主题；旧暖粉专属画刷、无消费者死资源键及 6 张旧暖粉贴图（`component-day-*.png` ×4、`main-*-scene-day.png` ×2）已全部退出生产代码、发布包载荷与现役 `2026-12-17-v105` 基线 `sourceBinding`（仅作为未打包历史对照保留在仓库磁盘）。静态方向依据为 PRD #377 的 38 张方向稿（稿 01–38，见 §11）；真实 WPF 渲染与自动化行为事实是唯一验收依据。
+已退役方向：旧版「暖纸时间轴」（方向 B）与旧版「便签暖粉日间」（#407 随 PRD #377 全应用统一退场）均不再作为现行视觉主题；旧暖粉专属画刷、无消费者死资源键及 6 张旧暖粉贴图（`component-day-*.png` ×4、`main-*-scene-day.png` ×2）已退出生产代码、发布包载荷与现役基线 `sourceBinding`，并于 #417 连同两套旧暖粉逐像素门禁一并从仓库移除。静态方向依据为 PRD #377 的 38 张方向稿（稿 01–38，见 §11）；真实 WPF 渲染与自动化行为事实是唯一验收依据。
 
 拨盘：视觉冒险度 7/10（有明确海岸暮色记忆点，但控件形态仍是标准分段/单选/按钮）；动效强度 3/10（高频操作只保留短促、可中断的状态反馈，键盘与系统关闭客户区动画时即时到达终态）；信息密度 6/10（原生表格数字、分格与徽章提高扫读密度，卡片间保留呼吸）。
 
@@ -132,7 +132,7 @@ intent: 固化单一日间「暮蓝金霞」方向的视觉、组件、跨窗映
 | `StampBlueBrush` / `StampBlueTextBrush` | 蓝色印记底（`#EEF5FE`）/ 当日数字（`#1D6BB0`） |
 | `StampGreenBrush` / `StampGreenTextBrush` | 绿色印记底（`#EDF6E8`）/ 当日数字（`#26732D`） |
 
-分层海湾与三只玩偶（`assets/floating-plush/dusk-{bay,tram,cinnamoroll,mymelody,kuromi,petals}.png`）是随包版本化的 raster 资产，来源与合成契约见[素材说明](assets/floating-plush/SOURCES.md)。#407 起旧暖粉 6 张单层贴图（`component-day-*.png` ×4 与 `main-*-scene-day.png` ×2）已退出运行时加载与发布载荷；#410 统一换版后（现役 `2026-12-17-v105`），上述 6 张旧暖粉贴图亦已彻底移出现役 `sourceBinding`，仅作为未打包的历史对照文件留在仓库磁盘供既有静态脚本核查。
+分层海湾与三只玩偶（`assets/floating-plush/dusk-{bay,tram,cinnamoroll,mymelody,kuromi,petals}.png`）是随包版本化的 raster 资产，来源与合成契约见[素材说明](assets/floating-plush/SOURCES.md)。#407 起旧暖粉 6 张单层贴图（`component-day-*.png` ×4 与 `main-*-scene-day.png` ×2）已退出运行时加载与发布载荷，#410 移出现役 `sourceBinding`，并于 #417 连同两套旧暖粉逐像素脚本一并从仓库移除。
 
 标签颜色规则（#407 显式保留）：新标签名称下方依次列出暖白 `#FFF7E8`、蜜桃 `#FBAE90`、便签黄 `#FEF5DC`、珊瑚 `#F9DFDB` 四个单选圆点（由独立 `TagBrush` / `TagPalette*Brush` 令牌提供，不随暮蓝金霞换肤而改写）。每色有中文可访问名，可点击或用方向键切换，选中标记与键盘焦点分别可辨。新建时保存所选颜色；打开管理弹层、新建或删除成功后按现有标签数重算默认色，**绝不改写磁盘已有 `Tags[].Color`**。
 
@@ -677,7 +677,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 
 多文件发布下 `executable.sha256` 只绑定实际生成基线的 apphost `window-verification/MinminCountdown.WindowVerification.exe`，钉不住 runner 内嵌的 `MinminCountdown.dll`；GeometryPreflight 另行显式绑定并证明候选 `$AppPath` 产品 DLL。像素语义以本版 PNG 为准，不改该弱绑定算法，也不把 runner 哈希混入产品 payload aggregate。主窗口与本节共用这一条口径，不再各写一套。
 
-现役五帧与场景对应（v109 基线 `assets/ui-references/floating-window/520x390/2026-12-23-v109/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
+现役五帧与场景对应（v110 基线 `assets/ui-references/floating-window/520x390/2026-12-25-v110/manifest.json`，实际路径与哈希以该 manifest 为唯一依据；#236 新增 `floating-workday-complete-day` 收尾状态）：
 
 | 帧 | 证明的场景 |
 | --- | --- |
@@ -704,7 +704,7 @@ ToolTip 连开（#244）：上一个 ToolTip 关闭（退出结束）后，不�
 - **静态方向参考稿与真实 WPF 渲染的区分口径**：PRD #377 的 38 张静态方向稿（稿 01–38，含原 `assets/ui-references/` 根级 5 张历史 AI 稿）只表达目标构图、视觉层级与色温方向，**不进入任何 manifest、不作为逐像素门禁、不替代真实 WPF 渲染验收**；所有窗口外形、字体回退、DPI 排版、对比度、键盘焦点、高对比度与业务事务均以隔离桌面真实 WPF 渲染实拍及独立窗口验证事实（当前 84 条）为准。
 - **旧暖粉与旧图退役范围（#407）**：
   - 共享语义令牌（`ApplicationTheme.cs` / `App.xaml`）、`ConfirmationDialog`、`TrayIconHost` 托盘菜单、`MainWindow` 筛选弹层未选芯片、`FloatingWindow` 筛选空态「清除筛选」按钮与居中 319 DIP `FloatingNoteEntry`（`x=100.5..419.5`）全部切换为暮蓝金霞体系；`RadiusControl` 与下拉/日期框箭头圆角统一为 `8 DIP`（`0,8,8,0`）。
-  - 退役零消费者死键（`WorkdayCompletionGlowTop/Bottom`、`WorkdayCompletionTitle/TimeFontSize`、`CanvasDeep*`、`CoralAction*`、`PinkBadge*`、`MainEnamelDisabled*`、`MainPrimaryCountdownAccent*`、`IconAccent*`、`MainEnamelGlint*`、`Character*Dock*`、`FloatingDay*DockBrush`）与旧暖粉壳层分支；6 张零运行时消费旧暖粉 PNG（`component-day-{outer-shell,header,mascots,card-frame}.png`、`main-{countdown,notes}-scene-day.png`）已移出 `MinminCountdown.csproj`、`Countdown.ReleaseContract.psm1` 发布载荷及 #410 现役 `2026-12-17-v105` 基线 `sourceBinding`，仅作为未打包历史对照保留在仓库磁盘（对应历史装饰校验脚本 `ornament:day-scene` / `ornament:issue-359-scene-assets` 保持原样不删）。
+  - 退役零消费者死键（`WorkdayCompletionGlowTop/Bottom`、`WorkdayCompletionTitle/TimeFontSize`、`CanvasDeep*`、`CoralAction*`、`PinkBadge*`、`MainEnamelDisabled*`、`MainPrimaryCountdownAccent*`、`IconAccent*`、`MainEnamelGlint*`、`Character*Dock*`、`FloatingDay*DockBrush`）与旧暖粉壳层分支；6 张零运行时消费旧暖粉 PNG（`component-day-{outer-shell,header,mascots,card-frame}.png`、`main-{countdown,notes}-scene-day.png`）已于 #407/#410 移出 `MinminCountdown.csproj`、`Countdown.ReleaseContract.psm1` 发布载荷与现役基线 `sourceBinding`，并于 #417 连同原历史装饰校验脚本 `ornament:day-scene` / `ornament:issue-359-scene-assets` 一并从仓库移除；悬浮窗内 3 个已折叠的旧暖粉 `<Image>` 占位元素亦已于 #426 彻底清除。
   - **用户标签色完整保留**：新建标签四色色板（`#FFF7E8` / `#FBAE90` / `#FEF5DC` / `#F9DFDB`）与磁盘已有 `Tags[].Color` 原样保留，不迁移、不改写。
 - **稿 01–38 对应实测证据与验证场景映射**：
 
@@ -838,16 +838,21 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 
 历史状态（2026-12-22，干净五阶段验证与构建流水线提速零像素差重拍，**2026-12-22-v108**，提交 `c0d4aff`）：未改动任何产品源码（`src/MinminCountdown/`、`src/MinminCountdown.Core/` 零修改），仅升级五阶段套件调度、本地验证 runner（`MinminCountdown.WindowVerification` 四分片四波错峰与 `ValidationReport` 两路预门闸/四路后门闸并发）与打包/哈希基础设施；于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261222T133602036-00889d20` 与 BaselineGenerate `20261222T133729185-797d60a5` 生成 `2026-12-22-v108`（主窗聚合 `28184786C66ACCBC71272B449BC104C5D09A623BDA61B30786E28DD6AA805C84`、悬浮窗聚合 `9ADFD5C4D669A11E2C159B1D738500D57DB3DF12B2D13D8119AC39EC09CD14E2`、验证程序 `0BF14F649FD8F3E6453CD35D4FD5A7FBD5C89716CB7B201CB79EEF0D104F82B3`），与 `v106` 14/14 帧逐字节一致。
 
-当前状态（2026-12-23，PRD #411 倒计时列表整卡指针拖拽、键盘调序、「优先关注」主角卡徽章、条件「恢复时间排序」按钮及设置 schema v11 零像素差重拍，**2026-12-23-v109**）：新增 `src/MinminCountdown.Core/CountdownOrdering.cs` 与 `src/MinminCountdown/CountdownDragReorderController.cs` 并升级设置架构至 v11，将 `CountdownOrdering.cs` 纳入双窗 `CanonicalSourcePaths`，新增 `CountdownPointerDragReorder`、`CountdownKeyboardBadgeAndReset` 与 `CountdownCrossWindowSyncAndRestart` 三条独立窗口验证事实（总计 84 条）；于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261224T000623882-a41a0feb` 与 BaselineGenerate `20261224T000757966-1d0b4636` 生成 `2026-12-23-v109` 并自动移除工作树中的上一版基线目录。
+历史状态（2026-12-23，PRD #411 倒计时列表整卡指针拖拽、键盘调序、「优先关注」主角卡徽章、条件「恢复时间排序」按钮及设置 schema v11 零像素差重拍，**2026-12-23-v109**，提交 `53a8758`）：新增 `src/MinminCountdown.Core/CountdownOrdering.cs` 与 `src/MinminCountdown/CountdownDragReorderController.cs` 并升级设置架构至 v11，将 `CountdownOrdering.cs` 纳入双窗 `CanonicalSourcePaths`，新增 `CountdownPointerDragReorder`、`CountdownKeyboardBadgeAndReset` 与 `CountdownCrossWindowSyncAndRestart` 三条独立窗口验证事实（总计 84 条）；于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261224T000623882-a41a0feb` 与 BaselineGenerate `20261224T000757966-1d0b4636` 生成 `2026-12-23-v109` 并自动移除工作树中的上一版基线目录。
 
 - 管理窗口 31 项 `sourceBinding.aggregateSha256` 为 `AE02CB4A95471172256EE2670F8335FC07D49FBA31480D50E8A6EF05FB8A418B`（`manifest.json` LF SHA-256 `DE1628B901DF802E7A857C8F8C22F0BDA1D350A987140330C1E605FAAB4A06CF`），悬浮窗 41 项为 `4A53A658495D83F8A929B2B13A958A059ABEE47CAA245C65D96EBA50D3F3275C`（`manifest.json` LF SHA-256 `9D9702A2A4D0EC69C8362AD3EFB54383540A7BE23429E524A3937BDE12336389`）。两份清单均绑定同一实际验证程序 `94A251FA87314280758FBD5DA4C2F9610ED9351A8E3BA9DAABDB012273BBD76F`，候选产品 DLL SHA-256 为 `F03D4DA087CEDBE30B21F471F9609A94281570887E5A7E38000E384F10B58518`，发布载荷 `app/published-payload.json` 聚合哈希为 `ECAFC686E138EF9EB57886DBF1F8F7F026DCC88D496FD786C254075364D0BBE1`。
-- 用 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-22-v108 -To 2026-12-23-v109` 逐帧比对：全部 14 帧 PNG（主窗 9/9 + 悬浮窗 5/5）100% 逐字节完全一致（默认按截止时间态零像素回归）；悬浮窗 5 帧状态指纹全一致，主窗 9 帧因设置 schema v10 → v11 升级更新状态指纹。旧 `v101` 留存于 `0351b9e`，`v102` 留存于 `24299e4b`，`v103` 留存于 `ca9420aa`，`v104` 留存于 `9313f81` / `eeabba4`，`v105` 留存于 `69da406`，`v106` 留存于 `cbcfb89`，`v108` 留存于 `c0d4aff`。
+- 用 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-22-v108 -To 2026-12-23-v109` 逐帧比对：全部 14 帧 PNG（主窗 9/9 + 悬浮窗 5/5）100% 逐字节完全一致（默认按截止时间态零像素回归）；悬浮窗 5 帧状态指纹全一致，主窗 9 帧因设置 schema v10 → v11 升级更新状态指纹。
 
-1. #189 的 WPF 改版使用纯日间 **v109** 真实渲染系列，版本目录为 `2026-12-23-v109`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+当前状态（2026-12-25，PRD #416 架构治理两阶段合流与唯一一次官方高缩放视觉基线换版，**2026-12-25-v110**）：在阶段 A（#417–#419 零基线扰动清理与运维守卫）与阶段 B（#420–#428 验证单源、编译期弹层/托盘子命令、提醒协调器迁入核心、旧单规则兼容面收缩、共享控件 14 模块拆解、五窗声明式色板作用域、结构化剩余时间与真实 `PixelsPerDip` 测宽、悬浮窗退役暖粉占位清理、7 模块动效拆分与 `LayoutUpdated` 退订修复、管理窗口 4 状态独占控制器解构与 81 处产品验证钩子/断言外迁）全部合流后，按 [ADR-0005](docs/adr/0005-visual-baseline-scope-and-frozen-evidence.md) 精确收窄双窗 `CanonicalSourcePaths`（管理窗口 50 项、悬浮窗 54 项，排除纯次级窗 `ConfirmationDialog.cs` / `SecondaryWindowChrome.cs` 及悬浮侧不含的主窗专属 `DisclosureMotion.cs` 与四大主窗控制器），并移除零生产引用立绘 `sanrio-official-kuromi.png` 的打包项（随包资产 17 → 16）。经 `tools/Set-CountdownBaselineVersion.ps1 -Version 2026-12-25-v110` 仅更新 `VisualReferenceBaseline.cs` 一处后，于 150% / 144 DPI 隔离桌面经 CleanR2R Build `20261225T192645400-ad58fe7f` 与 BaselineGenerate `20261225T192748498-11192f8d` 生成 `2026-12-25-v110` 并自动移除工作树中的上一版 `2026-12-23-v109` 目录；历史 `docs/evidence/` 归档目录按 ADR-0005 保持零改动。
 
-2. v109 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-23-v109/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
-3. v109 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
-4. #268 起工作树只保留现役版本（当前 v109）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v109，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
+- 管理窗口 50 项 `sourceBinding.aggregateSha256` 为 `D5E96D39F3AFF6A766062D35B01C72BC2C3C8162F75EAA11FC2DD62DAC055BF1`（`manifest.json` LF SHA-256 `CFADA918829CF3B300769165BE860BA35F4D3D9F70DA15B456F6D5F666006869`），悬浮窗 54 项为 `06627698E27FB2C0EC0601A0259A4F54806C310F7830D126B97FC6AA2B8AD048`（`manifest.json` LF SHA-256 `8BE4CF5B50CDD4FD6D2EDB6EE454423FA34BE5944C4BDD796F9F5AA88CEB91C9`）。两份清单均绑定同一实际验证程序 `8202A2AB12358D59897A8962CBFA0D6247F1246ED8720D0E7863E0A818885C9C`，候选产品 DLL SHA-256 为 `1A18B4503BB05D6A48FC05F061F20C461365F7809332437399CA5FF0B6A6C6D7`，发布载荷 `app/published-payload.json` 聚合哈希为 `1DD8CF674D8355796699A10B2DA18EAB970731BC97C3131F69703A07662C77D4`（431 个文件）。
+- 用 `tools/Compare-CountdownVisualBaseline.ps1 -From 2026-12-23-v109 -To 2026-12-25-v110` 逐帧比对并人工逐帧复核全部 14 张 144 DPI 实拍图：主窗 9/9 与悬浮窗 5/5 共 **14/14 帧 PNG 100% 逐字节完全一致**（MAE = 0、RMSE = 0、差异像素 0，零文本裁切、零异常换行、零布局漂移且第一眼识别一致）；悬浮窗 5/5 帧状态指纹一致，主窗 2/9 空态帧状态指纹一致、7/9 非空帧仅因 #423 将 `ValidationReport.MainReference.cs` 夹具从已撤除的旧单规则构造迁至显式 v10 多规则 ID 而更新 `settingsSha256`。旧 `v101` 留存于 `0351b9e`，`v102` 留存于 `24299e4b`，`v103` 留存于 `ca9420aa`，`v104` 留存于 `9313f81` / `eeabba4`，`v105` 留存于 `69da406`，`v106` 留存于 `cbcfb89`，`v108` 留存于 `c0d4aff`，`v109` 留存于 `53a8758`。
+
+1. #189 的 WPF 改版使用纯日间 **v110** 真实渲染系列，版本目录为 `2026-12-25-v110`；双 manifest、当前源码绑定、实际 runner EXE 与独立像素复验全部通过后，才将这组帧视为验收完成。生成经 README 的 `BaselineGenerate` 隔离阶段，已有目录拒绝覆盖。
+
+2. v110 主窗口帧规模 9 帧（基线 `assets/ui-references/main-window/864x1000/2026-12-25-v110/manifest.json`）：`main-day-countdowns-empty / -representative / -stress` 与 `main-day-notes-empty / -representative / -stress` 共 6 帧（无主题维度），加常设便签编辑态 `main-day-notes-edit`、筛选弹层打开态 `main-day-notes-filter-open` 和 #235 多选态 `main-day-notes-selected` 3 帧。若某帧无法稳定复现，必须在 manifest 说明并在 Testing Decisions 记录，不得静默减少。
+3. v110 悬浮窗帧规模 5 帧：`floating-countdowns-day`、`floating-workday-complete-day`、`long-notes-day-top`、`long-notes-day-bottom`、`notes-search-expanded-day`。
+4. #268 起工作树只保留现役版本（当前 v110）：每次新版双 manifest 已生成并验证通过后，生成器移除主窗与悬浮窗共同的上一版；更早既有存量不在生成规则里顺手清理，须经用户按精确路径与体积清单确认后另行删除。门禁脚本和测试只读取 v110，历史版本留在提交历史里；上述历史验收记录仍保留原版本和哈希，需要回看旧帧时使用固定到提交的引用，不要求旧目录仍在工作树。
 5. 旧设置中的 `Auto` / `Night` 偏好一律按日间解释，不报错、不丢数据、不回写强制修改。
 
 ## 12. 假设与已裁决项
@@ -884,7 +889,7 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 - 控件不得新增同义色值：新视觉需求先找既有 Semantic 角色；确需新角色时在配色表加一行（同时得到原色与语义画刷，并写明系统对比度角色）。
 - 允许存在的值级重复只有以下 alias（同一原色值挂多个语义角色），不得扩充：`#313456` → `ActiveHover` / `DuskInk` / `Ink` / `MainActionPressed` / `SegmentSelectedForeground` / `TagChipText`；`#403969` → `Active` / `EnamelBase` / `MainAction` / `PinkAccentStrong`；`#484371` → `Body` / `FloatingDayPlushGlow` / `InlineActionEdit` / `MainActionFocus` / `MainActionHover` / `PlatformIndigo` / `SecondaryCapsuleHoverBorder` / `Success`；`#585383` → `EnamelTop` / `InputSlotHoverBorder` / `MainActionHoverTop` / `MainActionTop`；`#595675` → `DecoTextSoft` / `MainCoastMuted` / `Muted` / `NoteCompletedRail`；`#635495` → `NoteActiveRail` / `PeachRail` / `Selection`；`#807B96` → `ControlBorder` / `DecoText` / `InputSlotBorder` / `MainCoastField` / `SecondaryCapsuleBorder`；`#992E3D` → `Danger` / `DuskDanger` / `InlineActionDanger`；`#AD304B` → `EnamelRose` / `FloatingDayPrimaryCountdownAccent` / `PrimaryCountdownNumber`；`#D2CCE2` → `CharacterLine` / `MainCoastEdge` / `NoteLine` / `NoteTimeline` / `OverlayBorder` / `PeachLine` / `TagChipBorder` / `WhisperBorder`；`#E0DAF1` → `InputSlotInset` / `MainCoastTint` / `OverlayHover` / `PinkBlock` / `PinkTint` / `SecondaryCapsulePressed` / `SegmentSelected` / `SourceNoteIcon`；`#EEEAF9` → `Background` / `Canvas` / `CharacterPanel` / `LavenderMist` / `PeachBadgeMuted` / `ReminderPage` / `StatusBar`；`#F6E6ED` → `MainPrimaryCountdownMiddle` / `PinkTintSoft`；`#F6F4FA` → `Expired` / `MainCoastExpired`；`#F9F8FE` → `CardAlt` / `MainCoastCeramic` / `SecondaryBlock` / `SecondaryCapsule`；`#FFFEFD` → `Card` / `EmptyStateHalo` / `MainActionText` / `Note` / `NoteWhite` / `OverlaySurface` / `Panel` / `Pearl` / `ReminderCard` / `SecondaryCapsuleHover`。Tooling 的 design-token 漂移检查双向核对本清单与配色表。
 - 配色表允许 6 位与 8 位十六进制写法并存（如 `#EEEAF9` 与 `#FFEEEAF9`），漂移检查按解析后 ARGB 相等判断，不强制统一记法。
-- 启动入口在任何窗口之前用配色表写入日间色板（等同原先 App.xaml 声明的默认值），随后 `ApplicationTheme.Apply` 按系统对比度开关写入原色、冻结的 `SolidColorBrush` 与组件别名。配色变化（含系统对比度开关与换色）时整枚替换资源条目，不就地改色：就地改色会让渲染线程遍历共享画刷的监听者，曾以 0xC0000409 崩溃。代码引用主题画刷一律用 `DynamicResource` / `SetResourceReference`，不缓存画刷实例；复制了画刷实例的局部字典（悬浮窗、确认框）与窗口树外的托盘菜单，由各自登记的 `PaletteChanged` 处理按应用资源重取：主窗口、悬浮窗与确认框在构造时登记、关闭时注销；原生菜单由 `SharedMenuStyles.Apply` 在打开期间登记、关闭时注销，主题 module 不枚举具体窗口。
+- 启动入口在任何窗口之前用配色表写入日间色板（等同原先 App.xaml 声明的默认值），随后 `ApplicationTheme.Apply` 按系统对比度开关写入原色、冻结的 `SolidColorBrush` 与组件别名。配色变化（含系统对比度开关与换色）时整枚替换资源条目，不就地改色：就地改色会让渲染线程遍历共享画刷的监听者，曾以 0xC0000409 崩溃。代码引用主题画刷一律用 `DynamicResource` / `SetResourceReference`，不缓存画刷实例；五类窗口局部色板覆写（`MainCoast`、`ReminderCoast`、`ReminderRulesCoast`、`SettingsRecoveryWindow` / `StartupDialogPresentation`、`ConfirmationDialog`）统一收敛至 `ApplicationTheme.ScopedPalette` 声明式表面作用域，在 `PaletteChanged` 与原生 DWM 边框同步之前按统一顺序刷新并内置系统对比度自动卸载，窗口关闭时注销（Tooling `csharp:no-scattered-brush-resource-writes` 禁止作用域外散落写画刷字典）；悬浮窗订阅 `PaletteChanged` 刷新自身视觉状态，原生菜单由 `SharedMenuStyles.Apply` 在打开期间登记、关闭时注销，主题 module 不枚举具体窗口。
 
 ### 13.2 排版层级 token
 
@@ -986,7 +991,7 @@ PRD #296 Step 7 代码评审修复零像素差重拍（2026-11-21，v82）：因
 ### 13.6 同步与验证接线
 
 - `ApplicationTheme.Tokens` 配色表是色值与系统对比度角色的唯一来源，新增或修改颜色只改这一行；App.xaml 不写色值，而是作为 `Spacing*`、`Radius*` 与动效 token 的唯一来源。Tooling `design-token:drift` 让 §13.4 前景值与 §13.1 alias 清单对准配色表（按解析后 ARGB 比较），双向核对 §13.3 间距 token 表与 `App.xaml` 的 `Spacing*` 资源（#311），并拒绝 App.xaml 重新出现 `<Color>` 资源或字面色值。
-- 修改 `App.xaml` / `ApplicationTheme.cs` 等已绑定视觉源码会使现役视觉基线 `sourceBinding` 失配，须经官方 `BaselineGenerate` 隔离阶段重拍并换版（PRD #377 暮蓝金霞全量换版已于 #410 完成至 `2026-12-16-v102`）。
+- 修改 `App.xaml` / `ApplicationTheme.cs` 等已绑定视觉源码会使现役视觉基线 `sourceBinding` 失配，须经官方 `BaselineGenerate` 隔离阶段重拍并换版（双窗 `CanonicalSourcePaths` 按 [ADR-0005](docs/adr/0005-visual-baseline-scope-and-frozen-evidence.md) 收窄至实际参与渲染的模块，纯次级窗确认框与窗铬不绑定双窗基线；现役基线见 §11）。
 
 ## Agent Prompt Guide
 

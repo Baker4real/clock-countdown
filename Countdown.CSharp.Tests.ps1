@@ -4310,25 +4310,35 @@ exit 23
         $appHostSource -match '_floatingWindow\.ExitRequested \+= \(_, _\) => ShutdownInteractiveHost\(\);' -and
         $appHostSource -match '_floatingTrayController\.ExitRequested \+= \(_, _\) => ShutdownInteractiveHost\(\);' -and
         $appHostSource -notmatch 'NoteDeleted') '悬浮退出、托盘退出走脏确认；悬浮窗删除撤销不再转交主窗（#214 源码契约）'
+    $reminderCoordinatorSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown.Core\ReminderDeliveryCoordinator.cs') -Raw -Encoding UTF8
+    $reminderWindowSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\ReminderWindow.cs') -Raw -Encoding UTF8
     $onCompleteRequestedBody = [regex]::Match(
-        $appHostSource,
+        $reminderCoordinatorSource,
         'private void OnCompleteRequested\(ActiveReminderOccurrenceKey key\).*?\r?\n    private void CompleteNote',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
-    Assert-Equal $true ($onCompleteRequestedBody.Length -gt 0) '提醒中心完成请求方法体可定位（#155 源码契约）'
+    Assert-Equal $true ($onCompleteRequestedBody.Length -gt 0) '提醒中心完成请求方法体可定位（#155/#422 源码契约）'
+    $confirmCompleteNoteBody = [regex]::Match(
+        $reminderWindowSource,
+        'public void ConfirmCompleteNote\(.*?\r?\n    private void RestoreFocusToCompleteButton',
+        [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
+    Assert-Equal $true ($confirmCompleteNoteBody.Length -gt 0) '提醒中心确认完成方法体可定位（#155/#422 源码契约）'
     Assert-Equal $true (
-        $onCompleteRequestedBody -match 'new ConfirmationDialog\(' -and
-        $onCompleteRequestedBody -match '"完成便签"' -and
-        $onCompleteRequestedBody -match 'confirmText: "确认完成"' -and
-        $onCompleteRequestedBody -match 'confirmStyleKey: "SecondaryButton"' -and
-        $onCompleteRequestedBody -match 'ShowDialog\(\) != true' -and
-        $onCompleteRequestedBody -match 'CompleteNote\(active, _workspace\.Snapshot\.UtcNow\)') '「完成便签」先经确认框（取消即返回）再提交完成（#155 源码契约）'
+        $onCompleteRequestedBody -match 'surface\.ConfirmCompleteNote\(' -and
+        $onCompleteRequestedBody -match 'CompleteNote\(active, _workspace\.Snapshot\.UtcNow\)' -and
+        $confirmCompleteNoteBody -match 'new ConfirmationDialog\(' -and
+        $confirmCompleteNoteBody -match '"完成便签"' -and
+        $confirmCompleteNoteBody -match 'confirmText: "确认完成"' -and
+        $confirmCompleteNoteBody -match 'confirmStyleKey: "SecondaryButton"' -and
+        $confirmCompleteNoteBody -match 'ShowDialog\(\) != true[\s\S]*return;[\s\S]*commitCompletion\(\)') '「完成便签」先经确认框（取消即返回）再提交完成（#155/#422 源码契约）'
     $onAcknowledgeAllRequestedBody = [regex]::Match(
-        $appHostSource,
-        'private void OnAcknowledgeAllRequested\(\).*?\r?\n    private ',
+        $reminderCoordinatorSource,
+        'private void OnAcknowledgeAllRequested\(\).*?\r?\n    private void AcknowledgeAll',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true (
         $onAcknowledgeAllRequestedBody.Length -gt 0 -and
-        $onAcknowledgeAllRequestedBody -notmatch 'ConfirmationDialog') '「全部已读」保持批量知道了、不另加确认（#155 反例源码契约）'
+        $onAcknowledgeAllRequestedBody -notmatch 'ConfirmationDialog|ConfirmCompleteNote') '「全部已读」保持批量知道了、不另加确认（#155/#422 反例源码契约）'
     $requestNoteDeleteBody = [regex]::Match(
         $floatingNotesDeleteSource,
         'private void RequestNoteDelete\(NoteRecord note\).*?\r?\n    private static void SetNoteCardError',
@@ -4563,13 +4573,18 @@ exit 23
     Assert-Equal $true (
         $appXamlSource.Contains('StringFormat={x:Static core:DateDisplay.FullDateBindingFormat}')) '#225 日期选择器消费统一中文日期格式'
     $visibleDateConsumers = @(
-        'MainWindow.xaml.cs', 'ReminderWindow.cs', 'FloatingWindow.Notes.cs',
-        'FloatingWindow.Countdowns.cs', 'ReminderRulesEditorViewModel.cs', 'SettingsRecoveryWindow.cs', 'DateAndComboAdapters.cs')
+        'src\MinminCountdown\MainWindow.xaml.cs', 'src\MinminCountdown\ReminderWindow.cs',
+        'src\MinminCountdown\FloatingWindow.Countdowns.cs', 'src\MinminCountdown\ReminderRulesEditorViewModel.cs',
+        'src\MinminCountdown\SettingsRecoveryWindow.cs', 'src\MinminCountdown\DateAndComboAdapters.cs',
+        'src\MinminCountdown.Core\DomainLogic.cs')
     foreach ($relativeDateConsumer in $visibleDateConsumers) {
-        $dateConsumerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot "src\MinminCountdown\$relativeDateConsumer") -Raw -Encoding UTF8
+        $dateConsumerSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot $relativeDateConsumer) -Raw -Encoding UTF8
         Assert-Equal $true ($dateConsumerSource.Contains('DateDisplay.')) "#225 $relativeDateConsumer 消费统一日期入口"
         Assert-Equal $false ($dateConsumerSource -match '(?:yyyy[-年]|M ?月 ?d ?日).*HH:mm|yyyy 年 M 月 d 日') "#225 $relativeDateConsumer 不散落可见日期格式"
     }
+    $floatingNotesDateSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.Notes.cs') -Raw -Encoding UTF8
+    Assert-Equal $true ($floatingNotesDateSource.Contains('ReminderSchedule.ProjectNoteReminderSummary(')) '#225/#426 FloatingWindow.Notes.cs 经核心投影消费统一提醒日期入口'
+    Assert-Equal $false ($floatingNotesDateSource -match '(?:yyyy[-年]|M ?月 ?d ?日).*HH:mm|yyyy 年 M 月 d 日') '#225 FloatingWindow.Notes.cs 不散落可见日期格式'
     $mainWindowXamlSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\MainWindow.xaml') -Raw -Encoding UTF8
     Assert-Equal $true (

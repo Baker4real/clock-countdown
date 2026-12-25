@@ -32,3 +32,23 @@ intent: 记录 US34–US41 为何把完整窗口验证闭包迁到独立 runner�
 - CSharp、SourceValidation、安装验证 module、Core fake host、诊断夹具、GeometryPreflight 和 Tray 工具都以 runner 为完整报告生产者；正常启动与两个设置 CLI 仍以产品 EXE 为被测对象。
 - `tools/Test-CountdownValidationExtraction.ps1` 和 CSharp 程序集反射审计共同防止验证源码/类型回流；Tooling 的按名控件查找上限继续扫描 runner，不能因移动文件而清零。
 - 视觉基线生成器与 source/EXE 身份随 runner 改变；历史 v87 证据保留在 Git 历史，本票 v91 及后续版本必须重新经过完整生成与比较流程，现役版本由 DESIGN.md 指向。
+
+## 收尾补充（PRD #416 / 2026-12-25）
+
+#258 将验证类型迁出产品程序集后，产品窗口与工具目录仍遗留四类验证边界债务：产品窗体内滞留大量验证断言/状态变异探测、`tools/` 残留运行期动态编译加私有反射的弹层与托盘夹具、84 条独立验证事实在 `WindowVerification` 与 `Countdown.CSharp.Tests.ps1` 双源手工镜像，以及 `SourceValidation` 与 `CSharp` 同轮双跑完整报告。PRD #416 阶段 B（#420–#423、#428–#429）彻底闭合上述尾项，并配齐可机检防回归守卫：
+
+1. **产品内嵌验证钩子、断言与故障注入全面外迁（#422 / #428）**：
+   - 共净迁出 **81** 处滞留在管理窗口、悬浮窗、提醒中心与托盘宿主内的产品内嵌验证钩子、断言与状态变异探测：其中产品程序集 `*ForValidation` 声明从 `67` 处收紧至 `34` 处最小运行时 seam（`FloatingDragProbe`、受控主题/动画偏好覆盖、共享 `MainCountdownBlockRenderer` 等），由 Tooling 棘轮守卫 `csharp:product-validation-hook-ceiling` 冻结上限只减不增；另将 48 处非 `*ForValidation` 验证断言与会翻转界面勾选态的探测方法外迁至 `src/MinminCountdown.WindowVerification/ProductValidationProbes.cs`。
+   - #422 将 `ReminderDeliveryCoordinator` 与退避调度迁入无界面 `MinminCountdown.Core` 并建立 `IReminderCenterSurface` seam，彻底删除 `ReminderWindow.RemoveEntryThrowsForValidation` 故障注入开关（故障路径改由无窗口 `MinminCountdown.Verification` 经内存测试 adapter 毫秒级覆盖）。
+   - #428 将 `RevealNoteEditor(string noteId)` 正式纳入 `IManagerWorkspaceHost`，删除产品代码对宿主接口向具体 `MainWindow` 类型的向下转型，并新增 `csharp:no-manager-host-downcast` 守卫禁止回流。
+2. **弹层动效与托盘夹具并入编译期子命令（#421）**：
+   - 删除原外部文本源码 `tools/PopupValidationContract.cs` 与 `tools/Test-CountdownTrayMenu.ps1` 中的内联 C# 及私有反射解析器，将全部弹层动效契约与托盘视觉夹具迁入既有 `src/MinminCountdown.WindowVerification` 项目（保持全仓 4 个 C# 项目且不混入办公室发布载荷），经 `PopupValidationContractHarness.cs`、`MotionValidationContractHarness.cs` 与 `TrayMenuValidationHarness.cs` 以编译期受管代码（`TreatWarningsAsErrors=true`）暴露 `--popup-contract` 与 `--tray-menu --evidence-directory` 子命令。
+   - `tools/Test-PopupValidationContract.ps1` 与 `tools/Test-CountdownTrayMenu.ps1` 退化为极薄隔离桌面调用 adapter，保持报告 JSON 结构、300 ms 内真实 10%–90% 中间帧门槛与卡顿重试语义完全一致；删除临时补丁检查 `popup-harness:compile`，以语法树守卫 `powershell:no-wpf-add-type-in-tools` 永久禁止 `tools/` 引入依赖 WPF 的运行期 `Add-Type`。
+3. **单一声明式 84 条事实注册表、4 分片调度、双重防假绿守卫与子批看门狗（#420）**：
+   - 在 `src/MinminCountdown.WindowVerification/FactRegistry.cs` 建立全部 84 条独立窗口验证事实的单一声明式真源，并经 `--list-facts` 输出确定性 JSON 清单；合并重复分片逻辑为单一参数化 4 分片调度器，删除无调用方的 5/6 分片死分支及零消费的 `WorkdayCalendarModuleDeep` 兼容别名。
+   - `Countdown.CSharp.Tests.ps1` 经 `tools/Countdown.WindowFactManifest.psm1` 动态消费清单并删除手工镜像的 84 条事实字典与拆分硬编码表，由 Tooling 双守卫 `validation:fact-registry-parity`（全场景声明 1:1 对齐、零孤儿）与 `powershell:no-hardcoded-window-facts`（AST 禁硬编码 + 总数锚点 84 校验）共同防假绿。
+   - 为子批隔离进程新增 `IsolatedBatchProcess.cs`（Win32 Job Object `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` + `#32770`/assert/WerFault 崩溃对话框看门狗），并将 `ValidationReportContract.Seal()` 内联契约自测迁出至无窗口 `MinminCountdown.Verification`（`VerificationSuite.ValidationReportContract.cs`、`VerificationSuite.IsolatedBatchProcess.cs`），使 `Seal()` 专注纯契约核验。
+4. **源码验证阶段瘦身、统一命令行解析与辅助去重收口（#420 / #423 / #429）**：
+   - 保留办公室部署门五阶段名单不变，将 `SourceValidation` 瘦身为 `--source-smoke`（校验源码树产物 SHA-256、空设置双窗建关无异常与权威根 `settings.json` 逐字节不变，改用统一 `Resolve-CountdownBuildDotnet` 与系统临时目录并拆除多余源码弹层门闸），将完整 `--validate-only` 报告与 14 帧高缩放视觉基线唯一归口 `CSharp` 阶段，消除同轮双跑。
+   - 全部子命令模式收归统一 `ValidationHostOptions.cs`；解除运行期私有反射阻塞后，将独立窗口验证内 70 余份重复视觉树/自动化查找辅助与 4 份重复 `App.OnStartup` 解除反射收敛为单一 `VisualTreeLookup.cs` 与 `ApplicationValidation.InitializeValidationApp()`，全项目 144 个文件统一命名空间 `MinminCountdown.WindowVerification`，将 7,844 行 `WindowValidationScenarios.cs` 拆分为 6 个聚焦文件，由 `validation:helper-deduplication` 锁定辅助定义上限为 1，同时继续守住 `validation:control-name-lookups`（`ValidationReport=334` / `ValidationExercises=204`）只减不增。
+   - 阶段 B 全量合流后于 2026-12-25 在 144 DPI 隔离桌面完成唯一一次官方视觉基线换版 `2026-12-25-v110`（14/14 帧 PNG 与 `v109` 逐字节一致），全量五阶段 `-Closeout`、编译期 `ValidationHarness` 与 `Tooling` 零延后全绿收口。

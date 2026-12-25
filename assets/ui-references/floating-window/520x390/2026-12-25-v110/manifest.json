@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineVersion": "2026-12-23-v109",
+  "baselineVersion": "2026-12-25-v110",
   "captureKind": "actual-wpf-floating-window",
   "canvas": {
     "width": 520,
@@ -9,7 +9,7 @@
   },
   "sourceBinding": {
     "aggregateAlgorithm": "SHA-256 of UTF-8(path + NUL + uppercase file SHA-256 + LF), ordinal path order",
-    "aggregateSha256": "4A53A658495D83F8A929B2B13A958A059ABEE47CAA245C65D96EBA50D3F3275C",
+    "aggregateSha256": "06627698E27FB2C0EC0601A0259A4F54806C310F7830D126B97FC6AA2B8AD048",
     "files": [
       {
         "path": "assets/floating-plush/dusk-autumn.png",
@@ -57,19 +57,19 @@
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
-        "sha256": "0026BC4244777CCAAAC13651D92C12EDB72F75A4F7EE2E3685F15CD51D460364"
+        "sha256": "0EC62651255F0D8C48F585F22D41A3568201FEEAE739DAD19F0323D811C0DE77"
       },
       {
         "path": "src/MinminCountdown.Core/DesktopWorkspace.cs",
-        "sha256": "393589957DAEDCF24835BBF9CB9FC9D7D37181D243207EEC97F903E416267FBD"
+        "sha256": "2293BDA37CDAF7C2E40B3EAD202D2A9290B3F3668F10D2EE38C22E3613D842A2"
       },
       {
         "path": "src/MinminCountdown.Core/DomainLogic.cs",
-        "sha256": "6258FF188F42ACF68F1DC1D8D1BF027E84C0EA9A88024B60BAEA7B3F2CB44835"
+        "sha256": "B46736F005CBC9DFA37E2BBB13969A25CBE3E81BBB30368E2568D668202B25BF"
       },
       {
         "path": "src/MinminCountdown.Core/FloatingCountdownProjection.cs",
-        "sha256": "C3DCD5D59FA3E5EB6C0036E06FC83D59E3F43AF58B8D88F082DE18A6636529FD"
+        "sha256": "E50E43B08E3E6B4E0DB101B9BA24CE8F181D8892AF6B6DB1EB7E4BB585BEB0D7"
       },
       {
         "path": "src/MinminCountdown.Core/NoteOrdering.cs",
@@ -77,19 +77,15 @@
       },
       {
         "path": "src/MinminCountdown/App.xaml",
-        "sha256": "AA82F13C096B396FA87A463D28EBEDD1469A9D83E354C959AAC051655D6D84E5"
+        "sha256": "A94C91A337BF086FEB51F7D9E3BA4AE9AB34BC628AFD6B1184D0BCBE0215D2EE"
       },
       {
         "path": "src/MinminCountdown/ApplicationTheme.cs",
-        "sha256": "B3DFD39A8548356FFABFA97F774B7809E1A67A12D6D3CCF92852886CC4F37373"
+        "sha256": "4AE09EF92219FC7E14409C554A5FAA2564DFD2996EB6068A6553C93D1AA5CA72"
       },
       {
         "path": "src/MinminCountdown/ColorEmojiRendering.cs",
         "sha256": "28725EC51B44FB171410D90A232E954D0DA10E595B5F22EAE9B3E37E120E6B36"
-      },
-      {
-        "path": "src/MinminCountdown/DeleteUndoOffer.cs",
-        "sha256": "4E790E5E6BA7648049273A79247773AD65952B87A0DCDEEC0CE987F458142648"
       },
       {
         "path": "src/MinminCountdown/FloatingBottomStatus.cs",
@@ -109,11 +105,11 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Countdowns.cs",
-        "sha256": "D127B04E6DF178F4FB91455D84FCC558B5CDD57A88F2CE7EE856FBBB9EAF40E4"
+        "sha256": "E1FA1D12A59950CE2D9B83537DC608ADD000D1DA46AAE1FACF1377C7082E9464"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Dusk.cs",
-        "sha256": "E8223C2A746F1C99CBCDD998FDFE7EF6471A8FB1BE9A906796F968169B55161F"
+        "sha256": "DC247594EC190AD4F544ADDB6AC6B8017F376387EA44814EA8514ECEF38EBD2D"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Personal.cs",
@@ -133,7 +129,7 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.Notes.cs",
-        "sha256": "37715DAA8C7193B0A786423E857323E82BE0355B3A4517C8DBF417574547843D"
+        "sha256": "7CFCA5871EA67ABF5824F6D83A92A36D99B1C8F0B2F434100D57412FC38FB06B"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.ScrollContext.cs",
@@ -141,11 +137,11 @@
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml",
-        "sha256": "FBFEBDFCA8622F38766CC925818EA5F611B033DFA110357F997E44605793AECD"
+        "sha256": "4DA23CC02D1ADE7F6FEA364D96E4F88FFB5AFFBE29F876F72049E0BB09C139EB"
       },
       {
         "path": "src/MinminCountdown/FloatingWindow.xaml.cs",
-        "sha256": "B681F7548361955B630FC56B2DC852FDFA0452EA1E01CBE0B3E48C644B30BE19"
+        "sha256": "A212BEE4312618A24795B6FD19A321E3D7D237A093BF534287FBC7C182E59902"
       },
       {
         "path": "src/MinminCountdown/HolidayCalendar.cs",
@@ -153,15 +149,35 @@
       },
       {
         "path": "src/MinminCountdown/MinminCountdown.csproj",
-        "sha256": "883B2518C59734FFF25D0D95A8EBC128B7B3379703C795561B0FE65917920169"
+        "sha256": "76BB6C1320AA8736B7566183FBA3F1B8D6C8C19D31758802BFB9B52F52D9667E"
       },
       {
         "path": "src/MinminCountdown.WindowVerification/MinminCountdown.WindowVerification.csproj",
         "sha256": "1051148500041F762064F04B6398058B21A455B13E727F92DB54B7DD76025C3B"
       },
       {
+        "path": "src/MinminCountdown/CheckBoxTickMotion.cs",
+        "sha256": "409318BADF6F606DAC3401768A65D6ECBE45E75052E4A4B3CF6169286DFAE339"
+      },
+      {
+        "path": "src/MinminCountdown/HeightRevealMotion.cs",
+        "sha256": "F7D7BB2FE50572518FBA7956C2735365EE7F40E3844D5FAD4E65FBFB5A47ED31"
+      },
+      {
         "path": "src/MinminCountdown/MotionBehavior.cs",
-        "sha256": "EB970276A4D716926499CEB5F48385557EABD6F7AC207EADD7D710D573282AE7"
+        "sha256": "F4F5DC78ECCD4341D5D75E1ED8331CF7ADE08D095C86046F1914F0A2C2307C63"
+      },
+      {
+        "path": "src/MinminCountdown/PopupMotionBehavior.cs",
+        "sha256": "01A601388445555CEE7679C0A8F4E1708BDA4034CF9EF84C5585A3AB34301C31"
+      },
+      {
+        "path": "src/MinminCountdown/ScrollBarMotionBehavior.cs",
+        "sha256": "2962F079E5144F9CCDC474F74E35EEA3A513728D2DC02B1CCD3B3B528F919FD1"
+      },
+      {
+        "path": "src/MinminCountdown/WorkspaceEntryMotion.cs",
+        "sha256": "A7AD7E40736493B50D72966DC17AF307B2A391EC724710DB4FA91A2C87EB8B33"
       },
       {
         "path": "src/MinminCountdown/NoteCompletionExit.cs",
@@ -169,17 +185,53 @@
       },
       {
         "path": "src/MinminCountdown/KeyboardFocusPolicy.cs",
-        "sha256": "E3EBDD12745FE3911E229D06E9EF2B5E08502DEBC5BBFB5994D516E9D0B8D23D"
+        "sha256": "B029E6EE2E329D36A51D89E652B8A42CF0087018DD46AF76A05C053FD6979E4B"
       },
       {
-        "path": "src/MinminCountdown/UiControls.cs",
-        "sha256": "B649CC68CC2B46C898E1C0294FDF69FE70BD3F7A8D5494B653039F2A8EFEC009"
+        "path": "src/MinminCountdown/DateAndComboAdapters.cs",
+        "sha256": "16F0C9D195BB78F40C6F0329448887FF4A5F31972F9B37CDF65101FC7D9C4D76"
+      },
+      {
+        "path": "src/MinminCountdown/DisabledStateBehavior.cs",
+        "sha256": "4F90E486CF97C5B004C4F07525A52F5D60742A50D2C2E9CAC587D86060C9A314"
+      },
+      {
+        "path": "src/MinminCountdown/InteractiveStatusTextBlock.cs",
+        "sha256": "C645D38A6FE4CEAD238982705B571343505ED4ABAFC1070C9848D2650859A472"
+      },
+      {
+        "path": "src/MinminCountdown/OverlayPopupSurface.cs",
+        "sha256": "B2541BE32DA4B7CB3F96E539820EFEAD5E4468F5A6E8B03B1BEC58B42FB0F6AB"
+      },
+      {
+        "path": "src/MinminCountdown/ScrollContextHint.cs",
+        "sha256": "DC0A09158F86A0F58EF06EF9C0AD036972EFD02F2C7C37F9059D795F2EE2A767"
+      },
+      {
+        "path": "src/MinminCountdown/SharedBitmapLoader.cs",
+        "sha256": "37D5EA1D592B56E2BC6A61AF9D17445D5F6A646CFE4841AECBB9707AF1A1E386"
+      },
+      {
+        "path": "src/MinminCountdown/SilentDecorativeImage.cs",
+        "sha256": "757D995A1424A6A8C03EECE2B7DA46D76527332F1743F4BCA9E1539BD0670640"
+      },
+      {
+        "path": "src/MinminCountdown/SpacingAndVectorIcons.cs",
+        "sha256": "5B8F9A40C4865E7D4404BF87D8B9009F736CFFCC3491F8CE72A1578BC1ADB536"
+      },
+      {
+        "path": "src/MinminCountdown/TagSelectorControl.cs",
+        "sha256": "2FB3348C3E061128EA999D3C644F9919AB9CE8F5FB44BACED867AE670A936837"
+      },
+      {
+        "path": "src/MinminCountdown/UiAccessibilityAnnouncer.cs",
+        "sha256": "2FC6810D9615F7D9EA51F35B293B9C2F72A9BF98086F7F61CA7F921E14B12172"
       }
     ]
   },
   "executable": {
     "path": "window-verification/MinminCountdown.WindowVerification.exe",
-    "sha256": "94A251FA87314280758FBD5DA4C2F9610ED9351A8E3BA9DAABDB012273BBD76F",
+    "sha256": "8202A2AB12358D59897A8962CBFA0D6247F1246ED8720D0E7863E0A818885C9C",
     "generation": "managed isolated dotnet publish; SHA-256 read from the executing WindowVerification runner binary"
   },
   "pixelComparison": {
@@ -212,7 +264,7 @@
       "scenario": "floating-countdowns-baseline",
       "theme": "Day",
       "state": "Baseline",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-23-v109/floating-countdowns-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-25-v110/floating-countdowns-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "5F2AB9C2F3B35D485212C144A7346F935D27F3A85397AF4B4CFE040A9C9170E5",
@@ -258,7 +310,7 @@
       "scenario": "floating-workday-complete",
       "theme": "Day",
       "state": "Complete",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-23-v109/floating-workday-complete-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-25-v110/floating-workday-complete-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "5A648425304EDA8B8CC1DE0BDEEE6D4E5BD8B4604EB29F0921C07F6CCE8FEBC0",
@@ -304,7 +356,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Top",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-23-v109/long-notes-day-top.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-25-v110/long-notes-day-top.png",
       "width": 520,
       "height": 390,
       "pngSha256": "7BE521B76B65935860021BB6C0FA08DFF01FBDF1331ABB19897D7DBC612A8269",
@@ -350,7 +402,7 @@
       "scenario": "long-notes",
       "theme": "Day",
       "state": "Bottom",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-23-v109/long-notes-day-bottom.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-25-v110/long-notes-day-bottom.png",
       "width": 520,
       "height": 390,
       "pngSha256": "961213A8D1C3467D203920946A3D072653A42A18642FB3A745F9B3D0D3AAF63C",
@@ -396,7 +448,7 @@
       "scenario": "notes-search-expanded",
       "theme": "Day",
       "state": "Expanded",
-      "path": "assets/ui-references/floating-window/520x390/2026-12-23-v109/notes-search-expanded-day.png",
+      "path": "assets/ui-references/floating-window/520x390/2026-12-25-v110/notes-search-expanded-day.png",
       "width": 520,
       "height": 390,
       "pngSha256": "D258DAB03B7C159B75B633564B93E31FD7B0F2FF848E1E023F882B8A12EF7A57",

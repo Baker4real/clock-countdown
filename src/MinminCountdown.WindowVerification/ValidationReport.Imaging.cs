@@ -215,7 +215,7 @@ internal static partial class ValidationReport
         return RenderVisualToBitmap(visual, width, height);
     }
 
-    private static RenderTargetBitmap CaptureVisual(FrameworkElement visual, bool includePopupSlot = false)
+    internal static RenderTargetBitmap CaptureVisual(FrameworkElement visual, bool includePopupSlot = false)
     {
         PinDeterministicTextOptions(visual);
         var window = Window.GetWindow(visual);
@@ -432,7 +432,7 @@ internal static partial class ValidationReport
         return bitmap;
     }
 
-    private static BitmapSource CompositeOverOpaqueBackground(BitmapSource source, Color backdrop)
+    internal static BitmapSource CompositeOverOpaqueBackground(BitmapSource source, Color backdrop)
     {
         if (IsEntirelyTransparent(source))
         {
@@ -551,7 +551,7 @@ internal static partial class ValidationReport
         return stream.ToArray();
     }
 
-    private static string WriteNewPng(string path, BitmapSource source)
+    internal static string WriteNewPng(string path, BitmapSource source)
     {
         var bytes = EncodePng(source);
         WriteNewBytes(path, bytes);

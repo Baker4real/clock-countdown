@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -179,14 +178,7 @@ internal static partial class ValidationReport
         try
         {
             ApplicationValidation.PrepareRuntime();
-            var app = new App();
-            app.InitializeComponent();
-            var productionStartup = typeof(App).GetMethod(
-                "OnStartup",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                ?.CreateDelegate<StartupEventHandler>(app)
-                ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
-            app.Startup -= productionStartup;
+            var app = ApplicationValidation.InitializeValidationApp();
             ApplicationTheme.WriteDayPalette(app.Resources);
             using var theme = new ApplicationTheme(app.Resources);
             theme.Apply();

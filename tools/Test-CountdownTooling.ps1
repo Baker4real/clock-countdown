@@ -91,7 +91,6 @@ $requiredPaths = @(
     'tools/Test-CountdownWindowPreflight.ps1',
     'tools/Test-CountdownValidationExtraction.ps1',
     'tools/Test-CountdownValidationEntryPoint.ps1',
-    'tools/PopupValidationContract.cs',
     'tools/Countdown.Tooling.XamlGuards.psm1',
     'tools/Countdown.Tooling.CSharpGuards.psm1',
     'tools/Countdown.Tooling.PowerShellGuards.psm1',
@@ -241,30 +240,6 @@ Register-ToolingCheck -Name 'ci:display-before-geometry' -Action {
 Register-ToolingCheck -Name 'powershell:parse' -Action {
     $r = Invoke-ToolingPowerShellParseCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'powershell:parse' -Passed $r.Passed -Detail $r.Detail
-}
-
-Register-ToolingCheck -Name 'popup-harness:compile' -Action {
-    # 弹层验证夹具的 C# 在子 pwsh 里用夹具同一组引用只编译、不开窗口，让 C# 错误在任何窗口阶段之前暴露。
-    $harnessCompile = @(& pwsh -NoLogo -NoProfile -NonInteractive -Command {
-            param([string] $SourcePath)
-            Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
-            $references = @(
-                Get-ChildItem -LiteralPath (Join-Path $PSHOME 'ref') -Filter '*.dll' |
-                    Where-Object Name -ne 'WindowsBase.dll' |
-                    Select-Object -ExpandProperty FullName
-                [System.Windows.Window].Assembly.Location
-                [System.Windows.UIElement].Assembly.Location
-                [System.Windows.Threading.Dispatcher].Assembly.Location
-                [System.Windows.Markup.IQueryAmbient].Assembly.Location
-            )
-            $compileErrors = @()
-            try {
-                Add-Type -ReferencedAssemblies $references -TypeDefinition ([System.IO.File]::ReadAllText($SourcePath)) -ErrorAction SilentlyContinue -ErrorVariable compileErrors
-            }
-            catch { $compileErrors += $_ }
-            if ($compileErrors.Count -gt 0) { $compileErrors | ForEach-Object { "$_" } } else { 'compiled' }
-        } -args (Join-Path $PSScriptRoot 'PopupValidationContract.cs') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'popup-harness:compile' -Passed ($LASTEXITCODE -eq 0 -and $harnessCompile.Count -eq 1 -and $harnessCompile[0] -eq 'compiled') -Detail ($harnessCompile -join ' | ')
 }
 
 Register-ToolingCheck -Name 'process-capture:explicit-encoding' -Action {
@@ -477,6 +452,11 @@ Register-ToolingCheck -Name 'powershell:ci-portable-temp-and-no-hardlink' -Actio
 Register-ToolingCheck -Name 'powershell:native-helpers-single-source' -Action {
     $r = Invoke-ToolingNativeHelpersSingleSourceCheck -RepositoryRoot $repoRoot -ScriptFiles (Get-CachedRepoScriptFiles)
     Add-ToolingCheck -Name 'powershell:native-helpers-single-source' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'powershell:no-wpf-add-type-in-tools' -Action {
+    $r = Invoke-ToolingNoWpfAddTypeInToolsCheck -RepositoryRoot $repoRoot -ScriptFiles (Get-CachedRepoScriptFiles)
+    Add-ToolingCheck -Name 'powershell:no-wpf-add-type-in-tools' -Passed $r.Passed -Detail $r.Detail
 }
 
 Register-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Action {

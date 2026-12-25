@@ -1364,6 +1364,213 @@ function Invoke-ToolingNoHardcodedWindowFactsCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 禁止 tools/ 目录新增依赖 WPF/WinForms 界面框架的运行期 Add-Type 动态编译或程序集加载（#421）：
+# 弹层动效与托盘菜单夹具已并入 MinminCountdown.WindowVerification 编译期子命令。
+# 仅保留极窄棘轮白名单 tools/Test-CountdownWindowPreflight.ps1 的 -AssemblyName 加载（该文件同样禁止 WPF C# Add-Type 编译）。
+function Get-WpfAddTypeIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [Parameter(Mandatory)] [string] $RelativePath,
+        [AllowEmptyCollection()] [string[]] $AssemblyNameOnlyAllowlist = @('tools/Test-CountdownWindowPreflight.ps1')
+    )
+
+    $normalized = $RelativePath.Replace('\', '/')
+    if (-not $normalized.StartsWith('tools/', [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @()
+    }
+
+    $allowAssemblyLoadOnly = @($AssemblyNameOnlyAllowlist | Where-Object { $_ -ieq $normalized }).Count -gt 0
+    $uiAssemblyPattern = '(?i)\b(?:Presentation' + 'Framework|Presentation' + 'Core|Windows' + 'Base|System\.Xaml|System\.Windows\.' + 'Forms)\b'
+    $uiCodePattern = '(?i)(?:\busing\s+System\.Windows(?:\.[A-Za-z0-9_]+)*\s*;|\bSystem\.Windows\.(?:Window|UIElement|FrameworkElement|Controls|Media|Input|Threading|Markup|Interop|Forms|Shapes|Data|Application|DependencyObject|DependencyProperty)\b|\[(?:System\.)?Windows\.[A-Za-z0-9_.]+\]|' + $uiAssemblyPattern + ')'
+
+    # 收集同文件内变量赋值文本，用于解析 Add-Type -TypeDefinition $src / -ReferencedAssemblies $refs 的间接引用。
+    $varAssignments = @{}
+    foreach ($assign in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $n.Left -is [System.Management.Automation.Language.VariableExpressionAst]
+            }, $true)) {
+        $varName = $assign.Left.VariablePath.UserPath.ToLowerInvariant()
+        if (-not $varAssignments.ContainsKey($varName)) {
+            $varAssignments[$varName] = [System.Collections.Generic.List[string]]::new()
+        }
+        $varAssignments[$varName].Add($assign.Right.Extent.Text)
+    }
+
+    $resolveArgText = {
+        param([System.Management.Automation.Language.Ast] $ArgAst)
+        if ($null -eq $ArgAst) { return '' }
+        $parts = [System.Collections.Generic.List[string]]::new()
+        $parts.Add($ArgAst.Extent.Text)
+        foreach ($v in $ArgAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+            $vn = $v.VariablePath.UserPath.ToLowerInvariant()
+            if ($varAssignments.ContainsKey($vn)) {
+                foreach ($rhsText in $varAssignments[$vn]) {
+                    $parts.Add($rhsText)
+                }
+            }
+        }
+        return ($parts -join "`n")
+    }
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($cmd in $Ast.FindAll({
+                param($n)
+                $n -is [System.Management.Automation.Language.CommandAst] -and
+                $n.GetCommandName() -ieq 'Add-Type'
+            }, $true)) {
+        $elements = $cmd.CommandElements
+        $assemblyNameArgs = [System.Collections.Generic.List[System.Management.Automation.Language.Ast]]::new()
+        $compileArgs = [System.Collections.Generic.List[System.Management.Automation.Language.Ast]]::new()
+        $hasCompileParam = $false
+        $hasAssemblyNameParam = $false
+
+        for ($i = 1; $i -lt $elements.Count; $i++) {
+            $el = $elements[$i]
+            if ($el -is [System.Management.Automation.Language.CommandParameterAst]) {
+                $pName = $el.ParameterName
+                $arg = if ($null -ne $el.Argument) {
+                    $el.Argument
+                } elseif ($i + 1 -lt $elements.Count -and $elements[$i + 1] -isnot [System.Management.Automation.Language.CommandParameterAst]) {
+                    $i++
+                    $elements[$i]
+                } else {
+                    $null
+                }
+                if ($pName -imatch '^AssemblyName$|^Assembly$') {
+                    $hasAssemblyNameParam = $true
+                    if ($null -ne $arg) { $assemblyNameArgs.Add($arg) }
+                }
+                elseif ($pName -imatch '^(?:TypeDefinition|MemberDefinition|Path|LiteralPath|ReferencedAssemblies)$') {
+                    $hasCompileParam = $true
+                    if ($null -ne $arg) { $compileArgs.Add($arg) }
+                }
+            }
+            else {
+                # 位置参数或 splat 变量
+                $compileArgs.Add($el)
+            }
+        }
+
+        if ($hasAssemblyNameParam) {
+            $asmText = @($assemblyNameArgs | ForEach-Object { & $resolveArgText $_ }) -join "`n"
+            if ($asmText -match $uiAssemblyPattern -and -not $allowAssemblyLoadOnly) {
+                $issues.Add("第 $($cmd.Extent.StartLineNumber) 行禁止在 tools/ 中通过 Add-Type -AssemblyName 加载 WPF/WinForms 程序集（窗口与弹层/托盘夹具必须作为 MinminCountdown.WindowVerification 编译期子命令实现）")
+            }
+        }
+
+        if ($hasCompileParam -or (-not $hasAssemblyNameParam -and $compileArgs.Count -gt 0)) {
+            $combinedCompileText = @($compileArgs | ForEach-Object { & $resolveArgText $_ }) -join "`n"
+            if ($combinedCompileText -match $uiCodePattern) {
+                $issues.Add("第 $($cmd.Extent.StartLineNumber) 行禁止在 tools/ 中通过 Add-Type 动态编译依赖 WPF/WinForms 的 C# 代码（应并入 src/MinminCountdown.WindowVerification 编译期受管源码）")
+            }
+        }
+    }
+
+    @($issues)
+}
+
+function Invoke-ToolingNoWpfAddTypeInToolsCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.IO.FileInfo[]] $ScriptFiles
+    )
+
+    $toolsDir = Join-Path $RepositoryRoot 'tools'
+    if ($null -eq $ScriptFiles) {
+        $ScriptFiles = @(
+            Get-ChildItem -LiteralPath $toolsDir -File |
+                Where-Object { $_.Extension -in @('.ps1', '.psm1') } |
+                Sort-Object FullName -Unique
+        )
+    }
+    else {
+        $ScriptFiles = @(
+            $ScriptFiles | Where-Object {
+                $rel = [System.IO.Path]::GetRelativePath($RepositoryRoot, $_.FullName).Replace('\', '/')
+                $rel.StartsWith('tools/', [System.StringComparison]::OrdinalIgnoreCase)
+            }
+        )
+    }
+
+    $pf = 'Presentation' + 'Framework'
+    $pc = 'Presentation' + 'Core'
+    $wb = 'Windows' + 'Base'
+    $sx = 'System.' + 'Xaml'
+    $wf = 'System.Windows.' + 'Forms'
+    $winNs = 'System.Windows.' + 'Controls'
+    $winType = 'System.Windows.' + 'Window'
+    $addTypeCmd = 'Add-' + 'Type'
+
+    $cases = @(
+        @{ Name = 'assembly-presentation-framework-rejected'; Path = 'tools/Test-SyntheticPopup.ps1'; Issues = 1; Source = "$addTypeCmd -AssemblyName $pf" },
+        @{ Name = 'assembly-presentation-core-windowsbase-rejected'; Path = 'tools/Test-SyntheticTray.ps1'; Issues = 1; Source = "$addTypeCmd -AssemblyName $pc, $wb, $sx" },
+        @{ Name = 'assembly-winforms-rejected'; Path = 'tools/Test-SyntheticDialog.ps1'; Issues = 1; Source = "$addTypeCmd -AssemblyName $wf" },
+        @{ Name = 'assembly-window-preflight-ratchet-allowed'; Path = 'tools/Test-CountdownWindowPreflight.ps1'; Issues = 0; Source = "$addTypeCmd -AssemblyName $pf, $pc, $wb, $sx" },
+        @{ Name = 'typedef-wpf-using-rejected'; Path = 'tools/Test-SyntheticHarness.ps1'; Issues = 1; Source = "$addTypeCmd -TypeDefinition 'using $winNs; public class SyntheticWpf {}'" },
+        @{ Name = 'typedef-wpf-even-in-window-preflight-rejected'; Path = 'tools/Test-CountdownWindowPreflight.ps1'; Issues = 1; Source = "$addTypeCmd -TypeDefinition 'using $winNs; public class DisallowedInPreflight {}'" },
+        @{ Name = 'typedef-referenced-assemblies-wpf-var-rejected'; Path = 'tools/Test-SyntheticRefs.ps1'; Issues = 1; Source = "`$refs = @([$winType].Assembly.Location); $addTypeCmd -ReferencedAssemblies `$refs -TypeDefinition 'public class X {}'" },
+        @{ Name = 'typedef-winforms-rejected'; Path = 'tools/Test-SyntheticWinForms.ps1'; Issues = 1; Source = "$addTypeCmd -TypeDefinition 'using $wf; public class Y {}'" },
+        @{ Name = 'typedef-native-pinvoke-allowed'; Path = 'tools/Countdown.VisualBaselineDpi.psm1'; Issues = 0; Source = "$addTypeCmd -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class Native {}'" },
+        @{ Name = 'assembly-system-drawing-allowed'; Path = 'tools/Compare-CountdownVisualBaseline.ps1'; Issues = 0; Source = "$addTypeCmd -AssemblyName System.Drawing" },
+        @{ Name = 'comment-only-ignored'; Path = 'tools/Test-Clean.ps1'; Issues = 0; Source = "# $addTypeCmd -AssemblyName $pf" }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $cases) {
+        $tokens = $null
+        $errors = $null
+        $caseAst = [System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors)
+        $caseIssues = @(Get-WpfAddTypeIssues -Ast $caseAst -RelativePath $case.Path)
+        if ($caseIssues.Count -ne $case.Issues) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+    }
+
+    $allowlist = @('tools/Test-CountdownWindowPreflight.ps1')
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($scriptFile in $ScriptFiles) {
+        $relativePath = [System.IO.Path]::GetRelativePath($RepositoryRoot, $scriptFile.FullName).Replace('\', '/')
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName, [ref] $tokens, [ref] $errors)
+        foreach ($issue in @(Get-WpfAddTypeIssues -Ast $ast -RelativePath $relativePath -AssemblyNameOnlyAllowlist $allowlist)) {
+            $failures.Add("${relativePath}：$issue")
+        }
+    }
+
+    # 棘轮自检：若白名单脚本已不再需要 WPF -AssemblyName，提示立即收紧白名单。
+    foreach ($allowedPath in $allowlist) {
+        $fullAllowed = Join-Path $RepositoryRoot $allowedPath
+        if (-not (Test-Path -LiteralPath $fullAllowed -PathType Leaf)) {
+            $failures.Add("WPF Add-Type 白名单项 $allowedPath 已不存在，请从白名单移除")
+            continue
+        }
+        $t = $null; $e = $null
+        $allowedAst = [System.Management.Automation.Language.Parser]::ParseFile($fullAllowed, [ref] $t, [ref] $e)
+        $withoutAllow = @(Get-WpfAddTypeIssues -Ast $allowedAst -RelativePath $allowedPath -AssemblyNameOnlyAllowlist @())
+        if ($withoutAllow.Count -eq 0) {
+            $failures.Add("WPF Add-Type 白名单项 $allowedPath 已不再使用 WPF Add-Type -AssemblyName，请从白名单移除以收紧棘轮")
+        }
+    }
+
+    # 同时禁止在 tools/ 下残留独立未编译 .cs 夹具源码（如旧 tools/PopupValidationContract.cs）。
+    $strayCsFiles = @(Get-ChildItem -LiteralPath $toolsDir -Filter '*.cs' -File -Recurse | Sort-Object FullName)
+    foreach ($csFile in $strayCsFiles) {
+        $relCs = [System.IO.Path]::GetRelativePath($RepositoryRoot, $csFile.FullName).Replace('\', '/')
+        $failures.Add("${relCs}：禁止在 tools/ 保留独立运行期编译 .cs 源码（请迁入 src/MinminCountdown.WindowVerification 编译期受管）")
+    }
+
+    $problems = @($selfTestFailures) + @($failures)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 tools/ 下 $($ScriptFiles.Count) 个脚本无 WPF/WinForms 运行期 Add-Type 动态编译且零独立 .cs 夹具源码（-AssemblyName 棘轮白名单 $($allowlist.Count) 项）；自检 $($cases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-JoinPathScriptLeaves,
     Get-CiWorkflowScripts,
@@ -1398,4 +1605,6 @@ Export-ModuleMember -Function `
     Get-NativeHelperDuplicationIssues,
     Invoke-ToolingNativeHelpersSingleSourceCheck,
     Get-HardcodedWindowFactsIssues,
-    Invoke-ToolingNoHardcodedWindowFactsCheck
+    Invoke-ToolingNoHardcodedWindowFactsCheck,
+    Get-WpfAddTypeIssues,
+    Invoke-ToolingNoWpfAddTypeInToolsCheck

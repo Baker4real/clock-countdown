@@ -1,7 +1,5 @@
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using System.Windows;
 using MinminCountdown;
 
 namespace MinminCountdown.WindowVerification;
@@ -28,6 +26,8 @@ internal static class Program
             ValidationHostMode.ListFacts => RunListFacts(),
             ValidationHostMode.ValidateOnly => ValidationEntryPoint.Run(options),
             ValidationHostMode.SourceSmoke => ValidationEntryPoint.RunSourceSmoke(options),
+            ValidationHostMode.PopupContract => PopupValidationContractHarness.RunCli(),
+            ValidationHostMode.TrayMenu => TrayMenuValidationHarness.RunCli(options.EvidenceDirectory!),
             ValidationHostMode.StandaloneBatchA => ValidationReport.RunStandaloneBatchACli(
                 options.BatchAssetRoot!,
                 options.BatchGateFile),
@@ -95,15 +95,7 @@ internal static class Program
 
         try
         {
-            var app = new App();
-            app.InitializeComponent();
-            var productionStartup = typeof(App).GetMethod(
-                "OnStartup",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                ?.CreateDelegate<StartupEventHandler>(app)
-                ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
-            // App.xaml 的事件接线只服务生产宿主；独立 runner 加载资源后解除它，避免误进生产启动。
-            app.Startup -= productionStartup;
+            var app = ApplicationValidation.InitializeValidationApp();
             using var theme = new ApplicationTheme(app.Resources);
             theme.Apply();
 

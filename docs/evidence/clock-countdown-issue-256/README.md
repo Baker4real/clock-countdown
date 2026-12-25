@@ -82,7 +82,7 @@ Git 将捕获 manifest 的 CRLF 规范化为 LF；[生成事实](v77-evidence.js
 
 唯一失败是未被本票产品修改触及的 `segment-indicator` 反转连续性断言。实测 Loaded 提交值与反转前快照相等；首帧墙钟只前进 0.4964ms，WPF 渲染时钟却前进 8.4033ms。x 实际移动 4.52115840325521 DIP，等于该渲染时钟下的 160ms quartic 位移 4.521158403254285；旧 `Continues` 用墙钟上限只允许 0.87922297。父级健康运行的首帧渲染时钟未推进、位置未变，所以旧断言碰巧通过。比较原始样本排除了重启、目标跳变、生产 token/偏好污染；`Stall=null`，没有将它冒称卡顿而自动重跑。
 
-修复提交 `efcda77fbbc3919b14b0b01cf23aa2c7796e2742` 只修改 [PopupValidationContract](../../../tools/PopupValidationContract.cs)：indicator 在等待 Loaded 提交后，把前值、提交值和首个真实帧送入已有 `ContinuesFromSnapshot`。旧 `Continues`、0.02 容差、160ms 时限、卡顿规则、全部 restart/jump/nonfinite/whole-transition 负例，以及后续 10–90% 真实帧要求均保留；不改生产 SegmentIndicator、产品 DLL 或基线。
+修复提交 `efcda77fbbc3919b14b0b01cf23aa2c7796e2742` 只修改 [PopupValidationContract](https://github.com/Baker4real/clock-countdown/blob/efcda77fbbc3919b14b0b01cf23aa2c7796e2742/tools/PopupValidationContract.cs)：indicator 在等待 Loaded 提交后，把前值、提交值和首个真实帧送入已有 `ContinuesFromSnapshot`。旧 `Continues`、0.02 容差、160ms 时限、卡顿规则、全部 restart/jump/nonfinite/whole-transition 负例，以及后续 10–90% 真实帧要求均保留；不改生产 SegmentIndicator、产品 DLL 或基线。
 
 加入该实际二维样本的受控重放：`20261111T011132664-668caf60` 初次实验虽控制值 false，但新增控制最初未接入总 Passed，退出 0，不计为 RED；补齐连接后的 `20261111T011407301-a0f78e06` 退出 1/25s，唯一失败是 indicator 控制，所有真实场景、旧负例和卡顿控制均通过。切换到正确断言后，`20261111T011756261-74700e87` 对干净 `efcda77f` 候选补验 Ui、ValidationHarness、Tooling，分别退出 0（376/27/64s）；重放、原负例和真实反转中间帧全部通过，卡顿重试用量为 0。
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -276,7 +277,7 @@ internal static class ApplicationValidation
     private const string RenderEvenWhenNoDisplayDevicesSwitch =
         "Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable";
 
-    internal static void PrepareRuntime()
+    internal static void PrepareRuntime(bool allowUnisolatedOverride = true)
     {
         // Isolated Win32 desktops do not provide a composited DWM surface for
         // WPF's default hardware renderer. Validation captures must still
@@ -285,12 +286,38 @@ internal static class ApplicationValidation
         // Set before the first MediaContext is created; unattended sessions can
         // otherwise skip all rendering when Windows reports no display device.
         AppContext.SetSwitch(RenderEvenWhenNoDisplayDevicesSwitch, true);
-        EnsureIsolatedValidationDesktop();
+        EnsureIsolatedValidationDesktop(allowUnisolatedOverride);
     }
 
-    internal static void EnsureIsolatedValidationDesktop()
+    internal static App InitializeValidationApp()
     {
-        if (string.Equals(
+        var app = new App();
+        var productionStartup = typeof(App).GetMethod(
+            "OnStartup",
+            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+            binder: null,
+            types: [typeof(object), typeof(StartupEventArgs)],
+            modifiers: null)
+            ?.CreateDelegate<StartupEventHandler>(app)
+            ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
+        try
+        {
+            app.InitializeComponent();
+        }
+        finally
+        {
+            // App.xaml 的 Startup 事件接线只服务生产宿主；独立验证宿主加载资源后立即解除它，避免误进生产启动。
+            app.Startup -= productionStartup;
+        }
+
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        return app;
+    }
+
+    internal static void EnsureIsolatedValidationDesktop(bool allowUnisolatedOverride = true)
+    {
+        if (allowUnisolatedOverride &&
+            string.Equals(
                 Environment.GetEnvironmentVariable("MINMIN_SUITE_ALLOW_UNISOLATED"),
                 "1",
                 StringComparison.Ordinal))

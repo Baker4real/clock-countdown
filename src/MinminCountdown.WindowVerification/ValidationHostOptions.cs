@@ -6,6 +6,8 @@ internal enum ValidationHostMode
     ListFacts,
     ValidateOnly,
     SourceSmoke,
+    PopupContract,
+    TrayMenu,
     StandaloneBatchA,
     StandaloneBatchB,
     StandaloneBatchC
@@ -13,14 +15,16 @@ internal enum ValidationHostMode
 
 /// <summary>
 /// 独立窗口验证程序（MinminCountdown.WindowVerification）的统一命令行选项解析模块。
-/// 所有验证模式（默认 84 事实 / 分片 / 单事实 / --list-facts / --validate-only / --source-smoke / 子批模式及后续子命令）
-/// 共用同一入口与互斥校验。
+/// 所有验证模式（默认 84 事实 / 分片 / 单事实 / --list-facts / --validate-only / --source-smoke /
+/// --popup-contract / --tray-menu / 子批模式）共用同一入口与互斥校验。
 /// </summary>
 internal sealed record ValidationHostOptions(
     ValidationHostMode Mode,
     bool ValidateOnly,
     bool SourceSmoke,
     bool ListFacts,
+    bool PopupContract,
+    bool TrayMenu,
     bool ExerciseNoteAdd,
     bool ExercisePersistenceFailures,
     bool ExerciseTagInteractions,
@@ -29,6 +33,7 @@ internal sealed record ValidationHostOptions(
     bool ExerciseDispatcherFatalDiagnostic,
     string? SettingsFile,
     string? DiagnosticLogPath,
+    string? EvidenceDirectory,
     bool NightMigrationOnly,
     string? FactFilter,
     int ShardIndex,
@@ -95,6 +100,8 @@ internal sealed record ValidationHostOptions(
         var validateOnly = false;
         var sourceSmoke = false;
         var listFacts = false;
+        var popupContract = false;
+        var trayMenu = false;
         var exerciseNoteAdd = false;
         var exercisePersistenceFailures = false;
         var exerciseTagInteractions = false;
@@ -103,6 +110,7 @@ internal sealed record ValidationHostOptions(
         var exerciseDispatcherFatalDiagnostic = false;
         string? settingsFile = null;
         string? diagnosticLogPath = null;
+        string? evidenceDirectory = null;
         var nightMigrationOnly = false;
         string? factFilter = null;
         var hasShard = false;
@@ -124,6 +132,15 @@ internal sealed record ValidationHostOptions(
                     break;
                 case "sourcesmoke":
                     sourceSmoke = true;
+                    break;
+                case "popupcontract":
+                    popupContract = true;
+                    break;
+                case "traymenu":
+                    trayMenu = true;
+                    break;
+                case "evidencedirectory":
+                    evidenceDirectory = ReadPathValue(arguments, ref index, arguments[index]);
                     break;
                 case "fact":
                     factFilter = ReadTextValue(arguments, ref index, arguments[index], "--fact 需要指定独立验证事实名称。").Trim();
@@ -171,15 +188,36 @@ internal sealed record ValidationHostOptions(
         var hasExercise = exerciseNoteAdd || exercisePersistenceFailures || exerciseTagInteractions ||
                           exerciseFatalDiagnostic || exerciseRestoreWriteFailure || exerciseDispatcherFatalDiagnostic;
         var hasFactSelection = factFilter is not null || hasShard;
-        var explicitModes = (validateOnly ? 1 : 0) + (sourceSmoke ? 1 : 0) + (listFacts ? 1 : 0);
+        var explicitModes = (validateOnly ? 1 : 0) + (sourceSmoke ? 1 : 0) + (listFacts ? 1 : 0) +
+                            (popupContract ? 1 : 0) + (trayMenu ? 1 : 0);
         if (explicitModes > 1)
         {
-            throw new ArgumentException("--validate-only、--source-smoke 与 --list-facts 互斥，不能同时指定。");
+            throw new ArgumentException("--validate-only、--source-smoke、--list-facts、--popup-contract 与 --tray-menu 互斥，不能同时指定。");
         }
 
-        if (listFacts && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null))
+        if (listFacts && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
         {
             throw new ArgumentException("--list-facts 不能与其他运行参数组合。");
+        }
+
+        if (popupContract && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
+        {
+            throw new ArgumentException("--popup-contract 不能与其他运行参数组合。");
+        }
+
+        if (trayMenu && (hasExercise || nightMigrationOnly || hasFactSelection || settingsFile is not null || diagnosticLogPath is not null))
+        {
+            throw new ArgumentException("--tray-menu 仅支持与 --evidence-directory 一起使用。");
+        }
+
+        if (trayMenu && string.IsNullOrWhiteSpace(evidenceDirectory))
+        {
+            throw new ArgumentException("--tray-menu 必须显式指定 --evidence-directory。");
+        }
+
+        if (!trayMenu && evidenceDirectory is not null)
+        {
+            throw new ArgumentException("--evidence-directory 仅支持与 --tray-menu 一起使用。");
         }
 
         if (factFilter is not null && hasShard)
@@ -187,7 +225,7 @@ internal sealed record ValidationHostOptions(
             throw new ArgumentException("--fact 与 --fact-shard 不能同时指定。");
         }
 
-        if (hasFactSelection && (validateOnly || sourceSmoke || hasExercise || nightMigrationOnly || settingsFile is not null || diagnosticLogPath is not null))
+        if (hasFactSelection && (validateOnly || sourceSmoke || popupContract || trayMenu || hasExercise || nightMigrationOnly || settingsFile is not null || diagnosticLogPath is not null || evidenceDirectory is not null))
         {
             throw new ArgumentException("--fact / --fact-shard 仅用于默认独立验证事实模式。");
         }
@@ -221,15 +259,21 @@ internal sealed record ValidationHostOptions(
             ? ValidationHostMode.ListFacts
             : sourceSmoke
                 ? ValidationHostMode.SourceSmoke
-                : validateOnly
-                    ? ValidationHostMode.ValidateOnly
-                    : ValidationHostMode.StandaloneFacts;
+                : popupContract
+                    ? ValidationHostMode.PopupContract
+                    : trayMenu
+                        ? ValidationHostMode.TrayMenu
+                        : validateOnly
+                            ? ValidationHostMode.ValidateOnly
+                            : ValidationHostMode.StandaloneFacts;
 
         return new ValidationHostOptions(
             mode,
             validateOnly,
             sourceSmoke,
             listFacts,
+            popupContract,
+            trayMenu,
             exerciseNoteAdd,
             exercisePersistenceFailures,
             exerciseTagInteractions,
@@ -238,6 +282,7 @@ internal sealed record ValidationHostOptions(
             exerciseDispatcherFatalDiagnostic,
             settingsFile,
             diagnosticLogPath,
+            evidenceDirectory,
             nightMigrationOnly,
             factFilter,
             shardIndex,
@@ -259,6 +304,8 @@ internal sealed record ValidationHostOptions(
             ValidateOnly: false,
             SourceSmoke: false,
             ListFacts: false,
+            PopupContract: false,
+            TrayMenu: false,
             ExerciseNoteAdd: false,
             ExercisePersistenceFailures: false,
             ExerciseTagInteractions: false,
@@ -267,6 +314,7 @@ internal sealed record ValidationHostOptions(
             ExerciseDispatcherFatalDiagnostic: false,
             SettingsFile: null,
             DiagnosticLogPath: null,
+            EvidenceDirectory: null,
             NightMigrationOnly: false,
             FactFilter: null,
             ShardIndex: 0,

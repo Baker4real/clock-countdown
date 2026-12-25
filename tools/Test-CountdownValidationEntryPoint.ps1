@@ -171,18 +171,52 @@ try {
         @($noteEntries | Where-Object event -eq 'ValidationResourcesReleased').Count -eq 1
     Add-Check 'field-error-clear-collapses-rows-and-restores-layout' $notePassed (
         "exit=$($noteResult.ExitCode); fact=$noteFact; stderr=$($noteResult.Stderr.Trim())")
+
+    $cliEvidenceDir = Join-Path $testRoot 'cli-tray-evidence'
+    $cliMutexResult = Invoke-RunnerProcess -Arguments @('--popup-contract', '--tray-menu', '--evidence-directory', $cliEvidenceDir)
+    $cliMutexPassed =
+        $cliMutexResult.ExitCode -ne 0 -and
+        $cliMutexResult.Stderr.Contains('互斥', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliMutexResult.Stdout)
+    Add-Check 'cli-rejects-mutually-exclusive-popup-and-tray' $cliMutexPassed (
+        "exit=$($cliMutexResult.ExitCode); stderr=$($cliMutexResult.Stderr.Trim())")
+
+    $cliMissingEvidenceResult = Invoke-RunnerProcess -Arguments @('--tray-menu')
+    $cliMissingEvidencePassed =
+        $cliMissingEvidenceResult.ExitCode -ne 0 -and
+        $cliMissingEvidenceResult.Stderr.Contains('--evidence-directory', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliMissingEvidenceResult.Stdout)
+    Add-Check 'cli-rejects-tray-menu-without-evidence-directory' $cliMissingEvidencePassed (
+        "exit=$($cliMissingEvidenceResult.ExitCode); stderr=$($cliMissingEvidenceResult.Stderr.Trim())")
+
+    $cliPopupExtraResult = Invoke-RunnerProcess -Arguments @('--popup-contract', '--settings-file', $noteSettings)
+    $cliPopupExtraPassed =
+        $cliPopupExtraResult.ExitCode -ne 0 -and
+        $cliPopupExtraResult.Stderr.Contains('--popup-contract', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliPopupExtraResult.Stdout)
+    Add-Check 'cli-rejects-popup-contract-with-extra-option' $cliPopupExtraPassed (
+        "exit=$($cliPopupExtraResult.ExitCode); stderr=$($cliPopupExtraResult.Stderr.Trim())")
+
+    $cliOrphanEvidenceResult = Invoke-RunnerProcess -Arguments @('--evidence-directory', $cliEvidenceDir)
+    $cliOrphanEvidencePassed =
+        $cliOrphanEvidenceResult.ExitCode -ne 0 -and
+        $cliOrphanEvidenceResult.Stderr.Contains('--tray-menu', [StringComparison]::Ordinal) -and
+        [string]::IsNullOrWhiteSpace($cliOrphanEvidenceResult.Stdout)
+    Add-Check 'cli-rejects-evidence-directory-without-tray-menu' $cliOrphanEvidencePassed (
+        "exit=$($cliOrphanEvidenceResult.ExitCode); stderr=$($cliOrphanEvidenceResult.Stderr.Trim())")
 }
 catch {
     Add-Check 'validation-entrypoint-probe-executed' $false $_.Exception.Message
 }
 
+$expectedCheckCount = 8
 $failed = @($checks | Where-Object { -not $_.Passed }).Count
-$valid = $failed -eq 0 -and $checks.Count -eq 4
+$valid = $failed -eq 0 -and $checks.Count -eq $expectedCheckCount
 [pscustomobject]@{
     Valid = $valid
     Passed = @($checks | Where-Object Passed).Count
     Total = $checks.Count
-    Failed = $failed + $(if ($checks.Count -ne 4) { 1 } else { 0 })
+    Failed = $failed + $(if ($checks.Count -ne $expectedCheckCount) { 1 } else { 0 })
     TestRoot = $testRoot
     Checks = $checks.ToArray()
 } | ConvertTo-Json -Depth 6

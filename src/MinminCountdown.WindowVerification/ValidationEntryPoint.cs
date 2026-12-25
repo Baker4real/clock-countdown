@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
@@ -22,16 +21,7 @@ internal static class ValidationEntryPoint
         try
         {
             ApplicationValidation.PrepareRuntime();
-            var app = new App();
-            app.InitializeComponent();
-            var productionStartup = typeof(App).GetMethod(
-                "OnStartup",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                ?.CreateDelegate<StartupEventHandler>(app)
-                ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
-            // The validation host loads the real application resources but never enters
-            // the product Startup path or its interactive single-instance activation.
-            app.Startup -= productionStartup;
+            var app = ApplicationValidation.InitializeValidationApp();
             ApplicationTheme.WriteDayPalette(app.Resources);
 
             var applicationRoot = ApplicationPaths.ResolveApplicationRoot();
@@ -129,14 +119,7 @@ internal static class ValidationEntryPoint
         try
         {
             ApplicationValidation.PrepareRuntime();
-            var app = new App();
-            app.InitializeComponent();
-            var productionStartup = typeof(App).GetMethod(
-                "OnStartup",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                ?.CreateDelegate<StartupEventHandler>(app)
-                ?? throw new MissingMethodException(typeof(App).FullName, "OnStartup");
-            app.Startup -= productionStartup;
+            var app = ApplicationValidation.InitializeValidationApp();
             ApplicationTheme.WriteDayPalette(app.Resources);
 
             var applicationRoot = ApplicationPaths.ResolveApplicationRoot();

@@ -1129,7 +1129,7 @@ internal static class WindowValidationInput
         }
     }
 
-    private static bool RaisePickerPointer(UIElement target, RoutedEvent routedEvent)
+    internal static bool RaisePickerPointer(UIElement target, RoutedEvent routedEvent)
     {
         // Native ButtonBase needs both routed phases and pressed-device state.
         // PickerPointerState keeps the press down across dispatcher turns and
@@ -1254,7 +1254,7 @@ internal static class WindowValidationInput
         }
     }
 
-    private sealed class PickerPointerState : IDisposable
+    internal sealed class PickerPointerState : IDisposable
     {
         private readonly byte[] _original = new byte[256];
 
@@ -1280,7 +1280,7 @@ internal static class WindowValidationInput
         }
     }
 
-    private static class PickerNativeInput
+    internal static class PickerNativeInput
     {
         [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
         [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]

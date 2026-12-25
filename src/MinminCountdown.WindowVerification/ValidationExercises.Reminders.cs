@@ -6,7 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -442,7 +442,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 3, 9),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(firstDueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立稍后提醒探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -598,7 +598,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 6, 9),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(firstDueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立稍后抑制基础周期探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -764,7 +764,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 6, 11),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立送达失败抑制探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -927,7 +927,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 11),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立提醒中心稍后点击探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -1035,7 +1035,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 8, 20),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc)));
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) }));
                 Must(saved.Succeeded, $"无法建立相对时间发生项：{saved.Error}");
             }
 
@@ -1245,7 +1245,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 8, 20),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc))).Succeeded;
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) })).Succeeded;
             }
 
             if (!saved || workspace.Snapshot.Settings.Notes.Count != 3)
@@ -1318,21 +1318,21 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 8, 20),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(failDueUtc))).Succeeded &&
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), failDueUtc) })).Succeeded &&
                 workspace.Apply(new SaveNoteChange(
                     null,
                     "批量失败探针戊",
                     new DateTime(2036, 8, 20),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(failDueUtc))).Succeeded &&
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), failDueUtc) })).Succeeded &&
                 workspace.Apply(new SaveNoteChange(
                     null,
                     "批量失败后删除探针己",
                     new DateTime(2036, 8, 20),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(failDueUtc))).Succeeded;
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), failDueUtc) })).Succeeded;
             clock.UtcNow = failDueUtc;
             coordinator.Tick(failDueUtc);
             var failureCenter = coordinator.ActiveSurface as ReminderCenterWindow;
@@ -1380,7 +1380,7 @@ internal static partial class ValidationExercises
             var deletedNote = workspace.Snapshot.Settings.Notes.Single(note => note.Text == "批量失败后删除探针己");
             Must(workspace.Apply(new DeleteNoteChange(deletedNote.Id)).Succeeded, "批量失败后通过来源删除条目失败。");
             Must(workspace.Apply(new SaveNoteChange(null, "批量失败期间新到达", new DateTime(2036, 8, 20), false,
-                Array.Empty<string>(), ReminderSchedule.CreateOnce(failDueUtc.AddSeconds(4)))).Succeeded,
+                Array.Empty<string>(), new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), failDueUtc.AddSeconds(4)) })).Succeeded,
                 "无法建立原批次之外的新发生项。");
             clock.UtcNow = failDueUtc.AddSeconds(4);
             coordinator.Tick(clock.UtcNow);
@@ -1458,7 +1458,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 11),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立过期自定义稍后重试探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();

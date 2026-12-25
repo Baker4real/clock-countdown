@@ -6,7 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -233,7 +233,7 @@ internal static partial class ValidationReport
             : new Size(visual.ActualWidth, visual.ActualHeight);
         var width = Math.Max(1, (int)Math.Ceiling(size.Width));
         var height = Math.Max(1, (int)Math.Ceiling(size.Height));
-        var scrollStates = Descendants<ScrollViewer>(visual)
+        var scrollStates = VisualDescendants<ScrollViewer>(visual)
             .Select(scroll => (Scroll: scroll, Horizontal: scroll.HorizontalOffset, Vertical: scroll.VerticalOffset))
             .ToArray();
         try

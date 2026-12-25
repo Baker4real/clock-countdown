@@ -102,7 +102,7 @@ internal static partial class FloatingDuskScenario
             var handle = window.FloatingDragHandle;
             var center = handle.TranslatePoint(new Point(handle.ActualWidth / 2, handle.ActualHeight / 2), window.TaskWrap);
             var hit = window.TaskWrap.InputHitTest(center) as UIElement;
-            Require(hit != null && WindowScenarioAccess.IsVisualDescendantOf(hit, handle), "拖动手柄不可达");
+            Require(hit != null && IsVisualDescendantOf(hit, handle), "拖动手柄不可达");
             hit!.RaiseEvent(WindowScenarioAccess.CreateMouseLeftButtonDownGesture());
             Require(window.DragProbe.Capture().NativeWindowDragRequestCount == drag.NativeWindowDragRequestCount + 1, "缺图窗口无法发起拖动");
         }
@@ -121,7 +121,7 @@ internal static partial class FloatingDuskScenario
     private static void Click(FloatingWindow window, Control button, bool pump = true)
     {
         var center = button.TranslatePoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2), window.TaskWrap);
-        Require(window.TaskWrap.InputHitTest(center) is DependencyObject hit && WindowScenarioAccess.IsVisualDescendantOf(hit, button) &&
+        Require(window.TaskWrap.InputHitTest(center) is DependencyObject hit && IsVisualDescendantOf(hit, button) &&
             WindowValidationInput.ClickForFocusValidation(button, pump), $"{button.Name} 未命中或未处理指针按下与释放");
     }
 

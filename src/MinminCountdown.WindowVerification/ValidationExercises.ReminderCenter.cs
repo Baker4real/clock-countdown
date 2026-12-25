@@ -8,7 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -29,7 +29,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 13),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立送达失败动作门探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -127,7 +127,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 14),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立 Enter 焦点条目甲。");
             Must(
                 workspace.Apply(new SaveNoteChange(
@@ -136,7 +136,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 14),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立 Enter 焦点条目乙。");
             var ruleAlpha = workspace.Snapshot.Settings.Notes
                 .Single(note => note.Text == "提醒中心 Enter 焦点条目甲")
@@ -281,7 +281,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 6, 22),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立到达条目。");
             Must(
                 workspace.Apply(new SaveNoteChange(
@@ -290,7 +290,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 6, 22),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc.AddMinutes(15)))).Succeeded,
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc.AddMinutes(15)) })).Succeeded,
                 "无法建立到达二次条目。");
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
@@ -364,7 +364,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 7, 8),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立收起条目甲。");
             Must(
                 workspace.Apply(new SaveNoteChange(
@@ -373,7 +373,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 7, 8),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立收起条目乙。");
             var ruleAlpha = workspace.Snapshot.Settings.Notes
                 .Single(note => note.Text == "提醒中心收起条目甲")
@@ -464,7 +464,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 15),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立完成重试期间稍后互斥探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -558,7 +558,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 16),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立自定义稍后错误码探针。");
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
@@ -642,7 +642,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 17),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立展示失败回滚探针。");
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var closedWindow = new ReminderCenterWindow
@@ -708,7 +708,7 @@ internal static partial class ValidationExercises
                 "2036-06-20",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         try
@@ -800,7 +800,7 @@ internal static partial class ValidationExercises
                 "2036-06-21",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         try
@@ -870,7 +870,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 18),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立回滚原子性探针。");
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var closedWindow = new ReminderCenterWindow
@@ -938,7 +938,7 @@ internal static partial class ValidationExercises
             new DateTime(2038, 7, 10),
             false,
             Array.Empty<string>(),
-            ReminderSchedule.CreateOnce(dueUtc)));
+            new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) }));
         MustApply(workspace, new SaveNoteChange(
             null,
             "来源保持-乙",

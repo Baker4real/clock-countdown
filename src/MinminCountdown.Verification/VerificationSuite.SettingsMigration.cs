@@ -181,13 +181,20 @@ internal static partial class VerificationSuite
                 7 or 8 => ["tag-focus"],
                 _ => []
             }, note.TagIds, $"v{version} 便签标签关联");
-            Equal(version == 7 ? 30 : null, note.ReminderIntervalMinutes, $"v{version} 提醒间隔");
-            Equal(
-                version == 7
-                    ? DateTimeOffset.Parse("2030-07-08T01:00:00.0000000+00:00")
-                    : null,
-                note.ReminderStartUtc,
-                $"v{version} 提醒起点");
+            if (version == 7)
+            {
+                var fixedRule = note.ReminderRules.Single() as FixedIntervalReminderRule;
+                Equal(true, fixedRule is not null, "v7 迁移为固定间隔规则");
+                Equal(30, fixedRule!.Interval.Minutes, "v7 提醒间隔");
+                Equal(
+                    DateTimeOffset.Parse("2030-07-08T01:30:00.0000000+00:00"),
+                    fixedRule.FirstDueUtc,
+                    "v7 提醒首次到期时刻");
+            }
+            else
+            {
+                Equal(0, note.ReminderRules.Count, $"v{version} 提醒规则数");
+            }
         }
 
         if (version < 5)

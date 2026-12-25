@@ -820,7 +820,7 @@ internal static class DisabledStateScenario
 
     private static void CaptureElement(FrameworkElement element, string? directory, string fileName)
     {
-        if (directory is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (directory is null || !ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

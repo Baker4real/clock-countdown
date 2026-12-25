@@ -787,10 +787,6 @@ internal static class MainAndFloatingFilterSyncScenario
         SettleLayout(main);
     }
 
-    private static T Required<T>(FrameworkElement window, string name) where T : class =>
-        window.FindName(name) as T
-        ?? throw new InvalidOperationException($"窗口缺少控件 {name}（{typeof(T).Name}）。");
-
     private static Rect SurfaceRectInRoot(FrameworkElement root, FrameworkElement element)
     {
         element.UpdateLayout();
@@ -815,7 +811,7 @@ internal static class MainAndFloatingFilterSyncScenario
         double dpi,
         Action<bool, string> check)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         var scale = dpi / 96.0;
         var widthDip = root.ActualWidth;
         var heightDip = root.ActualHeight;

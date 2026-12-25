@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -481,7 +481,7 @@ internal static partial class ValidationExercises
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         window.AddEntry(new ReminderCenterItem(
@@ -615,7 +615,7 @@ internal static partial class ValidationExercises
     }
 
     public static bool ProbeReminderCenterEntryVisualIdentity() =>
-        MinminCountdown.WindowVerification.ReminderCenterCreamPolishAndRightAxisScenario.ProbeEntryVisualIdentity();
+        ReminderCenterCreamPolishAndRightAxisScenario.ProbeEntryVisualIdentity();
 
     private static Button? FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
         VisualDescendants<Button>(row).SingleOrDefault(button =>
@@ -638,7 +638,7 @@ internal static partial class ValidationExercises
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         try
@@ -1129,7 +1129,7 @@ internal static partial class ValidationExercises
                 date,
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance));
+                Array.Empty<ReminderRule>()));
         if (!result.Succeeded)
         {
             return false;
@@ -1177,7 +1177,7 @@ internal static partial class ValidationExercises
                 date: null,
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance));
+                Array.Empty<ReminderRule>()));
         return cleared.Succeeded &&
                workspace.Snapshot.Settings.Notes.Single(note =>
                    string.Equals(note.Id, id, StringComparison.Ordinal)).Date is null;
@@ -1795,7 +1795,7 @@ internal static partial class ValidationExercises
             center.AddEntry(new ReminderCenterItem(
                 new ActiveReminderOccurrenceKey("surface-radius-note-rule", dueUtc),
                 new NoteRecord("surface-radius-note", "共享表面圆角探针便签", "2031-04-05", false,
-                    Array.Empty<string>(), NoReminder.Instance),
+                    Array.Empty<string>(), Array.Empty<ReminderRule>()),
                 0,
                 0));
             center.AddEntry(new ReminderCenterItem(

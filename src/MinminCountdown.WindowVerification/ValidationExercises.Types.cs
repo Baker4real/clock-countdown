@@ -1,6 +1,6 @@
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal sealed record PersistenceFailureExerciseResult(
     bool CountdownStatePreserved,

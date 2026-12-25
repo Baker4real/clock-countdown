@@ -141,8 +141,8 @@ internal static class InputFocusAndErrorScenario
                 rulesEditor.Activate();
                 WindowValidationInput.Pump(rulesEditor.Dispatcher);
                 rulesEditor.UpdateLayout();
-                var ruleMode = FindByAutomationId<ComboBox>(rulesEditor, "ReminderRuleMode");
-                var ruleCancel = FindByAutomationId<Button>(rulesEditor, "CancelReminderRulesButton");
+                var ruleMode = FindByAutomationId<ComboBox>(rulesEditor, "ReminderRuleMode", allowMultipleTakeFirst: true);
+                var ruleCancel = FindByAutomationId<Button>(rulesEditor, "CancelReminderRulesButton", allowMultipleTakeFirst: true);
                 Keyboard.Focus(ruleMode);
                 WindowValidationInput.Pump(rulesEditor.Dispatcher);
                 rulesEditor.UpdateLayout();
@@ -327,34 +327,6 @@ internal static class InputFocusAndErrorScenario
         }
     }
 
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject
-    {
-        foreach (var candidate in Walk(root))
-        {
-            if (candidate is T match &&
-                string.Equals(AutomationProperties.GetAutomationId(match), automationId, StringComparison.Ordinal))
-            {
-                return match;
-            }
-        }
-
-        throw new InvalidOperationException($"窗口缺少 AutomationId={automationId} 的 {typeof(T).Name}。");
-
-        static IEnumerable<DependencyObject> Walk(DependencyObject node)
-        {
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var index = 0; index < count; index++)
-            {
-                var child = VisualTreeHelper.GetChild(node, index);
-                yield return child;
-                foreach (var nested in Walk(child))
-                {
-                    yield return nested;
-                }
-            }
-        }
-    }
-
     private static void ClickSave(MainWindow main, Button save)
     {
         save.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -448,7 +420,7 @@ internal static class InputFocusAndErrorScenario
 
     private static Action<MainWindow, string>? CreateEvidenceWriter()
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return null;
         }
@@ -512,9 +484,6 @@ internal static class InputFocusAndErrorScenario
     }
 
     private static Color BrushColor(object resource) => ((SolidColorBrush)resource).Color;
-
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少控件 {name}（{typeof(T).Name}）。");
 
     private static void Require(bool condition, string message)
     {

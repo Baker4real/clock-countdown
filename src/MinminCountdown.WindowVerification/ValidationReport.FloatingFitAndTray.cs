@@ -11,7 +11,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -129,14 +129,14 @@ internal static partial class ValidationReport
     {
         foreach (var row in rows.Children.OfType<Border>())
         {
-            var texts = Descendants<TextBlock>(row).ToArray();
+            var texts = VisualDescendants<TextBlock>(row).ToArray();
             if (!texts.Any(text =>
                     string.Equals(text.Text, countdownName, StringComparison.Ordinal)))
             {
                 continue;
             }
 
-            return Descendants<Grid>(row).FirstOrDefault(grid =>
+            return VisualDescendants<Grid>(row).FirstOrDefault(grid =>
                 string.Equals(grid.Tag as string, FloatingWindow.RemainingBlocksTag, StringComparison.Ordinal));
         }
 
@@ -265,32 +265,32 @@ internal static partial class ValidationReport
             PumpDispatcher();
             window.UpdateLayout();
         }
-        bool HasCompletion() => Descendants<TextBlock>(rows).Any(text => text.Text == "下班啦");
+        bool HasCompletion() => VisualDescendants<TextBlock>(rows).Any(text => text.Text == "下班啦");
         var encouragement = ((Grid)income.Parent).Children.OfType<SilentTextBlock>().Single(t => t.Name == "FloatingEncouragement");
         void ToggleCompletionIncome()
         {
-            var target = Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single();
+            var target = VisualDescendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single();
             var peer = UIElementAutomationPeer.CreatePeerForElement(target);
             Require(peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider, "收尾金额缺少 Invoke。");
             ((IInvokeProvider)peer!.GetPattern(PatternInterface.Invoke)).Invoke();
             PumpDispatcher();
         }
         At(end.AddSeconds(-1));
-        Require(!HasCompletion() && Descendants<TextBlock>(rows).Any(text => text.Text == "距离下班"),
+        Require(!HasCompletion() && VisualDescendants<TextBlock>(rows).Any(text => text.Text == "距离下班"),
             "下班前一秒应保留距离下班。");
         var beforeGeneration = window.FloatingRowsRebuildGenerationForValidation;
         At(end);
         Require(HasCompletion() && rows.Children[0] is Border &&
-            Descendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
+            VisualDescendants<TextBlock>((Border)rows.Children[0]).Any(text => text.Text == "今日已赚 ¥169.54") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
             encouragement.Text == "辛苦啦，今晚好好休息。",
             "精确下班时刻必须替换为带当日封顶金额的收尾卡，且底栏改为鼓励语不重复金额。");
         var card = (Border)rows.Children[0];
         Require(window.FloatingRowsRebuildGenerationForValidation > beforeGeneration &&
-            !Descendants<TextBlock>(card).Any(text => text.Text == "超期待！") &&
-            !Descendants<Grid>(card).Any(grid => grid.Tag as string == FloatingWindow.RemainingBlocksTag) &&
-            !Descendants<Control>(card).Any(), "收尾卡不应具有倒计时分格、徽章、编辑或规则控件。");
+            !VisualDescendants<TextBlock>(card).Any(text => text.Text == "超期待！") &&
+            !VisualDescendants<Grid>(card).Any(grid => grid.Tag as string == FloatingWindow.RemainingBlocksTag) &&
+            !VisualDescendants<Control>(card).Any(), "收尾卡不应具有倒计时分格、徽章、编辑或规则控件。");
         var secondary = (Border)rows.Children[1];
         Require(window.FloatingCountdownCount == 1 && window.FloatingCountdownTexts.Count == 1 &&
             AutomationProperties.GetName((DependencyObject)secondary.Child).StartsWith("倒计时 七月倒计时", StringComparison.Ordinal),
@@ -298,7 +298,7 @@ internal static partial class ValidationReport
         var due = workspace.GetDueReminderOccurrences(end);
         Require(due.Count == 1 && due[0].Source is NoteReminderSource { Id: "reference-note-1" },
             "下班系统行不能增加提醒 occurrence。");
-        var completionTexts = Descendants<TextBlock>(card).Where(text => text.IsVisible).ToArray();
+        var completionTexts = VisualDescendants<TextBlock>(card).Where(text => text.IsVisible).ToArray();
         var textFailures = completionTexts
             .Where(text => text.FontSize < 12 || !SingleLineTextFits(text))
             .Select(text => $"「{text.Text}」font={text.FontSize:0.##},actual={text.ActualWidth:0.###},required={MeasureRequiredTextWidth(text):0.###}")
@@ -318,7 +318,7 @@ internal static partial class ValidationReport
             "Countdowns", string.Empty, "下班啦，今日已赚 ¥169.54", 0, 0, "下班啦", "七月倒计时");
         ToggleCompletionIncome();
         At(end.AddHours(1));
-        Require(Descendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
+        Require(VisualDescendants<TextBlock>(card).Any(text => text.Text == "今日已赚 ¥••••") &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible &&
             encouragement.Text == "辛苦啦，今晚好好休息。",
@@ -336,14 +336,14 @@ internal static partial class ValidationReport
                 "隐藏态真实 AutomationPeer 子树仍含收尾金额。");
             foreach (var child in peer.GetChildren() ?? []) pending.Enqueue(child);
         }
-        Require(Descendants<FrameworkElement>(window).All(element =>
+        Require(VisualDescendants<FrameworkElement>(window).All(element =>
             !Convert.ToString(element.ToolTip, CultureInfo.InvariantCulture)!.Contains("169.54", StringComparison.Ordinal)),
             "隐藏态 ToolTip 仍含收尾金额。");
         window.ShowWorkspace(WorkspaceKind.Notes);
         Require(income.Text == "今日已赚 ¥••••", "切到便签页后底栏应共用运行期遮罩。");
         window.ShowWorkspace(WorkspaceKind.Countdowns);
         At(end.AddHours(2));
-        Require(Descendants<TextBlock>(rows).Count(text => text.Text == "今日已赚 ¥••••") == 1 &&
+        Require(VisualDescendants<TextBlock>(rows).Count(text => text.Text == "今日已赚 ¥••••") == 1 &&
             income.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(income.Text) &&
             encouragement.Visibility == Visibility.Visible,
             "切页回倒计时后收尾遮罩丢失或底栏重复金额。");
@@ -358,11 +358,11 @@ internal static partial class ValidationReport
             "零薪资夹具失败。");
         At(end);
         Require(HasCompletion() &&
-            !Descendants<TextBlock>(rows).Any(text =>
+            !VisualDescendants<TextBlock>(rows).Any(text =>
                 text.Text.Contains("今日已赚", StringComparison.Ordinal) ||
                 string.Equals(text.Text, FloatingBottomStatus.ArrivalEncouragementText, StringComparison.Ordinal) ||
                 string.Equals(text.Text, FloatingBottomStatus.CountdownEncouragementText, StringComparison.Ordinal)) &&
-            Descendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single() is { IsInvokable: false, IsVisible: false },
+            VisualDescendants<InteractiveStatusTextBlock>((Border)rows.Children[0]).Single() is { IsInvokable: false, IsVisible: false },
             "零薪资收尾不能伪造金额、重复鼓励文案或暴露遮罩按钮。");
         Require(workspace.Apply(new SavePreferencesChange(preferences.DisplayPrecision, preferences.MonthlySalary,
             preferences.WorkStart, preferences.WorkEnd)).Succeeded, "薪资恢复夹具失败。");
@@ -375,7 +375,7 @@ internal static partial class ValidationReport
         At(end.AddDays(2));
         Require(HasCompletion(), "后续真实工作日到点应产生当天收尾。");
         At(end.AddDays(2).AddHours(6));
-        Require(!HasCompletion() && Descendants<TextBlock>(rows).Any(text => text.Text == "距离下班") &&
+        Require(!HasCompletion() && VisualDescendants<TextBlock>(rows).Any(text => text.Text == "距离下班") &&
             income.Text == "今日已赚 ¥0.00", "下一工作日零点必须显示新日倒计时及归零金额。");
         At(end.AddYears(1));
         Require(!HasCompletion(), "日历不覆盖的年份不能使用旧年收尾事实。");
@@ -419,7 +419,7 @@ internal static partial class ValidationReport
                 foreach (var child in peer.GetChildren() ?? []) pending.Enqueue(child);
             }
             Require(foundMaskedPeer, "自动化树没有提供遮罩名称。");
-            Require(Descendants<FrameworkElement>(window).All(element =>
+            Require(VisualDescendants<FrameworkElement>(window).All(element =>
                     !Convert.ToString(element.ToolTip, CultureInfo.InvariantCulture)!.Contains("41.13", StringComparison.Ordinal) &&
                     !Convert.ToString(element.ToolTip, CultureInfo.InvariantCulture)!.Contains("59.97", StringComparison.Ordinal)),
                 "ToolTip 暴露金额。");
@@ -557,14 +557,14 @@ internal static partial class ValidationReport
     private static void VerifyWorkdayPrimaryTitleAndBadge(StackPanel rows)
     {
         var card = (Border)rows.Children[0];
-        var title = Descendants<TextBlock>(card).Single(text => text.Text == "距离下班");
-        var deadline = Descendants<TextBlock>(card).Single(text => text.Text == "18:00");
+        var title = VisualDescendants<TextBlock>(card).Single(text => text.Text == "距离下班");
+        var deadline = VisualDescendants<TextBlock>(card).Single(text => text.Text == "18:00");
         var titleBounds = BoundsIn(title, card);
         var deadlineBounds = BoundsIn(deadline, card);
         if (!SingleLineTextFits(title) || !SingleLineTextFits(deadline) ||
             Math.Abs(titleBounds.Top - deadlineBounds.Top) > 2 || titleBounds.Right >= deadlineBounds.Left ||
             Math.Abs((titleBounds.Left + deadlineBounds.Right - card.ActualWidth) / 2) > 1 ||
-            Descendants<TextBlock>(card).Any(text => text.Text == "超期待！"))
+            VisualDescendants<TextBlock>(card).Any(text => text.Text == "超期待！"))
             throw new InvalidOperationException($"#382 主项标题与当天截止应同行居中且互不遮挡：{titleBounds}; {deadlineBounds}");
     }
 
@@ -605,8 +605,8 @@ internal static partial class ValidationReport
             secondaryTargetUtc,
             nowUtc,
             "Second");
-        var primaryTexts = Descendants<TextBlock>(primaryRoot).ToArray();
-        var secondaryTexts = Descendants<TextBlock>(secondaryRoot).ToArray();
+        var primaryTexts = VisualDescendants<TextBlock>(primaryRoot).ToArray();
+        var secondaryTexts = VisualDescendants<TextBlock>(secondaryRoot).ToArray();
         var primaryTitle = primaryTexts.SingleOrDefault(text =>
             string.Equals(text.Text, "距离下班", StringComparison.Ordinal));
         var primaryDeadline = primaryTexts.SingleOrDefault(text =>
@@ -626,7 +626,7 @@ internal static partial class ValidationReport
         var secondaryCluster = FloatingRemainingCluster(secondaryRoot);
         var primaryBlockPairs = RemainingBlockPairs(primaryCluster).ToArray();
         var secondaryBlockPairs = RemainingBlockPairs(secondaryCluster).ToArray();
-        var badgeBlocks = Descendants<Border>(primaryRoot)
+        var badgeBlocks = VisualDescendants<Border>(primaryRoot)
             .Where(border => border.Child is TextBlock badgeText &&
                 string.Equals(badgeText.Text, "超期待！", StringComparison.Ordinal))
             .ToArray();
@@ -681,7 +681,7 @@ internal static partial class ValidationReport
         window.TryFindResource(key) as SolidColorBrush;
 
     private static Grid? FloatingRemainingCluster(DependencyObject rowRoot) =>
-        Descendants<Grid>(rowRoot).FirstOrDefault(grid =>
+        VisualDescendants<Grid>(rowRoot).FirstOrDefault(grid =>
             string.Equals(grid.Tag as string, FloatingWindow.RemainingBlocksTag, StringComparison.Ordinal));
 
     private static IEnumerable<(Border Block, TextBlock Value, TextBlock Unit)> RemainingBlockPairs(
@@ -692,7 +692,7 @@ internal static partial class ValidationReport
             yield break;
         }
 
-        foreach (var pairPanel in Descendants<StackPanel>(cluster))
+        foreach (var pairPanel in VisualDescendants<StackPanel>(cluster))
         {
             if (pairPanel.Children.OfType<Border>().FirstOrDefault() is not { } block ||
                 block.Child is not TextBlock value ||
@@ -723,7 +723,7 @@ internal static partial class ValidationReport
             targetUtc,
             nowUtc,
             "Second");
-        var cluster = Descendants<Grid>(rows).FirstOrDefault(candidate =>
+        var cluster = VisualDescendants<Grid>(rows).FirstOrDefault(candidate =>
             string.Equals(
                 AutomationProperties.GetName(candidate),
                 expectedRemaining,
@@ -758,7 +758,7 @@ internal static partial class ValidationReport
         string expectedText,
         bool scrollbarVisible)
     {
-        var text = Descendants<TextBlock>(rows).SingleOrDefault(candidate =>
+        var text = VisualDescendants<TextBlock>(rows).SingleOrDefault(candidate =>
             candidate.Text.StartsWith(expectedText, StringComparison.Ordinal));
         if (text is null)
         {
@@ -892,7 +892,7 @@ internal static partial class ValidationReport
             WindowValidationInput.Pump(menu.Dispatcher);
             var items = new[] { openManager, restore, resetPosition, exit };
             foreach (var item in items) item.ApplyTemplate();
-            var menuSurface = Descendants<Border>(menu).FirstOrDefault();
+            var menuSurface = VisualDescendants<Border>(menu).FirstOrDefault();
             var separator = menu.Items[3] as Separator;
             if (!ReferenceEquals(menu.Background, Application.Current.FindResource("OverlaySurfaceBrush")) ||
                 !ReferenceEquals(menu.BorderBrush, Application.Current.FindResource("OverlayBorderBrush")) ||
@@ -1093,13 +1093,13 @@ internal static partial class ValidationReport
         PumpDispatcher();
         try
         {
-            var mode = Descendants<ComboBox>(editor).Single(comboBox =>
+            var mode = VisualDescendants<ComboBox>(editor).Single(comboBox =>
                 string.Equals(
                     AutomationProperties.GetAutomationId(comboBox),
                     "ReminderRuleMode",
                     StringComparison.Ordinal));
-            var date = Descendants<DatePicker>(editor).Single();
-            var time = Descendants<TextBox>(editor).Single(textBox =>
+            var date = VisualDescendants<DatePicker>(editor).Single();
+            var time = VisualDescendants<TextBox>(editor).Single(textBox =>
                 string.Equals(
                     AutomationProperties.GetAutomationId(textBox),
                     "ReminderRuleFirstDueTime",
@@ -1131,7 +1131,7 @@ internal static partial class ValidationReport
 
     private static string FirstDueRowLabel(ReminderRulesEditorWindow editor)
     {
-        return Descendants<TextBlock>(editor)
+        return VisualDescendants<TextBlock>(editor)
             .Select(text => text.Text)
             .FirstOrDefault(value =>
                 value is "首次提醒" or "开始日期") ??
@@ -1191,8 +1191,8 @@ internal static partial class ValidationReport
             PumpDispatcher();
             attached.Add(MeasureDatePicker(
                 "ReminderRules.FirstDueDate",
-                Descendants<DatePicker>(rulesEditor).Single()));
-            reminderRuleTimeThemed = HasTemplate(Descendants<TextBox>(rulesEditor)
+                VisualDescendants<DatePicker>(rulesEditor).Single()));
+            reminderRuleTimeThemed = HasTemplate(VisualDescendants<TextBox>(rulesEditor)
                 .Single(textBox =>
                     string.Equals(
                         AutomationProperties.GetAutomationId(textBox),
@@ -1218,13 +1218,13 @@ internal static partial class ValidationReport
                     "2031-04-05",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             reminderCenter.Show();
             reminderCenter.SetDeliveryReady(reminderKey);
             PumpDispatcher();
-            var snoozeButton = Descendants<Button>(reminderCenter).Single(button =>
+            var snoozeButton = VisualDescendants<Button>(reminderCenter).Single(button =>
                 AutomationProperties.GetName(button).StartsWith(
                     "稍后提醒：",
                     StringComparison.Ordinal));
@@ -1238,10 +1238,10 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var reminderCenterMeasurement = MeasureDatePicker(
                 "ReminderCenter.CustomSnoozeDate",
-                Descendants<DatePicker>(reminderCenter).Single());
-            var reminderCenterComboBoxes = Descendants<ComboBox>(reminderCenter).ToArray();
+                VisualDescendants<DatePicker>(reminderCenter).Single());
+            var reminderCenterComboBoxes = VisualDescendants<ComboBox>(reminderCenter).ToArray();
             var reminderCenterComboBoxThemedCount = reminderCenterComboBoxes.Count(HasTemplate);
-            var reminderCenterCustomTimeThemed = HasTemplate(Descendants<TextBox>(reminderCenter)
+            var reminderCenterCustomTimeThemed = HasTemplate(VisualDescendants<TextBox>(reminderCenter)
                 .Single(textBox =>
                     string.Equals(
                         AutomationProperties.GetAutomationId(textBox),
@@ -1363,7 +1363,7 @@ internal static partial class ValidationReport
             main.UpdateLayout();
             var records = workspace.Snapshot.Settings.Countdowns;
             var rows = Required<StackPanel>(main, "CountdownRows");
-            var buttons = Descendants<Button>(rows).ToArray();
+            var buttons = VisualDescendants<Button>(rows).ToArray();
             foreach (var record in records)
             {
                 var edits = buttons.Where(button =>

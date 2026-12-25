@@ -318,22 +318,22 @@ internal static class ControlBoxModelScenario
                 Owner = main
             };
             ShowWindow(editor);
-            var mode = ByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
             mode.SelectedIndex = 0;
             Settle(editor);
             VerifyPlainInput(
                 editor,
-                ByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime"),
+                FindByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime"),
                 "10:30",
                 "HH:mm",
                 failures);
             mode.SelectedIndex = 1;
             Settle(editor);
-            ByAutomationId<ComboBox>(editor, "ReminderRuleInterval").SelectedIndex = 3;
+            FindByAutomationId<ComboBox>(editor, "ReminderRuleInterval").SelectedIndex = 3;
             Settle(editor);
             VerifyPlainInput(
                 editor,
-                ByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval"),
+                FindByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval"),
                 "25",
                 placeholderText: null,
                 failures);
@@ -341,14 +341,14 @@ internal static class ControlBoxModelScenario
             Settle(editor);
             VerifyPlainInput(
                 editor,
-                ByAutomationId<TextBox>(editor, "ReminderRuleRelativeOffsetMinutes"),
+                FindByAutomationId<TextBox>(editor, "ReminderRuleRelativeOffsetMinutes"),
                 "15",
                 placeholderText: null,
                 failures);
             mode.SelectedIndex = 3;
             Settle(editor);
-            ByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency").SelectedIndex = 0;
-            var calendarInterval = ByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
+            FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency").SelectedIndex = 0;
+            var calendarInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
             calendarInterval.BringIntoView();
             Settle(editor);
             VerifyPlainInput(
@@ -361,16 +361,16 @@ internal static class ControlBoxModelScenario
             center = new ReminderCenterWindow();
             var key = new ActiveReminderOccurrenceKey("padding-snooze", FixtureUtc);
             center.AddEntry(new ReminderCenterItem(key,
-                new NoteRecord("padding-note", "稍后时刻", "2038-07-08", false, [], NoReminder.Instance), 0, 0));
+                new NoteRecord("padding-note", "稍后时刻", "2038-07-08", false, [], Array.Empty<ReminderRule>()), 0, 0));
             ShowWindow(center);
             center.SetDeliveryReady(key);
             Settle(center);
-            var snooze = ByAutomationId<Button>(center, "ReminderEntrySnoozeButton");
+            var snooze = FindByAutomationId<Button>(center, "ReminderEntrySnoozeButton");
             ValidationExercises.SelectReminderSnoozeMenuItem(center, snooze,
                 snooze.ContextMenu ?? throw new InvalidOperationException("提醒中心缺少稍后菜单。"),
                 ReminderSnoozeOption.Custom);
             Settle(center);
-            VerifyPlainInput(center, ByAutomationId<TextBox>(center, "ReminderEntryCustomSnoozeTime"),
+            VerifyPlainInput(center, FindByAutomationId<TextBox>(center, "ReminderEntryCustomSnoozeTime"),
                 "10:30", "HH:mm", failures);
         }
         catch (Exception exception)
@@ -933,14 +933,6 @@ internal static class ControlBoxModelScenario
             window.UpdateLayout();
         }
     }
-
-    private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}。");
-
-    private static T ByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<DependencyObject>(root)
-            .OfType<T>()
-            .Single(candidate => AutomationProperties.GetAutomationId(candidate) == id);
 
     private static string Label(DependencyObject element) =>
         element is FrameworkElement framework && !string.IsNullOrWhiteSpace(framework.Name)

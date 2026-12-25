@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // Runner-only adapters over public WPF input, the visual tree and existing IVT
 // observables. No member here is compiled into the product assembly.
@@ -19,6 +19,12 @@ internal static class WindowScenarioAccess
 
     internal static void ResetCountdownEditor(this MainWindow window) =>
         window.CancelCountdownEdit.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    internal static void CancelPreferences(this MainWindow window)
+    {
+        window.CancelPreferencesButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WindowValidationInput.Pump(window.Dispatcher);
+    }
 
     internal static void SetCountdownEditorExpanded(this MainWindow window, bool expanded)
     {
@@ -122,68 +128,6 @@ internal static class WindowScenarioAccess
         WindowValidationInput.Pump(window.Dispatcher);
     }
 
-    internal static void UpdateFilterSummary(this MainWindow window, DesktopWorkspace workspace)
-    {
-        var count = workspace.Snapshot.AppliedFilterCount;
-        window.FilterButtonText.Text = count == 0 ? "筛选" : $"筛选 · {count}";
-        AutomationProperties.SetName(
-            window.FilterButton,
-            count == 0 ? "打开筛选" : $"打开筛选，已应用 {count} 项");
-        UiAccessibility.Announce(
-            window.StatusText,
-            count == 0 ? string.Empty : $"已筛选：{window.RecordCountText.Text}");
-    }
-
-    internal static void LoadPreferences(this MainWindow window, DesktopWorkspace workspace)
-    {
-        var preferences = workspace.Snapshot.Settings.Preferences;
-        window.DisplayPrecision.SelectedIndex = preferences.DisplayPrecision switch
-        {
-            "Day" => 0,
-            "Hour" => 1,
-            "Minute" => 2,
-            _ => 3
-        };
-        window.MonthlySalary.Text = preferences.MonthlySalary.ToString("N2", CultureInfo.CurrentCulture);
-        TimeInputBehavior.SetValue(window.WorkStart, preferences.WorkStart);
-        TimeInputBehavior.SetValue(window.WorkEnd, preferences.WorkEnd);
-        // Commit the unchanged, restored values through the real command so the
-        // product's own draft-dirty state is cleared instead of mirrored here.
-        window.SavePreferencesButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        WindowValidationInput.Pump(window.Dispatcher);
-    }
-
-    internal static void ClearNoteFieldErrors(this MainWindow window)
-    {
-        ClearFieldError(window.NoteTextError, window.NoteMessage, window.NoteText);
-        ClearFieldError(window.NoteDateError, window.NoteMessage, window.NoteDate);
-    }
-
-    internal static void ClearCountdownFieldErrors(this MainWindow window)
-    {
-        ClearFieldError(window.CountdownNameError, window.CountdownMessage, window.CountdownName);
-        ClearFieldError(window.CountdownDateError, window.CountdownMessage, window.CountdownDate);
-        ClearFieldError(window.CountdownTimeError, window.CountdownMessage, window.CountdownTime);
-    }
-
-    internal static void ClearPreferenceFieldErrors(this MainWindow window)
-    {
-        ClearFieldError(window.MonthlySalaryError, window.StatusText, window.MonthlySalary);
-        ClearFieldError(window.WorkStartError, window.StatusText, window.WorkStart);
-        ClearFieldError(window.WorkEndError, window.StatusText, window.WorkEnd);
-    }
-
-    internal static void ClearNoteFieldErrors(this FloatingWindow window)
-    {
-        ClearFieldError(window.FloatingNoteTextError, window.FloatingNoteMessage, window.FloatingNoteText);
-        ClearFieldError(window.FloatingNoteDateError, window.FloatingNoteMessage, window.FloatingNoteDate);
-        ClearFieldError(window.FloatingReminderMessage, window.FloatingNoteMessage, window.FloatingManageReminderRules);
-    }
-
-    internal static void SetNoteMessage(this FloatingWindow window, string text) =>
-        UiAccessibility.Announce(window.FloatingNoteMessage, text, block =>
-            block.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible);
-
     internal static void ExpandNoteSearch(this FloatingWindow window, bool focus)
     {
         if (!window.FloatingNoteSearch.IsVisible)
@@ -214,7 +158,7 @@ internal static class WindowScenarioAccess
     }
 
     internal static ContextMenu? FindActiveNoteOverflowMenu(this FloatingWindow window) =>
-        WindowVerification.FloatingNoteOverflowMenuScenario.FindOpenContextMenu();
+        FloatingNoteOverflowMenuScenario.FindOpenContextMenu();
 
     internal static void CloseNoteOverflowMenu(this FloatingWindow window, bool immediate)
     {
@@ -363,9 +307,6 @@ internal static class WindowScenarioAccess
         }
     }
 
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root).Single(element => AutomationProperties.GetAutomationId(element) == id);
-
     internal static int ReminderRuleCount(TextBlock summary)
     {
         if (string.Equals(summary.Text, "不提醒", StringComparison.Ordinal))
@@ -452,28 +393,6 @@ internal static class WindowScenarioAccess
         return rules ?? throw new InvalidOperationException("未能从真实提醒编辑器读取草稿规则。");
     }
 
-    private static void ClearFieldError(TextBlock field, TextBlock message, params Control[] sources)
-    {
-        var previous = field.Text;
-        UiAccessibility.Announce(field, string.Empty, block =>
-        {
-            AutomationProperties.SetHelpText(block, string.Empty);
-            block.Visibility = Visibility.Collapsed;
-        });
-        foreach (var source in sources)
-        {
-            if (string.Equals(AutomationProperties.GetHelpText(source), previous, StringComparison.Ordinal))
-            {
-                AutomationProperties.SetHelpText(source, string.Empty);
-            }
-            InputErrorState.SetHasError(source, false);
-        }
-        if (!string.IsNullOrWhiteSpace(previous) && string.Equals(message.Text, previous, StringComparison.Ordinal))
-        {
-            UiAccessibility.Announce(message, string.Empty);
-        }
-    }
-
     internal static bool SegmentIndicatorAligned(
         FrameworkElement root,
         Control target,
@@ -534,9 +453,6 @@ internal static class WindowScenarioAccess
     internal static void ExpandCountdownEditorForValidation(this MainWindow window) =>
         window.SetCountdownEditorExpanded(true);
 
-    internal static Grid BuildCountdownBlocksForValidation(this MainWindow window, RemainingProjection remaining, bool isPrimary) =>
-        new MainWindowValidationScenariosRunner(window).BuildCountdownBlocksForValidation(remaining, isPrimary);
-
     internal static void ShowCountdownFieldErrorForValidation(this MainWindow window)
     {
         window.SetCountdownEditorExpanded(true);
@@ -557,30 +473,6 @@ internal static class WindowScenarioAccess
         WindowValidationInput.Pump(window.Dispatcher);
     }
 
-    internal static IReadOnlyList<SurfaceRadiusSample> SharedSurfaceRadiiForValidation(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).SharedSurfaceRadiiForValidation();
-
-    internal static FloatingScrollContextState ScrollContextStateForValidation(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).ScrollContextStateForValidation();
-
-    internal static void SettleScrollContextForValidation(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).SettleScrollContextForValidation();
-
-    internal static void ScrollBodyForValidation(this FloatingWindow window, double offset) =>
-        new FloatingWindowValidationScenariosRunner(window).ScrollBodyForValidation(offset);
-
-    internal static void SetNoteSearchExpandedForValidation(this FloatingWindow window, bool expanded) =>
-        new FloatingWindowValidationScenariosRunner(window).SetNoteSearchExpandedForValidation(expanded);
-
-    internal static ContextMenu? OpenVisibleNoteOverflowMenuForValidation(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).OpenVisibleNoteOverflowMenuForValidation();
-
-    internal static ContextMenu? OpenFirstNoteOverflowMenuForValidation(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).OpenFirstNoteOverflowMenuForValidation();
-
-    internal static FloatingQuickAddPaletteBindingValidation ProbeQuickAddPaletteBindings(this FloatingWindow window) =>
-        new FloatingWindowValidationScenariosRunner(window).ProbeQuickAddPaletteBindings();
-
     internal static void ShowQuickAddTextErrorForValidation(this FloatingWindow window)
     {
         window.SetQuickAddExpanded(true);
@@ -591,9 +483,8 @@ internal static class WindowScenarioAccess
 
     internal static void CollapseQuickAddForValidation(this FloatingWindow window)
     {
-        window.ClearNoteFieldErrors();
-        window.SetNoteMessage(string.Empty);
         window.SetQuickAddExpanded(false);
+        WindowValidationInput.Pump(window.Dispatcher);
     }
 
     internal static MouseButtonEventArgs CreateMouseLeftButtonDownGesture() =>
@@ -601,18 +492,6 @@ internal static class WindowScenarioAccess
         {
             RoutedEvent = Mouse.PreviewMouseDownEvent
         };
-
-    internal static bool IsVisualDescendantOf(DependencyObject control, DependencyObject ancestor)
-    {
-        for (DependencyObject? current = control; current is not null; current = VisualTreeHelper.GetParent(current))
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
 
     internal static string FormatNoteDateLabel(string? dateValue, DateTimeOffset nowUtc)
     {
@@ -630,20 +509,5 @@ internal static class WindowScenarioAccess
             return dateValue;
         }
         return DateDisplay.NoteGroup(DateOnly.FromDateTime(date), nowUtc);
-    }
-
-    internal static IEnumerable<T> VisualDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        if (root is T match)
-        {
-            yield return match;
-        }
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            foreach (var descendant in VisualDescendants<T>(VisualTreeHelper.GetChild(root, index)))
-            {
-                yield return descendant;
-            }
-        }
     }
 }

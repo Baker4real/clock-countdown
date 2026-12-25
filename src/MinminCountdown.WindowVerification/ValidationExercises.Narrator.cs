@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -123,7 +123,7 @@ internal static partial class ValidationExercises
                     new DateTime(2036, 5, 13),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法建立讲述人送达失败探针。");
             Directory.CreateDirectory(deliverySettingsPath + ".tmp");
             deliveryClock.UtcNow = dueUtc;

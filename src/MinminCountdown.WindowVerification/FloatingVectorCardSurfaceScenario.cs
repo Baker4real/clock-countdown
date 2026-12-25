@@ -277,9 +277,6 @@ internal static class FloatingVectorCardSurfaceScenario
     private static bool BrushColorEquals(Brush? actual, Color expected) =>
         actual is SolidColorBrush solid && solid.Color == expected;
 
-    private static T Required<T>(FrameworkElement host, string name) where T : FrameworkElement =>
-        host.FindName(name) as T ?? throw new InvalidOperationException($"找不到控件{name}");
-
     private static void Settle(Window window)
     {
         for (var pass = 0; pass < 3; pass++)

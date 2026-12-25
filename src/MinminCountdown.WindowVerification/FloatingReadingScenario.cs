@@ -7,10 +7,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
-using MinminCountdown.WindowVerification;
-using static MinminCountdown.WindowValidationInput;
+using static MinminCountdown.WindowVerification.WindowValidationInput;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -29,10 +28,10 @@ internal static partial class ValidationReport
             var scroll = window.FloatingBodyScroller;
             var rows = window.FloatingRows;
             var cards = CaptureFloatingNoteCardBindings(rows, seed.Notes.ToDictionary(n => n.Id));
-            var viewport = Descendants<ScrollContentPresenter>(scroll).Single();
+            var viewport = VisualDescendants<ScrollContentPresenter>(scroll).Single();
             var location = new Point(window.Left, window.Top);
             Require(cards.Select(c => c.Note.Id).SequenceEqual(seed.Notes.Take(14).Select(n => n.Id)) &&
-                Descendants<CheckBox>(rows).Count() == 14 && !Descendants<ScrollViewer>(rows).Any() &&
+                VisualDescendants<CheckBox>(rows).Count() == 14 && !VisualDescendants<ScrollViewer>(rows).Any() &&
                 CalendarIndexStampTexts(cards[^1].Card).SequenceEqual(["无日期"]), "未完成列表、日期顺序或无日期状态错误");
             Require(scroll.ScrollableHeight > scroll.ViewportHeight && scroll.VerticalOffset == 0 &&
                 FloatingLongNoteAnchorReachable(cards[0].Body, viewport, "Top"), "未从首卡开始阅读");
@@ -114,7 +113,7 @@ internal static partial class ValidationReport
                 window.UpdateTime(Now.AddSeconds(1));
                 window.SettleScrollContextForValidation();
                 Require(Keyboard.FocusedElement is Button { Tag: "trip-7" } focused &&
-                    WindowScenarioAccess.IsVisualDescendantOf(focused, rows) && Math.Abs(scroll.VerticalOffset - saved) <= .5,
+                    IsVisualDescendantOf(focused, rows) && Math.Abs(scroll.VerticalOffset - saved) <= .5,
                     $"切回便签丢失中段更多按钮的焦点或位置 {saved} -> {scroll.VerticalOffset}");
             });
 
@@ -205,7 +204,7 @@ internal static partial class ValidationReport
                           new AbsoluteOnceReminderRule("outbound", new DateTimeOffset(2030, 7, 19, 10, 0, 0, TimeSpan.Zero))],
                     _ => []
                 })).ToList();
-            notes.Add(new NoteRecord("done", "已完成的旧行程", "2030-07-21", true, [], NoReminder.Instance));
+            notes.Add(new NoteRecord("done", "已完成的旧行程", "2030-07-21", true, [], Array.Empty<ReminderRule>()));
             return new CountdownSettings([], notes, tags, new CountdownPreferences("Second", 4910.04m,
                 TimeSpan.FromHours(9), TimeSpan.FromHours(18)));
         }
@@ -213,7 +212,7 @@ internal static partial class ValidationReport
         private static void VerifyHandoff(FloatingWindow window, IReadOnlyList<FloatingNoteCardBinding> cards, string folder)
         {
             var scroll = window.FloatingBodyScroller;
-            var viewport = Descendants<ScrollContentPresenter>(scroll).Single();
+            var viewport = VisualDescendants<ScrollContentPresenter>(scroll).Single();
             var current = cards[6];
             var next = cards[7];
             var middle = BoundsIn(current.Card, viewport).Top + 48;
@@ -226,7 +225,7 @@ internal static partial class ValidationReport
                 var first = offset == after ? next : current;
                 var stamp = BoundsIn(first.DateStamp, viewport);
                 var card = BoundsIn(first.Card, viewport);
-                var guard = Descendants<Border>(first.Card)
+                var guard = VisualDescendants<Border>(first.Card)
                     .Single(b => AutomationProperties.GetAutomationId(b) == "FloatingNoteDateStampGuard");
                 Require(guard.Opacity == 1 && guard.Background is SolidColorBrush { Color: { R: 255, G: 254, B: 253, A: 255 } },
                     $"{first.Note.Id} 吸顶护板不透明珍珠白被破坏");
@@ -241,7 +240,7 @@ internal static partial class ValidationReport
 
         private static void VerifyEdges(FloatingWindow window, string folder, string name)
         {
-            var presenter = Descendants<ScrollContentPresenter>(window.FloatingBodyScroller).Single();
+            var presenter = VisualDescendants<ScrollContentPresenter>(window.FloatingBodyScroller).Single();
             var root = window.TaskWrap;
             var view = BoundsIn(presenter, root);
             var interiors = window.FloatingRows.Children.OfType<Border>()
@@ -270,7 +269,7 @@ internal static partial class ValidationReport
         {
             var scroll = window.FloatingBodyScroller;
             var root = window.TaskWrap;
-            var viewport = BoundsIn(Descendants<ScrollContentPresenter>(scroll).Single(), root);
+            var viewport = BoundsIn(VisualDescendants<ScrollContentPresenter>(scroll).Single(), root);
             foreach (var card in cards)
             {
                 var spans = new List<Rect>();
@@ -282,7 +281,7 @@ internal static partial class ValidationReport
                     for (var i = 0; i < lines; ++i)
                         spans.Add(new Rect(bounds.X, bounds.Y + i * block.LineHeight, bounds.Width, block.LineHeight));
                 }
-                var tags = Descendants<Border>(card.Body).Where(b => AutomationProperties.GetAutomationId(b) == "SharedTagChip");
+                var tags = VisualDescendants<Border>(card.Body).Where(b => AutomationProperties.GetAutomationId(b) == "SharedTagChip");
                 spans.AddRange(tags.Select(tag => BoundsIn(tag, card.Body)));
                 var origin = BoundsIn(card.Body, scroll).Y + scroll.VerticalOffset;
                 foreach (var span in spans)
@@ -311,7 +310,7 @@ internal static partial class ValidationReport
         {
             var root = window.TaskWrap;
             var scroll = window.FloatingBodyScroller;
-            var presenter = Descendants<ScrollContentPresenter>(scroll).Single();
+            var presenter = VisualDescendants<ScrollContentPresenter>(scroll).Single();
             var bar = RequiredFloatingScrollBarParts(scroll);
             var view = BoundsIn(presenter, root);
             var details = new List<string> { $"{state} {card.Note.Id} offset={scroll.VerticalOffset:0.###}/{scroll.ScrollableHeight:0.###} dpi={VisualTreeHelper.GetDpi(root).PixelsPerInchX}" };
@@ -341,7 +340,7 @@ internal static partial class ValidationReport
                 foreach (var y in new[] { command.Top + 1, command.Top + command.Height / 2, command.Bottom - 1 })
                 {
                     var point = new Point(x, y);
-                    if (root.InputHitTest(point) is not DependencyObject hit || !WindowScenarioAccess.IsVisualDescendantOf(hit, target))
+                    if (root.InputHitTest(point) is not DependencyObject hit || !IsVisualDescendantOf(hit, target))
                         missed.Add(point);
                 }
             }
@@ -381,7 +380,7 @@ internal static partial class ValidationReport
             var longCard = cards[6];
             var text = longCard.BodyText;
             var reminder = longCard.ReminderText;
-            var chips = Descendants<Border>(longCard.Body).Where(b => AutomationProperties.GetAutomationId(b) == "SharedTagChip").ToArray();
+            var chips = VisualDescendants<Border>(longCard.Body).Where(b => AutomationProperties.GetAutomationId(b) == "SharedTagChip").ToArray();
             var bodyBounds = BoundsIn(longCard.Body, root);
             bodyBounds.Inflate(0.5, 0.5);
             var textWraps = text.Text.Length == 140 && text.TextWrapping == TextWrapping.Wrap && TextWouldNaturallyWrap(text);
@@ -398,7 +397,7 @@ internal static partial class ValidationReport
                 $"140 字正文、双提醒或多标签未完整换行：text={textWraps}({text.Text.Length}字), reminder={reminderWraps}({reminder?.Text}), order={orderOk}, tagsIds={tagsIdsOk}, tagsFit={tagsFitOk}, multi={tagsMultiline}, chips={chips.Length}");
         }
 
-        private static Button More(FloatingNoteCardBinding card) => Descendants<Button>(card.Card).Single();
+        private static Button More(FloatingNoteCardBinding card) => VisualDescendants<Button>(card.Card).Single();
 
         private static Rect[] Footer(FloatingWindow window)
         {
@@ -419,7 +418,7 @@ internal static partial class ValidationReport
             var bounds = BoundsIn(command, root);
             var center = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
             Require(command.IsVisible && command.IsEnabled && new Rect(root.RenderSize).Contains(bounds) &&
-                root.InputHitTest(center) is DependencyObject hit && WindowScenarioAccess.IsVisualDescendantOf(hit, command),
+                root.InputHitTest(center) is DependencyObject hit && IsVisualDescendantOf(hit, command),
                 $"{AutomationProperties.GetName(command)} 未命中 {bounds}");
         }
 
@@ -517,7 +516,7 @@ internal static partial class ValidationReport
             window.SettleScrollContextForValidation();
             window.ScrollBodyForValidation(window.FloatingBodyScroller.ScrollableHeight);
             var rebuiltLast = window.FloatingRows.Children.OfType<Border>().Last();
-            var rebuiltTrigger = Descendants<Button>(rebuiltLast).Single();
+            var rebuiltTrigger = VisualDescendants<Button>(rebuiltLast).Single();
             RequireHit(window, rebuiltTrigger);
             Require(Keyboard.Focus(rebuiltTrigger) == rebuiltTrigger, "重开末卡菜单无法获焦");
             RaiseKey(rebuiltTrigger, Key.Enter);
@@ -546,7 +545,7 @@ internal static partial class ValidationReport
             NoteCompletionExit? Exit() => AdornerLayer.GetAdornerLayer(window.FloatingBodyScroller)?
                 .GetAdorners(window.FloatingBodyScroller)?.OfType<NoteCompletionExit>().SingleOrDefault();
             var first = rows.Children.OfType<Border>().First();
-            var check = Descendants<CheckBox>(first).Single();
+            var check = VisualDescendants<CheckBox>(first).Single();
             RequireHit(window, check);
             var blocker = fixture.SettingsPath + ".tmp";
             Directory.CreateDirectory(blocker);
@@ -562,7 +561,7 @@ internal static partial class ValidationReport
                 window.SettleScrollContextForValidation();
                 var error = AutomationProperties.GetHelpText(check);
                 Require(check.IsChecked == false && check.IsKeyboardFocused && rows.Children.Contains(first) &&
-                    !string.IsNullOrWhiteSpace(error) && Descendants<TextBlock>(first).Any(t => t.IsVisible && t.Text == error) &&
+                    !string.IsNullOrWhiteSpace(error) && VisualDescendants<TextBlock>(first).Any(t => t.IsVisible && t.Text == error) &&
                     announced.Contains(error) &&
                     fixture.Workspace.UndoOffer is null && !store.Load(fixture.SettingsPath).Settings.Notes.Single(n => n.Id == "trip-1").IsCompleted &&
                     Exit() is null,
@@ -584,11 +583,11 @@ internal static partial class ValidationReport
             Snapshot(window, folder, "04-completed");
             Require(store.Load(fixture.SettingsPath).Settings.Notes.Single(n => n.Id == "trip-1").IsCompleted &&
                 fixture.Workspace.UndoOffer?.Surface == WorkspaceUndoSurface.Floating, "重试未落盘或未提供撤销");
-            Require(Descendants<CheckBox>(rows).Count() == 13 && Descendants<CheckBox>(next).Single().Tag is "trip-2", "重试后补位顺序错误");
+            Require(VisualDescendants<CheckBox>(rows).Count() == 13 && VisualDescendants<CheckBox>(next).Single().Tag is "trip-2", "重试后补位顺序错误");
             Require(Math.Abs(top - oldTop) <= .5, $"重试后次卡未原位补齐 {oldTop} -> {top}");
             Require(InvokeButton(window.FloatingDeleteUndoButton), "无法撤销完成");
             window.SettleScrollContextForValidation();
-            Require(Descendants<CheckBox>(rows).Count() == 14, "撤销未恢复原列表");
+            Require(VisualDescendants<CheckBox>(rows).Count() == 14, "撤销未恢复原列表");
         }
 
         private static void VerifyLaterReminderEdit(DualWindowValidationFixture fixture, NoteRecord original)
@@ -615,8 +614,8 @@ internal static partial class ValidationReport
             EmptyStateScenarioSupport.Apply(workspace, new SetNotesCompletionChange(
                 workspace.Snapshot.VisibleActiveNotes.Select(n => n.Id).ToArray(), true), window.Dispatcher);
             window.SettleScrollContextForValidation();
-            Require(!Descendants<CheckBox>(window.FloatingRows).Any() && !Descendants<Button>(window.FloatingRows).Any() &&
-                Descendants<TextBlock>(window.FloatingRows).Single(t => t.IsVisible).Text == "还没有待办便签。", "空列表出现伪记录");
+            Require(!VisualDescendants<CheckBox>(window.FloatingRows).Any() && !VisualDescendants<Button>(window.FloatingRows).Any() &&
+                VisualDescendants<TextBlock>(window.FloatingRows).Single(t => t.IsVisible).Text == "还没有待办便签。", "空列表出现伪记录");
             Footer(window);
             Snapshot(window, folder, "04-empty");
             Require(InvokeButton(window.FloatingAddNoteToggle), "无法打开新增");

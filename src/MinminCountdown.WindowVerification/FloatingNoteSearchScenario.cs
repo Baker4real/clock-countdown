@@ -53,21 +53,21 @@ internal static class FloatingNoteSearchScenario
             Show(floating);
             SaveNote(workspace, "布局后的搜索便签", floating.Dispatcher);
 
-            var search = Required<TextBox>(floating, "FloatingNoteSearch");
-            var searchSlot = Required<Grid>(floating, "FloatingNoteSearchSlot");
-            var inputRow = Required<Grid>(floating, "FloatingNoteSearchInputRow");
-            var hint = Required<Grid>(floating, "FloatingNoteSearchHint");
-            var searchButton = Required<Button>(floating, "FloatingSearchNotes");
-            var hintTerm = Required<Button>(floating, "FloatingNoteSearchHintTerm");
-            var hintClear = Required<Button>(floating, "FloatingNoteSearchHintClear");
-            var searchIcon = Required<WpfPath>(floating, "FloatingNoteSearchIcon");
-            var searchClear = Required<Button>(floating, "FloatingNoteSearchClear");
-            var placeholder = Required<TextBlock>(floating, "FloatingNoteSearchPlaceholder");
-            var notesButton = Required<ToggleButton>(floating, "FloatingNotesButton");
-            var countdownsButton = Required<ToggleButton>(floating, "FloatingCountdownsButton");
+            var search = FindByAutomationId<TextBox>(floating, "FloatingNoteSearch", matchElementName: true);
+            var searchSlot = FindByAutomationId<Grid>(floating, "FloatingNoteSearchSlot", matchElementName: true);
+            var inputRow = FindByAutomationId<Grid>(floating, "FloatingNoteSearchInputRow", matchElementName: true);
+            var hint = FindByAutomationId<Grid>(floating, "FloatingNoteSearchHint", matchElementName: true);
+            var searchButton = FindByAutomationId<Button>(floating, "FloatingSearchNotes", matchElementName: true);
+            var hintTerm = FindByAutomationId<Button>(floating, "FloatingNoteSearchHintTerm", matchElementName: true);
+            var hintClear = FindByAutomationId<Button>(floating, "FloatingNoteSearchHintClear", matchElementName: true);
+            var searchIcon = FindByAutomationId<WpfPath>(floating, "FloatingNoteSearchIcon", matchElementName: true);
+            var searchClear = FindByAutomationId<Button>(floating, "FloatingNoteSearchClear", matchElementName: true);
+            var placeholder = FindByAutomationId<TextBlock>(floating, "FloatingNoteSearchPlaceholder", matchElementName: true);
+            var notesButton = FindByAutomationId<ToggleButton>(floating, "FloatingNotesButton", matchElementName: true);
+            var countdownsButton = FindByAutomationId<ToggleButton>(floating, "FloatingCountdownsButton", matchElementName: true);
             floating.ShowWorkspace(WorkspaceKind.Notes);
             Settle(floating);
-            var activeSlot = Required<Border>(floating, "FloatingSearchNotesActiveSlot");
+            var activeSlot = FindByAutomationId<Border>(floating, "FloatingSearchNotesActiveSlot", matchElementName: true);
             var failures = new List<string>();
 
             Check(failures, "底栏搜索 28 DIP 自动化槽有稳定 AutomationId",
@@ -890,7 +890,7 @@ internal static class FloatingNoteSearchScenario
             bitmap.Render(root);
             bitmap.Freeze();
             Directory.CreateDirectory(folder);
-            if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+            if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
             {
                 using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.Create, FileAccess.Write);
                 var encoder = new PngBitmapEncoder();
@@ -1119,16 +1119,6 @@ internal static class FloatingNoteSearchScenario
         {
             floating.ContentRendered -= rendered;
         }
-    }
-
-    private static T Required<T>(Window window, string automationId) where T : FrameworkElement
-    {
-        var matches = VisualDescendants<T>(window)
-            .Where(element => string.Equals(ReadElementId(element), automationId, StringComparison.Ordinal))
-            .ToArray();
-        return matches.Length == 1
-            ? matches[0]
-            : throw new InvalidOperationException($"悬浮搜索控件定位失败：{automationId}，matches={matches.Length}。");
     }
 
     private static string ReadElementId(FrameworkElement element)

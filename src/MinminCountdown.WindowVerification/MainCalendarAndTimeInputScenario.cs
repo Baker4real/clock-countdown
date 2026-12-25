@@ -1538,7 +1538,7 @@ internal static class MainCalendarAndTimeInputScenario
         double dpi,
         Action<bool, string> check)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         var scale = dpi / 96.0;
         var widthDip = root.ActualWidth;
         var heightDip = root.ActualHeight;
@@ -1658,10 +1658,6 @@ internal static class MainCalendarAndTimeInputScenario
         Apply(workspace, new CreateTagChange(name, color), Application.Current.Dispatcher);
         return workspace.Snapshot.Settings.Tags.Single(t => t.Name == name);
     }
-
-    private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
-        main.FindName(name) as T
-        ?? throw new InvalidOperationException($"管理窗口缺少控件 {name}（{typeof(T).Name}）。");
 
     private sealed class MutableClock(DateTimeOffset initialUtc) : IClock
     {

@@ -97,20 +97,16 @@ internal static class TimeInputSpreadScenario
             }
 
             var time = timeMatches[0];
-            var mode = FindSingleByAutomationId<ComboBox>(editor, "ReminderRuleMode");
-            var date = FindSingleByAutomationId<DatePicker>(editor, "ReminderRuleFirstDueDate");
-            var error = FindSingleByAutomationId<TextBlock>(editor, "ReminderRuleFirstDueError");
-            var preview = FindSingleByAutomationId<TextBlock>(editor, "ReminderRulePreview");
-            var saveRule = FindSingleByAutomationId<Button>(editor, "SaveReminderRuleButton");
+            var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            var date = FindByAutomationId<DatePicker>(editor, "ReminderRuleFirstDueDate");
+            var error = FindByAutomationId<TextBlock>(editor, "ReminderRuleFirstDueError");
+            var preview = FindByAutomationId<TextBlock>(editor, "ReminderRulePreview");
+            var saveRule = FindByAutomationId<Button>(editor, "SaveReminderRuleButton");
 
             // 2. 默认值与输入行为契约（表格数字、禁 IME）
-            var expectedDefaultBeijing = new ReminderEditing()
-                .GetDefaultFirstDueBeijing(
-                    ReminderEditingMode.Once,
-                    ReminderIntervalSelection.ThirtyMinutes,
-                    string.Empty,
-                    FixtureUtc)
-                .FirstDueBeijing!.Value;
+            var expectedDefaultBeijing = ReminderSchedule.GetDefaultFirstDueBeijing(
+                ChinaStandardTime.ToBeijingTime(FixtureUtc),
+                intervalMinutes: 15);
             var expectedDefaultText = expectedDefaultBeijing.ToString("HH:mm", CultureInfo.InvariantCulture);
             if (!string.Equals(time.Text, expectedDefaultText, StringComparison.Ordinal))
             {
@@ -312,11 +308,11 @@ internal static class TimeInputSpreadScenario
             FixtureUtc.AddDays(30),
             modalEditor =>
             {
-                var mode = FindSingleByAutomationId<ComboBox>(modalEditor, "ReminderRuleMode");
-                var date = FindSingleByAutomationId<DatePicker>(modalEditor, "ReminderRuleFirstDueDate");
-                var time = FindSingleByAutomationId<TextBox>(modalEditor, "ReminderRuleFirstDueTime");
-                var saveRule = FindSingleByAutomationId<Button>(modalEditor, "SaveReminderRuleButton");
-                var accept = FindSingleByAutomationId<Button>(modalEditor, "AcceptReminderRulesButton");
+                var mode = FindByAutomationId<ComboBox>(modalEditor, "ReminderRuleMode");
+                var date = FindByAutomationId<DatePicker>(modalEditor, "ReminderRuleFirstDueDate");
+                var time = FindByAutomationId<TextBox>(modalEditor, "ReminderRuleFirstDueTime");
+                var saveRule = FindByAutomationId<Button>(modalEditor, "SaveReminderRuleButton");
+                var accept = FindByAutomationId<Button>(modalEditor, "AcceptReminderRulesButton");
 
                 // 规则 1：一次性规则 2038-07-09 16:45
                 mode.SelectedIndex = 0;
@@ -354,7 +350,7 @@ internal static class TimeInputSpreadScenario
                     string.Equals(button.Content as string, "编辑", StringComparison.Ordinal) &&
                     string.Equals(button.Tag as string, calendarRule.Id, StringComparison.Ordinal));
                 InvokeButton(editEditor, editCalendarButton);
-                var editTime = FindSingleByAutomationId<TextBox>(editEditor, "ReminderRuleFirstDueTime");
+                var editTime = FindByAutomationId<TextBox>(editEditor, "ReminderRuleFirstDueTime");
                 if (!string.Equals(editTime.Text, "08:15", StringComparison.Ordinal))
                 {
                     failures.Add($"编辑已有日历规则未回填 08:15：actual=「{editTime.Text}」。");
@@ -391,7 +387,7 @@ internal static class TimeInputSpreadScenario
                 new DateTime(2038, 7, 8),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded)
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded)
             {
                 failures.Add("无法创建自定义稍后测试便签。");
                 return (false, $"{meaning}；失败：{string.Join(" | ", failures)}");
@@ -439,13 +435,13 @@ internal static class TimeInputSpreadScenario
 
             var customTime = customTimeMatches[0];
             var customDate = VisualDescendants<DatePicker>(row).Single();
-            var customConfirm = FindSingleByAutomationId<Button>(row, "ReminderEntryCustomSnoozeConfirm");
-            var customError = FindSingleByAutomationId<TextBlock>(row, "ReminderEntryCustomError");
+            var customConfirm = FindByAutomationId<Button>(row, "ReminderEntryCustomSnoozeConfirm");
+            var customError = FindByAutomationId<TextBlock>(row, "ReminderEntryCustomError");
 
             // 再次选择「自定义」复用同一批控件实例
             SelectMenuItemByHeader(center, snoozeButton, snoozeMenu, "自定义");
             SettleWindow(center);
-            if (!ReferenceEquals(customTime, FindSingleByAutomationId<TextBox>(row, "ReminderEntryCustomSnoozeTime")))
+            if (!ReferenceEquals(customTime, FindByAutomationId<TextBox>(row, "ReminderEntryCustomSnoozeTime")))
             {
                 failures.Add("再次选择「自定义」未复用同一个自定义时间输入框实例。");
             }
@@ -1097,7 +1093,7 @@ internal static class TimeInputSpreadScenario
                 _evidenceDirectory = Path.GetFullPath(explicitDirectory);
                 Directory.CreateDirectory(_evidenceDirectory);
             }
-            else if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+            else if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
             {
                 var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
                 if (!string.IsNullOrWhiteSpace(sourceRoot) && Directory.Exists(sourceRoot))
@@ -1345,32 +1341,6 @@ internal static class TimeInputSpreadScenario
 
         builder.Append("]}");
         return builder.ToString();
-    }
-
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T
-        ?? throw new InvalidOperationException($"管理窗口缺少控件 {name}（{typeof(T).Name}）。");
-
-    private static T[] FindAllByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Where(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal))
-            .ToArray();
-
-    private static T FindSingleByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject
-    {
-        var matches = FindAllByAutomationId<T>(root, automationId);
-        if (matches.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"期望找到 1 个 {typeof(T).Name}({automationId})，实际找到 {matches.Length} 个。");
-        }
-
-        return matches[0];
     }
 
     private readonly record struct FieldGeometry(Rect Input, Rect ContentHost, Rect Sibling);

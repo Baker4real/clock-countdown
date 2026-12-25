@@ -72,7 +72,7 @@ internal static class FloatingNoteOverflowMenuScenario
             Settle(floating);
             ActivateForKeyboard(floating);
 
-            var rows = RequiredByName<StackPanel>(floating, "FloatingRows");
+            var rows = Required<StackPanel>(floating, "FloatingRows");
             var triggers = FindOverflowTriggers(rows);
             Require(triggers.Count == 3, $"期望 3 张便签卡各有 1 个「…」触发器，实际找到 {triggers.Count} 个。");
 
@@ -329,7 +329,7 @@ internal static class FloatingNoteOverflowMenuScenario
             Settle(floating);
             ActivateForKeyboard(floating);
 
-            var rows = RequiredByName<StackPanel>(floating, "FloatingRows");
+            var rows = Required<StackPanel>(floating, "FloatingRows");
 
             // A. 开启动效作用域：验证键盘打开即时到位、方向键、Esc 回焦、点外部关闭、指针进入与退出动效。
             using (ApplicationTheme.OverrideAnimationPreferenceForValidation(true))
@@ -560,8 +560,8 @@ internal static class FloatingNoteOverflowMenuScenario
                 }
 
                 Settle(main);
-                var reopenedEditorText = RequiredByName<TextBox>(main, "NoteText");
-                var reopenedCancelEdit = RequiredByName<Button>(main, "CancelNoteEdit");
+                var reopenedEditorText = Required<TextBox>(main, "NoteText");
+                var reopenedCancelEdit = Required<Button>(main, "CancelNoteEdit");
                 Check(failures, "同卡退出中途重开后点击「编辑」打开主窗并载入对应便签",
                     !menu.IsOpen &&
                     main.IsVisible &&
@@ -673,8 +673,8 @@ internal static class FloatingNoteOverflowMenuScenario
         }
 
         Settle(main);
-        var editorText = RequiredByName<TextBox>(main, "NoteText");
-        var cancelEdit = RequiredByName<Button>(main, "CancelNoteEdit");
+        var editorText = Required<TextBox>(main, "NoteText");
+        var cancelEdit = Required<Button>(main, "CancelNoteEdit");
         Check(failures, $"{activationKey} 激活「编辑」关闭菜单并在主窗载入对应便签「{noteText}」",
             !menu.IsOpen &&
             main.IsVisible &&
@@ -754,9 +754,9 @@ internal static class FloatingNoteOverflowMenuScenario
             DesktopWorkspace.UndoWindow == TimeSpan.FromSeconds(10) &&
             workspace.UndoOffer is { Surface: WorkspaceUndoSurface.Floating, Payload: var payload } &&
             string.Equals(payload.AccessibleName, $"撤销删除便签「{noteText}」", StringComparison.Ordinal) &&
-            RequiredByName<Grid>(floating, "FloatingDeleteUndoLine").Visibility == Visibility.Visible);
+            Required<Grid>(floating, "FloatingDeleteUndoLine").Visibility == Visibility.Visible);
 
-        var undoButton = RequiredByName<Button>(floating, "FloatingDeleteUndoButton");
+        var undoButton = Required<Button>(floating, "FloatingDeleteUndoButton");
         Require(WindowValidationInput.InvokeButton(undoButton), "无法点击悬浮窗删除撤销按钮。");
         Settle(floating);
         Check(failures, "点击 10 秒撤销恢复被删便签",
@@ -809,7 +809,7 @@ internal static class FloatingNoteOverflowMenuScenario
             !workspace.Snapshot.Settings.Notes.Any(note => string.Equals(note.Id, noteId, StringComparison.Ordinal)) &&
             workspace.UndoOffer is { Surface: WorkspaceUndoSurface.Floating });
 
-        var undoButton = RequiredByName<Button>(floating, "FloatingDeleteUndoButton");
+        var undoButton = Required<Button>(floating, "FloatingDeleteUndoButton");
         Require(WindowValidationInput.InvokeButton(undoButton), "卡片 Delete 删除后无法点击撤销按钮。");
         Settle(floating);
         Check(failures, "卡片 Delete 删除后撤销恢复便签",
@@ -1030,9 +1030,6 @@ internal static class FloatingNoteOverflowMenuScenario
         Application.Current.TryFindResource(resourceKey) is SolidColorBrush expectedSolid &&
         actualSolid.Color == expectedSolid.Color;
 
-    private static T RequiredByName<T>(FrameworkElement host, string name) where T : FrameworkElement =>
-        host.FindName(name) as T ?? throw new InvalidOperationException($"找不到控件 {name}。");
-
     private static void ActivateForKeyboard(Window window)
     {
         window.Activate();
@@ -1103,7 +1100,7 @@ internal static class FloatingNoteOverflowMenuScenario
 
     private static void CaptureMenuVisual(ContextMenu menu, string? directory, string fileStem, bool isHighContrast)
     {
-        if (directory is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (directory is null || !ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

@@ -1445,7 +1445,7 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
 
     private static void CaptureAtDpi(FrameworkElement root, string directory, string id, double dpi)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var scale = dpi / 96.0;
         var shot = new RenderTargetBitmap(
             Math.Max(1, (int)Math.Round(root.ActualWidth * scale)),
@@ -1462,7 +1462,7 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
 
     private static void CaptureElementAtDpi(FrameworkElement element, string directory, string id, double dpi)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var scale = dpi / 96.0;
         var w = Math.Max(1, (int)Math.Round(element.ActualWidth * scale));
@@ -1477,7 +1477,7 @@ internal static class CrossWindowDeleteCompleteAndUndoScenario
 
     private static void CaptureWindowAtDpi(Window window, string directory, string id, double dpi)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var visualRoot = VisualTreeHelper.GetChildrenCount(window) > 0
             ? VisualTreeHelper.GetChild(window, 0) as FrameworkElement ?? window
             : window;

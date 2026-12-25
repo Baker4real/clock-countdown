@@ -9,7 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -596,7 +596,7 @@ internal static partial class ValidationReport
                         PumpDispatcher();
                         if (state == "Selected")
                         {
-                            var selectedRows = Descendants<NoteSelectionCard>(validationMain).Where(row => row.IsVisible).ToArray();
+                            var selectedRows = VisualDescendants<NoteSelectionCard>(validationMain).Where(row => row.IsVisible).ToArray();
                             Keyboard.Focus(selectedRows[0]);
                             WindowValidationInput.RaisePreviewKey(selectedRows[0], Key.Space, ModifierKeys.Control);
                             WindowValidationInput.RaisePreviewKey(selectedRows[0], Key.Down, ModifierKeys.Shift);
@@ -850,8 +850,8 @@ internal static partial class ValidationReport
 
     private static TextBlock[] CollectNoteCardReminderSummaries(MainWindow main)
     {
-        var sections = Descendants<StackPanel>(Required<StackPanel>(main, "ActiveNoteRows"))
-            .Concat(Descendants<StackPanel>(Required<StackPanel>(main, "CompletedNoteRows")))
+        var sections = VisualDescendants<StackPanel>(Required<StackPanel>(main, "ActiveNoteRows"))
+            .Concat(VisualDescendants<StackPanel>(Required<StackPanel>(main, "CompletedNoteRows")))
             .Where(panel =>
                 panel.IsVisible &&
                 string.Equals(panel.Uid, "NoteDateRows", StringComparison.Ordinal));
@@ -866,7 +866,7 @@ internal static partial class ValidationReport
             // #136 起提醒摘要 TextBlock 位于时钟图标行（detailRow StackPanel）内，
             // 不再是正文列的直接子级；按 AutomationId 在卡片子树内定位，
             // 不再依赖具体行容器结构（#146 收口修复：源码树模式便签卡测量此前恒为空）。
-            var marked = Descendants<TextBlock>(card).FirstOrDefault(text =>
+            var marked = VisualDescendants<TextBlock>(card).FirstOrDefault(text =>
                 string.Equals(
                     AutomationProperties.GetAutomationId(text),
                     MainWindow.NoteCardReminderSummaryAutomationId,
@@ -885,7 +885,7 @@ internal static partial class ValidationReport
         MainReferenceCaptureSpec spec)
     {
         var rows = Required<StackPanel>(main, "CountdownRows");
-        var matchingTitles = Descendants<TextBlock>(rows)
+        var matchingTitles = VisualDescendants<TextBlock>(rows)
             .Where(text =>
                 text.IsVisible &&
                 string.Equals(text.Text, MainStressCountdownTitle, StringComparison.Ordinal))
@@ -901,7 +901,7 @@ internal static partial class ValidationReport
             .SingleOrDefault(candidate => HasVisualAncestor(title, candidate));
         var actions = card is null
             ? null
-            : Descendants<StackPanel>(card).SingleOrDefault(panel =>
+            : VisualDescendants<StackPanel>(card).SingleOrDefault(panel =>
                 panel.Orientation == Orientation.Horizontal &&
                 panel.Children.OfType<Button>()
                     .Select(button => button.Content?.ToString() ?? string.Empty)
@@ -916,7 +916,7 @@ internal static partial class ValidationReport
         var scrollViewer = FindVisualAncestor<ScrollViewer>(rows);
         var viewport = scrollViewer is null
             ? null
-            : Descendants<ScrollContentPresenter>(scrollViewer)
+            : VisualDescendants<ScrollContentPresenter>(scrollViewer)
                 .FirstOrDefault(candidate =>
                     candidate.IsVisible &&
                     candidate.ActualWidth > 0 &&
@@ -1074,23 +1074,32 @@ internal static partial class ValidationReport
                         Date(0),
                         false,
                         new[] { "reference-work", "reference-focus" },
-                        new RepeatingReminder(
-                            referenceUtc.AddHours(2),
-                            new ReminderInterval(30))),
+                        new ReminderRule[]
+                        {
+                            new FixedIntervalReminderRule(
+                                "reference-note-plan-repeat",
+                                referenceUtc.AddHours(2),
+                                new ReminderInterval(30))
+                        }),
                     new NoteRecord(
                         "reference-note-call",
                         "下午和同事同步下周安排。",
                         Date(1),
                         false,
                         new[] { "reference-work" },
-                        new OnceReminder(referenceUtc.AddHours(5), OnceDeliveryState.Pending)),
+                        new ReminderRule[]
+                        {
+                            new AbsoluteOnceReminderRule(
+                                "reference-note-call-once",
+                                referenceUtc.AddHours(5))
+                        }),
                     new NoteRecord(
                         "reference-note-life",
                         "回家前记得取快递。",
                         Date(0),
                         false,
                         new[] { "reference-life" },
-                        NoReminder.Instance)
+                        Array.Empty<ReminderRule>())
                 },
                 tags,
                 preferences);
@@ -1126,20 +1135,20 @@ internal static partial class ValidationReport
                     Date(-1),
                     false,
                     new[] { "reference-work", "reference-focus" },
-                    new RepeatingReminder(referenceUtc.AddMinutes(45), new ReminderInterval(15))),
-                new NoteRecord("stress-note-active-2", "核对多日期分组的今天节点。", Date(0), false, new[] { "reference-work" }, NoReminder.Instance),
-                new NoteRecord("stress-note-active-3", "准备明天的评审材料与演示数据。", Date(1), false, new[] { "reference-focus" }, new OnceReminder(referenceUtc.AddHours(8), OnceDeliveryState.Pending)),
-                new NoteRecord("stress-note-active-4", "没有日期的临时想法也需要稳定显示。", null, false, new[] { "reference-life" }, NoReminder.Instance),
+                    new ReminderRule[] { new FixedIntervalReminderRule("stress-note-active-1-repeat", referenceUtc.AddMinutes(45), new ReminderInterval(15)) }),
+                new NoteRecord("stress-note-active-2", "核对多日期分组的今天节点。", Date(0), false, new[] { "reference-work" }, Array.Empty<ReminderRule>()),
+                new NoteRecord("stress-note-active-3", "准备明天的评审材料与演示数据。", Date(1), false, new[] { "reference-focus" }, new ReminderRule[] { new AbsoluteOnceReminderRule("stress-note-active-3-once", referenceUtc.AddHours(8)) }),
+                new NoteRecord("stress-note-active-4", "没有日期的临时想法也需要稳定显示。", null, false, new[] { "reference-life" }, Array.Empty<ReminderRule>()),
                 new NoteRecord(
                     "stress-note-completed-1",
                     "已完成的长便签仍要保留完整信息层级，并以弱化暖色和删除线表达状态，而不是退回默认系统灰色。",
                     Date(-2),
                     true,
                     new[] { "reference-work" },
-                    new RepeatingReminder(referenceUtc.AddMinutes(30), new ReminderInterval(20))),
-                new NoteRecord("stress-note-completed-2", "已完成：整理资料。", Date(-1), true, new[] { "reference-work" }, NoReminder.Instance),
-                new NoteRecord("stress-note-completed-3", "已完成：确认时间。", Date(0), true, new[] { "reference-focus" }, NoReminder.Instance),
-                new NoteRecord("stress-note-completed-4", "已完成：同步结果。", Date(1), true, Array.Empty<string>(), NoReminder.Instance)
+                    new ReminderRule[] { new FixedIntervalReminderRule("stress-note-completed-1-repeat", referenceUtc.AddMinutes(30), new ReminderInterval(20)) }),
+                new NoteRecord("stress-note-completed-2", "已完成：整理资料。", Date(-1), true, new[] { "reference-work" }, Array.Empty<ReminderRule>()),
+                new NoteRecord("stress-note-completed-3", "已完成：确认时间。", Date(0), true, new[] { "reference-focus" }, Array.Empty<ReminderRule>()),
+                new NoteRecord("stress-note-completed-4", "已完成：同步结果。", Date(1), true, Array.Empty<string>(), Array.Empty<ReminderRule>())
             },
             tags,
             preferences);

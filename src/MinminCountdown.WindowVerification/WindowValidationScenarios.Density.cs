@@ -6,7 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 internal sealed partial class MainWindowValidationScenariosRunner
 {
     private const string DensityProbeTagName = "密度探针";
@@ -330,7 +330,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 }
             }
 
-            foreach (var text in MainValidationDescendants<TextBlock>(window.NotesListCard)
+            foreach (var text in VisualDescendants<TextBlock>(window.NotesListCard)
                          .Where(text => text.IsVisible && !string.IsNullOrEmpty(text.Text) &&
                                         !DensityProbeIsDescendant(text, window.NotesListRegion)))
             {
@@ -461,9 +461,38 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         }
     }
 
-    internal FloatingScrollContextState ScrollContextStateForValidation()
+    internal FloatingScrollContextState ScrollContextStateForValidation() =>
+        window.ScrollContextStateForValidation();
+
+    internal void SettleScrollContextForValidation() =>
+        window.SettleScrollContextForValidation();
+
+    internal void ScrollBodyForValidation(double offset) =>
+        window.ScrollBodyForValidation(offset);
+
+    internal void SetNoteSearchExpandedForValidation(bool expanded) =>
+        window.SetNoteSearchExpandedForValidation(expanded);
+
+    // 「…」菜单挑一张露在视口里的便签卡打开，原生菜单贴着可见卡片出现。
+    internal ContextMenu? OpenVisibleNoteOverflowMenuForValidation() =>
+        window.OpenVisibleNoteOverflowMenuForValidation();
+}
+
+/// <summary>
+/// Stateless floating-window validation probes that operate directly on a FloatingWindow
+/// without constructing FloatingWindowValidationScenariosRunner.
+/// </summary>
+internal static class FloatingWindowValidationProbes
+{
+    internal static IEnumerable<Button> NoteOverflowTriggers(FloatingWindow window) =>
+        VisualDescendants<Button>(window.FloatingRows)
+            .Where(button => Equals(
+                button.GetValue(FloatingWindow.NoteControlRoleProperty),
+                FloatingWindow.NoteControlRoleOverflow));
+
+    internal static FloatingScrollContextState ScrollContextStateForValidation(this FloatingWindow window)
     {
-        SettleScrollContextForValidation();
+        window.SettleScrollContextForValidation();
         window.FloatingBodyScroller.ApplyTemplate();
         var presenter = window.FloatingBodyScroller.Template.FindName("PART_ScrollContentPresenter", window.FloatingBodyScroller)
             as ScrollContentPresenter ?? throw new InvalidOperationException("悬浮窗列表内容呈现器未实例化。");
@@ -472,7 +501,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         scrollBar.ApplyTemplate();
         var rail = scrollBar.Template.FindName("FloatingScrollBarHitRail", scrollBar) as FrameworkElement;
         var thumbVisual = scrollBar.Track?.Thumb is { } thumb
-            ? ValidationDescendants<Border>(thumb).FirstOrDefault(border => border.Name == "FloatingScrollBarThumbVisual")
+            ? VisualDescendants<Border>(thumb).FirstOrDefault(border => border.Name == "FloatingScrollBarThumbVisual")
             : null;
         var root = window.Content as FrameworkElement ?? throw new InvalidOperationException("悬浮窗根视觉不可用。");
         var strayMasks = new (string Name, UIElement Element)[]
@@ -486,7 +515,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             }
             .Where(target => target.Element.OpacityMask is not null)
             .Select(target => target.Name)
-            .Concat(ValidationDescendants<UIElement>(presenter)
+            .Concat(VisualDescendants<UIElement>(presenter)
                 .Where(element => element.OpacityMask is not null)
                 .Select(element => $"呈现器内 {element.GetType().Name}"))
             .ToArray();
@@ -497,7 +526,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             ? scrollBar.TransformToAncestor(root).TransformBounds(new Rect(new Point(0, 0), scrollBar.RenderSize))
             : Rect.Empty;
         var state = new FloatingScrollContextState(
-            _workspace.ToString(),
+            WindowScenarioAccess.CurrentWorkspace(window).ToString(),
             window.FloatingBodyScroller.VerticalOffset,
             window.FloatingBodyScroller.ScrollableHeight,
             viewportHeight,
@@ -513,9 +542,9 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             thumbVisual?.ActualWidth ?? 0,
             presenterBounds,
             scrollBarBounds,
-            DensityProbeIsDescendantOf(scrollBar, presenter) ||
-                DensityProbeIsDescendantOf(window.FloatingNotesCommandScroller, presenter) ||
-                DensityProbeIsDescendantOf(window.FloatingPlushScene, presenter));
+            IsStrictVisualDescendantOf(scrollBar, presenter) ||
+                IsStrictVisualDescendantOf(window.FloatingNotesCommandScroller, presenter) ||
+                IsStrictVisualDescendantOf(window.FloatingPlushScene, presenter));
         if (MaskGradient(presenter.OpacityMask) is not { } mask || mask.GradientStops.Count < 2)
         {
             return state;
@@ -545,7 +574,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         };
     }
 
-    internal void SettleScrollContextForValidation()
+    internal static void SettleScrollContextForValidation(this FloatingWindow window)
     {
         for (var pass = 0; pass < 2; pass++)
         {
@@ -554,13 +583,13 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         }
     }
 
-    internal void ScrollBodyForValidation(double offset)
+    internal static void ScrollBodyForValidation(this FloatingWindow window, double offset)
     {
         window.FloatingBodyScroller.ScrollToVerticalOffset(offset);
-        SettleScrollContextForValidation();
+        window.SettleScrollContextForValidation();
     }
 
-    internal void SetNoteSearchExpandedForValidation(bool expanded)
+    internal static void SetNoteSearchExpandedForValidation(this FloatingWindow window, bool expanded)
     {
         if (expanded)
         {
@@ -571,15 +600,14 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             window.ClearNoteSearch();
         }
 
-        SettleScrollContextForValidation();
+        window.SettleScrollContextForValidation();
     }
 
-    // 「…」菜单挑一张露在视口里的便签卡打开，原生菜单贴着可见卡片出现。
-    internal ContextMenu? OpenVisibleNoteOverflowMenuForValidation()
+    internal static ContextMenu? OpenVisibleNoteOverflowMenuForValidation(this FloatingWindow window)
     {
-        SettleScrollContextForValidation();
+        window.SettleScrollContextForValidation();
         var viewport = new Rect(0, 0, window.FloatingBodyScroller.ViewportWidth, window.FloatingBodyScroller.ViewportHeight);
-        var trigger = NoteOverflowTriggersForValidation().FirstOrDefault(candidate =>
+        var trigger = NoteOverflowTriggers(window).FirstOrDefault(candidate =>
             candidate.IsVisible &&
             viewport.Contains(candidate.TransformToAncestor(window.FloatingBodyScroller)
                 .TransformBounds(new Rect(new Point(0, 0), candidate.RenderSize))));
@@ -589,8 +617,50 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         }
 
         trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        SettleScrollContextForValidation();
+        window.SettleScrollContextForValidation();
         return window.FindActiveNoteOverflowMenu();
+    }
+
+    internal static ContextMenu? OpenFirstNoteOverflowMenuForValidation(this FloatingWindow window)
+    {
+        window.ShowWorkspace(WorkspaceKind.Notes);
+        WindowValidationInput.Pump(window.Dispatcher);
+        if (NoteOverflowTriggers(window).FirstOrDefault() is not { } trigger)
+        {
+            return null;
+        }
+
+        trigger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        WindowValidationInput.Pump(window.Dispatcher);
+        return window.FindActiveNoteOverflowMenu();
+    }
+
+    internal static FloatingQuickAddPaletteBindingValidation ProbeQuickAddPaletteBindings(this FloatingWindow window)
+    {
+        var actual = new FloatingQuickAddPaletteMapping(
+            ResolveQuickAddPaletteResourceKey(window, window.FloatingNoteEntry.Background),
+            ResolveQuickAddPaletteResourceKey(window, window.FloatingNoteText.Foreground),
+            ResolveQuickAddPaletteResourceKey(window, window.FloatingNoteTextError.Foreground),
+            ResolveQuickAddPaletteResourceKey(window, window.FloatingReminderRulesSummary.Foreground),
+            ResolveQuickAddPaletteResourceKey(window, window.FloatingReminderMessage.Foreground));
+        return new FloatingQuickAddPaletteBindingValidation(
+            "Day",
+            FloatingQuickAddPaletteBindings.Expected(),
+            actual,
+            FloatingQuickAddPaletteBindings.Evaluate(actual));
+    }
+
+    private static string ResolveQuickAddPaletteResourceKey(FloatingWindow window, Brush? brush)
+    {
+        foreach (var resourceKey in FloatingQuickAddPaletteBindings.KnownResourceKeys)
+        {
+            if (ReferenceEquals(brush, window.FindResource(resourceKey)))
+            {
+                return resourceKey;
+            }
+        }
+
+        return string.Empty;
     }
 
     private static LinearGradientBrush? MaskGradient(Brush? brush)
@@ -605,18 +675,8 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             : null;
     }
 
-    private static bool DensityProbeIsDescendantOf(DependencyObject candidate, DependencyObject ancestor)
-    {
-        for (var current = VisualTreeHelper.GetParent(candidate); current is not null; current = VisualTreeHelper.GetParent(current))
-        {
-            if (ReferenceEquals(current, ancestor))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    private static bool IsStrictVisualDescendantOf(DependencyObject candidate, DependencyObject ancestor) =>
+        VisualTreeHelper.GetParent(candidate) is { } parent && IsVisualDescendantOf(parent, ancestor);
 }
 
 // #251：悬浮窗滚动上下文提示的一次读数。AboveFade/BelowFade 是渐隐带长度（DIP），EdgeOpacity 是边缘最低不透明度；

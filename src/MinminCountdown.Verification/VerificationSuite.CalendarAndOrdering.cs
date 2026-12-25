@@ -23,13 +23,13 @@ internal static partial class VerificationSuite
     {
         var notes = new[]
         {
-            new NoteRecord("older", "较早日期", "2034-05-05", false, [], NoReminder.Instance),
-            new NoteRecord("same-first", "A 先添加", "2034-05-06", false, [], NoReminder.Instance),
-            new NoteRecord("done-first", "A 已完成先添加", "2034-05-07", true, [], NoReminder.Instance),
-            new NoteRecord("undated", "无日期", null, false, [], NoReminder.Instance),
-            new NoteRecord("done-undated", "已完成无日期", null, true, [], NoReminder.Instance),
-            new NoteRecord("same-last", "Z 后添加", "2034-05-06", false, [], NoReminder.Instance),
-            new NoteRecord("done-last", "Z 已完成后添加", "2034-05-07", true, [], NoReminder.Instance)
+            new NoteRecord("older", "较早日期", "2034-05-05", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("same-first", "A 先添加", "2034-05-06", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("done-first", "A 已完成先添加", "2034-05-07", true, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("undated", "无日期", null, false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("done-undated", "已完成无日期", null, true, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("same-last", "Z 后添加", "2034-05-06", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("done-last", "Z 已完成后添加", "2034-05-07", true, [], Array.Empty<ReminderRule>())
         };
         var original = notes.ToArray();
         const string expected = "same-last,same-first,older,undated,done-last,done-first,done-undated";
@@ -881,15 +881,6 @@ internal static partial class VerificationSuite
                 var diskSettings = new SettingsStore(clock: new FixedClock(atUtc)).Load(settingsPath).Settings;
                 var expected = EvaluateUncachedDueOccurrences(diskSettings, atUtc);
                 AssertDueOccurrencesEqual(expected, actual, step);
-
-                var expectedNotes = expected
-                    .Where(static item => item.Source is NoteReminderSource)
-                    .Select(static item => ((NoteReminderSource)item.Source).Note.Id)
-                    .ToArray();
-                var actualNotes = workspace.GetDueReminders(atUtc)
-                    .Select(static item => item.Id)
-                    .ToArray();
-                SequenceEqual(expectedNotes, actualNotes, $"{step} - GetDueReminders 便签 ID 顺序");
                 return actual;
             }
 
@@ -959,11 +950,8 @@ internal static partial class VerificationSuite
 
             // 空闲窗口内连续 250ms 推进：复用空集合且与无缓存基准逐项一致。
             var idleFirst = AssertDueMatchesOracle(baseUtc, "初始空闲");
-            var idleNotesFirst = workspace.GetDueReminders(baseUtc);
             var idleSecond = AssertDueMatchesOracle(baseUtc.AddMilliseconds(250), "推进 250ms 空闲");
-            var idleNotesSecond = workspace.GetDueReminders(baseUtc.AddMilliseconds(250));
             Equal(true, ReferenceEquals(idleFirst, idleSecond), "空闲门控复用空发生项集合");
-            Equal(true, ReferenceEquals(idleNotesFirst, idleNotesSecond), "空闲门控复用空便签集合");
             RejectsWrite(() => ((IList<DueReminderOccurrence>)idleFirst).Clear(), "空闲空发生项集合只读");
 
             // 逐 250ms 推进穿过 08:59 (once)、09:00 (repeat)、09:02 (relative)、09:03 (weekly)、09:05 (daily)。

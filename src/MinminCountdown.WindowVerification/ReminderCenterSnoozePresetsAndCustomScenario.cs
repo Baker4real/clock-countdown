@@ -75,7 +75,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
 
             center.AddEntry(new ReminderCenterItem(
                 noteKey,
-                new NoteRecord("prd401-ac1-note-rec", NoteTitle, "2026-07-17", false, [], NoReminder.Instance),
+                new NoteRecord("prd401-ac1-note-rec", NoteTitle, "2026-07-17", false, [], Array.Empty<ReminderRule>()),
                 0,
                 0));
             center.AddEntry(new ReminderCenterItem(
@@ -384,7 +384,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
                     ChinaStandardTime.ToBeijingTime(dueUtc).Date,
                     false,
                     [],
-                    ReminderSchedule.CreateRepeating(dueUtc, 30)), label, failures);
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(30)) }), label, failures);
                 ruleId = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single().Id;
             }
             else
@@ -474,7 +474,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
                 new DateTime(2026, 7, 17),
                 false,
                 [],
-                ReminderSchedule.CreateRepeating(DuskDueUtc, 30)), "400 DIP 夹具便签", failures);
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), DuskDueUtc, new ReminderInterval(30)) }), "400 DIP 夹具便签", failures);
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, DuskDueUtc);
 
@@ -768,7 +768,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
 
             reentrantWindow.AddEntry(new ReminderCenterItem(
                 reentrantKey,
-                new NoteRecord("prd401-reentrant-note", "重入守卫探针", "2026-07-17", false, [], NoReminder.Instance),
+                new NoteRecord("prd401-reentrant-note", "重入守卫探针", "2026-07-17", false, [], Array.Empty<ReminderRule>()),
                 0,
                 0));
             reentrantWindow.Show();
@@ -1073,7 +1073,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
                 new DateTime(2026, 7, 17),
                 false,
                 [],
-                ReminderSchedule.CreateRepeating(DuskDueUtc, 30)), "防重入夹具", failures);
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), DuskDueUtc, new ReminderInterval(30)) }), "防重入夹具", failures);
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, DuskDueUtc);
 
@@ -1212,7 +1212,7 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
         Popup? openPopup,
         ICollection<string> failures)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         const double dpi = 144.0;
         const double scale = dpi / 96.0;
         var root = (FrameworkElement)window.Content;
@@ -1288,10 +1288,6 @@ internal static class ReminderCenterSnoozePresetsAndCustomScenario
     private static Border FindRow(DependencyObject root, ActiveReminderOccurrenceKey key) =>
         VisualDescendants<Border>(root)
             .Single(candidate => candidate.Tag is ActiveReminderOccurrenceKey k && k == key);
-
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Single(candidate => string.Equals(AutomationProperties.GetAutomationId(candidate), id, StringComparison.Ordinal));
 
     private static Rect BoundsIn(FrameworkElement element, UIElement ancestor) =>
         new(element.TranslatePoint(new Point(0, 0), ancestor), new Size(element.ActualWidth, element.ActualHeight));

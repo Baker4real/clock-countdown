@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {

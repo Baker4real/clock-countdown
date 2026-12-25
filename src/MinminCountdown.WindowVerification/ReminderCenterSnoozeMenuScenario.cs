@@ -555,7 +555,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                 new DateTime(2038, 7, 10),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法创建自定义错误位置探针便签。");
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
@@ -649,7 +649,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                 new DateTime(2038, 7, 10),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateRepeating(dueUtc, 15))).Succeeded,
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法创建菜单交互探针便签。");
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
@@ -879,7 +879,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                     new DateTime(2038, 7, 10),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(baseUtc, 15))).Succeeded,
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), baseUtc, new ReminderInterval(15)) })).Succeeded,
                     $"无法创建预设探针：{header}。");
                 var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
                 var key = new ActiveReminderOccurrenceKey(rule.Id, baseUtc);
@@ -966,7 +966,7 @@ internal static class ReminderCenterSnoozeMenuScenario
                 new DateTime(2038, 7, 10),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateRepeating(baseUtc, 15))).Succeeded,
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), baseUtc, new ReminderInterval(15)) })).Succeeded,
                 "无法创建预设失败重试探针。");
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, baseUtc);
@@ -1297,7 +1297,7 @@ internal static class ReminderCenterSnoozeMenuScenario
 
     private static void CaptureVisual(Window window, FrameworkElement? target, string? directory, string state)
     {
-        if (directory is null || target is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (directory is null || target is null || !ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

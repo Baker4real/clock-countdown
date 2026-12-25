@@ -310,7 +310,7 @@ internal static partial class FloatingDuskScenario
         foreach (var command in new Control[] { tab, notes, window.MinimizeToTrayButton, window.OpenManagerButton, window.CloseFloatingButton })
         {
             var center = command.TranslatePoint(new Point(command.ActualWidth / 2, command.ActualHeight / 2), root);
-            Require(root.InputHitTest(center) is DependencyObject hit && WindowScenarioAccess.IsVisualDescendantOf(hit, command),
+            Require(root.InputHitTest(center) is DependencyObject hit && IsVisualDescendantOf(hit, command),
                 $"{command.Name} 命中区被遮挡");
         }
         var button = window.OpenManagerButton;
@@ -369,7 +369,7 @@ internal static partial class FloatingDuskScenario
 
     private static void CaptureEvidence(FrameworkElement root, string folder, string name)
     {
-        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             _ = Capture(root, folder, name);
         }
@@ -381,7 +381,7 @@ internal static partial class FloatingDuskScenario
         bitmap.Render(root);
         bitmap.Freeze();
         Directory.CreateDirectory(folder);
-        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             using var file = new FileStream(Path.Combine(folder, name + ".png"), FileMode.CreateNew, FileAccess.Write);
             var encoder = new PngBitmapEncoder();

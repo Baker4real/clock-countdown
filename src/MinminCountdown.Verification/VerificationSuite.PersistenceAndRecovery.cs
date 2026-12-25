@@ -385,50 +385,6 @@ internal static partial class VerificationSuite
         });
     }
 
-    private static void VerifyStartupRecoveryWritesRequireExplicitAuthorization()
-    {
-        WithTemporaryDirectory(directory =>
-        {
-            var settingsPath = Path.Combine(directory, "settings.json");
-            var damagedBytes = Encoding.UTF8.GetBytes("{active-acceptance-damaged-main");
-            var backupBytes = CanonicalSettingsBytesWithSalary(2468m);
-            File.WriteAllBytes(settingsPath, damagedBytes);
-            File.WriteAllBytes(settingsPath + ".backup1", backupBytes);
-            var promptCount = 0;
-            var store = new SettingsStore();
-
-            Throws<SettingsRecoveryException>(
-                () => store.LoadForStartup(
-                    settingsPath,
-                    _ =>
-                    {
-                        promptCount++;
-                        return SettingsRecoveryDecision.RecoverBackup;
-                    },
-                    recoveryAllowed: false),
-                "active acceptance 恢复写授权");
-
-            Equal(0, promptCount, "active acceptance 恢复提示次数");
-            Equal(true, damagedBytes.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath)), "active acceptance 主设置字节");
-            Equal(true, backupBytes.AsSpan().SequenceEqual(File.ReadAllBytes(settingsPath + ".backup1")), "active acceptance backup 1 字节");
-            Equal(false, Directory.Exists(Path.Combine(directory, "settings-recovery-evidence")), "active acceptance 恢复证据目录");
-            Equal(false, File.Exists(settingsPath + ".tmp"), "active acceptance 临时设置");
-
-            var loaded = store.LoadForStartup(
-                settingsPath,
-                _ =>
-                {
-                    promptCount++;
-                    return SettingsRecoveryDecision.RecoverBackup;
-                },
-                recoveryAllowed: true);
-
-            Equal(1, promptCount, "released acceptance 恢复提示次数");
-            Equal(2468m, loaded.Settings.Preferences.MonthlySalary, "released acceptance 恢复设置");
-            Equal(2468m, store.Load(settingsPath).Settings.Preferences.MonthlySalary, "released acceptance 主路径回读");
-        });
-    }
-
     private static void VerifyStartupOccupiedSettingsPathNeverStartsEmpty()
     {
         WithTemporaryDirectory(directory =>

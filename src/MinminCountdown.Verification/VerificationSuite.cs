@@ -72,7 +72,6 @@ internal static partial class VerificationSuite
         Run(results, "save-lock-failure-names-operation-and-paths", VerifySaveLockFailureNamesOperationAndPaths);
         Run(results, "startup-prefers-missing-or-strict-valid-main", VerifyStartupPrefersMissingOrStrictValidMain);
         Run(results, "startup-occupied-settings-path-never-starts-empty", VerifyStartupOccupiedSettingsPathNeverStartsEmpty);
-        Run(results, "startup-recovery-writes-require-explicit-authorization", VerifyStartupRecoveryWritesRequireExplicitAuthorization);
         Run(results, "startup-restores-latest-legal-backup-after-confirmation", VerifyStartupRestoresLatestLegalBackupAfterConfirmation);
         Run(results, "startup-readback-failure-rolls-back-recovery", VerifyStartupReadbackFailureRollsBackRecovery);
         Run(results, "startup-failed-readback-and-rollback-preserves-original-main-artifact", VerifyStartupFailedReadbackAndRollbackPreservesOriginalMainArtifact);

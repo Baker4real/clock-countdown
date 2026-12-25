@@ -4,7 +4,6 @@ namespace MinminCountdown.Core;
 
 public enum ReminderEditingMode
 {
-    None,
     Once,
     Repeating,
     CountdownRelative,
@@ -18,27 +17,6 @@ public enum ReminderIntervalSelection
     SixtyMinutes,
     Custom
 }
-
-public sealed record ReminderEditingRequest(
-    ReminderEditingMode Mode,
-    DateTime? FirstDueDate,
-    int FirstDueHour,
-    int FirstDueMinute,
-    ReminderIntervalSelection IntervalSelection,
-    string CustomIntervalMinutes,
-    DateTimeOffset NowUtc,
-    NoteReminder? ExistingReminder,
-    bool ScheduleDirty);
-
-public sealed record ReminderEditingResult(
-    bool Succeeded,
-    NoteReminder Reminder,
-    string Error);
-
-public sealed record ReminderEditingDefaultResult(
-    bool Succeeded,
-    DateTimeOffset? FirstDueBeijing,
-    string Error);
 
 public sealed record ReminderRuleEditingRequest(
     string? ExistingRuleId,
@@ -76,137 +54,11 @@ public sealed record ReminderRuleEditingResult(
     string Error,
     ReminderRuleEditingErrorTarget ErrorTarget);
 
-public sealed class ReminderEditing
-{
-    private const string InvalidIntervalError = "自定义提醒必须是 1 到 1440 分钟。";
-
-    public ReminderEditingResult Build(ReminderEditingRequest request)
-    {
-        if (request.Mode == ReminderEditingMode.None)
-        {
-            return Success(NoReminder.Instance);
-        }
-
-        int? intervalMinutes = null;
-        if (request.Mode == ReminderEditingMode.Repeating)
-        {
-            if (!TryGetIntervalMinutes(
-                    request.IntervalSelection,
-                    request.CustomIntervalMinutes,
-                    out var parsedInterval))
-            {
-                return Failure(InvalidIntervalError);
-            }
-
-            intervalMinutes = parsedInterval;
-        }
-        else if (request.Mode != ReminderEditingMode.Once)
-        {
-            return Failure("请选择有效的提醒模式。");
-        }
-
-        if (!request.ScheduleDirty)
-        {
-            if (request.Mode == ReminderEditingMode.Once &&
-                request.ExistingReminder is OnceReminder existingOnce)
-            {
-                return Success(existingOnce);
-            }
-
-            if (request.Mode == ReminderEditingMode.Repeating &&
-                request.ExistingReminder is RepeatingReminder existingRepeating &&
-                existingRepeating.Interval.Minutes == intervalMinutes)
-            {
-                return Success(existingRepeating);
-            }
-        }
-
-        if (!ReminderSchedule.TryCreateFirstDueUtc(
-                request.FirstDueDate,
-                request.FirstDueHour,
-                request.FirstDueMinute,
-                request.NowUtc,
-                out var firstDueUtc,
-                out var error))
-        {
-            return Failure(error);
-        }
-
-        NoteReminder reminder = request.Mode == ReminderEditingMode.Once
-            ? ReminderSchedule.CreateOnce(firstDueUtc!.Value)
-            : ReminderSchedule.CreateRepeating(firstDueUtc!.Value, intervalMinutes!.Value);
-        return Success(reminder);
-    }
-
-    public ReminderEditingDefaultResult GetDefaultFirstDueBeijing(
-        ReminderEditingMode mode,
-        ReminderIntervalSelection intervalSelection,
-        string customIntervalMinutes,
-        DateTimeOffset nowUtc)
-    {
-        if (mode == ReminderEditingMode.None)
-        {
-            return new ReminderEditingDefaultResult(true, null, string.Empty);
-        }
-
-        var intervalMinutes = 15;
-        if (mode == ReminderEditingMode.Repeating)
-        {
-            if (!TryGetIntervalMinutes(intervalSelection, customIntervalMinutes, out intervalMinutes))
-            {
-                return new ReminderEditingDefaultResult(false, null, InvalidIntervalError);
-            }
-        }
-        else if (mode != ReminderEditingMode.Once)
-        {
-            return new ReminderEditingDefaultResult(false, null, "请选择有效的提醒模式。");
-        }
-
-        var beijingNow = ChinaStandardTime.ToBeijingTime(nowUtc);
-        return new ReminderEditingDefaultResult(
-            true,
-            ReminderSchedule.GetDefaultFirstDueBeijing(beijingNow, intervalMinutes),
-            string.Empty);
-    }
-
-    internal static bool TryGetIntervalMinutes(
-        ReminderIntervalSelection selection,
-        string customIntervalMinutes,
-        out int intervalMinutes)
-    {
-        intervalMinutes = selection switch
-        {
-            ReminderIntervalSelection.FifteenMinutes => 15,
-            ReminderIntervalSelection.ThirtyMinutes => 30,
-            ReminderIntervalSelection.SixtyMinutes => 60,
-            _ => -1
-        };
-        if (intervalMinutes != -1)
-        {
-            return true;
-        }
-
-        return selection == ReminderIntervalSelection.Custom &&
-            int.TryParse(
-                customIntervalMinutes,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out intervalMinutes) &&
-            intervalMinutes is >= 1 and <= 1440;
-    }
-
-    private static ReminderEditingResult Success(NoteReminder reminder) =>
-        new(true, reminder, string.Empty);
-
-    private static ReminderEditingResult Failure(string error) =>
-        new(false, NoReminder.Instance, error);
-}
-
 public sealed class ReminderRuleEditing
 {
+    private const string InvalidIntervalError = "自定义提醒必须是 1 到 1440 分钟。";
     private const string PastFirstDueError = "首次提醒时间必须晚于当前北京时间。";
     private readonly IGuidSource _guidSource;
-    private readonly ReminderEditing _scheduleEditor = new();
 
     public ReminderRuleEditing(IGuidSource? guidSource = null)
     {
@@ -308,49 +160,51 @@ public sealed class ReminderRuleEditing
             return SaveCalendarRule(existingRules, existingIndex, existingRule, request);
         }
 
-        var schedule = _scheduleEditor.Build(new ReminderEditingRequest(
-            request.Mode,
-            request.FirstDueDate,
-            request.FirstDueHour,
-            request.FirstDueMinute,
-            request.IntervalSelection,
-            request.CustomIntervalMinutes,
-            request.NowUtc,
-            existingRule is null or CountdownRelativeReminderRule or CalendarReminderRule
-                ? null
-                : ReminderRuleCompatibility.ToLegacySchedule(
-                new NoteRecord(
-                    "rule-editor",
-                    "规则编辑",
-                    "2034-01-01",
-                    false,
-                    Array.Empty<string>(),
-                    [existingRule])),
-            true));
-        if (!schedule.Succeeded)
+        int? intervalMinutes = null;
+        if (request.Mode == ReminderEditingMode.Repeating)
         {
-            var target = request.Mode == ReminderEditingMode.Repeating &&
-                         string.Equals(
-                             schedule.Error,
-                             "自定义提醒必须是 1 到 1440 分钟。",
-                             StringComparison.Ordinal)
-                ? ReminderRuleEditingErrorTarget.Interval
-                : request.Mode is ReminderEditingMode.Once or ReminderEditingMode.Repeating
-                    ? ReminderRuleEditingErrorTarget.FirstDue
-                    : ReminderRuleEditingErrorTarget.Mode;
-            return Failure(existingRules, schedule.Error, target);
+            if (!TryGetIntervalMinutes(
+                    request.IntervalSelection,
+                    request.CustomIntervalMinutes,
+                    out var parsedInterval))
+            {
+                return Failure(
+                    existingRules,
+                    InvalidIntervalError,
+                    ReminderRuleEditingErrorTarget.Interval);
+            }
+
+            intervalMinutes = parsedInterval;
+        }
+        else if (request.Mode != ReminderEditingMode.Once)
+        {
+            return Failure(
+                existingRules,
+                "请选择有效的提醒模式。",
+                ReminderRuleEditingErrorTarget.Mode);
+        }
+
+        if (!ReminderSchedule.TryCreateFirstDueUtc(
+                request.FirstDueDate,
+                request.FirstDueHour,
+                request.FirstDueMinute,
+                request.NowUtc,
+                out var firstDueUtc,
+                out var scheduleError))
+        {
+            return Failure(
+                existingRules,
+                scheduleError,
+                ReminderRuleEditingErrorTarget.FirstDue);
         }
 
         var id = existingRule?.Id ?? _guidSource.NewGuid().ToString("N");
-        ReminderRule rule = schedule.Reminder switch
-        {
-            OnceReminder once => new AbsoluteOnceReminderRule(id, once.FirstDueUtc),
-            RepeatingReminder repeating => new FixedIntervalReminderRule(
+        ReminderRule rule = request.Mode == ReminderEditingMode.Once
+            ? new AbsoluteOnceReminderRule(id, firstDueUtc!.Value.ToUniversalTime())
+            : new FixedIntervalReminderRule(
                 id,
-                repeating.FirstDueUtc,
-                repeating.Interval),
-            _ => throw new InvalidOperationException("规则编辑器必须生成有效的提醒规则。")
-        };
+                firstDueUtc!.Value.ToUniversalTime(),
+                new ReminderInterval(intervalMinutes!.Value));
         var scheduleKey = ReminderRuleSchedule.CreateKey(rule);
         if (existingRules.Where((_, index) => index != existingIndex)
             .Any(existing => ReminderRuleSchedule.CreateKey(existing) == scheduleKey))
@@ -513,7 +367,7 @@ public sealed class ReminderRuleEditing
             }
             case ReminderEditingMode.Repeating:
             {
-                if (!ReminderEditing.TryGetIntervalMinutes(
+                if (!TryGetIntervalMinutes(
                         request.IntervalSelection,
                         request.CustomIntervalMinutes,
                         out var intervalMinutes) ||
@@ -561,6 +415,32 @@ public sealed class ReminderRuleEditing
             default:
                 return false;
         }
+    }
+
+    internal static bool TryGetIntervalMinutes(
+        ReminderIntervalSelection selection,
+        string customIntervalMinutes,
+        out int intervalMinutes)
+    {
+        intervalMinutes = selection switch
+        {
+            ReminderIntervalSelection.FifteenMinutes => 15,
+            ReminderIntervalSelection.ThirtyMinutes => 30,
+            ReminderIntervalSelection.SixtyMinutes => 60,
+            _ => -1
+        };
+        if (intervalMinutes != -1)
+        {
+            return true;
+        }
+
+        return selection == ReminderIntervalSelection.Custom &&
+            int.TryParse(
+                customIntervalMinutes,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out intervalMinutes) &&
+            intervalMinutes is >= 1 and <= 1440;
     }
 
     private static bool TryBuildBeijingInstantUtc(

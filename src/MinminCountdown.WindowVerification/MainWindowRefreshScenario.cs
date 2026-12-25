@@ -906,10 +906,6 @@ internal static class MainWindowRefreshScenario
         Dispatcher.PushFrame(frame);
     }
 
-    private static T Required<T>(FrameworkElement root, string name) where T : class =>
-        root.FindName(name) as T
-        ?? throw new InvalidOperationException($"找不到控件 {name}（期望 {typeof(T).Name}）。");
-
     private static UIElement[] CaptureChildren(Panel panel) =>
         panel.Children.OfType<UIElement>().ToArray();
 
@@ -1004,32 +1000,6 @@ internal static class MainWindowRefreshScenario
         }
 
         return true;
-    }
-
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null)
-        {
-            yield break;
-        }
-
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is not DependencyObject dependencyObject)
-            {
-                continue;
-            }
-
-            if (dependencyObject is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var descendant in LogicalDescendants<T>(dependencyObject))
-            {
-                yield return descendant;
-            }
-        }
     }
 
     private static void CloseWindow(Window? window)

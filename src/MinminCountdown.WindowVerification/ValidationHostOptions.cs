@@ -1,4 +1,4 @@
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal enum ValidationHostMode
 {

@@ -356,7 +356,7 @@ internal static class SpacingTokenWiringScenario
             WindowValidationInput.Pump(center.Dispatcher);
             center.UpdateLayout();
 
-            var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
+            var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.MinimizeButton.Margin.Left", minimize.Margin.Left, ProbeUnit, failures);
 
             var entryCard = VisualDescendants<Border>(center)
@@ -382,22 +382,22 @@ internal static class SpacingTokenWiringScenario
                 }
             }
 
-            var deliveryError = FindByAutomationId<TextBlock>(center, "ReminderEntryDeliveryError");
+            var deliveryError = FindByAutomationId<TextBlock>(center, "ReminderEntryDeliveryError", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.DeliveryError.Margin.Top", deliveryError.Margin.Top, ProbeUnit, failures);
-            var secondaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsSecondaryRow");
+            var secondaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsSecondaryRow", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.SecondaryActions.Margin.Top", secondaryRow.Margin.Top, ProbeUnit, failures);
 
             // 碰巧同值但不同义的字面量与 #374 收紧后的纵向节奏字面量不得随 token 变化
-            var root = FindByAutomationId<Grid>(center, "ReminderCenterContentRoot");
+            var root = FindByAutomationId<Grid>(center, "ReminderCenterContentRoot", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.ContentRoot.Margin.Left(excluded)", root.Margin.Left, 14, failures);
-            var header = FindByAutomationId<Border>(center, "ReminderCenterDragHeader");
+            var header = FindByAutomationId<Border>(center, "ReminderCenterDragHeader", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.DragHeader.Margin.Bottom(excluded)", header.Margin.Bottom, 14, failures);
             var entryBody = VisualDescendants<TextBlock>(center)
                 .Single(text => string.Equals(text.Text, "提醒中心间距验收便签", StringComparison.Ordinal));
             CheckValue("ReminderCenter.EntryBody.Margin.Top(excluded)", entryBody.Margin.Top, 5, failures);
-            var scheduleFlow = FindByAutomationId<WrapPanel>(center, "ReminderEntryScheduleFlow");
+            var scheduleFlow = FindByAutomationId<WrapPanel>(center, "ReminderEntryScheduleFlow", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.ScheduleFlow.Margin.Top(excluded)", scheduleFlow.Margin.Top, 5, failures);
-            var primaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsPrimaryRow");
+            var primaryRow = FindByAutomationId<WrapPanel>(center, "ReminderEntryActionsPrimaryRow", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.PrimaryActions.Margin.Top(excluded)", primaryRow.Margin.Top, 8, failures);
         }
         finally
@@ -446,10 +446,10 @@ internal static class SpacingTokenWiringScenario
             WindowValidationInput.Pump(editor.Dispatcher);
             editor.UpdateLayout();
 
-            var cancel = FindByAutomationId<Button>(editor, "CancelReminderRulesButton");
+            var cancel = FindByAutomationId<Button>(editor, "CancelReminderRulesButton", allowMultipleTakeFirst: true);
             CheckValue("RuleEditor.CancelButton.Margin.Left", cancel.Margin.Left, ProbeUnit, failures);
 
-            var firstDueDate = FindByAutomationId<WpfUiDatePicker>(editor, "ReminderRuleFirstDueDate");
+            var firstDueDate = FindByAutomationId<WpfUiDatePicker>(editor, "ReminderRuleFirstDueDate", allowMultipleTakeFirst: true);
             CheckValue("RuleEditor.FirstDueDate.Margin.Right", firstDueDate.Margin.Right, ProbeUnit, failures);
 
             // FirstDueDate 所在行是表单第 2 行（rowIndex=1），其顶距应消费 SpacingFieldRow
@@ -457,7 +457,7 @@ internal static class SpacingTokenWiringScenario
                 ?? throw new InvalidOperationException("ReminderRuleFirstDueDate 缺少父行容器。");
             CheckValue("RuleEditor.FirstDueRow.Margin.Top", firstDueRow.Margin.Top, ProbeFieldRow, failures);
 
-            var previewSurface = FindByAutomationId<Border>(editor, "ReminderRulePreviewSurface");
+            var previewSurface = FindByAutomationId<Border>(editor, "ReminderRulePreviewSurface", allowMultipleTakeFirst: true);
             CheckValue("RuleEditor.PreviewSurface.Margin.Top", previewSurface.Margin.Top, ProbeFieldRow, failures);
             var previewLabel = AutomationProperties.GetLabeledBy(previewSurface) as TextBlock
                 ?? throw new InvalidOperationException("ReminderRulePreviewSurface 缺少 LabeledBy 标签。");
@@ -555,14 +555,6 @@ internal static class SpacingTokenWiringScenario
             failures.Add($"{label}: expected={expected:0.##}, actual={actual:0.##}");
         }
     }
-
-    private static T Required<T>(FrameworkElement root, string name) where T : class =>
-        root.FindName(name) as T ?? throw new InvalidOperationException($"缺少控件 {name}（{typeof(T).Name}）。");
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .FirstOrDefault(candidate => string.Equals(AutomationProperties.GetAutomationId(candidate), automationId, StringComparison.Ordinal))
-        ?? throw new InvalidOperationException($"缺少 AutomationId={automationId}（{typeof(T).Name}）。");
 
     private sealed class NoopManagerHost : IManagerWorkspaceHost
     {

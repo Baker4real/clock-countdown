@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -304,7 +304,7 @@ internal static partial class ValidationReport
             parts.Search.Clear();
             WindowValidationInput.RaisePreviewKey(parts.Search, Key.Enter);
             PumpDispatcher();
-            var chosen = Descendants<NoteSelectionCard>(parts.ActiveRows).Where(card => card.IsVisible).Take(2).ToArray();
+            var chosen = VisualDescendants<NoteSelectionCard>(parts.ActiveRows).Where(card => card.IsVisible).Take(2).ToArray();
             foreach (var card in chosen)
             {
                 Keyboard.Focus(card);
@@ -548,7 +548,7 @@ internal static partial class ValidationReport
         void BringTextIntoView(Window window, string text)
         {
             PumpDispatcher();
-            var target = Descendants<TextBlock>(window).FirstOrDefault(block =>
+            var target = VisualDescendants<TextBlock>(window).FirstOrDefault(block =>
                     block.IsVisible && string.Equals(block.Text, text, StringComparison.Ordinal)) ??
                 throw new InvalidOperationException($"长内容实拍找不到正文「{text[..Math.Min(12, text.Length)]}…」。");
             target.BringIntoView(new Rect(0, -48, target.ActualWidth, target.ActualHeight + 96));
@@ -755,7 +755,7 @@ internal static partial class ValidationReport
                 Capture("reminder-center-high-contrast", "提醒中心", "系统高对比度：两条已送达提醒", () => WindowFrame(center)));
             Capture("reminder-center-focus", "提醒中心", "键盘焦点在首条「知道了」", () =>
             {
-                FocusFor(center, Descendants<Button>(center).First(button =>
+                FocusFor(center, VisualDescendants<Button>(center).First(button =>
                     button.IsEnabled &&
                     AutomationProperties.GetName(button).StartsWith("知道了：", StringComparison.Ordinal)));
                 return WindowFrame(center);
@@ -776,7 +776,7 @@ internal static partial class ValidationReport
                 "滚到倒计时条目：送达失败，知道了 / 稍后提醒禁用，打开来源仍可用",
                 () =>
                 {
-                    Descendants<Border>(center)
+                    VisualDescendants<Border>(center)
                         .Single(border => border.Tag is ActiveReminderOccurrenceKey key && key == countdownKey)
                         .BringIntoView();
                     PumpDispatcher();
@@ -827,7 +827,7 @@ internal static partial class ValidationReport
                 yearly
             ];
             var editor = Open(new ReminderRulesEditorWindow(rules, new ValidationClock(referenceUtc)));
-            Button EditButton(CalendarReminderRule rule) => Descendants<Button>(editor).Single(button =>
+            Button EditButton(CalendarReminderRule rule) => VisualDescendants<Button>(editor).Single(button =>
                 string.Equals(
                     AutomationProperties.GetName(button),
                     $"编辑规则 {ReminderRulesEditorViewModel.Describe(rule)}",
@@ -849,26 +849,26 @@ internal static partial class ValidationReport
                 Capture("rules-editor-high-contrast", "提醒规则编辑器", "系统高对比度：编辑每周规则", () => WindowFrame(editor)));
             Capture("rules-editor-focus", "提醒规则编辑器", "键盘焦点在「保存规则」", () =>
             {
-                FocusFor(editor, ElementByAutomationId<Button>(editor, "SaveReminderRuleButton"));
+                FocusFor(editor, FindByAutomationId<Button>(editor, "SaveReminderRuleButton"));
                 return WindowFrame(editor);
             });
-            foreach (var weekday in Descendants<CheckBox>(editor).Where(check =>
+            foreach (var weekday in VisualDescendants<CheckBox>(editor).Where(check =>
                          (AutomationProperties.GetAutomationId(check) ?? string.Empty)
                          .StartsWith("ReminderRuleCalendarWeekday", StringComparison.Ordinal)))
             {
                 weekday.IsChecked = false;
             }
 
-            ElementByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval").Text = "0";
+            FindByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval").Text = "0";
             PumpDispatcher();
-            Invoke(ElementByAutomationId<Button>(editor, "SaveReminderRuleButton"));
+            Invoke(FindByAutomationId<Button>(editor, "SaveReminderRuleButton"));
             Capture(
                 "rules-editor-error",
                 "提醒规则编辑器",
                 "取消全部星期、重复间隔填 0 后保存：字段错误行",
                 () => WindowFrame(editor),
                 () => editor);
-            Invoke(ElementByAutomationId<Button>(editor, "CancelReminderRuleEditButton"));
+            Invoke(FindByAutomationId<Button>(editor, "CancelReminderRuleEditButton"));
             Invoke(EditButton(yearly));
             Capture("rules-editor-calendar-yearly", "提醒规则编辑器", "编辑每年规则：月份与日期选择", () => WindowFrame(editor));
 
@@ -968,19 +968,12 @@ internal static partial class ValidationReport
         }
     }
 
-    private static T ElementByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject =>
-        Descendants<T>(root).Single(element => string.Equals(
-            AutomationProperties.GetAutomationId(element),
-            automationId,
-            StringComparison.Ordinal));
-
     // 实拍清单里记下窗口里未折叠的错误文字，供人工核对错误态确实走到了真实入口。按危险色取（悬浮窗快速新增的
     // 局部错误画刷与 DangerBrush 同色），按钮里的危险色文字（「删除」）不算错误。
     private static string[] VisibleErrorTexts(DependencyObject root)
     {
         var danger = (Application.Current.TryFindResource("DangerBrush") as SolidColorBrush)?.Color;
-        return Descendants<TextBlock>(root)
+        return VisualDescendants<TextBlock>(root)
             .Where(text => text.IsVisible &&
                 !string.IsNullOrWhiteSpace(text.Text) &&
                 text.Foreground is SolidColorBrush foreground &&

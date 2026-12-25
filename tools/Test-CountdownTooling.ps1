@@ -369,6 +369,11 @@ Register-ToolingCheck -Name 'validation:fact-registry-parity' -Action {
     Add-ToolingCheck -Name 'validation:fact-registry-parity' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'validation:helper-deduplication' -Action {
+    $r = Invoke-ToolingWindowVerificationHelperDedupCheck -RepositoryRoot $repoRoot -WindowVerificationCSharp (Get-CachedWindowVerificationCSharp)
+    Add-ToolingCheck -Name 'validation:helper-deduplication' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'powershell:no-hardcoded-window-facts' -Action {
     $r = Invoke-ToolingNoHardcodedWindowFactsCheck -RepositoryRoot $repoRoot -WindowVerificationCSharp (Get-CachedWindowVerificationCSharp)
     Add-ToolingCheck -Name 'powershell:no-hardcoded-window-facts' -Passed $r.Passed -Detail $r.Detail

@@ -1106,14 +1106,6 @@ internal static class SecondaryWindowDwmChromeScenario
         }
     }
 
-    private static T FindByAutomationId<T>(Window window, string automationId)
-        where T : FrameworkElement =>
-        VisualDescendants<T>(window)
-            .Single(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal));
-
     private static void InvokeButton(Window window, Button button)
     {
         var peer = UIElementAutomationPeer.CreatePeerForElement(button)
@@ -1226,7 +1218,7 @@ internal static class SecondaryWindowDwmChromeScenario
 
     private static Action<Window, string>? CreateCaptureWriter()
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return null;
         }

@@ -164,6 +164,7 @@ internal static partial class VerificationSuite
             var store = new SettingsStore(clock: new FixedClock(nowUtc));
             var workspace = DesktopWorkspace.Load(settingsPath, store);
             var onceDueUtc = nowUtc.AddMinutes(1);
+            var onceRule = new AbsoluteOnceReminderRule("once-rule-1", onceDueUtc);
             Applied(
                 workspace,
                 new SaveNoteChange(
@@ -172,7 +173,7 @@ internal static partial class VerificationSuite
                     new DateTime(2034, 5, 6),
                     false,
                     [],
-                    ReminderSchedule.CreateOnce(onceDueUtc)),
+                    [onceRule]),
                 "保存一次性提醒便签");
             var saved = workspace.Snapshot.Settings.Notes.Single();
             var ruleId = saved.ReminderRules.Single().Id;
@@ -185,24 +186,26 @@ internal static partial class VerificationSuite
                     new DateTime(2034, 5, 6),
                     false,
                     [],
-                    ReminderRuleCompatibility.ToLegacy(workspace.Snapshot.Settings, saved)),
-                "按兼容提醒编辑正文");
-            Equal(ruleId, workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single().Id, "兼容编辑后的规则 ID");
+                    saved.ReminderRules),
+                "编辑正文保留提醒规则");
+            Equal(ruleId, workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single().Id, "编辑正文后的规则 ID");
 
-            var due = workspace.GetDueReminders(nowUtc.AddMinutes(2)).Single(note => note.Id == saved.Id);
-            Equal(true, workspace.ConfirmReminderDisplayed(due, nowUtc.AddMinutes(2)).Succeeded, "确认一次性提醒已显示");
+            var due = workspace.GetDueReminderOccurrences(nowUtc.AddMinutes(2))
+                .Single(occurrence => occurrence.SourceKind == ReminderSourceKind.Note && occurrence.SourceId == saved.Id);
+            Equal(true, workspace.ConfirmReminderDisplayed(due.Note, due.Rule.Id, due.ScheduledUtc).Succeeded, "确认一次性提醒已显示");
 
             var reloaded = DesktopWorkspace.Load(settingsPath, store);
             var settings = reloaded.Snapshot.Settings;
-            var delivered = ReminderRuleCompatibility.ToLegacy(settings, settings.Notes.Single()) as OnceReminder;
-            Equal<OnceDeliveryState?>(OnceDeliveryState.Delivered, delivered?.Delivery, "重新加载后的一次性提醒送达状态");
             var state = settings.ReminderStates[ruleId];
             Equal<DateTimeOffset?>(onceDueUtc, state.HandledThroughUtc, "一次性提醒处理到的时刻");
             Equal(
                 $"{ruleId}|2034-05-06T01:03:03.0000000+00:00",
                 state.LastDeliveredOccurrenceKey,
                 "一次性提醒送达的 occurrence key");
-            Equal(0, reloaded.GetDueReminders(nowUtc).Count, "送达后仍到期的提醒数");
+            Equal(0, reloaded.GetDueReminderOccurrences(nowUtc).Count, "送达后在到期前的待处理提醒数");
+            Equal(1, reloaded.GetDueReminderOccurrences(nowUtc.AddMinutes(2)).Count, "送达后尚未处置的提醒数");
+            Equal(true, reloaded.AcknowledgeReminder(ReminderSourceKind.Note, saved.Id, ruleId, onceDueUtc).Succeeded, "处置一次性提醒");
+            Equal(0, reloaded.GetDueReminderOccurrences(nowUtc.AddMinutes(2)).Count, "处置后仍到期的提醒数");
         });
     }
 
@@ -259,18 +262,6 @@ internal static partial class VerificationSuite
             SequenceEqual(rules, Note().ReminderRules, "完成再打开后的提醒规则");
             Equal(onceState, State(once.Id), "完成再打开后的一次规则状态");
             Equal(repeatState, State(repeat.Id), "完成再打开后的重复规则状态");
-
-            // 单提醒兼容编辑会压掉界面看不到的其余规则，必须整条拒绝。
-            var beforeLegacyEdit = SettingsContract.SerializeCanonical(workspace.Snapshot.Settings);
-            var legacyEdit = workspace.Apply(new SaveNoteChange(
-                "multi-note",
-                "不得压掉隐藏规则",
-                new DateTime(2034, 5, 7),
-                false,
-                [],
-                ReminderSchedule.CreateRepeating(nowUtc.AddHours(3), 45)));
-            Equal(false, legacyEdit.Succeeded, "单提醒兼容编辑覆盖多条规则的结果");
-            Equal(beforeLegacyEdit, SettingsContract.SerializeCanonical(workspace.Snapshot.Settings), "拒绝兼容编辑后的内存设置");
 
             Applied(
                 workspace,

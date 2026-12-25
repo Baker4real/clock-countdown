@@ -364,7 +364,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                     "2026-07-17",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             center.AddEntry(new ReminderCenterItem(
@@ -615,7 +615,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                     "2026-07-17",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             center.AddEntry(new ReminderCenterItem(
@@ -793,7 +793,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                     var key = new ActiveReminderOccurrenceKey($"fault-{fault}-rule", BaseUtc);
                     faultWindow.AddEntry(new ReminderCenterItem(
                         key,
-                        new NoteRecord($"fault-{fault}-note", ShortNoteTitle, "2026-07-17", false, Array.Empty<string>(), NoReminder.Instance),
+                        new NoteRecord($"fault-{fault}-note", ShortNoteTitle, "2026-07-17", false, Array.Empty<string>(), Array.Empty<ReminderRule>()),
                         0,
                         0));
                     faultWindow.Show();
@@ -942,7 +942,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
 
     private static void CaptureWindowEvidence(Window window, string directory, string name)
     {
-        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             _ = CaptureWindow(window, directory, name);
         }
@@ -952,7 +952,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
     {
         var root = (FrameworkElement)window.Content;
         var bitmap = RenderAt96Dpi(root);
-        if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -996,10 +996,6 @@ internal static class ReminderCenterCoastAndLongTitleScenario
     private static Border FindRow(DependencyObject root, ActiveReminderOccurrenceKey key) =>
         VisualDescendants<Border>(root)
             .Single(candidate => candidate.Tag is ActiveReminderOccurrenceKey k && k == key);
-
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Single(candidate => string.Equals(AutomationProperties.GetAutomationId(candidate), id, StringComparison.Ordinal));
 
     private static string ReadButtonText(Button button) =>
         button.Content as string ??

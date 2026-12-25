@@ -4,7 +4,7 @@ using System.Runtime.ExceptionServices;
 using System.Windows;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #256：只拥有独立双窗场景的资源边界；种子数据、用户动作、观察与断言仍由场景负责。
 // Run 而非 using，确保清理失败不会覆盖原有行为失败，且构造未返回的窗口也能被关闭。

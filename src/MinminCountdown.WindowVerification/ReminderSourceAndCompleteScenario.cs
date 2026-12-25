@@ -1100,7 +1100,7 @@ internal static class ReminderSourceAndCompleteScenario
         string name,
         ICollection<string> failures)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         const double dpi = 144.0;
         const double scale = dpi / 96.0;
         root.UpdateLayout();
@@ -1162,10 +1162,6 @@ internal static class ReminderSourceAndCompleteScenario
     private static Button FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
         VisualDescendants<Button>(row)
             .Single(button => (AutomationProperties.GetName(button) ?? string.Empty).StartsWith(accessibleNamePrefix, StringComparison.Ordinal));
-
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Single(candidate => string.Equals(AutomationProperties.GetAutomationId(candidate), id, StringComparison.Ordinal));
 
     private static Rect BoundsIn(FrameworkElement element, UIElement ancestor) =>
         element.TransformToAncestor(ancestor).TransformBounds(new Rect(element.RenderSize));

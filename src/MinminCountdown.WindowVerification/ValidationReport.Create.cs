@@ -8,7 +8,7 @@ using System.Windows.Media;
 using MinminCountdown.Core;
 using WpfCalendar = System.Windows.Controls.Calendar;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -567,11 +567,11 @@ internal static partial class ValidationReport
         var completedNotesCount = Required<TextBlock>(main, "CompletedNotesCount");
         var activeNotesBadge = Required<Border>(main, "ActiveNotesBadge");
         var completedNotesBadge = Required<Border>(main, "CompletedNotesBadge");
-        var countdownActionButtons = Descendants<Button>(countdownRows)
+        var countdownActionButtons = VisualDescendants<Button>(countdownRows)
             .Where(button => button.Content?.ToString() is "编辑" or "删除")
             .ToArray();
-        var noteActionButtons = Descendants<Button>(activeNoteRows)
-            .Concat(Descendants<Button>(completedNoteRows))
+        var noteActionButtons = VisualDescendants<Button>(activeNoteRows)
+            .Concat(VisualDescendants<Button>(completedNoteRows))
             .Where(button => button.Content?.ToString() is "编辑" or "删除")
             .ToArray();
         var cardActionsBound = countdownActionButtons.All(button => button.Tag is string);
@@ -649,8 +649,8 @@ internal static partial class ValidationReport
             activeNoteRows,
             completedNoteRows);
         var noteGroupingSelectorAbsent = mainStructure.NoteGroupingSelectorAbsent;
-        var tagChips = Descendants<Border>(countdownRows)
-            .Concat(Descendants<Border>(activeNoteRows))
+        var tagChips = VisualDescendants<Border>(countdownRows)
+            .Concat(VisualDescendants<Border>(activeNoteRows))
             .Where(border => !string.IsNullOrWhiteSpace(border.Uid))
             .ToArray();
         var tagChipsUseUid = tagChips.All(chip => chip.Uid.Length > 0);
@@ -722,17 +722,17 @@ internal static partial class ValidationReport
         var floatingNoteEntryForContent = Required<Border>(floating, "FloatingNoteEntry");
         var floatingIncomeForContent = Required<TextBlock>(floating, "FloatingIncome");
         var floatingBottomTexts = floatingIncomeForContent.Parent is DependencyObject bottomHost
-            ? Descendants<TextBlock>(bottomHost)
+            ? VisualDescendants<TextBlock>(bottomHost)
             : new[] { floatingIncomeForContent };
-        var floatingTextBounds = Descendants<TextBlock>(floatingRowsForContent)
-            .Concat(Descendants<TextBlock>(floatingNoteEntryForContent))
+        var floatingTextBounds = VisualDescendants<TextBlock>(floatingRowsForContent)
+            .Concat(VisualDescendants<TextBlock>(floatingNoteEntryForContent))
             .Concat(floatingBottomTexts)
             .Where(element => element.IsVisible &&
                               element.ActualWidth > 0 &&
                               element.ActualHeight > 0)
             .Select(element => TextContentBounds(element, floating));
-        var floatingControlBounds = Descendants<Control>(floatingRowsForContent)
-            .Concat(Descendants<Control>(floatingNoteEntryForContent))
+        var floatingControlBounds = VisualDescendants<Control>(floatingRowsForContent)
+            .Concat(VisualDescendants<Control>(floatingNoteEntryForContent))
             .Where(element => element.IsVisible &&
                               element.ActualWidth > 0 &&
                               element.ActualHeight > 0)
@@ -987,7 +987,7 @@ internal static partial class ValidationReport
             floatingTypographyMeasurements.FirstOrDefault()?.ReminderFontSize ?? 0);
         var keyboardFocusPolicyChecks = KeyboardFocusPolicyFixtures.Run();
         var secondaryWindowKeyboardFocus = ValidateSecondaryWindowKeyboardFocus(main);
-        var coast = WindowVerification.MainCoastScenario.InspectSharedScene(main);
+        var coast = MainCoastScenario.InspectSharedScene(main);
         var countdownInputsUseProjectTheme = new Control[]
             {
                 countdownName,

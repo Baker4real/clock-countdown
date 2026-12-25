@@ -101,10 +101,10 @@ internal static class FloatingWorkdayCompletionScenario
             Show(floating);
             WaitForTask(calendar.RefreshAsync(BeforeWorkEndUtc, CancellationToken.None), floating);
 
-            var rows = RequiredByName<StackPanel>(floating, "FloatingRows");
-            var bottomIncome = RequiredByName<TextBlock>(floating, "FloatingIncome");
-            var bottomEncouragement = RequiredByName<SilentTextBlock>(floating, "FloatingEncouragement");
-            var bottomFocusRing = RequiredByName<Border>(floating, "FloatingIncomeFocusRing");
+            var rows = Required<StackPanel>(floating, "FloatingRows");
+            var bottomIncome = Required<TextBlock>(floating, "FloatingIncome");
+            var bottomEncouragement = Required<SilentTextBlock>(floating, "FloatingEncouragement");
+            var bottomFocusRing = Required<Border>(floating, "FloatingIncomeFocusRing");
             var floatingRootPeer = UIElementAutomationPeer.CreatePeerForElement(floating)
                 ?? throw new InvalidOperationException("悬浮窗缺少根 AutomationPeer。");
 
@@ -230,7 +230,7 @@ internal static class FloatingWorkdayCompletionScenario
                     "指针点击遮罩后自动化子树与 ToolTip");
 
                 // 5. 键盘 Tab 聚焦点亮 2 DIP 暖色焦点环，Enter 切回未遮罩、Space 再次遮罩。
-                RequiredByName<Control>(floating, "FloatingNotesButton").Focus();
+                Required<Control>(floating, "FloatingNotesButton").Focus();
                 floating.Activate();
                 completionAmount.Focus();
                 var tabReached = completionAmount.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)) &&
@@ -344,13 +344,13 @@ internal static class FloatingWorkdayCompletionScenario
                     Show(freshInstance);
                     freshInstance.UpdateTime(WorkEndUtc.AddMinutes(30));
                     Settle(freshInstance);
-                    var freshRows = RequiredByName<StackPanel>(freshInstance, "FloatingRows");
+                    var freshRows = Required<StackPanel>(freshInstance, "FloatingRows");
                     var freshCard = freshRows.Children.Count > 0 ? freshRows.Children[0] as Border : null;
                     var freshAmount = freshCard is null
                         ? null
                         : VisualDescendants<InteractiveStatusTextBlock>(freshCard).SingleOrDefault();
-                    var freshBottomIncome = RequiredByName<TextBlock>(freshInstance, "FloatingIncome");
-                    var freshBottomEncouragement = RequiredByName<SilentTextBlock>(freshInstance, "FloatingEncouragement");
+                    var freshBottomIncome = Required<TextBlock>(freshInstance, "FloatingIncome");
+                    var freshBottomEncouragement = Required<SilentTextBlock>(freshInstance, "FloatingEncouragement");
                     Check(
                         failures,
                         "新悬浮窗实例在收尾期间默认显示未遮罩金额且底栏为鼓励语",
@@ -814,16 +814,6 @@ internal static class FloatingWorkdayCompletionScenario
         WindowValidationInput.Pump(floating.Dispatcher);
         floating.UpdateLayout();
         WindowValidationInput.Pump(floating.Dispatcher);
-    }
-
-    private static T RequiredByName<T>(Window window, string elementName) where T : FrameworkElement
-    {
-        var matches = VisualDescendants<T>(window)
-            .Where(element => string.Equals(element.Name, elementName, StringComparison.Ordinal))
-            .ToArray();
-        return matches.Length == 1
-            ? matches[0]
-            : throw new InvalidOperationException($"悬浮窗下班收尾控件定位失败：{elementName}，matches={matches.Length}。");
     }
 
     private static void Check(ICollection<string> failures, string description, bool passed)

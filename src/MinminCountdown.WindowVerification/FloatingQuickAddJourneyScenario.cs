@@ -1109,7 +1109,7 @@ internal static class FloatingQuickAddJourneyScenario
 
     private static void Capture144Dpi(FloatingWindow floating, TextBox caretTarget, string folder, string name)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         var originalCaret = caretTarget.CaretBrush;
         try
         {
@@ -1131,11 +1131,6 @@ internal static class FloatingQuickAddJourneyScenario
             caretTarget.CaretBrush = originalCaret;
         }
     }
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : FrameworkElement =>
-        VisualDescendants<T>(root).Single(el =>
-            string.Equals(AutomationProperties.GetAutomationId(el), automationId, StringComparison.Ordinal) ||
-            string.Equals(el.Name, automationId, StringComparison.Ordinal));
 
     private static Color RequiredColor(string brushKey) =>
         Application.Current.TryFindResource(brushKey) is SolidColorBrush brush

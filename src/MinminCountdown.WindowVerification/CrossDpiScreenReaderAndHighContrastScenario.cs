@@ -326,7 +326,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
             var remKey1 = new ActiveReminderOccurrenceKey("ac1-rem-1", clock.UtcNow.AddMinutes(-12));
             var remKey2 = new ActiveReminderOccurrenceKey("ac1-rem-2", clock.UtcNow.AddMinutes(-4));
             center.AddEntry(new ReminderCenterItem(
-                remKey1, new NoteRecord("ac1-n1", longNoteText, "2026-12-31", false, [workTagId], NoReminder.Instance), 0, 0));
+                remKey1, new NoteRecord("ac1-n1", longNoteText, "2026-12-31", false, [workTagId], Array.Empty<ReminderRule>()), 0, 0));
             center.AddEntry(new ReminderCenterItem(
                 remKey2, new CountdownReminderSource(workspace.Snapshot.Settings.Countdowns[0]), 1, 0));
             center.Show();
@@ -2203,9 +2203,6 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
             FloatingIssue366CountdownScenario.BuildWeekdayCalendarJson(year));
     }
 
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root).Single(e => AutomationProperties.GetAutomationId(e) == id);
-
     private static RenderTargetBitmap RenderBitmapAt96Dpi(FrameworkElement element)
     {
         element.UpdateLayout();
@@ -2218,7 +2215,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
 
     private static void SaveElement144Dpi(FrameworkElement element, string folder, string name)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var widthDip = element.ActualWidth > 0 ? element.ActualWidth : element.RenderSize.Width;
         var heightDip = element.ActualHeight > 0 ? element.ActualHeight : element.RenderSize.Height;

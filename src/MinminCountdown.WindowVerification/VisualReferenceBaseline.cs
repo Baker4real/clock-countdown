@@ -6,7 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // 视觉基线：调用方交界面种类、模式和实拍帧，拿回门禁结论与证据。版本目录、manifest 读写、
 // 源码绑定、状态指纹、像素 / alpha / ROI 度量和阈值都只在这里。

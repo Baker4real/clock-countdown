@@ -1772,28 +1772,6 @@ internal static class ExtendedNumericInputsScenario
         SettleWindow(window);
     }
 
-    private static T Required<T>(Window window, string name) where T : FrameworkElement =>
-        window.FindName(name) as T
-        ?? throw new InvalidOperationException($"窗口缺少命名控件 {name} ({typeof(T).Name})。");
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject
-    {
-        var matches = VisualDescendants<T>(root)
-            .Where(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal))
-            .ToArray();
-        if (matches.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"期望找到 1 个 {typeof(T).Name}({automationId})，实际找到 {matches.Length} 个。");
-        }
-
-        return matches[0];
-    }
-
     private static string BuildWeekdayCalendarJson(int year)
     {
         var builder = new StringBuilder(16 * 1024);

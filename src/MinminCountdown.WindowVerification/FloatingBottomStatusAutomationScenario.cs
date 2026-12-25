@@ -88,9 +88,9 @@ internal static class FloatingBottomStatusAutomationScenario
                 AppContext.BaseDirectory);
             Show(floating);
 
-            var statusElement = RequiredByName<TextBlock>(floating, "FloatingIncome");
-            var encouragementElement = RequiredByName<SilentTextBlock>(floating, "FloatingEncouragement");
-            var focusRing = RequiredByName<Border>(floating, "FloatingIncomeFocusRing");
+            var statusElement = Required<TextBlock>(floating, "FloatingIncome");
+            var encouragementElement = Required<SilentTextBlock>(floating, "FloatingEncouragement");
+            var focusRing = Required<Border>(floating, "FloatingIncomeFocusRing");
             var floatingRootPeer = UIElementAutomationPeer.CreatePeerForElement(floating)
                 ?? throw new InvalidOperationException("悬浮窗缺少根 AutomationPeer。");
 
@@ -452,12 +452,12 @@ internal static class FloatingBottomStatusAutomationScenario
         {
             floating.ShowWorkspace(WorkspaceKind.Notes);
             Settle(floating);
-            var toggle = RequiredByName<Button>(floating, "FloatingAddNoteToggle");
-            var addButton = RequiredByName<Button>(floating, "FloatingAddNote");
+            var toggle = Required<Button>(floating, "FloatingAddNoteToggle");
+            var addButton = Required<Button>(floating, "FloatingAddNote");
 
             toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Settle(floating);
-            var errorBlock = RequiredByName<TextBlock>(floating, "FloatingNoteTextError");
+            var errorBlock = Required<TextBlock>(floating, "FloatingNoteTextError");
             addButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Settle(floating);
 
@@ -802,16 +802,6 @@ internal static class FloatingBottomStatusAutomationScenario
             _ = WindowValidationInput.WaitUntil(floating.Dispatcher, () => !shell.HasAnimatedProperties, 1000);
             floating.UpdateLayout();
         }
-    }
-
-    private static T RequiredByName<T>(Window window, string elementName) where T : FrameworkElement
-    {
-        var matches = VisualDescendants<T>(window)
-            .Where(element => string.Equals(element.Name, elementName, StringComparison.Ordinal))
-            .ToArray();
-        return matches.Length == 1
-            ? matches[0]
-            : throw new InvalidOperationException($"悬浮窗底部状态控件定位失败：{elementName}，matches={matches.Length}。");
     }
 
     private static void Check(ICollection<string> failures, string description, bool passed)

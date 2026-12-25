@@ -85,9 +85,9 @@ internal static class ThemeLayeredControlSurfaceScenario
             editor.Show();
             WindowValidationInput.Pump(editor.Dispatcher);
             editor.UpdateLayout();
-            var combo = ByAutomationId<ComboBox>(editor, "ReminderRuleMode");
-            var globalSecondary = ByAutomationId<Button>(editor, "SaveReminderRuleButton");
-            var globalPrimary = ByAutomationId<Button>(editor, "AcceptReminderRulesButton");
+            var combo = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
+            var globalSecondary = FindByAutomationId<Button>(editor, "SaveReminderRuleButton");
+            var globalPrimary = FindByAutomationId<Button>(editor, "AcceptReminderRulesButton");
             VerifyInput(editor, combo, "Global.ComboBox", failures);
             VerifySecondary(editor, globalSecondary, "SecondaryButton", "CanvasBrush", failures);
             VerifyPrimary(editor, globalPrimary, "PrimaryButton", failures);
@@ -542,7 +542,7 @@ internal static class ThemeLayeredControlSurfaceScenario
         center.AddEntry(new ReminderCenterItem(
             noteKey,
             new NoteRecord("theme-layers-note", "提醒中心暖瓷色温验证便签", "2038-07-08", false,
-                Array.Empty<string>(), NoReminder.Instance),
+                Array.Empty<string>(), Array.Empty<ReminderRule>()),
             0,
             0));
         center.AddEntry(new ReminderCenterItem(
@@ -591,19 +591,19 @@ internal static class ThemeLayeredControlSurfaceScenario
             var divider = VisualDescendants<Border>(row).SingleOrDefault(border =>
                 border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
             RequireSameBrush(divider?.Background, whisperBorder, $"提醒中心{label}中部冷紫分隔线", failures);
-            var sourceIcon = ByAutomationId<Border>(row, "ReminderEntrySourceIcon");
+            var sourceIcon = FindByAutomationId<Border>(row, "ReminderEntrySourceIcon");
             if (sourceIcon.CornerRadius != new CornerRadius(8))
                 failures.Add($"提醒中心{label}来源图标圆角应为 8 DIP，实际为 {sourceIcon.CornerRadius}。");
         }
 
-        var noteIcon = ByAutomationId<Border>(noteRow, "ReminderEntrySourceIcon");
+        var noteIcon = FindByAutomationId<Border>(noteRow, "ReminderEntrySourceIcon");
         RequireSameBrush(noteIcon.Background, ExpectedBrush("MainCoastTintBrush", "#E0DAF1"), "便签来源图标雾紫底", failures);
         RequireSameBrush(noteIcon.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "便签来源图标冷紫边", failures);
-        var countdownIcon = ByAutomationId<Border>(countdownRow, "ReminderEntrySourceIcon");
+        var countdownIcon = FindByAutomationId<Border>(countdownRow, "ReminderEntrySourceIcon");
         RequireSameBrush(countdownIcon.Background, ExpectedBrush("PinkTintSoftBrush", "#F6E6ED"), "倒计时来源图标霞玫薄底", failures);
         RequireSameBrush(countdownIcon.BorderBrush, ExpectedBrush("EnamelRoseBrush", "#AD304B"), "倒计时来源图标玫红边", failures);
 
-        var snooze = ByAutomationId<Button>(noteRow, "ReminderEntrySnoozeButton");
+        var snooze = FindByAutomationId<Button>(noteRow, "ReminderEntrySnoozeButton");
         snooze.ApplyTemplate();
         center.UpdateLayout();
         if (snooze.Template?.FindName("Surface", snooze) is not Border surface ||
@@ -655,8 +655,8 @@ internal static class ThemeLayeredControlSurfaceScenario
         var noteSource = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "便签");
         var countdownSource = VisualDescendants<TextBlock>(countdownRow).Single(text => text.Text == "倒计时");
         var noteTitle = VisualDescendants<TextBlock>(noteRow).Single(text => text.Text == "提醒中心暖瓷色温验证便签");
-        var scheduledMoment = ByAutomationId<TextBlock>(noteRow, "ReminderEntryScheduledMoment");
-        var deliveryError = ByAutomationId<TextBlock>(countdownRow, "ReminderEntryDeliveryError");
+        var scheduledMoment = FindByAutomationId<TextBlock>(noteRow, "ReminderEntryScheduledMoment");
+        var deliveryError = FindByAutomationId<TextBlock>(countdownRow, "ReminderEntryDeliveryError");
         foreach (var (textElement, name) in new[]
                  {
                      (heading, "窗口主标题"),
@@ -682,7 +682,7 @@ internal static class ThemeLayeredControlSurfaceScenario
                 failures.Add($"提醒中心 {name} 在暖奶油窗底上的对比度 {pageRatio:0.####} < 4.5:1。");
         }
 
-        var countBadge = ByAutomationId<Border>(center, "ReminderCenterCountBadge");
+        var countBadge = FindByAutomationId<Border>(center, "ReminderCenterCountBadge");
         RequireSameBrush(countBadge.Background, ExpectedBrush("PearlBrush", "#FFFEFD"), "顶栏计数胶囊珠光白底", failures);
         RequireSameBrush(countBadge.BorderBrush, ExpectedBrush("MainCoastEdgeBrush", "#D2CCE2"), "顶栏计数胶囊冷紫细边", failures);
         if (countBadge.Child is TextBlock countText &&
@@ -699,7 +699,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             failures.Add("顶栏计数胶囊缺少内部计数 TextBlock 或实心前景/背景画刷。");
         }
 
-        var minimize = ByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
+        var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
         minimize.ApplyTemplate();
         center.UpdateLayout();
         if (minimize.Template?.FindName("Surface", minimize) is not Border minSurface ||
@@ -967,10 +967,10 @@ internal static class ThemeLayeredControlSurfaceScenario
                 border.Tag is ActiveReminderOccurrenceKey key && key == reminderCountdownKey);
             var reminderNoteDivider = VisualDescendants<Border>(reminderNoteRow).Single(border =>
                 border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
-            var reminderNoteIcon = ByAutomationId<Border>(reminderNoteRow, "ReminderEntrySourceIcon");
-            var reminderCountdownIcon = ByAutomationId<Border>(reminderCountdownRow, "ReminderEntrySourceIcon");
-            var reminderNoteSnooze = ByAutomationId<Button>(reminderNoteRow, "ReminderEntrySnoozeButton");
-            var reminderDisabledSnooze = ByAutomationId<Button>(reminderCountdownRow, "ReminderEntrySnoozeButton");
+            var reminderNoteIcon = FindByAutomationId<Border>(reminderNoteRow, "ReminderEntrySourceIcon");
+            var reminderCountdownIcon = FindByAutomationId<Border>(reminderCountdownRow, "ReminderEntrySourceIcon");
+            var reminderNoteSnooze = FindByAutomationId<Button>(reminderNoteRow, "ReminderEntrySnoozeButton");
+            var reminderDisabledSnooze = FindByAutomationId<Button>(reminderCountdownRow, "ReminderEntrySnoozeButton");
             reminderNoteSnooze.ApplyTemplate();
             reminderDisabledSnooze.ApplyTemplate();
             RequireSolidColor(reminderPageSurface.Background, HighContrastPalette.Window, "系统高对比提醒中心窗底 Window", failures);
@@ -1081,9 +1081,9 @@ internal static class ThemeLayeredControlSurfaceScenario
             border.Tag is ActiveReminderOccurrenceKey key && key == reminderCountdownKey);
         var restoredNoteDivider = VisualDescendants<Border>(restoredNoteRow).Single(border =>
             border.TemplatedParent is null && border.Child is null && Math.Abs(border.Height - 1) < 0.01);
-        var restoredNoteIcon = ByAutomationId<Border>(restoredNoteRow, "ReminderEntrySourceIcon");
-        var restoredCountdownIcon = ByAutomationId<Border>(restoredCountdownRow, "ReminderEntrySourceIcon");
-        var restoredNoteSnooze = ByAutomationId<Button>(restoredNoteRow, "ReminderEntrySnoozeButton");
+        var restoredNoteIcon = FindByAutomationId<Border>(restoredNoteRow, "ReminderEntrySourceIcon");
+        var restoredCountdownIcon = FindByAutomationId<Border>(restoredCountdownRow, "ReminderEntrySourceIcon");
+        var restoredNoteSnooze = FindByAutomationId<Button>(restoredNoteRow, "ReminderEntrySnoozeButton");
         RequireSameBrush(restoredPageSurface.Background, ExpectedBrush("LavenderMistBrush", "#EEEAF9"),
             "关闭系统高对比后提醒中心窗底 #EEEAF9", failures);
         RequireSameBrush(restoredNoteRow.Background, ExpectedBrush("PearlBrush", "#FFFEFD"),
@@ -1327,14 +1327,6 @@ internal static class ThemeLayeredControlSurfaceScenario
     private static Border RequiredSurface(Control control) =>
         control.Template?.FindName("Surface", control) as Border
         ?? throw new InvalidOperationException($"{control.Name} 缺少 Surface。");
-
-    private static T Required<T>(MainWindow main, string name) where T : FrameworkElement =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}。");
-
-    private static T ByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<DependencyObject>(root)
-            .OfType<T>()
-            .Single(candidate => AutomationProperties.GetAutomationId(candidate) == id);
 
     private static int CountPaletteChangedSubscribers()
     {

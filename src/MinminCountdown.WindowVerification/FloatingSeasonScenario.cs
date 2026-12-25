@@ -153,7 +153,7 @@ internal static partial class FloatingDuskScenario
             var rect = Bounds(command, root);
             var center = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
             Require(command.IsEnabled && command.IsVisible && root.InputHitTest(center) is DependencyObject hit &&
-                WindowScenarioAccess.IsVisualDescendantOf(hit, command), $"季节切换后未命中 {command.Name} {rect}");
+                IsVisualDescendantOf(hit, command), $"季节切换后未命中 {command.Name} {rect}");
             yield return rect;
         }
         foreach (var element in new FrameworkElement[] { window.DuskCloud, window.DuskFlowers, window.DuskStation,

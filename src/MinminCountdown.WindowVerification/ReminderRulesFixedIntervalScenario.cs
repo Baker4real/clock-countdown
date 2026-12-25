@@ -976,24 +976,6 @@ internal static class ReminderRulesFixedIntervalScenario
         SettleWindow(window);
     }
 
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject
-    {
-        var matches = VisualDescendants<T>(root)
-            .Where(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal))
-            .ToArray();
-        if (matches.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"期望找到 1 个 {typeof(T).Name}({automationId})，实际找到 {matches.Length} 个。");
-        }
-
-        return matches[0];
-    }
-
     private static readonly Lazy<string?> SharedEvidenceDirectory = new(() =>
     {
         var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
@@ -1013,7 +995,7 @@ internal static class ReminderRulesFixedIntervalScenario
 
     private static Action<Window, string>? CreateEvidenceWriter()
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return null;
         }

@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // Small real WPF fixtures at the production policy seam. The application Tab/image probes remain separate.
 internal static class KeyboardFocusPolicyFixtures

@@ -1329,10 +1329,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             ? radius
             : throw new InvalidOperationException($"缺少圆角资源 {key}。");
 
-    private static T Required<T>(FrameworkElement host, string name) where T : class =>
-        host.FindName(name) as T
-        ?? throw new InvalidOperationException($"{host.GetType().Name} 缺少控件 {name}（{typeof(T).Name}）。");
-
     private static string DescribeBrush(Brush? brush) =>
         brush is SolidColorBrush solid ? solid.Color.ToString(CultureInfo.InvariantCulture) : brush?.GetType().Name ?? "null";
 

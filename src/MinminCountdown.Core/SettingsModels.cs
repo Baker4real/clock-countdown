@@ -1,8 +1,6 @@
 namespace MinminCountdown.Core;
 
 using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 
 public static class SettingsSchema
 {
@@ -60,27 +58,6 @@ public sealed record CountdownRecord(
     }
 }
 
-public abstract record NoteReminder;
-
-public sealed record NoReminder : NoteReminder
-{
-    public static NoReminder Instance { get; } = new();
-
-    private NoReminder()
-    {
-    }
-}
-
-public enum OnceDeliveryState
-{
-    Pending,
-    Delivered
-}
-
-public sealed record OnceReminder(
-    DateTimeOffset FirstDueUtc,
-    OnceDeliveryState Delivery) : NoteReminder;
-
 public readonly record struct ReminderInterval
 {
     public ReminderInterval(int minutes)
@@ -95,10 +72,6 @@ public readonly record struct ReminderInterval
 
     public int Minutes { get; }
 }
-
-public sealed record RepeatingReminder(
-    DateTimeOffset FirstDueUtc,
-    ReminderInterval Interval) : NoteReminder;
 
 public abstract record ReminderRule(string Id);
 
@@ -243,10 +216,7 @@ public sealed record ReminderRuleState(
     DateTimeOffset? HandledThroughUtc,
     string? LastDeliveredOccurrenceKey,
     string? LastDispositionOccurrenceKey = null,
-    ReminderSnoozeState? ActiveSnooze = null)
-{
-    public string? LastAcknowledgedOccurrenceKey => LastDispositionOccurrenceKey;
-}
+    ReminderSnoozeState? ActiveSnooze = null);
 
 public readonly record struct ReminderOccurrenceKey(string RuleId, DateTimeOffset ScheduledUtc)
 {
@@ -282,169 +252,13 @@ public readonly record struct ReminderOccurrenceKey(string RuleId, DateTimeOffse
     }
 }
 
-public static class ReminderRuleIdentity
-{
-    public static string CreateLegacy(string sourceType, string recordId, string legacyBranch)
-    {
-        var identity = $"{sourceType.Trim().ToLowerInvariant()}\n{recordId.Trim().ToUpperInvariant()}\n{legacyBranch.Trim().ToLowerInvariant()}";
-        return $"legacy-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()}";
-    }
-}
-
-public static class ReminderRuleCompatibility
-{
-    // Unique remaining use: settings schema migration and shared-editor/save compatibility
-    // conversion. Inline first-reminder controls no longer call this path.
-    public static IReadOnlyList<ReminderRule> FromLegacy(string noteId, NoteReminder reminder)
-    {
-        return reminder switch
-        {
-            NoReminder => Array.Empty<ReminderRule>(),
-            OnceReminder once =>
-            [
-                new AbsoluteOnceReminderRule(
-                    ReminderRuleIdentity.CreateLegacy("note", noteId, "once"),
-                    once.FirstDueUtc.ToUniversalTime())
-            ],
-            RepeatingReminder repeating =>
-            [
-                new FixedIntervalReminderRule(
-                    ReminderRuleIdentity.CreateLegacy("note", noteId, "repeat"),
-                    repeating.FirstDueUtc.ToUniversalTime(),
-                    repeating.Interval)
-            ],
-            _ => throw new SettingsValidationException("设置中包含无效的便签提醒。")
-        };
-    }
-
-    public static NoteReminder ToLegacy(CountdownSettings settings, NoteRecord note)
-    {
-        if (note.ReminderRules.Count == 0)
-        {
-            return NoReminder.Instance;
-        }
-
-        var rule = note.ReminderRules[0];
-        return rule switch
-        {
-            AbsoluteOnceReminderRule once => new OnceReminder(
-                once.ScheduledUtc,
-                IsDelivered(settings.ReminderStates, once)
-                    ? OnceDeliveryState.Delivered
-                    : OnceDeliveryState.Pending),
-            FixedIntervalReminderRule repeating =>
-                new RepeatingReminder(repeating.FirstDueUtc, repeating.Interval),
-            _ => throw new SettingsValidationException("当前兼容编辑器不支持该提醒规则。")
-        };
-    }
-
-    public static NoteReminder ToLegacySchedule(NoteRecord note)
-    {
-        if (note.ReminderRules.Count == 0)
-        {
-            return NoReminder.Instance;
-        }
-
-        return note.ReminderRules[0] switch
-        {
-            AbsoluteOnceReminderRule once =>
-                new OnceReminder(once.ScheduledUtc, OnceDeliveryState.Pending),
-            FixedIntervalReminderRule repeating =>
-                new RepeatingReminder(repeating.FirstDueUtc, repeating.Interval),
-            _ => throw new SettingsValidationException("当前兼容编辑器不支持该提醒规则。")
-        };
-    }
-
-    private static bool IsDelivered(
-        IReadOnlyDictionary<string, ReminderRuleState> states,
-        AbsoluteOnceReminderRule rule)
-    {
-        if (!states.TryGetValue(rule.Id, out var state) ||
-            state.HandledThroughUtc is not { } handledThroughUtc ||
-            handledThroughUtc < rule.ScheduledUtc)
-        {
-            return false;
-        }
-
-        return state.LastDeliveredOccurrenceKey is { } key &&
-               string.Equals(
-                   key,
-                   ReminderOccurrenceKey.Create(rule, rule.ScheduledUtc).ToString(),
-                   StringComparison.Ordinal);
-    }
-}
-
 public sealed record NoteRecord(
     string Id,
     string Text,
     string? Date,
     bool IsCompleted,
     IReadOnlyList<string> TagIds,
-    IReadOnlyList<ReminderRule> ReminderRules)
-{
-    public NoteReminder Reminder => ReminderRuleCompatibility.ToLegacySchedule(this);
-
-    public NoteRecord(
-        string id,
-        string text,
-        string? date,
-        bool isCompleted,
-        IReadOnlyList<string> tagIds,
-        NoteReminder reminder)
-        : this(id, text, date, isCompleted, tagIds, ReminderRuleCompatibility.FromLegacy(id, reminder))
-    {
-    }
-
-    public NoteRecord(
-        string id,
-        string text,
-        string? date,
-        bool isCompleted,
-        IReadOnlyList<string> tagIds,
-        int? reminderIntervalMinutes,
-        DateTimeOffset? reminderStartUtc)
-        : this(
-            id,
-            text,
-            date,
-            isCompleted,
-            tagIds,
-            ReminderRuleCompatibility.FromLegacy(
-                id,
-                FromVersionSeven(reminderIntervalMinutes, reminderStartUtc)))
-    {
-    }
-
-    public int? ReminderIntervalMinutes =>
-        ReminderRules.FirstOrDefault() is FixedIntervalReminderRule repeating
-            ? repeating.Interval.Minutes
-            : null;
-
-    public DateTimeOffset? ReminderStartUtc =>
-        ReminderRules.FirstOrDefault() is FixedIntervalReminderRule repeating
-            ? repeating.FirstDueUtc.Subtract(TimeSpan.FromMinutes(repeating.Interval.Minutes))
-            : null;
-
-    private static NoteReminder FromVersionSeven(
-        int? intervalMinutes,
-        DateTimeOffset? startUtc)
-    {
-        if (intervalMinutes is null && startUtc is null)
-        {
-            return NoReminder.Instance;
-        }
-
-        if (intervalMinutes is null || startUtc is null)
-        {
-            throw new SettingsValidationException("便签提醒间隔和开始时间必须同时设置或同时关闭。");
-        }
-
-        var interval = new ReminderInterval(intervalMinutes.Value);
-        return new RepeatingReminder(
-            startUtc.Value.ToUniversalTime().AddMinutes(interval.Minutes),
-            interval);
-    }
-}
+    IReadOnlyList<ReminderRule> ReminderRules);
 
 public sealed record TagRecord(
     string Id,

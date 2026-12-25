@@ -857,9 +857,6 @@ internal static class Issue365ScrollContextScenario
         }
     }
 
-    private static T Required<T>(FrameworkElement host, string name) where T : FrameworkElement =>
-        host.FindName(name) as T ?? throw new InvalidOperationException($"找不到 {name}。");
-
     private static void Check(bool condition, string message, ICollection<string> failures)
     {
         if (!condition)

@@ -783,7 +783,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
 
     private static void Capture(Window window, FrameworkElement root, string? directory, string fileName)
     {
-        if (directory is null || !MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (directory is null || !ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

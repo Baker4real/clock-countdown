@@ -688,7 +688,7 @@ internal static class CountdownDeadlineTimeInputScenario
         }
         else
         {
-            if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+            if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
             {
                 return null;
             }
@@ -751,28 +751,6 @@ internal static class CountdownDeadlineTimeInputScenario
                 }
             }
         };
-    }
-
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T
-        ?? throw new InvalidOperationException($"管理窗口缺少控件 {name}（{typeof(T).Name}）。");
-
-    private static IEnumerable<T> VisualDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var nested in VisualDescendants<T>(child))
-            {
-                yield return nested;
-            }
-        }
     }
 
     private readonly record struct EditorFieldGeometry(Rect Time, Rect TimeContent, Rect Tags, Rect Save);

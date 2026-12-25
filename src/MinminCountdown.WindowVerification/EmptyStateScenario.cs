@@ -484,7 +484,7 @@ internal static class EmptyStateScenario
 
     private static Action<MainWindow, string>? CreateEvidenceWriter()
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return null;
         }
@@ -625,9 +625,6 @@ internal static class EmptyStateScenario
 
     private static void Click(MainWindow main, string name) =>
         Required<ButtonBase>(main, name).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"空态窗口缺少控件 {name}（{typeof(T).Name}）");
 
     private static void DeleteAllCountdowns(DesktopWorkspace workspace)
     {

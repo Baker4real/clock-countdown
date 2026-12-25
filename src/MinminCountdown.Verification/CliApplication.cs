@@ -4,8 +4,8 @@ using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Globalization;
-using MinminCountdown;
 using MinminCountdown.Core;
+using MinminCountdown.WindowVerification;
 
 namespace MinminCountdown.Verification;
 

@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 using WpfPath = System.Windows.Shapes.Path;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -105,9 +105,9 @@ internal static partial class ValidationReport
             main.UpdateLayout();
             floating.UpdateLayout();
 
-            CheckBox MainCheck() => Descendants<CheckBox>(main)
+            CheckBox MainCheck() => VisualDescendants<CheckBox>(main)
                 .Single(check => string.Equals(check.Tag as string, probeId, StringComparison.OrdinalIgnoreCase));
-            CheckBox FloatingCheck() => Descendants<CheckBox>(floating)
+            CheckBox FloatingCheck() => VisualDescendants<CheckBox>(floating)
                 .Single(check => string.Equals(check.Tag as string, probeId, StringComparison.OrdinalIgnoreCase));
 
             var probeTag = new TagRecord($"completion-style-{Guid.NewGuid():N}", "尺寸探针", "#F4B6A6");
@@ -115,7 +115,7 @@ internal static partial class ValidationReport
             selector.IsPopupOpen = true;
             PumpDispatcher();
             selector.UpdateLayout();
-            var tagCheck = Descendants<CheckBox>(selector.Popup.Child)
+            var tagCheck = VisualDescendants<CheckBox>(selector.Popup.Child)
                 .Single(check => string.Equals(check.Tag as string, probeTag.Id, StringComparison.OrdinalIgnoreCase));
             var dedicatedStyle = Required<Grid>(main, "MainContentProjection")
                 .FindResource("MainNoteCompletionCheck") as Style;
@@ -616,7 +616,7 @@ internal static partial class ValidationReport
         var now = new DateTimeOffset(2031, 4, 5, 1, 0, 0, TimeSpan.Zero);
         var reminder = new ReminderCenterWindow { ShowInTaskbar = false, Opacity = 0 };
         reminder.AddEntry(new ReminderCenterItem(new ActiveReminderOccurrenceKey("contrast-rule", now),
-            new NoteRecord("contrast-note", "系统对比度提醒", "2031-04-05", false, [], NoReminder.Instance), 0, 0));
+            new NoteRecord("contrast-note", "系统对比度提醒", "2031-04-05", false, [], Array.Empty<ReminderRule>()), 0, 0));
         reminder.SetDeliveryReady(new ActiveReminderOccurrenceKey("contrast-rule", now));
         var editor = new ReminderRulesEditorWindow([], new ValidationClock(now))
             { Owner = main, ShowInTaskbar = false, ShowActivated = false, Opacity = 0 };
@@ -633,7 +633,7 @@ internal static partial class ValidationReport
             var dialogSurface = (Border)dialog.Content;
             var dayColors = new[] { reminderSurface.Background, editorSurface.Background, dialog.Background }
                 .Select(brush => ((SolidColorBrush)brush).Color).ToArray();
-            var originalRows = Descendants<FrameworkElement>(reminder)
+            var originalRows = VisualDescendants<FrameworkElement>(reminder)
                 .Where(element => AutomationProperties.GetAutomationId(element) == "ReminderEntryPendingBadge").ToArray();
             input.Text = "对比度草稿保留";
             input.Select(1, 3);
@@ -648,10 +648,10 @@ internal static partial class ValidationReport
                     main.CountdownRowRebuildGenerationForValidation == generation;
                 checks["ReminderSurface"] = ColorIs(reminderSurface.Background, SystemColors.WindowColor) &&
                     ColorIs(reminderSurface.BorderBrush, SystemColors.WindowTextColor) && reminder.EntryCount == 1 &&
-                    Descendants<TextBlock>(reminder).Any(text => text.Text == "系统对比度提醒" && ColorIs(text.Foreground, SystemColors.WindowTextColor));
+                    VisualDescendants<TextBlock>(reminder).Any(text => text.Text == "系统对比度提醒" && ColorIs(text.Foreground, SystemColors.WindowTextColor));
                 checks["RuleEditorSurface"] = ColorIs(editorSurface.Background, SystemColors.WindowColor) &&
                     ColorIs(editorSurface.BorderBrush, SystemColors.WindowTextColor) &&
-                    Descendants<TextBlock>(editor).Any(text => text.Text == "提醒规则" && ColorIs(text.Foreground, SystemColors.WindowTextColor));
+                    VisualDescendants<TextBlock>(editor).Any(text => text.Text == "提醒规则" && ColorIs(text.Foreground, SystemColors.WindowTextColor));
                 checks["ConfirmationSurface"] = ColorIs(dialog.Background, SystemColors.WindowColor) &&
                     ColorIs(dialog.Foreground, SystemColors.WindowTextColor) &&
                     ColorIs(dialogSurface.BorderBrush, SystemColors.WindowTextColor) &&
@@ -662,8 +662,8 @@ internal static partial class ValidationReport
                 {
                     ("Main", main, Required<Button>(main, "SaveCountdownButton")),
                     ("Floating", floating, Required<Button>(floating, "OpenManagerButton")),
-                    ("Reminder", reminder, Descendants<Button>(reminder).Single(button => AutomationProperties.GetAutomationId(button) == "ReminderCenterAcknowledgeAll")),
-                    ("Rules", editor, Descendants<Button>(editor).First(button => button.IsVisible && ReferenceEquals(button.Style, Application.Current.FindResource("PrimaryButton")))),
+                    ("Reminder", reminder, VisualDescendants<Button>(reminder).Single(button => AutomationProperties.GetAutomationId(button) == "ReminderCenterAcknowledgeAll")),
+                    ("Rules", editor, VisualDescendants<Button>(editor).First(button => button.IsVisible && ReferenceEquals(button.Style, Application.Current.FindResource("PrimaryButton")))),
                     ("Confirmation", dialog, dialog.CancelButton)
                 };
                 foreach (var action in actions)
@@ -686,7 +686,7 @@ internal static partial class ValidationReport
                 var selectedBounds = selected.TransformToVisual(toggle).TransformBounds(new Rect(selected.RenderSize));
                 checks["FloatingSelection"] = selected.IsVisible && selectedBounds.Contains(new Point(toggle.ActualWidth / 2, toggle.ActualHeight / 2)) &&
                     ColorIs(selected.Background, SystemColors.HighlightColor) && ColorIs(toggle.Foreground, SystemColors.HighlightTextColor);
-                var mode = Descendants<ComboBox>(editor).Single(combo => AutomationProperties.GetAutomationId(combo) == "ReminderRuleMode");
+                var mode = VisualDescendants<ComboBox>(editor).Single(combo => AutomationProperties.GetAutomationId(combo) == "ReminderRuleMode");
                 editor.Activate(); mode.IsDropDownOpen = true; PumpDispatcher();
                 var selectedItem = mode.ItemContainerGenerator.ContainerFromIndex(mode.SelectedIndex) as ComboBoxItem;
                 var selectedSurface = selectedItem?.Template?.FindName("Surface", selectedItem) as Border;
@@ -703,7 +703,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
             checks["AllSurfacesRestore"] = ColorIs(reminderSurface.Background, dayColors[0]) &&
                 ColorIs(editorSurface.Background, dayColors[1]) && ColorIs(dialog.Background, dayColors[2]);
-            checks["RowsRemain"] = originalRows.Length == 1 && originalRows.SequenceEqual(Descendants<FrameworkElement>(reminder)
+            checks["RowsRemain"] = originalRows.Length == 1 && originalRows.SequenceEqual(VisualDescendants<FrameworkElement>(reminder)
                 .Where(element => AutomationProperties.GetAutomationId(element) == "ReminderEntryPendingBadge"));
             checks["FloatingRasterRestores"] = Required<FrameworkElement>(floating, "FloatingDayRasterScene").Visibility == Visibility.Visible;
         }
@@ -734,7 +734,7 @@ internal static partial class ValidationReport
         {
             var now = new DateTimeOffset(2031, 4, 5, 1, 0, 0, TimeSpan.Zero);
             var store = new SettingsStore(clock: new ValidationClock(now));
-            store.Save(settingsPath, new CountdownSettings([], [new NoteRecord("contrast-note", "系统色日期印记", "2031-04-05", false, ["contrast-tag"], NoReminder.Instance)],
+            store.Save(settingsPath, new CountdownSettings([], [new NoteRecord("contrast-note", "系统色日期印记", "2031-04-05", false, ["contrast-tag"], Array.Empty<ReminderRule>())],
                 [new TagRecord("contrast-tag", "系统色标签", "#FFD36B")], CountdownSettings.Empty.Preferences));
             var workspace = DesktopWorkspace.Load(settingsPath, store);
             using var calendar = new HolidayCalendar(temporaryRoot);
@@ -744,8 +744,8 @@ internal static partial class ValidationReport
                 { ShowInTaskbar = false, Opacity = 0 };
             main.Show(); floating.Show(); main.ShowWorkspace(WorkspaceKind.Notes); floating.ShowWorkspace(WorkspaceKind.Notes);
             PumpDispatcher();
-            var chip = Descendants<Border>(main).First(border => border.Uid == "contrast-tag");
-            var stamp = Descendants<Border>(floating).First(FloatingWindow.IsNoteCardDateStamp);
+            var chip = VisualDescendants<Border>(main).First(border => border.Uid == "contrast-tag");
+            var stamp = VisualDescendants<Border>(floating).First(FloatingWindow.IsNoteCardDateStamp);
             var oldChip = ((SolidColorBrush)chip.Background).Color;
             var oldStampEdge = ((SolidColorBrush)stamp.BorderBrush).Color;
             var noteRows = Required<StackPanel>(floating, "FloatingRows").Children.Cast<UIElement>().ToArray();
@@ -756,7 +756,7 @@ internal static partial class ValidationReport
             picker.DisplayDate = picker.SelectedDate.Value;
             picker.IsDropDownOpen = true; PumpDispatcher();
             var calendarPopup = PickerTemplateParts.GetCalendar(picker)!;
-            var selectedDay = Descendants<CalendarDayButton>(calendarPopup).Single(day => day.IsSelected);
+            var selectedDay = VisualDescendants<CalendarDayButton>(calendarPopup).Single(day => day.IsSelected);
             floating.Activate(); Keyboard.Focus(selectedDay); PumpDispatcher();
             var daySurface = (Border)selectedDay.Template.FindName("Surface", selectedDay);
             // 主题画刷必须冻结并整枚替换：就地改色会让渲染线程遍历共享画刷的监听者（0xC0000409 崩溃路径）。
@@ -793,7 +793,7 @@ internal static partial class ValidationReport
                     ColorIs(chip.Background, palette.Control) && ColorIs(stamp.BorderBrush, palette.WindowText);
                 laterFloating = new FloatingWindow(workspace, calendar, main, assetRoot) { ShowInTaskbar = false, Opacity = 0 };
                 laterFloating.Show(); laterFloating.ShowWorkspace(WorkspaceKind.Notes); PumpDispatcher();
-                laterStamp = Descendants<Border>(laterFloating).First(FloatingWindow.IsNoteCardDateStamp);
+                laterStamp = VisualDescendants<Border>(laterFloating).First(FloatingWindow.IsNoteCardDateStamp);
                 checks["LaterStampUsesSystemColor"] = ColorIs(laterStamp.BorderBrush, palette.WindowText);
                 var newDialog = new ConfirmationDialog(main, "新建窗口", "使用当前系统颜色") { ShowActivated = false, Opacity = 0 };
                 try
@@ -884,7 +884,7 @@ internal static partial class ValidationReport
                     Border border => border.BorderBrush,
                     System.Windows.Shapes.Shape shape => shape.Stroke,
                     TextBox text => text.BorderBrush,
-                    Track track => Descendants<Border>(track.Thumb).FirstOrDefault()?.Background,
+                    Track track => VisualDescendants<Border>(track.Thumb).FirstOrDefault()?.Background,
                     _ => null
                 };
                 var inputLayer = name is "Combo" or "Date";
@@ -911,12 +911,12 @@ internal static partial class ValidationReport
             {
                 editor.Show();
                 PumpDispatcher();
-                var edit = Descendants<Button>(editor).Single(button => Equals(button.Content, "编辑"));
+                var edit = VisualDescendants<Button>(editor).Single(button => Equals(button.Content, "编辑"));
                 edit.Command.Execute(edit.CommandParameter);
                 PumpDispatcher();
                 foreach (var id in new[] { "CancelReminderRulesButton", "CancelReminderRuleEditButton" })
                 {
-                    var button = Descendants<Button>(editor).Single(control => AutomationProperties.GetAutomationId(control) == id);
+                    var button = VisualDescendants<Button>(editor).Single(control => AutomationProperties.GetAutomationId(control) == id);
                     button.ApplyTemplate();
                     checks[id] = button.IsVisible && button.IsEnabled &&
                         button.Template.FindName("Surface", button) is Border surface &&
@@ -1140,7 +1140,7 @@ internal static partial class ValidationReport
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         window.AddEntry(new ReminderCenterItem(
@@ -1168,7 +1168,7 @@ internal static partial class ValidationReport
                 var reminderCard = window.FindResource("ReminderCardBrush");
                 foreach (var kind in new[] { "便签", "倒计时" })
                 {
-                    var label = Descendants<TextBlock>(window)
+                    var label = VisualDescendants<TextBlock>(window)
                         .Single(text => string.Equals(text.Text, kind, StringComparison.Ordinal));
                     var card = FindAncestor<Border>(label);
                     var foreground = label.Foreground as SolidColorBrush;
@@ -1185,16 +1185,16 @@ internal static partial class ValidationReport
                         ReferenceEquals(label.Foreground, ink),
                         label.FontWeight == FontWeights.Normal &&
                             Math.Abs(label.FontSize - expectedFontSize) < 0.01 &&
-                            Descendants<TextBlock>(card!).Any(text =>
+                            VisualDescendants<TextBlock>(card!).Any(text =>
                                 text.Text == (kind == "便签" ? "来源标签验证便签" : "来源标签验证倒计时") &&
                                 Math.Abs(text.FontSize - 20) < 0.01 &&
                                 text.FontWeight == FontWeights.SemiBold),
                         ReferenceEquals(card?.Background, reminderCard)));
                 }
-                foreach (var badge in Descendants<Border>(window).Where(border =>
+                foreach (var badge in VisualDescendants<Border>(window).Where(border =>
                     AutomationProperties.GetAutomationId(border) == "ReminderEntryPendingBadge"))
                 {
-                    var text = Descendants<TextBlock>(badge).Single();
+                    var text = VisualDescendants<TextBlock>(badge).Single();
                     relativeTimeContrastRatios.Add(
                         text.Foreground is SolidColorBrush foreground && badge.Background is SolidColorBrush background
                             ? ContrastRatio(foreground.Color, background.Color)
@@ -1210,10 +1210,10 @@ internal static partial class ValidationReport
                 window.UpdateLayout();
                 var pageBackground = (window.Content as Border)?.Background as SolidColorBrush;
                 var cardBackground = reminderCard as SolidColorBrush;
-                var headingText = Descendants<TextBlock>(window).Single(text => text.Text == "提醒中心");
-                var scheduledText = Descendants<TextBlock>(window).First(text =>
+                var headingText = VisualDescendants<TextBlock>(window).Single(text => text.Text == "提醒中心");
+                var scheduledText = VisualDescendants<TextBlock>(window).First(text =>
                     AutomationProperties.GetAutomationId(text) == "ReminderEntryScheduledMoment");
-                var deliveryErrorText = Descendants<TextBlock>(window).First(text =>
+                var deliveryErrorText = VisualDescendants<TextBlock>(window).First(text =>
                     AutomationProperties.GetAutomationId(text) == "ReminderEntryDeliveryError" && text.IsVisible);
                 var allTextRolesMeetContrast =
                     pageBackground is not null &&
@@ -1613,13 +1613,13 @@ internal static partial class ValidationReport
                     "2031-04-05",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             reminderCenter.Show();
             reminderCenter.SetDeliveryReady(comboKey);
             PumpDispatcher();
-            var snoozeButton = Descendants<Button>(reminderCenter).Single(button =>
+            var snoozeButton = VisualDescendants<Button>(reminderCenter).Single(button =>
                 AutomationProperties.GetName(button).StartsWith("稍后提醒：", StringComparison.Ordinal));
             var snoozeMenu = snoozeButton.ContextMenu
                 ?? throw new InvalidOperationException("提醒中心稍后提醒按钮缺少稍后菜单。");
@@ -1629,7 +1629,7 @@ internal static partial class ValidationReport
                 snoozeMenu,
                 ReminderSnoozeOption.Custom);
             PumpDispatcher();
-            var reminderResults = Descendants<ComboBox>(reminderCenter)
+            var reminderResults = VisualDescendants<ComboBox>(reminderCenter)
                 .Select(comboBox => MeasureCombo(AutomationProperties.GetName(comboBox), comboBox))
                 .ToArray();
 
@@ -1647,7 +1647,7 @@ internal static partial class ValidationReport
             rulesEditor.Show();
             PumpDispatcher();
             var editorResults = new List<ComboBoxPointerExerciseResult>();
-            var editorCombos = Descendants<ComboBox>(rulesEditor).ToArray();
+            var editorCombos = VisualDescendants<ComboBox>(rulesEditor).ToArray();
             var editorMode = editorCombos.Single(comboBox =>
                 AutomationProperties.GetAutomationId(comboBox) == "ReminderRuleMode");
             var calendarFrequency = editorCombos.Single(comboBox =>
@@ -1710,7 +1710,7 @@ internal static partial class ValidationReport
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         var editor = new ReminderRulesEditorWindow(
@@ -1756,7 +1756,7 @@ internal static partial class ValidationReport
                 Math.Abs(reminder.Left - movedLeft) <= 0.5 &&
                 Math.Abs(reminder.Top - movedTop) <= 0.5;
 
-            var interactive = Descendants<Button>(reminder).First();
+            var interactive = VisualDescendants<Button>(reminder).First();
             interactive.RaiseEvent(CreateHeaderDragGesture());
             PumpDispatcher();
             var reminderInteractiveDoesNotDrag =
@@ -1784,7 +1784,7 @@ internal static partial class ValidationReport
             var editorKeepsManual =
                 editor.HasManualWindowPlacement &&
                 Math.Abs(editor.Left - editorMovedLeft) <= 0.5;
-            var editorAccept = Descendants<Button>(editor).First(button =>
+            var editorAccept = VisualDescendants<Button>(editor).First(button =>
                 string.Equals(button.Content?.ToString(), "完成", StringComparison.Ordinal));
             var editorRequestsBeforeInteractive = editor.NativeWindowDragRequestCount;
             editorAccept.RaiseEvent(CreateHeaderDragGesture());
@@ -1803,8 +1803,8 @@ internal static partial class ValidationReport
                 activation.NativeWindowDragRequestCountForValidation == 1 &&
                 recovery.NativeWindowDragCompletionCountForValidation == 0 &&
                 activation.NativeWindowDragCompletionCountForValidation == 0;
-            Descendants<Button>(recovery).First().RaiseEvent(CreateHeaderDragGesture());
-            Descendants<Button>(activation).First().RaiseEvent(CreateHeaderDragGesture());
+            VisualDescendants<Button>(recovery).First().RaiseEvent(CreateHeaderDragGesture());
+            VisualDescendants<Button>(activation).First().RaiseEvent(CreateHeaderDragGesture());
             PumpDispatcher();
             var startupInteractiveDoesNotDrag =
                 recovery.NativeWindowDragRequestCountForValidation == 1 &&

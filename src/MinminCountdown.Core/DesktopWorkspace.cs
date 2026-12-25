@@ -6,8 +6,6 @@ namespace MinminCountdown.Core;
 // 提交事务、规则提醒状态与重复提醒 cursor 是它的 implementation（DesktopWorkspace.Transactions.cs）。
 public sealed partial class DesktopWorkspace
 {
-    private static readonly IReadOnlyList<NoteRecord> EmptyNotes =
-        Array.AsReadOnly(Array.Empty<NoteRecord>());
     private static readonly IReadOnlyList<DueReminderOccurrence> EmptyDueOccurrences =
         Array.AsReadOnly(Array.Empty<DueReminderOccurrence>());
 
@@ -61,14 +59,12 @@ public sealed partial class DesktopWorkspace
         string settingsPath,
         SettingsStore? store = null,
         Func<SettingsRecoveryPrompt, SettingsRecoveryDecision>? chooseRecovery = null,
-        bool recoveryAllowed = true,
         DateTimeOffset? migrationUtc = null)
     {
         var actualStore = store ?? new SettingsStore();
         var result = actualStore.LoadForStartup(
             settingsPath,
             chooseRecovery ?? (_ => SettingsRecoveryDecision.Exit),
-            recoveryAllowed,
             migrationUtc);
         return new DesktopWorkspace(
             settingsPath,
@@ -154,12 +150,6 @@ public sealed partial class DesktopWorkspace
         _ => throw new ArgumentOutOfRangeException(nameof(change))
     };
 
-    public IReadOnlyList<NoteRecord> GetDueReminders(DateTimeOffset nowUtc)
-    {
-        var due = _reminders.GetDue(_current, nowUtc);
-        return due.Count == 0 ? EmptyNotes : FreezeNotes(due);
-    }
-
     public IReadOnlyList<DueReminderOccurrence> GetDueReminderOccurrences(DateTimeOffset nowUtc)
     {
         var due = _reminders.GetDueOccurrences(_current, nowUtc);
@@ -183,22 +173,6 @@ public sealed partial class DesktopWorkspace
             .ToArray());
         _cachedDueOccurrences = new CachedDueOccurrences(_stateVersion, due, frozen);
         return frozen;
-    }
-
-    public DesktopWorkspaceChangeResult ConfirmReminderDisplayed(
-        NoteRecord note,
-        DateTimeOffset displayedUtc)
-    {
-        var rule = note.ReminderRules.FirstOrDefault();
-        if (rule is null)
-        {
-            return Result(false, "提醒规则已变化。");
-        }
-
-        return ConfirmReminderDisplayed(
-            note,
-            rule.Id,
-            ReminderSchedule.GetScheduledUtc(rule, displayedUtc));
     }
 
     public DesktopWorkspaceChangeResult ConfirmReminderDisplayed(
@@ -545,33 +519,19 @@ public sealed partial class DesktopWorkspace
 
     private DesktopWorkspaceChangeResult ApplySaveNote(SaveNoteChange change)
     {
-        if (change.ReminderRules is { } reminderRules)
-        {
-            var succeeded = TrySaveNote(
-                change.ExistingId,
-                change.Text,
-                change.Date,
-                change.IsCompleted,
-                change.TagIds,
-                reminderRules,
-                out var error,
-                out var errorTarget);
-            return new DesktopWorkspaceChangeResult(
-                succeeded,
-                error,
-                ReminderRuleErrorTarget: errorTarget);
-        }
-
-        return Result(
-            TrySaveNote(
-                change.ExistingId,
-                change.Text,
-                change.Date,
-                change.IsCompleted,
-                change.TagIds,
-                change.Reminder ?? NoReminder.Instance,
-                out var compatibleError),
-            compatibleError);
+        var succeeded = TrySaveNote(
+            change.ExistingId,
+            change.Text,
+            change.Date,
+            change.IsCompleted,
+            change.TagIds,
+            change.ReminderRules,
+            out var error,
+            out var errorTarget);
+        return new DesktopWorkspaceChangeResult(
+            succeeded,
+            error,
+            ReminderRuleErrorTarget: errorTarget);
     }
 
     private DesktopWorkspaceChangeResult ApplyCreateTag(CreateTagChange change)
@@ -822,22 +782,6 @@ public sealed record SaveNoteChange : DesktopWorkspaceChange
         DateTime? date,
         bool isCompleted,
         IReadOnlyList<string> tagIds,
-        NoteReminder reminder)
-    {
-        ExistingId = existingId;
-        Text = text;
-        Date = date;
-        IsCompleted = isCompleted;
-        TagIds = tagIds;
-        Reminder = reminder;
-    }
-
-    public SaveNoteChange(
-        string? existingId,
-        string text,
-        DateTime? date,
-        bool isCompleted,
-        IReadOnlyList<string> tagIds,
         IReadOnlyList<ReminderRule> reminderRules)
     {
         ExistingId = existingId;
@@ -858,9 +802,7 @@ public sealed record SaveNoteChange : DesktopWorkspaceChange
 
     public IReadOnlyList<string> TagIds { get; }
 
-    public NoteReminder? Reminder { get; }
-
-    public IReadOnlyList<ReminderRule>? ReminderRules { get; }
+    public IReadOnlyList<ReminderRule> ReminderRules { get; }
 }
 
 public sealed record SetNoteCompletionChange(string Id, bool Completed) : DesktopWorkspaceChange;

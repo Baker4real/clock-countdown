@@ -182,7 +182,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 new DateTime(2026, 7, 17),
                 false,
                 [],
-                ReminderSchedule.CreateRepeating(DuskDueUtc, 30)), "稿 20 送达失败便签", failures);
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), DuskDueUtc, new ReminderInterval(30)) }), "稿 20 送达失败便签", failures);
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, DuskDueUtc);
@@ -417,7 +417,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 new DateTime(2026, 7, 17),
                 false,
                 [],
-                ReminderSchedule.CreateRepeating(DuskDueUtc, 30)), $"处置失败夹具-{kind}", failures);
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), DuskDueUtc, new ReminderInterval(30)) }), $"处置失败夹具-{kind}", failures);
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
             var originalRule = rule;
@@ -903,7 +903,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
 
             window.AddEntry(new ReminderCenterItem(
                 key,
-                new NoteRecord("prd402-reentrant-note", "重入与连按守卫探针", "2026-07-17", false, [], NoReminder.Instance),
+                new NoteRecord("prd402-reentrant-note", "重入与连按守卫探针", "2026-07-17", false, [], Array.Empty<ReminderRule>()),
                 0,
                 0));
             window.Show();
@@ -1326,7 +1326,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
         string name,
         ICollection<string> failures)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         const double dpi = 144.0;
         const double scale = dpi / 96.0;
         var root = (FrameworkElement)window.Content;
@@ -1375,10 +1375,6 @@ internal static class ReminderDeliveryAndBatchRetryScenario
     private static Button FindEntryButton(DependencyObject row, string accessibleNamePrefix) =>
         VisualDescendants<Button>(row)
             .Single(button => (AutomationProperties.GetName(button) ?? string.Empty).StartsWith(accessibleNamePrefix, StringComparison.Ordinal));
-
-    private static T FindByAutomationId<T>(DependencyObject root, string id) where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Single(candidate => string.Equals(AutomationProperties.GetAutomationId(candidate), id, StringComparison.Ordinal));
 
     private static SolidColorBrush RequiredSolidBrush(FrameworkElement element, string resourceKey) =>
         element.TryFindResource(resourceKey) as SolidColorBrush

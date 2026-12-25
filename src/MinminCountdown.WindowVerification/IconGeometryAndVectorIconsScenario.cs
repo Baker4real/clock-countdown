@@ -672,7 +672,7 @@ internal static class IconGeometryAndVectorIconsScenario
             // 1. Minimize (×3: MainWindow, FloatingWindow, ReminderCenter)
             var mainMin = FirstPath(Required<Button>(main, "MinimizeButton"));
             var floatingMin = FirstPath(Required<Button>(floating, "MinimizeToTrayButton"));
-            var reminderMinButton = FindButtonByAutomationId(reminder, "ReminderCenterMinimizeToTaskbar");
+            var reminderMinButton = TryFindByAutomationId<Button>(reminder, "ReminderCenterMinimizeToTaskbar");
             var reminderMin = reminderMinButton is null ? null : FirstPath(reminderMinButton);
             CheckShared(failures, "Main.MinimizeButton", mainMin, expected["IconMinimizeGeometry"]);
             CheckShared(failures, "Floating.MinimizeToTrayButton", floatingMin, expected["IconMinimizeGeometry"]);
@@ -706,14 +706,14 @@ internal static class IconGeometryAndVectorIconsScenario
             var expandChevron = FirstPath(Required<Button>(main, "CountdownEditorExpandButton"));
             CheckShared(failures, "Main.CountdownEditorExpandChevron", expandChevron, expected["IconChevronDownGeometry"]);
 
-            var snoozeButton = FindButtonByAutomationId(reminder, "ReminderEntrySnoozeButton");
+            var snoozeButton = TryFindByAutomationId<Button>(reminder, "ReminderEntrySnoozeButton");
             var snoozePaths = snoozeButton is null ? [] : VisualDescendants<WpfPath>(snoozeButton).ToArray();
             var reminderBell = snoozePaths.FirstOrDefault();
             var reminderSnoozeChevron = snoozePaths.LastOrDefault();
             CheckShared(failures, "Reminder.SnoozeBell", reminderBell, expected["IconBellFilledGeometry"]);
             CheckShared(failures, "Reminder.SnoozeChevron", reminderSnoozeChevron, expected["IconChevronDownGeometry"]);
 
-            var ackAllButton = FindButtonByAutomationId(reminder, "ReminderCenterAcknowledgeAll");
+            var ackAllButton = TryFindByAutomationId<Button>(reminder, "ReminderCenterAcknowledgeAll");
             CheckShared(failures, "Reminder.AcknowledgeAllBell", ackAllButton is null ? null : FirstPath(ackAllButton), expected["IconBellFilledGeometry"]);
 
             // 6. Pencil & Trash (CountdownName leading icon + InlineActionButton Edit/Delete)
@@ -880,10 +880,6 @@ internal static class IconGeometryAndVectorIconsScenario
     private static WpfPath? DirectChildPath(DependencyObject? parent) =>
         parent is Panel panel ? panel.Children.OfType<WpfPath>().FirstOrDefault() : null;
 
-    private static Button? FindButtonByAutomationId(DependencyObject root, string automationId) =>
-        VisualDescendants<Button>(root).FirstOrDefault(button =>
-            string.Equals(AutomationProperties.GetAutomationId(button), automationId, StringComparison.Ordinal));
-
     private static void SaveNoteWithReminder(
         DesktopWorkspace workspace,
         string text,
@@ -920,9 +916,6 @@ internal static class IconGeometryAndVectorIconsScenario
         WindowValidationInput.Pump(window.Dispatcher);
         window.UpdateLayout();
     }
-
-    private static T Required<T>(FrameworkElement root, string name) where T : class =>
-        root.FindName(name) as T ?? throw new InvalidOperationException($"未找到控件 {name}。");
 
     private static void TryDeleteFile(string path)
     {

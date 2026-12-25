@@ -7,56 +7,64 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
     public static bool RunReminderEditingInterfaceBehavior()
     {
-        var editor = new ReminderEditing();
         var nowUtc = new DateTimeOffset(2034, 5, 6, 1, 2, 3, TimeSpan.Zero);
         var futureBeijing = new DateTimeOffset(2034, 5, 7, 10, 20, 0, TimeSpan.FromHours(8));
-        var noReminder = editor.Build(new ReminderEditingRequest(
-            ReminderEditingMode.None,
-            null,
-            -1,
-            -1,
-            ReminderIntervalSelection.ThirtyMinutes,
-            string.Empty,
-            nowUtc,
-            null,
-            false));
-        Must(noReminder.Succeeded && noReminder.Reminder is NoReminder && noReminder.Error.Length == 0,
-            "不提醒模式未通过 ReminderEditing interface。");
+        var validationEditor = new ReminderRuleEditing();
+
+        var invalidMode = validationEditor.SaveRule(
+            Array.Empty<ReminderRule>(),
+            new ReminderRuleEditingRequest(
+                null,
+                (ReminderEditingMode)(-1),
+                futureBeijing.Date,
+                futureBeijing.Hour,
+                futureBeijing.Minute,
+                ReminderIntervalSelection.ThirtyMinutes,
+                string.Empty,
+                nowUtc));
+        Must(!invalidMode.Succeeded &&
+            invalidMode.Error == "请选择有效的提醒模式。" &&
+            invalidMode.ErrorTarget == ReminderRuleEditingErrorTarget.Mode,
+            "无效模式未通过 ReminderRuleEditing 校验拒绝。");
 
         foreach (var mode in new[] { ReminderEditingMode.Once, ReminderEditingMode.Repeating })
         {
-            var incomplete = editor.Build(new ReminderEditingRequest(
-                mode,
-                null,
-                -1,
-                -1,
-                ReminderIntervalSelection.ThirtyMinutes,
-                string.Empty,
-                nowUtc,
-                null,
-                true));
+            var incomplete = validationEditor.SaveRule(
+                Array.Empty<ReminderRule>(),
+                new ReminderRuleEditingRequest(
+                    null,
+                    mode,
+                    null,
+                    -1,
+                    -1,
+                    ReminderIntervalSelection.ThirtyMinutes,
+                    string.Empty,
+                    nowUtc));
             Must(!incomplete.Succeeded &&
-                incomplete.Error == "请选择完整的首次提醒日期和时间。",
+                incomplete.Error == "请选择完整的首次提醒日期和时间。" &&
+                incomplete.ErrorTarget == ReminderRuleEditingErrorTarget.FirstDue,
                 $"{mode} 未拒绝不完整的首次提醒时间。");
 
-            var notFuture = editor.Build(new ReminderEditingRequest(
-                mode,
-                new DateTime(2034, 5, 6),
-                9,
-                2,
-                ReminderIntervalSelection.ThirtyMinutes,
-                string.Empty,
-                nowUtc,
-                null,
-                true));
+            var notFuture = validationEditor.SaveRule(
+                Array.Empty<ReminderRule>(),
+                new ReminderRuleEditingRequest(
+                    null,
+                    mode,
+                    new DateTime(2034, 5, 6),
+                    9,
+                    2,
+                    ReminderIntervalSelection.ThirtyMinutes,
+                    string.Empty,
+                    nowUtc));
             Must(!notFuture.Succeeded &&
-                notFuture.Error == "首次提醒时间必须晚于当前北京时间。",
+                notFuture.Error == "首次提醒时间必须晚于当前北京时间。" &&
+                notFuture.ErrorTarget == ReminderRuleEditingErrorTarget.FirstDue,
                 $"{mode} 未拒绝不在未来的首次提醒时间。");
         }
 
@@ -70,123 +78,51 @@ internal static partial class ValidationExercises
         };
         foreach (var (selection, custom, expectedMinutes) in intervalCases)
         {
-            var result = editor.Build(new ReminderEditingRequest(
-                ReminderEditingMode.Repeating,
-                futureBeijing.Date,
-                futureBeijing.Hour,
-                futureBeijing.Minute,
-                selection,
-                custom,
-                nowUtc,
-                null,
-                true));
-            Must(result is { Succeeded: true, Reminder: RepeatingReminder repeating } &&
+            var result = validationEditor.SaveRule(
+                Array.Empty<ReminderRule>(),
+                new ReminderRuleEditingRequest(
+                    null,
+                    ReminderEditingMode.Repeating,
+                    futureBeijing.Date,
+                    futureBeijing.Hour,
+                    futureBeijing.Minute,
+                    selection,
+                    custom,
+                    nowUtc));
+            Must(result is { Succeeded: true, Rules: [FixedIntervalReminderRule repeating] } &&
                 repeating.FirstDueUtc == futureBeijing.ToUniversalTime() &&
                 repeating.Interval.Minutes == expectedMinutes,
-                $"重复提醒间隔 {expectedMinutes} 分钟未通过 ReminderEditing interface。");
+                $"重复提醒间隔 {expectedMinutes} 分钟未通过 ReminderRuleEditing interface。");
         }
 
         foreach (var invalidCustom in new[] { "0", "1441", "不是数字" })
         {
-            var result = editor.Build(new ReminderEditingRequest(
-                ReminderEditingMode.Repeating,
-                futureBeijing.Date,
-                futureBeijing.Hour,
-                futureBeijing.Minute,
-                ReminderIntervalSelection.Custom,
-                invalidCustom,
-                nowUtc,
-                null,
-                true));
-            Must(!result.Succeeded && result.Error == "自定义提醒必须是 1 到 1440 分钟。",
+            var result = validationEditor.SaveRule(
+                Array.Empty<ReminderRule>(),
+                new ReminderRuleEditingRequest(
+                    null,
+                    ReminderEditingMode.Repeating,
+                    futureBeijing.Date,
+                    futureBeijing.Hour,
+                    futureBeijing.Minute,
+                    ReminderIntervalSelection.Custom,
+                    invalidCustom,
+                    nowUtc));
+            Must(!result.Succeeded &&
+                result.Error == "自定义提醒必须是 1 到 1440 分钟。" &&
+                result.ErrorTarget == ReminderRuleEditingErrorTarget.Interval,
                 $"无效自定义间隔“{invalidCustom}”未保留现有中文错误。");
         }
 
-        var existingOnce = new OnceReminder(nowUtc.AddDays(-1), OnceDeliveryState.Delivered);
-        var preservedOnce = editor.Build(new ReminderEditingRequest(
-            ReminderEditingMode.Once,
-            null,
-            -1,
-            -1,
-            ReminderIntervalSelection.ThirtyMinutes,
-            string.Empty,
-            nowUtc,
-            existingOnce,
-            false));
-        Must(preservedOnce.Succeeded && Equals(existingOnce, preservedOnce.Reminder),
-            "未改动 schedule 时没有完整保留既有 Once reminder。");
-
-        var existingRepeating = new RepeatingReminder(
-            nowUtc.AddDays(-3),
-            new ReminderInterval(30));
-        var preservedRepeating = editor.Build(new ReminderEditingRequest(
-            ReminderEditingMode.Repeating,
-            futureBeijing.Date,
-            futureBeijing.Hour,
-            futureBeijing.Minute,
-            ReminderIntervalSelection.ThirtyMinutes,
-            string.Empty,
-            nowUtc,
-            existingRepeating,
-            false));
-        Must(preservedRepeating.Succeeded && Equals(existingRepeating, preservedRepeating.Reminder),
-            "interval 与 schedule 未变时没有完整保留既有 Repeating reminder。");
-
-        var changedInterval = editor.Build(new ReminderEditingRequest(
-            ReminderEditingMode.Repeating,
-            futureBeijing.Date,
-            futureBeijing.Hour,
-            futureBeijing.Minute,
-            ReminderIntervalSelection.SixtyMinutes,
-            string.Empty,
-            nowUtc,
-            existingRepeating,
-            false));
-        Must(changedInterval is { Succeeded: true, Reminder: RepeatingReminder changedIntervalReminder } &&
-            !Equals(existingRepeating, changedIntervalReminder) &&
-            changedIntervalReminder.Interval.Minutes == 60 &&
-            changedIntervalReminder.FirstDueUtc == futureBeijing.ToUniversalTime(),
-            "interval 改变时没有生成新的 Repeating reminder。");
-
-        var changedSchedule = editor.Build(new ReminderEditingRequest(
-            ReminderEditingMode.Repeating,
-            futureBeijing.Date,
-            futureBeijing.Hour,
-            futureBeijing.Minute,
-            ReminderIntervalSelection.ThirtyMinutes,
-            string.Empty,
-            nowUtc,
-            existingRepeating,
-            true));
-        Must(changedSchedule is { Succeeded: true, Reminder: RepeatingReminder changedScheduleReminder } &&
-            !Equals(existingRepeating, changedScheduleReminder) &&
-            changedScheduleReminder.Interval.Minutes == 30 &&
-            changedScheduleReminder.FirstDueUtc == futureBeijing.ToUniversalTime(),
-            "首次时间改变时没有生成新的 Repeating reminder。");
-
-        var onceDefault = editor.GetDefaultFirstDueBeijing(
-            ReminderEditingMode.Once,
-            ReminderIntervalSelection.SixtyMinutes,
-            string.Empty,
-            nowUtc);
-        var repeatingDefault = editor.GetDefaultFirstDueBeijing(
-            ReminderEditingMode.Repeating,
-            ReminderIntervalSelection.ThirtyMinutes,
-            string.Empty,
-            nowUtc);
-        var customDefault = editor.GetDefaultFirstDueBeijing(
-            ReminderEditingMode.Repeating,
-            ReminderIntervalSelection.Custom,
-            "1",
-            nowUtc);
-        Must(onceDefault.Succeeded &&
-            onceDefault.FirstDueBeijing == new DateTimeOffset(2034, 5, 6, 9, 17, 0, TimeSpan.FromHours(8)),
+        var defaultBeijingNow = ChinaStandardTime.ToBeijingTime(nowUtc);
+        Must(ReminderSchedule.GetDefaultFirstDueBeijing(defaultBeijingNow, 15) ==
+            new DateTimeOffset(2034, 5, 6, 9, 17, 0, TimeSpan.FromHours(8)),
             "Once 默认首次时间未按北京时间加 15 分钟。");
-        Must(repeatingDefault.Succeeded &&
-            repeatingDefault.FirstDueBeijing == new DateTimeOffset(2034, 5, 6, 9, 32, 0, TimeSpan.FromHours(8)),
+        Must(ReminderSchedule.GetDefaultFirstDueBeijing(defaultBeijingNow, 30) ==
+            new DateTimeOffset(2034, 5, 6, 9, 32, 0, TimeSpan.FromHours(8)),
             "Repeating 默认首次时间未使用预设 interval。");
-        Must(customDefault.Succeeded &&
-            customDefault.FirstDueBeijing == new DateTimeOffset(2034, 5, 6, 9, 3, 0, TimeSpan.FromHours(8)),
+        Must(ReminderSchedule.GetDefaultFirstDueBeijing(defaultBeijingNow, 1) ==
+            new DateTimeOffset(2034, 5, 6, 9, 3, 0, TimeSpan.FromHours(8)),
             "Repeating 默认首次时间未使用自定义 interval。");
 
         var ruleEditor = new ReminderRuleEditing(new ValidationGuidSource(
@@ -1102,24 +1038,6 @@ internal static partial class ValidationExercises
             intervalMinutes is 15 or 30 or 60
                 ? string.Empty
                 : intervalMinutes.ToString(CultureInfo.InvariantCulture);
-    }
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject
-    {
-        var matches = VisualDescendants<T>(root)
-            .Where(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal))
-            .ToArray();
-        if (matches.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"Expected one {typeof(T).Name} with automation ID '{automationId}', found {matches.Length}.");
-        }
-
-        return matches[0];
     }
 
     private static bool RunMainReminderRuleDeletionBehavior()

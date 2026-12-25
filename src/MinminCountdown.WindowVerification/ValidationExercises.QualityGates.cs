@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -212,11 +212,11 @@ internal static partial class ValidationExercises
     {
         var notes = new[]
         {
-            new NoteRecord("older", "较早日期", "2034-05-05", false, [], NoReminder.Instance),
-            new NoteRecord("same-first", "A 先添加", "2034-05-06", false, [], NoReminder.Instance),
-            new NoteRecord("undated", "无日期", null, false, [], NoReminder.Instance),
-            new NoteRecord("same-last", "Z 后添加", "2034-05-06", false, [], NoReminder.Instance),
-            new NoteRecord("done", "已完成", "2034-05-07", true, [], NoReminder.Instance)
+            new NoteRecord("older", "较早日期", "2034-05-05", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("same-first", "A 先添加", "2034-05-06", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("undated", "无日期", null, false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("same-last", "Z 后添加", "2034-05-06", false, [], Array.Empty<ReminderRule>()),
+            new NoteRecord("done", "已完成", "2034-05-07", true, [], Array.Empty<ReminderRule>())
         };
         var clock = new WorkspaceValidationClock(new DateTimeOffset(2034, 5, 6, 1, 2, 3, TimeSpan.Zero));
         var store = new SettingsStore(clock: clock);
@@ -421,7 +421,7 @@ internal static partial class ValidationExercises
                         "2031-04-05",
                         false,
                         new[] { tagId },
-                        NoReminder.Instance)
+                        Array.Empty<ReminderRule>())
                 },
                 new[] { new TagRecord(tagId, tagName, "#F4B6A6") },
                 CountdownSettings.Empty.Preferences);

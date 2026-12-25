@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 using MinminCountdown.Core;
 using WpfCalendar = System.Windows.Controls.Calendar;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -67,10 +67,14 @@ internal static partial class ValidationReport
                     false,
                     new[] { "reference-warm-tag" },
                     index == 0
-                        ? new RepeatingReminder(
-                            referenceUtc.AddHours(1),
-                            new ReminderInterval(30))
-                        : NoReminder.Instance))
+                        ? new ReminderRule[]
+                        {
+                            new FixedIntervalReminderRule(
+                                "reference-note-1-repeat",
+                                referenceUtc.AddHours(1),
+                                new ReminderInterval(30))
+                        }
+                        : Array.Empty<ReminderRule>()))
                 .ToArray();
             var settings = new CountdownSettings(
                 new[]
@@ -168,7 +172,7 @@ internal static partial class ValidationReport
                         TextContentBounds(Required<TextBlock>(referenceWindow, "FloatingTitle"), root)),
                     new NamedBounds("Income", TextContentBounds(income, root))
                 }
-                .Concat(Descendants<TextBlock>(rows)
+                .Concat(VisualDescendants<TextBlock>(rows)
                     .Where(element => element.IsVisible &&
                                       element.ActualWidth > 0 &&
                                       element.ActualHeight > 0)
@@ -214,7 +218,7 @@ internal static partial class ValidationReport
                 .ToArray();
             var contentOverlapCount = contentOverlapTargets.Length;
             var countdownRowsReserveScrollbarInset = rows.Children.OfType<Border>().All(card =>
-                BoundsIn(card, root).Right <= 474.5 && Descendants<TextBlock>(card).All(text =>
+                BoundsIn(card, root).Right <= 474.5 && VisualDescendants<TextBlock>(card).All(text =>
                     BoundsIn(text, root).Right <= 474.5 && FitsInsideFloatingViewport(text, referenceWindow)));
             var contentSafeAreaMatches =
                 referencePlushScene.Bounds.Count(bounds => bounds is not null) == 3 &&
@@ -266,7 +270,7 @@ internal static partial class ValidationReport
             };
             rows.Children.Add(expiredFallbackProbeRow);
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 3);
-            var expiredFallbackText = Descendants<TextBlock>(expiredFallbackProbeRow)
+            var expiredFallbackText = VisualDescendants<TextBlock>(expiredFallbackProbeRow)
                 .SingleOrDefault(text => string.Equals(text.Text, "已到期", StringComparison.Ordinal));
             var expiredFallbackRemainingTextFullyVisible =
                 expiredFallbackText is not null &&
@@ -471,7 +475,7 @@ internal static partial class ValidationReport
                 referenceWindow.UpdateLayout();
             }
             // 徽章排他性：主项由普通倒计时承担时不得出现「超期待！」徽章。
-            var ordinaryPrimaryBadgeAbsent = !Descendants<TextBlock>(rows)
+            var ordinaryPrimaryBadgeAbsent = !VisualDescendants<TextBlock>(rows)
                 .Any(text => string.Equals(text.Text, "超期待！", StringComparison.Ordinal));
             var ordinaryPrimaryDeleted = referenceWorkspace.Apply(new DeleteCountdownChange(
                 "reference-ordinary-primary")).Succeeded;
@@ -706,14 +710,14 @@ internal static partial class ValidationReport
             // 使 CheckBox.Focus() 稳定获得真实 Win32 键盘焦点（此时五张参考帧已全部截完）。
             referenceWindow.Activate();
             PumpDispatcher();
-            var focusedNote = Descendants<CheckBox>(rows).Last();
+            var focusedNote = VisualDescendants<CheckBox>(rows).Last();
             focusedNote.Focus();
             PumpDispatcher();
             var focusedNoteId = focusedNote.Tag as string;
             var offsetBeforeRefresh = bodyScroller.VerticalOffset;
             referenceWindow.UpdateTime(referenceUtc.AddSeconds(1));
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 6);
-            var restoredFocusedNote = Descendants<CheckBox>(rows).SingleOrDefault(checkBox =>
+            var restoredFocusedNote = VisualDescendants<CheckBox>(rows).SingleOrDefault(checkBox =>
                 string.Equals(checkBox.Tag as string, focusedNoteId, StringComparison.Ordinal));
             var viewportScrollAndFocusRestored =
                 offsetBeforeRefresh > 0 &&
@@ -740,7 +744,7 @@ internal static partial class ValidationReport
 
             var datedCard = rows.Children
                 .OfType<Border>()
-                .Single(card => Descendants<CheckBox>(card)
+                .Single(card => VisualDescendants<CheckBox>(card)
                     .Any(check => string.Equals(
                         check.Tag as string,
                         "reference-note-1",
@@ -754,11 +758,11 @@ internal static partial class ValidationReport
                 null,
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance)).Succeeded;
+                Array.Empty<ReminderRule>())).Succeeded;
             WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 7);
             var undatedCard = rows.Children
                 .OfType<Border>()
-                .Single(card => Descendants<CheckBox>(card)
+                .Single(card => VisualDescendants<CheckBox>(card)
                     .Any(check => string.Equals(
                         check.Tag as string,
                         "reference-undated",
@@ -777,12 +781,12 @@ internal static partial class ValidationReport
             try
             {
                 Directory.CreateDirectory(blockedTemporaryPath);
-                var completion = Descendants<CheckBox>(rows).First();
+                var completion = VisualDescendants<CheckBox>(rows).First();
                 failedNoteId = completion.Tag as string;
                 completion.Focus();
                 completion.IsChecked = true;
                 PumpDispatcher();
-                var localError = Descendants<TextBlock>(rows).FirstOrDefault(text =>
+                var localError = VisualDescendants<TextBlock>(rows).FirstOrDefault(text =>
                     text.IsVisible &&
                     !string.IsNullOrWhiteSpace(text.Text) &&
                     string.Equals(
@@ -826,7 +830,7 @@ internal static partial class ValidationReport
                 WaitForStableFloatingReferenceLayout(referenceWindow, root, rows, 6);
                 var restoredCard = rows.Children
                     .OfType<Border>()
-                    .SingleOrDefault(card => Descendants<CheckBox>(card).Any(checkBox =>
+                    .SingleOrDefault(card => VisualDescendants<CheckBox>(card).Any(checkBox =>
                         string.Equals(
                             checkBox.Tag as string,
                             failedNoteId,
@@ -835,7 +839,7 @@ internal static partial class ValidationReport
                     noteCompleted &&
                     noteRestored &&
                     restoredCard is not null &&
-                    !Descendants<TextBlock>(restoredCard).Any(text =>
+                    !VisualDescendants<TextBlock>(restoredCard).Any(text =>
                         text.IsVisible &&
                         AutomationProperties.GetLiveSetting(text) == AutomationLiveSetting.Polite) &&
                     !string.Equals(
@@ -1193,7 +1197,7 @@ internal static partial class ValidationReport
         var usesOnlyOuterScroller =
             viewport is not null &&
             HasVisualAncestor(rows, bodyScroller) &&
-            !Descendants<ScrollViewer>(rows).Any();
+            !VisualDescendants<ScrollViewer>(rows).Any();
 
         window.ApplyTheme();
         window.UpdateTime(referenceUtc);
@@ -1363,7 +1367,7 @@ internal static partial class ValidationReport
             ?? throw new InvalidOperationException("悬浮窗主倒计时缺少动态根布局。");
         var reading = FloatingRemainingCluster(primaryRoot);
         var parts = RemainingBlockPairs(reading).ToArray();
-        var labels = Descendants<TextBlock>(primaryRoot).ToArray();
+        var labels = VisualDescendants<TextBlock>(primaryRoot).ToArray();
         var weakest = MeasureClockContrast((FrameworkElement)window.Content, labels).MinBy(sample => sample.Ratio)!;
         var second = parts.Single(pair => pair.Unit.Text == "秒").Value;
         var blue = window.FindResource("FloatingClockInkBrush");
@@ -1398,7 +1402,7 @@ internal static partial class ValidationReport
             .OfType<Border>()
             .Select(card =>
             {
-                var completion = Descendants<CheckBox>(card).SingleOrDefault();
+                var completion = VisualDescendants<CheckBox>(card).SingleOrDefault();
                 if (completion?.Tag is not string noteId ||
                     !noteById.TryGetValue(noteId, out var note) ||
                     card.Child is not Grid layout)
@@ -1717,7 +1721,7 @@ internal static partial class ValidationReport
             var rowTargets = rows.Children.OfType<FrameworkElement>().ToArray();
             var renderedCardCount = rows.Children.OfType<Border>().Count();
             var targets = fixedTargets.Concat(rowTargets).ToArray();
-            var visibleImages = Descendants<Image>(root)
+            var visibleImages = VisualDescendants<Image>(root)
                 .Where(image => image.IsVisible)
                 .ToArray();
             var ready =
@@ -1790,7 +1794,7 @@ internal static partial class ValidationReport
         var mainWindowStyleUnaffected =
             applicationStyle is not null &&
             !ReferenceEquals(localStyle, applicationStyle) &&
-            Descendants<ScrollBar>(manager).All(scrollBar =>
+            VisualDescendants<ScrollBar>(manager).All(scrollBar =>
                 !ReferenceEquals(scrollBar.Style, localStyle));
         var measurements = new List<FloatingScrollBarStateMeasurement>();
         var captures = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -1814,7 +1818,7 @@ internal static partial class ValidationReport
                 var thumbBounds = BoundsIn(parts.ThumbVisual, root);
                 var visibleCardBounds = rows.Children
                     .OfType<Border>()
-                    .SelectMany(card => Descendants<Border>(card).Prepend(card))
+                    .SelectMany(card => VisualDescendants<Border>(card).Prepend(card))
                     .Where(border =>
                         border.IsVisible &&
                         border.ActualWidth > 0 &&
@@ -1822,7 +1826,7 @@ internal static partial class ValidationReport
                         HasVisibleBrush(border.Background))
                     .Select(border => BoundsIn(border, root))
                     .ToArray();
-                var protectedContentBounds = Descendants<FrameworkElement>(rows)
+                var protectedContentBounds = VisualDescendants<FrameworkElement>(rows)
                     .Where(element =>
                         element.IsVisible &&
                         element.ActualWidth > 0 &&
@@ -2059,14 +2063,14 @@ internal static partial class ValidationReport
             .Select(pair => new NamedBounds(
                 pair.Name,
                 ControlContentBounds(pair.Control, root))));
-        var protectedBodyText = Descendants<TextBlock>(bodyScroller)
+        var protectedBodyText = VisualDescendants<TextBlock>(bodyScroller)
             .Where(element => element.IsVisible &&
                               element.ActualWidth > 0 &&
                               element.ActualHeight > 0)
             .Select((element, index) => new NamedBounds(
                 $"BodyText{index + 1}",
                 Rect.Intersect(TextContentBounds(element, root), bodyViewport)));
-        var protectedBodyControls = Descendants<Control>(bodyScroller)
+        var protectedBodyControls = VisualDescendants<Control>(bodyScroller)
             .Where(element => element.IsVisible &&
                               element.ActualWidth > 0 &&
                               element.ActualHeight > 0)
@@ -2099,13 +2103,13 @@ internal static partial class ValidationReport
         var noteEntry = Required<Border>(window, "FloatingNoteEntry");
         var noteEntryBounds = BoundsIn(noteEntry, root);
         var noteDateStamps = renderedCards
-            .SelectMany(Descendants<Border>)
+            .SelectMany(VisualDescendants<Border>)
             .Where(FloatingWindow.IsNoteCardDateStamp)
             .ToArray();
         var noteDateStampBounds = noteDateStamps
             .Select(stamp => BoundsIn(stamp, root))
             .ToArray();
-        var isNoteWorkspace = renderedCards.Any(card => Descendants<CheckBox>(card).Any());
+        var isNoteWorkspace = renderedCards.Any(card => VisualDescendants<CheckBox>(card).Any());
         var maximumRenderedCardRight = renderedCardBounds.Length == 0
             ? 0
             : renderedCardBounds.Max(bounds => bounds.Right);
@@ -2162,8 +2166,8 @@ internal static partial class ValidationReport
             rasterSources[0] is not null &&
             rasterSources.All(source => ReferenceEquals(source, rasterSources[0]));
         var renderedMultilineNoteCount = renderedCards.Count(card =>
-            Descendants<CheckBox>(card).Any(checkBox => checkBox.IsVisible) &&
-            Descendants<TextBlock>(card).Any(text =>
+            VisualDescendants<CheckBox>(card).Any(checkBox => checkBox.IsVisible) &&
+            VisualDescendants<TextBlock>(card).Any(text =>
                 text.IsVisible &&
                 text.TextWrapping == TextWrapping.Wrap &&
                 !text.Text.Contains('\r') &&
@@ -2178,8 +2182,8 @@ internal static partial class ValidationReport
             renderedCards.Length,
             rasterCardCount,
             rasterCardsShareSource,
-            Descendants<TextBlock>(rows).Count(element => element.IsVisible),
-            Descendants<CheckBox>(rows).Count(element => element.IsVisible),
+            VisualDescendants<TextBlock>(rows).Count(element => element.IsVisible),
+            VisualDescendants<CheckBox>(rows).Count(element => element.IsVisible),
             renderedMultilineNoteCount,
             Math.Round(bodyScroller.ScrollableHeight, 2),
             Math.Round(bodyScroller.VerticalOffset, 2),
@@ -2200,9 +2204,9 @@ internal static partial class ValidationReport
     }
 
     private static string[] CalendarIndexStampTexts(Border card) =>
-        Descendants<Border>(card)
+        VisualDescendants<Border>(card)
             .Where(FloatingWindow.IsNoteCardDateStamp)
-            .SelectMany(Descendants<TextBlock>)
+            .SelectMany(VisualDescendants<TextBlock>)
             .Select(text => text.Text)
             .ToArray();
 

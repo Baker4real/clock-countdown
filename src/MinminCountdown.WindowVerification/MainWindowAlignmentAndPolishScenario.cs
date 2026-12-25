@@ -1796,9 +1796,6 @@ internal static class MainWindowAlignmentAndPolishScenario
         element.FindResource(key) as SolidColorBrush
         ?? throw new InvalidOperationException($"缺少画刷资源 {key}。");
 
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少控件 {name}（{typeof(T).Name}）。");
-
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 

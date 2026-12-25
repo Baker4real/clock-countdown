@@ -512,33 +512,6 @@ internal static class TagRenameSyncScenario
             _ => element.GetType().Name
         };
 
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null)
-        {
-            yield break;
-        }
-
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is T match)
-            {
-                yield return match;
-            }
-            if (child is DependencyObject dependencyChild)
-            {
-                foreach (var descendant in LogicalDescendants<T>(dependencyChild))
-                {
-                    yield return descendant;
-                }
-            }
-        }
-    }
-
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T
-        ?? throw new InvalidOperationException($"标签改名验证窗口缺少控件 {name}（{typeof(T).Name}）");
-
     private sealed record TagChipSnapshot(string Text, string ToolTip, string Color)
     {
         public override string ToString() => $"text='{Text}',tooltip='{ToolTip}',color={Color}";

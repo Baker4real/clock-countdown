@@ -845,7 +845,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 SettleLayout(main);
                 var mainViewport = main.NotesListRegion;
                 // 同日后添加排在前，先取列表最上方第一条可见勾选框。
-                var topCheckMain = WindowScenarioAccess.VisualDescendants<CheckBox>(mainViewport)
+                var topCheckMain = VisualDescendants<CheckBox>(mainViewport)
                     .First(box => box.Tag is string s && !string.IsNullOrEmpty(s) && box.IsVisible);
                 var topNoteIdMain = (string)topCheckMain.Tag;
                 var neighborNoteIdMain = new[] { id3, id2, id1 }.First(id => id != topNoteIdMain);
@@ -862,7 +862,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                     var exit = AdornerLayer.GetAdornerLayer(mainViewport)?.GetAdorners(mainViewport)?
                         .OfType<NoteCompletionExit>().SingleOrDefault();
                     if (exit is not { IsVisible: true, ActiveFlipCountForValidation: >= 1 }) return false;
-                    var exitTick = WindowScenarioAccess.VisualDescendants<WpfPath>(exit)
+                    var exitTick = VisualDescendants<WpfPath>(exit)
                         .SingleOrDefault(p => ReferenceEquals(p.Data, tickDataMain));
                     var tickScale = exitTick is null ? null : Scale(exitTick);
                     var neighborCard = WindowScenarioAccess.FindMainNoteRow(main, neighborNoteIdMain);
@@ -893,7 +893,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 floating.Activate();
                 SettleWindow(floating);
                 var floatViewport = floating.FloatingBodyScroller;
-                var topCheckFloat = WindowScenarioAccess.VisualDescendants<CheckBox>(floatViewport)
+                var topCheckFloat = VisualDescendants<CheckBox>(floatViewport)
                     .First(box => box.Tag is string s && !string.IsNullOrEmpty(s) && box.IsVisible);
                 var topNoteIdFloat = (string)topCheckFloat.Tag;
                 var tickDataFloat = ((WpfPath)topCheckFloat.Template.FindName("Tick", topCheckFloat)).Data;
@@ -905,7 +905,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                     var exit = AdornerLayer.GetAdornerLayer(floatViewport)?.GetAdorners(floatViewport)?
                         .OfType<NoteCompletionExit>().SingleOrDefault();
                     if (exit is not { IsVisible: true, ActiveFlipCountForValidation: >= 1 }) return false;
-                    var exitTick = WindowScenarioAccess.VisualDescendants<WpfPath>(exit)
+                    var exitTick = VisualDescendants<WpfPath>(exit)
                         .SingleOrDefault(p => ReferenceEquals(p.Data, tickDataFloat));
                     var tickScale = exitTick is null ? null : Scale(exitTick);
                     return tickScale is { HasAnimatedProperties: true, ScaleX: > 0.65 and < 1 } &&
@@ -921,7 +921,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 // --- B. 键盘 Space 单项完成：首帧零离场层、零补位时钟 ---
                 main.Activate();
                 SettleLayout(main);
-                var kbCheck = WindowScenarioAccess.VisualDescendants<CheckBox>(mainViewport)
+                var kbCheck = VisualDescendants<CheckBox>(mainViewport)
                     .First(box => box.Tag is string s && !string.IsNullOrEmpty(s) && box.IsVisible);
                 Keyboard.Focus(kbCheck);
                 WindowValidationInput.RaisePreviewKey(kbCheck, Key.Space);
@@ -988,7 +988,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 theme.Apply();
                 main.ShowWorkspace(WorkspaceKind.Notes, immediateIndicator: true);
                 SettleLayout(main);
-                var check = WindowScenarioAccess.VisualDescendants<CheckBox>(main.NotesListRegion)
+                var check = VisualDescendants<CheckBox>(main.NotesListRegion)
                     .First(box => box.Tag is string s && !string.IsNullOrEmpty(s) && box.IsVisible);
                 Check(WindowValidationInput.ClickForFocusValidation(check, pumpAfterRelease: false),
                     "减弱动画下便签复选框点击失败。", failures);
@@ -1407,9 +1407,6 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 ? group.Children.OfType<ScaleTransform>().LastOrDefault()
                 : null;
 
-    private static T Required<T>(FrameworkElement root, string name) where T : class =>
-        root.FindName(name) as T ?? throw new InvalidOperationException($"缺少控件 {name}（{typeof(T).Name}）。");
-
     private static void Check(bool condition, string message, ICollection<string> failures)
     {
         if (!condition) failures.Add(message);
@@ -1417,7 +1414,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
 
     private static void SaveElement144Dpi(FrameworkElement element, string folder, string name)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var widthDip = element.ActualWidth > 0 ? element.ActualWidth : element.RenderSize.Width;
         var heightDip = element.ActualHeight > 0 ? element.ActualHeight : element.RenderSize.Height;

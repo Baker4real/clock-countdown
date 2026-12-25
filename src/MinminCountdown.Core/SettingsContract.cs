@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -581,51 +582,27 @@ public static class SettingsContract
                 continue;
             }
 
-            var reminder = schemaVersion switch
+            var (rules, migratedState) = schemaVersion switch
             {
-                >= 8 => ReadReminder(properties),
-                7 => ReadVersionSevenReminder(properties),
-                _ => NoReminder.Instance
+                >= 8 => ReadLegacyReminder(id, properties, migrationUtc),
+                7 => ReadVersionSevenReminder(id, properties, migrationUtc),
+                _ => (Array.Empty<ReminderRule>(), (ReminderRuleState?)null)
             };
-            var rules = ReminderRuleCompatibility.FromLegacy(id, reminder);
-            AddLegacyReminderState(migratedStates, rules, reminder, migrationUtc);
+            if (migratedState is not null)
+            {
+                migratedStates.Add(migratedState.RuleId, migratedState);
+            }
+
             notes.Add(new NoteRecord(id, text, date, isCompleted, tagIds, rules));
         }
 
         return notes;
     }
 
-    private static void AddLegacyReminderState(
-        IDictionary<string, ReminderRuleState> states,
-        IReadOnlyList<ReminderRule> rules,
-        NoteReminder reminder,
-        DateTimeOffset migrationUtc)
+    private static string CreateLegacyRuleId(string sourceType, string recordId, string legacyBranch)
     {
-        if (rules.Count == 0)
-        {
-            return;
-        }
-
-        var rule = rules[0];
-        DateTimeOffset? handledThroughUtc = reminder switch
-        {
-            OnceReminder { Delivery: OnceDeliveryState.Delivered } once =>
-                once.FirstDueUtc.ToUniversalTime(),
-            RepeatingReminder repeating when migrationUtc >= repeating.FirstDueUtc =>
-                GetLatestFixedIntervalOccurrence(repeating.FirstDueUtc, repeating.Interval, migrationUtc),
-            _ => null
-        };
-        if (handledThroughUtc is null)
-        {
-            return;
-        }
-
-        var deliveredKey = reminder is OnceReminder { Delivery: OnceDeliveryState.Delivered }
-            ? ReminderOccurrenceKey.Create(rule, handledThroughUtc.Value).ToString()
-            : null;
-        states.Add(
-            rule.Id,
-            new ReminderRuleState(rule.Id, handledThroughUtc, deliveredKey));
+        var identity = $"{sourceType.Trim().ToLowerInvariant()}\n{recordId.Trim().ToUpperInvariant()}\n{legacyBranch.Trim().ToLowerInvariant()}";
+        return $"legacy-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant()}";
     }
 
     private static DateTimeOffset GetLatestFixedIntervalOccurrence(
@@ -774,13 +751,16 @@ public static class SettingsContract
         return states;
     }
 
-    private static NoteReminder ReadVersionSevenReminder(JsonObjectProperties properties)
+    private static (IReadOnlyList<ReminderRule> Rules, ReminderRuleState? MigratedState) ReadVersionSevenReminder(
+        string noteId,
+        JsonObjectProperties properties,
+        DateTimeOffset migrationUtc)
     {
         var intervalElement = properties.Require("reminderIntervalMinutes");
         var startElement = properties.Require("reminderStartUtc");
         if (intervalElement.ValueKind == JsonValueKind.Null && startElement.ValueKind == JsonValueKind.Null)
         {
-            return NoReminder.Instance;
+            return (Array.Empty<ReminderRule>(), null);
         }
 
         if (intervalElement.ValueKind == JsonValueKind.Null || startElement.ValueKind == JsonValueKind.Null)
@@ -805,19 +785,31 @@ public static class SettingsContract
         }
 
         var normalizedInterval = new ReminderInterval(interval);
-        return new RepeatingReminder(
-            reminderStart.ToUniversalTime().AddMinutes(normalizedInterval.Minutes),
+        var firstDueUtc = reminderStart.ToUniversalTime().AddMinutes(normalizedInterval.Minutes);
+        var rule = new FixedIntervalReminderRule(
+            CreateLegacyRuleId("note", noteId, "repeat"),
+            firstDueUtc,
             normalizedInterval);
+        ReminderRuleState? state = migrationUtc >= firstDueUtc
+            ? new ReminderRuleState(
+                rule.Id,
+                GetLatestFixedIntervalOccurrence(firstDueUtc, normalizedInterval, migrationUtc),
+                null)
+            : null;
+        return ([rule], state);
     }
 
-    private static NoteReminder ReadReminder(JsonObjectProperties properties)
+    private static (IReadOnlyList<ReminderRule> Rules, ReminderRuleState? MigratedState) ReadLegacyReminder(
+        string noteId,
+        JsonObjectProperties properties,
+        DateTimeOffset migrationUtc)
     {
         var reminder = new JsonObjectProperties(properties.Require("reminder"), "便签提醒");
         var type = ReadRequiredString(reminder.Require("type"), "便签提醒类型");
         if (string.Equals(type, "none", StringComparison.OrdinalIgnoreCase))
         {
             reminder.EnsureOnly("type");
-            return NoReminder.Instance;
+            return (Array.Empty<ReminderRule>(), null);
         }
 
         var firstDueUtc = ReadReminderUtc(reminder.Require("firstDueUtc"), "便签首次提醒时间");
@@ -825,13 +817,22 @@ public static class SettingsContract
         {
             reminder.EnsureOnly("type", "firstDueUtc", "delivery");
             var deliveryText = ReadRequiredString(reminder.Require("delivery"), "一次性提醒送达状态");
-            var delivery = deliveryText.ToLowerInvariant() switch
+            var delivered = deliveryText.ToLowerInvariant() switch
             {
-                "pending" => OnceDeliveryState.Pending,
-                "delivered" => OnceDeliveryState.Delivered,
+                "pending" => false,
+                "delivered" => true,
                 _ => throw new SettingsValidationException("设置中包含无效的一次性提醒送达状态。")
             };
-            return new OnceReminder(firstDueUtc, delivery);
+            var rule = new AbsoluteOnceReminderRule(
+                CreateLegacyRuleId("note", noteId, "once"),
+                firstDueUtc);
+            ReminderRuleState? state = delivered
+                ? new ReminderRuleState(
+                    rule.Id,
+                    firstDueUtc,
+                    ReminderOccurrenceKey.Create(rule, firstDueUtc).ToString())
+                : null;
+            return ([rule], state);
         }
 
         if (string.Equals(type, "repeat", StringComparison.OrdinalIgnoreCase))
@@ -843,7 +844,18 @@ public static class SettingsContract
                 throw new SettingsValidationException("设置中的便签提醒间隔必须在 1 到 1440 分钟之间。");
             }
 
-            return new RepeatingReminder(firstDueUtc, new ReminderInterval(interval));
+            var normalizedInterval = new ReminderInterval(interval);
+            var rule = new FixedIntervalReminderRule(
+                CreateLegacyRuleId("note", noteId, "repeat"),
+                firstDueUtc,
+                normalizedInterval);
+            ReminderRuleState? state = migrationUtc >= firstDueUtc
+                ? new ReminderRuleState(
+                    rule.Id,
+                    GetLatestFixedIntervalOccurrence(firstDueUtc, normalizedInterval, migrationUtc),
+                    null)
+                : null;
+            return ([rule], state);
         }
 
         throw new SettingsValidationException("设置中包含无效的便签提醒类型。");
@@ -863,34 +875,6 @@ public static class SettingsContract
         }
 
         return value.ToUniversalTime();
-    }
-
-    private static void WriteReminder(Utf8JsonWriter writer, NoteReminder reminder)
-    {
-        writer.WritePropertyName("reminder");
-        writer.WriteStartObject();
-        switch (reminder)
-        {
-            case NoReminder:
-                writer.WriteString("type", "none");
-                break;
-            case OnceReminder once:
-                writer.WriteString("type", "once");
-                writer.WriteString("firstDueUtc", FormatUtc(once.FirstDueUtc));
-                writer.WriteString(
-                    "delivery",
-                    once.Delivery == OnceDeliveryState.Pending ? "pending" : "delivered");
-                break;
-            case RepeatingReminder repeating:
-                writer.WriteString("type", "repeat");
-                writer.WriteString("firstDueUtc", FormatUtc(repeating.FirstDueUtc));
-                writer.WriteNumber("intervalMinutes", repeating.Interval.Minutes);
-                break;
-            default:
-                throw new SettingsValidationException("设置中包含无效的便签提醒。");
-        }
-
-        writer.WriteEndObject();
     }
 
     private static void WriteReminderRules(
@@ -1583,26 +1567,6 @@ public static class SettingsContract
         }
     }
 
-    private static NoteReminder NormalizeReminder(NoteReminder? reminder) => reminder switch
-    {
-        NoReminder => NoReminder.Instance,
-        OnceReminder once => NormalizeOnceReminder(once),
-        RepeatingReminder repeating => new RepeatingReminder(
-            repeating.FirstDueUtc.ToUniversalTime(),
-            new ReminderInterval(repeating.Interval.Minutes)),
-        _ => throw new SettingsValidationException("设置中包含无效的便签提醒。")
-    };
-
-    private static OnceReminder NormalizeOnceReminder(OnceReminder reminder)
-    {
-        if (reminder.Delivery is not OnceDeliveryState.Pending and not OnceDeliveryState.Delivered)
-        {
-            throw new SettingsValidationException("设置中包含无效的一次性提醒送达状态。");
-        }
-
-        return new OnceReminder(reminder.FirstDueUtc.ToUniversalTime(), reminder.Delivery);
-    }
-
     private static IReadOnlyList<string> CanonicalizeTagIds(
         IReadOnlyList<string>? tagIds,
         IReadOnlyList<string> knownTagIds,
@@ -1866,21 +1830,6 @@ public static class SettingsContract
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{value.Hours:D2}:{value.Minutes:D2}");
-    }
-
-    private static int? NormalizeReminderInterval(int? intervalMinutes)
-    {
-        if (intervalMinutes is null)
-        {
-            return null;
-        }
-
-        if (intervalMinutes is < 1 or > 1440)
-        {
-            throw new SettingsValidationException("便签提醒间隔必须是 1 到 1440 分钟之间的整数。");
-        }
-
-        return intervalMinutes;
     }
 
     private static bool IsJsonInteger(JsonElement element, out int value)

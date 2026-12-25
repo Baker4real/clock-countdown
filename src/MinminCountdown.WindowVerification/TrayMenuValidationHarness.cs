@@ -229,7 +229,7 @@ internal static class TrayMenuValidationHarness
                 item.ApplyTemplate();
             }
 
-            var menuSurface = Descendants<Border>(menu).FirstOrDefault();
+            var menuSurface = VisualDescendants<Border>(menu).FirstOrDefault();
             var shadow = menuSurface?.Effect as DropShadowEffect;
             result.WarmOverlayMaterialApplied = menuSurface is not null &&
                 menuSurface.Margin == new Thickness(10, 6, 10, 14) &&
@@ -248,11 +248,11 @@ internal static class TrayMenuValidationHarness
                 item.Margin == new Thickness(0, 1, 0, 1) &&
                 item.Padding == new Thickness(12, 8, 12, 8));
             result.RoundedTrayMenuRestored = items.All(item =>
-                Descendants<Border>(item).FirstOrDefault()?.CornerRadius ==
+                VisualDescendants<Border>(item).FirstOrDefault()?.CornerRadius ==
                 (CornerRadius)Application.Current.FindResource("RadiusControl"));
             var separator = (Separator)menu.Items[3];
             separator.ApplyTemplate();
-            var separatorLine = Descendants<Border>(separator).FirstOrDefault();
+            var separatorLine = VisualDescendants<Border>(separator).FirstOrDefault();
             result.SharedSeparatorGeometryApplied =
                 !separator.Focusable &&
                 !KeyboardNavigation.GetIsTabStop(separator) &&
@@ -606,7 +606,7 @@ internal static class TrayMenuValidationHarness
             foreach (var item in items)
             {
                 var header = item.Header as string ?? string.Empty;
-                var text = Descendants<TextBlock>(item)
+                var text = VisualDescendants<TextBlock>(item)
                     .SingleOrDefault(block => block.IsVisible && block.Text == header);
                 if (text is null)
                 {
@@ -689,23 +689,6 @@ internal static class TrayMenuValidationHarness
         var a = Luminance(first);
         var b = Luminance(second);
         return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var descendant in Descendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
     }
 
     private sealed class Pixels

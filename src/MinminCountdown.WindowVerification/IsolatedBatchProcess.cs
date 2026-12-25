@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal sealed record CrashDialogDismissal(uint ProcessId, string Title, string Body);
 

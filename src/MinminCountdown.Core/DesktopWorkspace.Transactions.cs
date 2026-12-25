@@ -169,55 +169,6 @@ public sealed partial class DesktopWorkspace
         DateTime? date,
         bool isCompleted,
         IReadOnlyList<string> tagIds,
-        NoteReminder reminder,
-        out string error)
-    {
-        var normalizedId = string.IsNullOrWhiteSpace(existingId) ? Guid.NewGuid().ToString("N") : existingId;
-        var existing = _current.Notes.FirstOrDefault(item =>
-            string.Equals(item.Id, normalizedId, StringComparison.OrdinalIgnoreCase));
-        if (HasSharedOnlyReminderRule(existing))
-        {
-            error = "包含日历规则的便签不能通过兼容提醒编辑器修改提醒。";
-            return false;
-        }
-
-        IReadOnlyList<ReminderRule> reminderRules;
-        if (existing is { ReminderRules.Count: > 1 })
-        {
-            if (!Equals(ReminderRuleCompatibility.ToLegacySchedule(existing), reminder))
-            {
-                error = "包含多条提醒规则的便签不能通过兼容提醒编辑器修改提醒。";
-                return false;
-            }
-
-            reminderRules = existing.ReminderRules;
-        }
-        else
-        {
-            reminderRules = BuildCompatibleReminderRules(normalizedId, existing, reminder);
-        }
-
-        return TrySaveNote(
-            normalizedId,
-            text,
-            date,
-            isCompleted,
-            tagIds,
-            reminderRules,
-            out error,
-            out _);
-    }
-
-    private static bool HasSharedOnlyReminderRule(NoteRecord? note) =>
-        note?.ReminderRules.Any(static rule =>
-            rule is not (AbsoluteOnceReminderRule or FixedIntervalReminderRule)) == true;
-
-    private bool TrySaveNote(
-        string? existingId,
-        string text,
-        DateTime? date,
-        bool isCompleted,
-        IReadOnlyList<string> tagIds,
         IReadOnlyList<ReminderRule> reminderRules,
         out string error,
         out ReminderRuleEditingErrorTarget errorTarget)
@@ -919,34 +870,6 @@ public sealed partial class DesktopWorkspace
             deliveredKey,
             ReminderOccurrenceKey.Create(rule, scheduledUtc).ToString(),
             StringComparison.Ordinal);
-
-    private static IReadOnlyList<ReminderRule> BuildCompatibleReminderRules(
-        string noteId,
-        NoteRecord? existing,
-        NoteReminder reminder)
-    {
-        if (reminder is NoReminder)
-        {
-            return Array.Empty<ReminderRule>();
-        }
-
-        var ruleId = existing?.ReminderRules.FirstOrDefault()?.Id ?? Guid.NewGuid().ToString("N");
-        return reminder switch
-        {
-            OnceReminder once =>
-            [
-                new AbsoluteOnceReminderRule(ruleId, once.FirstDueUtc.ToUniversalTime())
-            ],
-            RepeatingReminder repeating =>
-            [
-                new FixedIntervalReminderRule(
-                    ruleId,
-                    repeating.FirstDueUtc.ToUniversalTime(),
-                    repeating.Interval)
-            ],
-            _ => throw new SettingsValidationException($"便签 {noteId} 包含无效的兼容提醒。")
-        };
-    }
 
     private bool TryCommit(CountdownSettings candidate, out string error) =>
         TryCommit(candidate, null, out error);

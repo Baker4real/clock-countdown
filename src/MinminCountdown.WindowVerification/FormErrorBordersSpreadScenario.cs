@@ -641,7 +641,7 @@ internal static class FormErrorBordersSpreadScenario
             ?? throw new InvalidOperationException($"{label} Popup 缺少表面 Border。");
         var search = selector.PopupInitialFocus;
         var create = LogicalDescendants<Button>(surface).Single();
-        var error = FindByAutomationId<TextBlock>(surface, "TagSelectorCreateError");
+        var error = FindByAutomationId<TextBlock>(surface, "TagSelectorCreateError", includeLogical: true, allowMultipleTakeFirst: true);
 
         var resting = CaptureRects(surface, search);
         RequireInputBorder(resourceOwner, search, "MainActionFocusBrush", 2, $"{label} 搜索框有效聚焦", failures);
@@ -863,26 +863,26 @@ internal static class FormErrorBordersSpreadScenario
         {
             ShowAndWaitFirstFrame(editor);
             var root = (FrameworkElement)editor.Content;
-            var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode");
-            var firstDueDate = FindByAutomationId<DatePicker>(editor, "ReminderRuleFirstDueDate");
-            var firstDueTime = FindByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime");
-            var interval = FindByAutomationId<ComboBox>(editor, "ReminderRuleInterval");
-            var customInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval");
-            var relativeOffset = FindByAutomationId<TextBox>(editor, "ReminderRuleRelativeOffsetMinutes");
-            var calendarFrequency = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency");
-            var calendarInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval");
-            var calendarMonth = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarMonth");
-            var calendarDay = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarDay");
-            var calendarLastDay = FindByAutomationId<CheckBox>(editor, "ReminderRuleCalendarLastDay");
-            var saveRule = FindByAutomationId<Button>(editor, "SaveReminderRuleButton");
-            var cancelDraft = FindByAutomationId<Button>(editor, "CancelReminderRulesButton");
+            var mode = FindByAutomationId<ComboBox>(editor, "ReminderRuleMode", includeLogical: true, allowMultipleTakeFirst: true);
+            var firstDueDate = FindByAutomationId<DatePicker>(editor, "ReminderRuleFirstDueDate", includeLogical: true, allowMultipleTakeFirst: true);
+            var firstDueTime = FindByAutomationId<TextBox>(editor, "ReminderRuleFirstDueTime", includeLogical: true, allowMultipleTakeFirst: true);
+            var interval = FindByAutomationId<ComboBox>(editor, "ReminderRuleInterval", includeLogical: true, allowMultipleTakeFirst: true);
+            var customInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCustomInterval", includeLogical: true, allowMultipleTakeFirst: true);
+            var relativeOffset = FindByAutomationId<TextBox>(editor, "ReminderRuleRelativeOffsetMinutes", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarFrequency = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarFrequency", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarInterval = FindByAutomationId<TextBox>(editor, "ReminderRuleCalendarInterval", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarMonth = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarMonth", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarDay = FindByAutomationId<ComboBox>(editor, "ReminderRuleCalendarDay", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarLastDay = FindByAutomationId<CheckBox>(editor, "ReminderRuleCalendarLastDay", includeLogical: true, allowMultipleTakeFirst: true);
+            var saveRule = FindByAutomationId<Button>(editor, "SaveReminderRuleButton", includeLogical: true, allowMultipleTakeFirst: true);
+            var cancelDraft = FindByAutomationId<Button>(editor, "CancelReminderRulesButton", includeLogical: true, allowMultipleTakeFirst: true);
 
-            var modeError = FindByAutomationId<TextBlock>(editor, "ReminderRuleModeError");
-            var firstDueError = FindByAutomationId<TextBlock>(editor, "ReminderRuleFirstDueError");
-            var intervalError = FindByAutomationId<TextBlock>(editor, "ReminderRuleIntervalError");
-            var relativeError = FindByAutomationId<TextBlock>(editor, "ReminderRuleRelativeOffsetError");
-            var calendarIntervalError = FindByAutomationId<TextBlock>(editor, "ReminderRuleCalendarIntervalError");
-            var calendarSelectorError = FindByAutomationId<TextBlock>(editor, "ReminderRuleCalendarSelectorError");
+            var modeError = FindByAutomationId<TextBlock>(editor, "ReminderRuleModeError", includeLogical: true, allowMultipleTakeFirst: true);
+            var firstDueError = FindByAutomationId<TextBlock>(editor, "ReminderRuleFirstDueError", includeLogical: true, allowMultipleTakeFirst: true);
+            var intervalError = FindByAutomationId<TextBlock>(editor, "ReminderRuleIntervalError", includeLogical: true, allowMultipleTakeFirst: true);
+            var relativeError = FindByAutomationId<TextBlock>(editor, "ReminderRuleRelativeOffsetError", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarIntervalError = FindByAutomationId<TextBlock>(editor, "ReminderRuleCalendarIntervalError", includeLogical: true, allowMultipleTakeFirst: true);
+            var calendarSelectorError = FindByAutomationId<TextBlock>(editor, "ReminderRuleCalendarSelectorError", includeLogical: true, allowMultipleTakeFirst: true);
 
             var futureBeijing = ChinaStandardTime.ToBeijingTime(FixtureUtc.AddDays(5));
             var pastBeijing = ChinaStandardTime.ToBeijingTime(FixtureUtc.AddDays(-1));
@@ -1235,7 +1235,7 @@ internal static class FormErrorBordersSpreadScenario
                 new DateTime(2038, 7, 8),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateRepeating(dueUtc, 15)));
+                new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), dueUtc, new ReminderInterval(15)) }));
 
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
@@ -1268,9 +1268,9 @@ internal static class FormErrorBordersSpreadScenario
             Settle(center);
 
             var customDate = VisualDescendants<DatePicker>(row).Single();
-            var customTime = FindByAutomationId<TextBox>(row, "ReminderEntryCustomSnoozeTime");
-            var customConfirm = FindByAutomationId<Button>(row, "ReminderEntryCustomSnoozeConfirm");
-            var customError = FindByAutomationId<TextBlock>(row, "ReminderEntryCustomError");
+            var customTime = FindByAutomationId<TextBox>(row, "ReminderEntryCustomSnoozeTime", includeLogical: true, allowMultipleTakeFirst: true);
+            var customConfirm = FindByAutomationId<Button>(row, "ReminderEntryCustomSnoozeConfirm", includeLogical: true, allowMultipleTakeFirst: true);
+            var customError = FindByAutomationId<TextBlock>(row, "ReminderEntryCustomError", includeLogical: true, allowMultipleTakeFirst: true);
 
             var futureBeijing = ChinaStandardTime.ToBeijingTime(dueUtc.AddMinutes(45));
             var pastBeijing = ChinaStandardTime.ToBeijingTime(dueUtc.AddMinutes(-15));
@@ -1684,81 +1684,6 @@ internal static class FormErrorBordersSpreadScenario
         }
     }
 
-    private static T Required<T>(FrameworkElement host, string name) where T : class =>
-        host.FindName(name) as T
-        ?? throw new InvalidOperationException($"{host.GetType().Name} 缺少控件 {name}（{typeof(T).Name}）。");
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject
-    {
-        foreach (var candidate in WalkVisualAndLogical(root))
-        {
-            if (candidate is T match &&
-                string.Equals(AutomationProperties.GetAutomationId(match), automationId, StringComparison.Ordinal))
-            {
-                return match;
-            }
-        }
-
-        throw new InvalidOperationException($"缺少 AutomationId={automationId} 的 {typeof(T).Name}。");
-    }
-
-    private static IEnumerable<DependencyObject> WalkVisualAndLogical(DependencyObject root)
-    {
-        var visited = new HashSet<DependencyObject>();
-        var queue = new Queue<DependencyObject>();
-        queue.Enqueue(root);
-        visited.Add(root);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            yield return current;
-            if (current is Visual)
-            {
-                var count = VisualTreeHelper.GetChildrenCount(current);
-                for (var i = 0; i < count; i++)
-                {
-                    var child = VisualTreeHelper.GetChild(current, i);
-                    if (visited.Add(child))
-                    {
-                        queue.Enqueue(child);
-                    }
-                }
-            }
-
-            foreach (var logical in LogicalTreeHelper.GetChildren(current).OfType<DependencyObject>())
-            {
-                if (visited.Add(logical))
-                {
-                    queue.Enqueue(logical);
-                }
-            }
-        }
-    }
-
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null)
-        {
-            yield break;
-        }
-
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            if (child is DependencyObject dep)
-            {
-                foreach (var nested in LogicalDescendants<T>(dep))
-                {
-                    yield return nested;
-                }
-            }
-        }
-    }
-
     private static DesktopWorkspaceChangeResult MustApply(DesktopWorkspace workspace, DesktopWorkspaceChange change)
     {
         var result = workspace.Apply(change);
@@ -1806,7 +1731,7 @@ internal static class FormErrorBordersSpreadScenario
                 _evidenceDirectory = Path.GetFullPath(explicitDirectory);
                 Directory.CreateDirectory(_evidenceDirectory);
             }
-            else if (MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+            else if (ValidationReport.ShouldCaptureAuxiliaryEvidence())
             {
                 var sourceRoot = Environment.GetEnvironmentVariable("MINMIN_COUNTDOWN_VISUAL_SOURCE_ROOT");
                 if (!string.IsNullOrWhiteSpace(sourceRoot) && Directory.Exists(sourceRoot))

@@ -72,22 +72,6 @@ internal static class EmptyStateScenarioSupport
     internal static Rect Bounds(FrameworkElement element, Visual ancestor) =>
         element.TransformToAncestor(ancestor).TransformBounds(new Rect(new Point(0, 0), element.RenderSize));
 
-    internal static IEnumerable<T> VisualDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                yield return match;
-            }
-            foreach (var descendant in VisualDescendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
     internal static void DeleteSettingsFiles(string settingsPath)
     {
         foreach (var suffix in new[] { "", ".tmp", ".backup1", ".backup2", ".backup2.tmp", ".backup2.rollback" })

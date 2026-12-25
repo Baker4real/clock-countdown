@@ -3,7 +3,7 @@ using System.Text;
 using System.Windows;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static class ValidationEntryPoint
 {

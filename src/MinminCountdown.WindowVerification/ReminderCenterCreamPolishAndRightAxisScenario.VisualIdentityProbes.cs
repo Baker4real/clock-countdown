@@ -35,7 +35,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         window.AddEntry(new ReminderCenterItem(
@@ -469,7 +469,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             2,
             0));
         window.ShowDeliveryFailure(disabledNoteKey);
@@ -951,7 +951,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             2,
             0));
         try
@@ -1371,7 +1371,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                         "2031-12-25",
                         false,
                         Array.Empty<string>(),
-                        NoReminder.Instance),
+                        Array.Empty<ReminderRule>()),
                     index,
                     0));
                 capacityWindow.SetDeliveryReady(itemKey);
@@ -1408,7 +1408,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                     "2031-12-25",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             window.SetDeliveryReady(firstKey);
@@ -1440,7 +1440,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                             "2031-12-25",
                             false,
                             Array.Empty<string>(),
-                            NoReminder.Instance)),
+                            Array.Empty<ReminderRule>())),
                     index,
                     0));
                 window.SetDeliveryReady(key);

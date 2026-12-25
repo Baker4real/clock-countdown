@@ -8,7 +8,7 @@ using MinminCountdown.Core;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfPath = System.Windows.Shapes.Path;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -190,7 +190,7 @@ internal static partial class ValidationReport
 
     private static bool HasNoteRowActionAccessibleNames(DependencyObject root)
     {
-        var actions = Descendants<Button>(root)
+        var actions = VisualDescendants<Button>(root)
             .Where(button =>
                 button.Content is "编辑" or "删除")
             .ToArray();
@@ -220,7 +220,7 @@ internal static partial class ValidationReport
     }
 
     private static IReadOnlyList<string> GetRenderedNoteIds(DependencyObject root) =>
-        Descendants<CheckBox>(root)
+        VisualDescendants<CheckBox>(root)
             .Where(checkBox => checkBox.Tag is string)
             .Select(checkBox => (string)checkBox.Tag)
             .ToArray();
@@ -369,13 +369,13 @@ internal static partial class ValidationReport
         var result = new List<NoteDateSection>();
         foreach (var section in rows.Children.OfType<FrameworkElement>())
         {
-            var toggle = Descendants<Button>(section)
+            var toggle = VisualDescendants<Button>(section)
                 .FirstOrDefault(button =>
                     string.Equals(button.Uid, "NoteDateDisclosure", StringComparison.Ordinal));
-            var sectionHost = Descendants<Border>(section)
+            var sectionHost = VisualDescendants<Border>(section)
                 .FirstOrDefault(host =>
                     string.Equals(host.Uid, "NoteDateRowsReveal", StringComparison.Ordinal));
-            var sectionRows = Descendants<StackPanel>(section)
+            var sectionRows = VisualDescendants<StackPanel>(section)
                 .FirstOrDefault(panel =>
                     string.Equals(panel.Uid, "NoteDateRows", StringComparison.Ordinal));
             if (toggle is not null && sectionHost is not null && sectionRows is not null)
@@ -531,7 +531,7 @@ internal static partial class ValidationReport
                                 .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                             false,
                             Array.Empty<string>(),
-                            NoReminder.Instance)
+                            Array.Empty<ReminderRule>())
                     },
                     Array.Empty<TagRecord>(),
                     CountdownSettings.Empty.Preferences));
@@ -717,7 +717,7 @@ internal static partial class ValidationReport
                     Required<StackPanel>(main, "ActiveNoteRows"),
                     Required<StackPanel>(main, "CompletedNoteRows")
                 }
-                .SelectMany(rows => Descendants<Border>(rows))
+                .SelectMany(rows => VisualDescendants<Border>(rows))
                 .Where(card =>
                     Math.Abs(card.CornerRadius.TopLeft - 8) <= 0.01 &&
                     Math.Abs(card.Padding.Left - 14) <= 0.01)

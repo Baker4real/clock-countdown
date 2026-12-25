@@ -6,10 +6,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
-using MinminCountdown.WindowVerification;
 using WpfPath = System.Windows.Shapes.Path;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #361：工具 harness 证明原语帧行为；这里证明双窗与专用模板确实调用这些原语。
 internal static class MotionFoundationScenario
@@ -166,7 +165,7 @@ internal static class MotionFoundationScenario
             var label = (main ? "管理窗" : "悬浮窗") + (!pointer ? " Space" : enabled ? "指针" : "关闭动画指针");
             window.Activate();
             WindowValidationInput.Pump(window.Dispatcher);
-            var check = WindowScenarioAccess.VisualDescendants<CheckBox>(viewport)
+            var check = VisualDescendants<CheckBox>(viewport)
                 .Single(box => box.Tag as string == noteId && box.IsVisible);
             check.BringIntoView();
             Keyboard.Focus(check);
@@ -189,7 +188,7 @@ internal static class MotionFoundationScenario
             {
                 var exit = AdornerLayer.GetAdornerLayer(viewport)?.GetAdorners(viewport)?
                     .OfType<NoteCompletionExit>().SingleOrDefault();
-                var tick = exit is null ? null : WindowScenarioAccess.VisualDescendants<WpfPath>(exit)
+                var tick = exit is null ? null : VisualDescendants<WpfPath>(exit)
                     .SingleOrDefault(path => ReferenceEquals(path.Data, checkmark));
                 if (!pointer || !enabled)
                 {

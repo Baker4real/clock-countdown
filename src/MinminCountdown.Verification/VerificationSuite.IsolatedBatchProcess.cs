@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text;
-using MinminCountdown;
+using MinminCountdown.WindowVerification;
 
 namespace MinminCountdown.Verification;
 

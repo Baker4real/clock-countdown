@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using MinminCountdown;
+using MinminCountdown.WindowVerification;
 
 namespace MinminCountdown.Verification;
 

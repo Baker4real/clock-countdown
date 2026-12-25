@@ -344,11 +344,6 @@ internal static class ConfirmationStartupChromeScenario
         _ => throw new ArgumentOutOfRangeException(nameof(window))
     };
 
-    private static T FindByAutomationId<T>(Window window, string automationId)
-        where T : FrameworkElement =>
-        VisualDescendants<T>(window).Single(element =>
-            string.Equals(AutomationProperties.GetAutomationId(element), automationId, StringComparison.Ordinal));
-
     private static MouseButtonEventArgs CreateLeftMouseDown() =>
         new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
         {

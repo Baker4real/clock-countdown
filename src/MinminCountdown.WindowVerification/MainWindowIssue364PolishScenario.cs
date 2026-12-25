@@ -8,13 +8,12 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
-using MinminCountdown.WindowVerification;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfPath = System.Windows.Shapes.Path;
 using WpfRectangle = System.Windows.Shapes.Rectangle;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #364：真实双窗中的四色标签、共享芯片、双幽灵动作、首项主角与底栏状态验收。
 internal static class MainWindowIssue364PolishScenario
@@ -1034,22 +1033,6 @@ internal static class MainWindowIssue364PolishScenario
         {
             color = default;
             return false;
-        }
-    }
-
-    private static T Required<T>(FrameworkElement window, string name) where T : class =>
-        window.FindName(name) as T ?? throw new InvalidOperationException($"#364 窗口缺少 {name}（{typeof(T).Name}）");
-
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null) yield break;
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is T match) yield return match;
-            if (child is DependencyObject dependencyChild)
-            {
-                foreach (var descendant in LogicalDescendants<T>(dependencyChild)) yield return descendant;
-            }
         }
     }
 

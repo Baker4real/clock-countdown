@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -60,7 +60,7 @@ internal static partial class ValidationReport
         Check("MainWorkbenchDensity", ValidationExercises.RunMainWorkbenchDensityPreflight);
         Check("MainCoastWorkbenchAndNearestCountdown", () =>
         {
-            var result = WindowVerification.MainCoastScenario.Run(theme, assetRoot);
+            var result = MainCoastScenario.Run(theme, assetRoot);
             if (!result.Passed) throw new InvalidOperationException(result.Explanation);
             return true;
         });
@@ -980,48 +980,6 @@ internal static partial class ValidationReport
         }
     }
 
-    private static T Required<T>(FrameworkElement root, string name)
-        where T : class
-    {
-        return root.FindName(name) as T
-            ?? throw new InvalidOperationException($"验证控件缺失：{name}");
-    }
-
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject root)
-        where T : DependencyObject
-    {
-        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
-        {
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var descendant in LogicalDescendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
-    private static IEnumerable<T> Descendants<T>(DependencyObject root)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var descendant in Descendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
     private static bool FocusStaysWithin(Visual scope, UIElement expected) =>
         expected.IsKeyboardFocusWithin &&
         Keyboard.FocusedElement is DependencyObject focused &&
@@ -1043,7 +1001,7 @@ internal static partial class ValidationReport
         // normal LostKeyboardFocus/style triggers remove the actual focus ring.
         Keyboard.ClearFocus();
         PumpDispatcher();
-        var focusedVisual = Descendants<UIElement>(captureRoot).Prepend(captureRoot)
+        var focusedVisual = VisualDescendants<UIElement>(captureRoot).Prepend(captureRoot)
             .FirstOrDefault(element => element.IsVisible &&
                 (element.IsKeyboardFocused || element.IsKeyboardFocusWithin));
         if (Keyboard.FocusedElement is not null || focusedVisual is not null)

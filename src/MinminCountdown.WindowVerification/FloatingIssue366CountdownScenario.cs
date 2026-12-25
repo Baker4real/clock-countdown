@@ -319,7 +319,7 @@ internal static class FloatingIssue366CountdownScenario
 
     private static void Capture(FloatingWindow floating, string fileName)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return;
         }

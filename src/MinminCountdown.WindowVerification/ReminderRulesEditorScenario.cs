@@ -1360,24 +1360,6 @@ internal static class ReminderRulesEditorScenario
                 "已配置提醒规则",
                 StringComparison.Ordinal));
 
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject
-    {
-        var matches = VisualDescendants<T>(root)
-            .Where(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal))
-            .ToArray();
-        if (matches.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"期望找到 1 个 {typeof(T).Name}({automationId})，实际找到 {matches.Length} 个。");
-        }
-
-        return matches[0];
-    }
-
     private static bool WindowInsideRect(Rect area, Window window) =>
         window.Left >= area.Left - 0.5 &&
         window.Top >= area.Top - 0.5 &&
@@ -1425,7 +1407,7 @@ internal static class ReminderRulesEditorScenario
 
     private static Action<Window, string>? CreateEvidenceWriter()
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence())
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence())
         {
             return null;
         }

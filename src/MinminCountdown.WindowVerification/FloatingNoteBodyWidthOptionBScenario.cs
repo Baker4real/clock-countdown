@@ -80,9 +80,9 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             floating.ShowWorkspace(WorkspaceKind.Notes);
             Settle(floating);
 
-            var root = RequiredByName<Grid>(floating, "TaskWrap");
-            var rows = RequiredByName<StackPanel>(floating, "FloatingRows");
-            var plushScene = RequiredByName<Canvas>(floating, "FloatingPlushScene");
+            var root = Required<Grid>(floating, "TaskWrap");
+            var rows = Required<StackPanel>(floating, "FloatingRows");
+            var plushScene = Required<Canvas>(floating, "FloatingPlushScene");
 
             Check(failures, "悬浮窗外壳保持 520×390 DIP",
                 Math.Abs(floating.ActualWidth - 520) <= 0.5 &&
@@ -307,13 +307,13 @@ internal static class FloatingNoteBodyWidthOptionBScenario
             Settle(floating);
             ActivateForKeyboard(floating);
 
-            var root = RequiredByName<Grid>(floating, "TaskWrap");
-            var scroller = RequiredByName<ScrollViewer>(floating, "FloatingBodyScroller");
-            var rows = RequiredByName<StackPanel>(floating, "FloatingRows");
-            var commandBar = RequiredByName<Grid>(floating, "FloatingNotesCommandBar");
-            var searchSlot = RequiredByName<Grid>(floating, "FloatingNoteSearchSlot");
-            var searchInputRow = RequiredByName<Grid>(floating, "FloatingNoteSearchInputRow");
-            var searchBox = RequiredByName<TextBox>(floating, "FloatingNoteSearch");
+            var root = Required<Grid>(floating, "TaskWrap");
+            var scroller = Required<ScrollViewer>(floating, "FloatingBodyScroller");
+            var rows = Required<StackPanel>(floating, "FloatingRows");
+            var commandBar = Required<Grid>(floating, "FloatingNotesCommandBar");
+            var searchSlot = Required<Grid>(floating, "FloatingNoteSearchSlot");
+            var searchInputRow = Required<Grid>(floating, "FloatingNoteSearchInputRow");
+            var searchBox = Required<TextBox>(floating, "FloatingNoteSearch");
 
             scroller.ApplyTemplate();
             var presenter = scroller.Template.FindName("PART_ScrollContentPresenter", scroller) as ScrollContentPresenter;
@@ -628,9 +628,6 @@ internal static class FloatingNoteBodyWidthOptionBScenario
 
     private static bool BrushColorEquals(Brush? actual, Color expected) =>
         actual is SolidColorBrush solid && solid.Color == expected;
-
-    private static T RequiredByName<T>(FrameworkElement host, string name) where T : FrameworkElement =>
-        host.FindName(name) as T ?? throw new InvalidOperationException($"找不到控件 {name}。");
 
     private static void RunWithDualWindows(
         string tag,

@@ -1041,7 +1041,7 @@ internal static class ReminderRulesDraftAndValidationScenario
         string name,
         Action<bool, string> check)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return string.Empty;
         var originalOpacity = window.Opacity;
         try
         {
@@ -1178,14 +1178,6 @@ internal static class ReminderRulesDraftAndValidationScenario
     private static ScrollViewer FindScrollerByName(Window window, string name) =>
         VisualDescendants<ScrollViewer>(window)
             .Single(scroll => string.Equals(AutomationProperties.GetName(scroll), name, StringComparison.Ordinal));
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject =>
-        VisualDescendants<T>(root)
-            .Single(element => string.Equals(
-                AutomationProperties.GetAutomationId(element),
-                automationId,
-                StringComparison.Ordinal));
 
     private static int CountPaletteChangedSubscribers()
     {

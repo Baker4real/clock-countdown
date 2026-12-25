@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {

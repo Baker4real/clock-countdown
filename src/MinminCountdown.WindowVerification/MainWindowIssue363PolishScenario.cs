@@ -6,12 +6,11 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
-using MinminCountdown.WindowVerification;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
 using WpfPath = System.Windows.Shapes.Path;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #363：在真实管理窗口中验收便签编辑卡、搜索、短轨、批量横幅与分组动效。
 internal static class MainWindowIssue363PolishScenario
@@ -644,6 +643,4 @@ internal static class MainWindowIssue363PolishScenario
         }
     }
 
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}（{typeof(T).Name}）。");
 }

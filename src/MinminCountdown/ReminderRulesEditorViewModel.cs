@@ -31,7 +31,6 @@ internal sealed partial class ReminderRulesEditorViewModel : ObservableObject
     private const int CalendarModeIndexWithCountdown = 3;
 
     private readonly ReminderRuleEditing _editor;
-    private readonly ReminderEditing _scheduleEditor = new();
     private readonly IClock _clock;
     private readonly DateTimeOffset? _countdownTargetUtc;
     private readonly IReadOnlyList<ReminderRule> _initialRules;
@@ -501,11 +500,9 @@ internal sealed partial class ReminderRulesEditorViewModel : ObservableObject
                 weekday.IsSelected = false;
             }
 
-            var defaultDue = _scheduleEditor.GetDefaultFirstDueBeijing(
-                ReminderEditingMode.Once,
-                ReminderIntervalSelection.ThirtyMinutes,
-                string.Empty,
-                _clock.UtcNow).FirstDueBeijing;
+            var defaultDue = ReminderSchedule.GetDefaultFirstDueBeijing(
+                ChinaStandardTime.ToBeijingTime(_clock.UtcNow),
+                intervalMinutes: 15);
             SetSchedule(defaultDue);
             SaveRuleButtonText = "添加规则";
             IsCancelRuleEditVisible = false;

@@ -645,6 +645,276 @@ function Invoke-ToolingNoMainWindowStaticRefsCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 锁定 src/MinminCountdown.WindowVerification/ 内视觉树查找辅助（Required<T>、FindByAutomationId、
+# VisualDescendants<T> 等）与 App.OnStartup 解除反射的唯一定义上限（<= 1），并强制全项目统一
+# 使用规范命名空间 MinminCountdown.WindowVerification（#423）。
+function Get-WindowVerificationHelperDuplicationIssues {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $WindowVerificationCSharp)
+
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $requiredDeclPattern = [regex]'\b(?:private|internal|public)\s+static\s+\S+\s+(?:Required|RequiredByName|RequiredElement)\s*<[^>]+>\s*\('
+    $automationIdDeclPattern = [regex]'\b(?:private|internal|public)\s+static\s+[^\r\n(=;{}]*\b(?:Find\w*|TryFind\w*|By|Element\w*)AutomationId\s*(?:<[^>]+>)?\s*\('
+    $exactFindByAutomationIdPattern = [regex]'\b(?:private|internal|public)\s+static\s+[^\r\n(=;{}]*\bFindByAutomationId\s*<[^>]+>\s*\('
+    $descendantsDeclPattern = [regex]'\b(?:private|internal|public)\s+static\s+[^\r\n(=;{}]*\b\w*Descendants\s*<[^>]+>\s*\('
+    $exactVisualDescendantsPattern = [regex]'\b(?:private|internal|public)\s+static\s+[^\r\n(=;{}]*\bVisualDescendants\s*<[^>]+>\s*\('
+    $appCtorPattern = [regex]'\bnew\s+App\s*\('
+    $onStartupReflectPattern = [regex]'typeof\s*\(\s*App\s*\)\s*\.\s*GetMethod\s*\(\s*"OnStartup"'
+    $namespaceDeclPattern = [regex]'(?m)^namespace\s+(?<ns>[A-Za-z_][\w\.]*)\s*[;{]'
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+    $requiredCount = 0
+    $findByAutomationIdCount = 0
+    $visualDescendantsCount = 0
+    $appUnbindCount = 0
+
+    if (-not $WindowVerificationCSharp.Contains('VisualTreeLookup.cs')) {
+        $issues.Add('缺少共享视觉树查找模块 src/MinminCountdown.WindowVerification/VisualTreeLookup.cs')
+    }
+    if (-not $WindowVerificationCSharp.Contains('ApplicationValidation.cs')) {
+        $issues.Add('缺少共享验证宿主模块 src/MinminCountdown.WindowVerification/ApplicationValidation.cs')
+    }
+
+    foreach ($entry in $WindowVerificationCSharp.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $raw = [string]$entry.Value
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+        $noComments = Remove-CSharpComments -Source $raw
+
+        # 1. 统一规范命名空间校验
+        foreach ($nsMatch in $namespaceDeclPattern.Matches($masked)) {
+            $ns = $nsMatch.Groups['ns'].Value
+            if ($ns -cne 'MinminCountdown.WindowVerification') {
+                $lineNumber = ($masked.Substring(0, $nsMatch.Index) -split "`n").Count
+                $issues.Add("${fileName}:${lineNumber} 必须使用规范命名空间 MinminCountdown.WindowVerification（实际：$ns）")
+            }
+        }
+
+        # 2. Required<T> / RequiredByName<T> / RequiredElement<T>
+        foreach ($m in $requiredDeclPattern.Matches($masked)) {
+            $requiredCount++
+            if ($fileName -cne 'VisualTreeLookup.cs') {
+                $lineNumber = ($masked.Substring(0, $m.Index) -split "`n").Count
+                $issues.Add("${fileName}:${lineNumber} 禁止在 VisualTreeLookup.cs 之外重复定义 Required<T> 类控件查找辅助")
+            }
+        }
+
+        # 3. FindByAutomationId / ByAutomationId / ElementByAutomationId 等
+        foreach ($m in $exactFindByAutomationIdPattern.Matches($masked)) {
+            $findByAutomationIdCount++
+        }
+        foreach ($m in $automationIdDeclPattern.Matches($masked)) {
+            if ($fileName -cne 'VisualTreeLookup.cs') {
+                $lineNumber = ($masked.Substring(0, $m.Index) -split "`n").Count
+                $issues.Add("${fileName}:${lineNumber} 禁止在 VisualTreeLookup.cs 之外重复定义 AutomationId 查找辅助")
+            }
+        }
+
+        # 4. VisualDescendants<T> / Descendants<T> / LogicalDescendants<T> 等
+        foreach ($m in $exactVisualDescendantsPattern.Matches($masked)) {
+            $visualDescendantsCount++
+        }
+        foreach ($m in $descendantsDeclPattern.Matches($masked)) {
+            if ($fileName -cne 'VisualTreeLookup.cs') {
+                $lineNumber = ($masked.Substring(0, $m.Index) -split "`n").Count
+                $issues.Add("${fileName}:${lineNumber} 禁止在 VisualTreeLookup.cs 之外重复定义 *Descendants<T> 树遍历辅助")
+            }
+        }
+
+        # 5. App 构造与 OnStartup 解除反射唯一归口 ApplicationValidation.cs
+        $appHits = @($appCtorPattern.Matches($masked))
+        $startupHits = @($onStartupReflectPattern.Matches($noComments))
+        if ($fileName -ceq 'ApplicationValidation.cs') {
+            $appUnbindCount += $startupHits.Count
+            if ($appHits.Count -gt 1) {
+                $issues.Add("${fileName} 只能包含一处 new App() 验证宿主构造（实际：$($appHits.Count)）")
+            }
+        }
+        else {
+            foreach ($m in $appHits) {
+                $lineNumber = ($masked.Substring(0, $m.Index) -split "`n").Count
+                $issues.Add("${fileName}:${lineNumber} 禁止在 ApplicationValidation.cs 之外直接构造 new App()，请调用 ApplicationValidation.InitializeValidationApp()")
+            }
+            foreach ($m in $startupHits) {
+                $appUnbindCount++
+                $issues.Add("${fileName} 禁止在 ApplicationValidation.cs 之外重复反射解除 App.OnStartup")
+            }
+        }
+    }
+
+    if ($requiredCount -ne 1) {
+        $issues.Add("WindowVerification 中 Required<T> 定义数必须恰好为 1（实际：$requiredCount）")
+    }
+    if ($findByAutomationIdCount -ne 1) {
+        $issues.Add("WindowVerification 中 FindByAutomationId<T> 定义数必须恰好为 1（实际：$findByAutomationIdCount）")
+    }
+    if ($visualDescendantsCount -ne 1) {
+        $issues.Add("WindowVerification 中 VisualDescendants<T> 定义数必须恰好为 1（实际：$visualDescendantsCount）")
+    }
+    if ($appUnbindCount -ne 1) {
+        $issues.Add("WindowVerification 中 App.OnStartup 解除反射定义数必须恰好为 1（实际：$appUnbindCount）")
+    }
+
+    [pscustomobject]@{
+        Issues = @($issues)
+        RequiredCount = $requiredCount
+        FindByAutomationIdCount = $findByAutomationIdCount
+        VisualDescendantsCount = $visualDescendantsCount
+        AppUnbindCount = $appUnbindCount
+        CheckedFiles = $WindowVerificationCSharp.Count
+    }
+}
+
+function Invoke-ToolingWindowVerificationHelperDedupCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $WindowVerificationCSharp
+    )
+    if ($null -eq $WindowVerificationCSharp) {
+        $WindowVerificationCSharp = Get-ToolingWindowVerificationCSharpByName -RepositoryRoot $RepositoryRoot
+    }
+
+    $validLookup = @'
+namespace MinminCountdown.WindowVerification;
+internal static class VisualTreeLookup
+{
+    internal static T Required<T>(FrameworkElement root, string name) where T : class => null!;
+    internal static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject => null!;
+    internal static IEnumerable<T> VisualDescendants<T>(DependencyObject root, bool includeSelf = false) where T : DependencyObject { yield break; }
+}
+'@
+    $validAppHost = @'
+namespace MinminCountdown.WindowVerification;
+internal static class ApplicationValidation
+{
+    internal static App InitializeValidationApp()
+    {
+        var app = new App();
+        var m = typeof(App).GetMethod("OnStartup", BindingFlags.Instance | BindingFlags.NonPublic);
+        return app;
+    }
+}
+'@
+    $validScenario = @'
+namespace MinminCountdown.WindowVerification;
+internal static class SampleScenario
+{
+    // Comments mentioning private static T Required<T>(FrameworkElement r, string n) must be ignored.
+    private const string Doc = "private static T FindByAutomationId<T>(DependencyObject r, string id)";
+    internal static void Run(FrameworkElement root) { _ = Required<Button>(root, "Ok"); }
+}
+'@
+
+    $selfTestCases = @(
+        @{
+            Name = 'clean-canonical-tree'
+            ExpectZero = $true
+            Files = [ordered]@{ 'VisualTreeLookup.cs' = $validLookup; 'ApplicationValidation.cs' = $validAppHost; 'SampleScenario.cs' = $validScenario }
+        },
+        @{
+            Name = 'duplicate-required-in-scenario'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static T Required<T>(FrameworkElement r, string n) where T : class => null!; }"
+            }
+        },
+        @{
+            Name = 'duplicate-required-by-name-in-scenario'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static T RequiredByName<T>(FrameworkElement r, string n) where T : class => null!; }"
+            }
+        },
+        @{
+            Name = 'duplicate-find-by-automation-id'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static T FindByAutomationId<T>(DependencyObject r, string id) where T : DependencyObject => null!; }"
+            }
+        },
+        @{
+            Name = 'duplicate-by-automation-id-alias'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static T ByAutomationId<T>(DependencyObject r, string id) where T : DependencyObject => null!; }"
+            }
+        },
+        @{
+            Name = 'duplicate-visual-descendants'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static IEnumerable<T> VisualDescendants<T>(DependencyObject r) where T : DependencyObject { yield break; } }"
+            }
+        },
+        @{
+            Name = 'duplicate-logical-descendants'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'BadScenario.cs' = "namespace MinminCountdown.WindowVerification;`nclass S { private static IEnumerable<T> LogicalDescendants<T>(DependencyObject r) where T : DependencyObject { yield break; } }"
+            }
+        },
+        @{
+            Name = 'duplicate-app-startup-unbind'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'RogueHarness.cs' = "namespace MinminCountdown.WindowVerification;`nclass H { void M() { var a = new App(); var m = typeof(App).GetMethod(`"OnStartup`"); } }"
+            }
+        },
+        @{
+            Name = 'non-canonical-namespace'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'VisualTreeLookup.cs' = $validLookup
+                'ApplicationValidation.cs' = $validAppHost
+                'LegacyNsScenario.cs' = "namespace MinminCountdown;`nclass S {}"
+            }
+        },
+        @{
+            Name = 'missing-visual-tree-lookup'
+            ExpectZero = $false
+            Files = [ordered]@{
+                'ApplicationValidation.cs' = $validAppHost
+                'SampleScenario.cs' = $validScenario
+            }
+        }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $selfTestCases) {
+        $caseScan = Get-WindowVerificationHelperDuplicationIssues -WindowVerificationCSharp $case.Files
+        $caseIssues = @($caseScan.Issues)
+        if ($case.ExpectZero -and $caseIssues.Count -ne 0) {
+            $selfTestFailures.Add("self-test $($case.Name): expected 0 issues, got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+        elseif (-not $case.ExpectZero -and $caseIssues.Count -eq 0) {
+            $selfTestFailures.Add("self-test $($case.Name): expected >=1 issue, got 0")
+        }
+    }
+
+    $scan = Get-WindowVerificationHelperDuplicationIssues -WindowVerificationCSharp $WindowVerificationCSharp
+    $problems = @($selfTestFailures) + @($scan.Issues)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个窗口验证源码文件：Required<T>=$($scan.RequiredCount)、FindByAutomationId<T>=$($scan.FindByAutomationIdCount)、VisualDescendants<T>=$($scan.VisualDescendantsCount)、App.OnStartup 解除=$($scan.AppUnbindCount)，全项目统一 MinminCountdown.WindowVerification 命名空间；自检 $($selfTestCases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -657,4 +927,6 @@ Export-ModuleMember -Function `
     Get-FactRegistryParityIssues,
     Invoke-ToolingFactRegistryParityCheck,
     Get-MainWindowStaticReferenceLeaks,
-    Invoke-ToolingNoMainWindowStaticRefsCheck
+    Invoke-ToolingNoMainWindowStaticRefsCheck,
+    Get-WindowVerificationHelperDuplicationIssues,
+    Invoke-ToolingWindowVerificationHelperDedupCheck

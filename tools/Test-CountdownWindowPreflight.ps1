@@ -122,7 +122,7 @@ public static class CountdownWindowPreflightAssemblyResolver
         throw 'The loaded assembly is not the candidate DLL.'
     }
     $runnerAssembly = $defaultContext.LoadFromAssemblyPath($runnerDll)
-    $scenarioField = $runnerAssembly.GetType('MinminCountdown.MainWindowValidationScenariosRunner', $true).GetField(
+    $scenarioField = $runnerAssembly.GetType('MinminCountdown.WindowVerification.MainWindowValidationScenariosRunner', $true).GetField(
         'window',
         [Reflection.BindingFlags]'NonPublic,Instance')
     if ($null -eq $scenarioField) { throw 'The runner does not expose its expected private scenario field for identity proof.' }
@@ -132,22 +132,15 @@ public static class CountdownWindowPreflightAssemblyResolver
     }
 
     $flags = [Reflection.BindingFlags]'Public,NonPublic,Static'
-    $entry = $runnerAssembly.GetType('MinminCountdown.ValidationReport', $true).GetMethod('RunWindowPreflight', $flags)
+    $entry = $runnerAssembly.GetType('MinminCountdown.WindowVerification.ValidationReport', $true).GetMethod('RunWindowPreflight', $flags)
     $report.FailureCode = 'ValidationEntryMissing'
     if ($null -eq $entry) { throw 'The runner does not expose the window preflight validation entry.' }
-    $runnerAssembly.GetType('MinminCountdown.ApplicationValidation', $true).GetMethod('PrepareRuntime', $flags).Invoke($null, @()) | Out-Null
+    $appValidationType = $runnerAssembly.GetType('MinminCountdown.WindowVerification.ApplicationValidation', $true)
+    $appValidationType.GetMethod('PrepareRuntime', $flags).Invoke($null, @($true)) | Out-Null
 
     $report.FailureCode = 'FixtureInitializationFailed'
     if ($null -ne [Windows.Application]::Current) { throw 'The preflight requires its own WPF Application.' }
-    $appType = $assembly.GetType('MinminCountdown.App', $true)
-    $startup = $appType.GetMethod('OnStartup', [Reflection.BindingFlags]'NonPublic,Instance,DeclaredOnly',
-        $null, [type[]]@([object],[Windows.StartupEventArgs]), $null)
-    if ($null -eq $startup) { throw 'Cannot detach the production startup handler.' }
-    $application = [Activator]::CreateInstance($appType)
-    $handler = [Delegate]::CreateDelegate([Windows.StartupEventHandler], $application, $startup)
-    try { $appType.GetMethod('InitializeComponent').Invoke($application, @()) | Out-Null }
-    finally { $application.remove_Startup($handler) }
-    $application.ShutdownMode = [Windows.ShutdownMode]::OnExplicitShutdown
+    $application = $appValidationType.GetMethod('InitializeValidationApp', $flags).Invoke($null, @())
 
     $report.FailureCode = 'WindowBehaviorFailed'
     $result = $entry.Invoke($null, @($application.Resources, [string]$report.AppPath))

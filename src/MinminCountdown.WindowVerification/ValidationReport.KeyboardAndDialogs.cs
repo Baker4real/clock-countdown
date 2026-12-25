@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -455,7 +455,7 @@ internal static partial class ValidationReport
         var sequence = new List<string>();
         var focusedTargets = new List<string>();
         var focusVisualsVisible = true;
-        var attemptLimit = 64 + Descendants<UIElement>(main).Count(element =>
+        var attemptLimit = 64 + VisualDescendants<UIElement>(main).Count(element =>
             element.Focusable && element.IsVisible && element.IsEnabled);
         for (var attempt = 0; attempt < attemptLimit && Keyboard.FocusedElement is DependencyObject focused; attempt++)
         {
@@ -759,7 +759,7 @@ internal static partial class ValidationReport
                 workspace.Snapshot.BeijingNow.Date,
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance)).Succeeded;
+                Array.Empty<ReminderRule>())).Succeeded;
 
             window.ShowWorkspace(WorkspaceKind.Countdowns);
             Required<ToggleButton>(window, "CountdownExpiredFilter").RaiseEvent(
@@ -809,7 +809,7 @@ internal static partial class ValidationReport
                 workspace.Snapshot.BeijingNow.Date,
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance));
+                Array.Empty<ReminderRule>()));
             var savedNoteId = workspace.Snapshot.Settings.Notes.LastOrDefault()?.Id;
             window.ShowWorkspace(WorkspaceKind.Countdowns);
             PumpDispatcher();
@@ -920,7 +920,7 @@ internal static partial class ValidationReport
                             new Rect(0, 0, dialog.CancelButton.ActualWidth, dialog.CancelButton.ActualHeight));
                         var confirmBounds = dialog.ConfirmButton.TransformToAncestor(root).TransformBounds(
                             new Rect(0, 0, dialog.ConfirmButton.ActualWidth, dialog.ConfirmButton.ActualHeight));
-                        var semanticIcon = Descendants<Border>(dialog).SingleOrDefault(border =>
+                        var semanticIcon = VisualDescendants<Border>(dialog).SingleOrDefault(border =>
                             string.Equals(
                                 AutomationProperties.GetAutomationId(border),
                                 "ConfirmationSemanticIcon",
@@ -1142,7 +1142,7 @@ internal static partial class ValidationReport
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         var editor = new ReminderRulesEditorWindow(
@@ -1256,7 +1256,7 @@ internal static partial class ValidationReport
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         var editor = new ReminderRulesEditorWindow(
@@ -1355,14 +1355,14 @@ internal static partial class ValidationReport
         string bodyText,
         string? minorText)
     {
-        var root = Descendants<FrameworkElement>(window).Single(element =>
+        var root = VisualDescendants<FrameworkElement>(window).Single(element =>
             string.Equals(
                 AutomationProperties.GetAutomationId(element),
                 rootAutomationId,
                 StringComparison.Ordinal));
         // Window chrome may repeat the same title using its own caption scale.
         // Measure the content region named by this contract, not the outer chrome.
-        var texts = Descendants<TextBlock>(root).ToArray();
+        var texts = VisualDescendants<TextBlock>(root).ToArray();
         var title = texts.First(text => string.Equals(text.Text, titleText, StringComparison.Ordinal));
         var section = sectionText is null
             ? null
@@ -1405,7 +1405,7 @@ internal static partial class ValidationReport
                 "2031-04-05",
                 false,
                 Array.Empty<string>(),
-                NoReminder.Instance),
+                Array.Empty<ReminderRule>()),
             0,
             0));
         try
@@ -1417,7 +1417,7 @@ internal static partial class ValidationReport
             // #215：出现不再抢焦点；键盘遍历断言显式激活窗口，模拟用户切到中心后的操作。
             window.Activate();
             PumpDispatcher();
-            var buttons = Descendants<Button>(window).ToArray();
+            var buttons = VisualDescendants<Button>(window).ToArray();
             var acknowledge = buttons.Single(button =>
                 AutomationProperties.GetName(button).StartsWith("知道了：", StringComparison.Ordinal));
             var snooze = buttons.Single(button =>
@@ -1438,11 +1438,11 @@ internal static partial class ValidationReport
                     StringComparison.Ordinal));
             var snoozeMenu = snooze.ContextMenu
                 ?? throw new InvalidOperationException("提醒中心稍后提醒按钮缺少稍后菜单。");
-            var entryRow = Descendants<Border>(window).Single(border =>
+            var entryRow = VisualDescendants<Border>(window).Single(border =>
                 border.Tag is ActiveReminderOccurrenceKey rowKey && rowKey == key);
             var noPreCreatedCustomControls =
-                !Descendants<DatePicker>(entryRow).Any() &&
-                !Descendants<ComboBox>(entryRow).Any();
+                !VisualDescendants<DatePicker>(entryRow).Any() &&
+                !VisualDescendants<ComboBox>(entryRow).Any();
             acknowledge.Focus();
             var tabRequest = new TraversalRequest(FocusNavigationDirection.Next);
             var dispositionActionsTraverse =
@@ -1471,20 +1471,20 @@ internal static partial class ValidationReport
                 snoozeMenu,
                 ReminderSnoozeOption.Custom);
             PumpDispatcher();
-            var customDate = Descendants<DatePicker>(entryRow).Single();
-            var customTime = Descendants<TextBox>(entryRow).Single(textBox =>
+            var customDate = VisualDescendants<DatePicker>(entryRow).Single();
+            var customTime = VisualDescendants<TextBox>(entryRow).Single(textBox =>
                 string.Equals(
                     AutomationProperties.GetAutomationId(textBox),
                     "ReminderEntryCustomSnoozeTime",
                     StringComparison.Ordinal));
-            var customConfirm = Descendants<Button>(entryRow).Single(button =>
+            var customConfirm = VisualDescendants<Button>(entryRow).Single(button =>
                 string.Equals(
                     AutomationProperties.GetAutomationId(button),
                     "ReminderEntryCustomSnoozeConfirm",
                     StringComparison.Ordinal));
             openSource.Focus();
             var customVisible =
-                !Descendants<ComboBox>(entryRow).Any() &&
+                !VisualDescendants<ComboBox>(entryRow).Any() &&
                 customDate.IsVisible && customTime.IsVisible && customConfirm.IsVisible;
             // 要求焦点按 打开来源→日期→时间→确认稍后 的顺序前进、允许日期框内部部件占步，且步步留在条目内。
             var customStage = 0; // 0=待进日期 1=日期 2=时间 3=确认稍后

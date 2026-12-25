@@ -352,10 +352,6 @@ internal static class EmptyStateOverflowScenario
         }
     }
 
-    private static T Required<T>(MainWindow main, string name) where T : DependencyObject =>
-        main.FindName(name) as T ??
-        throw new InvalidOperationException($"管理窗口缺少空态验证元素 {name}（{typeof(T).Name}）。");
-
     private static void PrepareOffscreenWindow(Window window)
     {
         window.ShowInTaskbar = false;

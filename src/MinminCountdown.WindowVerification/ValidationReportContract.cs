@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // 一条必须为真的验证事实：报告里仍是同名 bool 字段，Meaning 是失败时给人看的中文含义。
 internal readonly record struct ValidationFact(bool Passed, string Meaning);

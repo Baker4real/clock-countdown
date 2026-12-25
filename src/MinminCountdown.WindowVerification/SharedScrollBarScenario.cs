@@ -117,13 +117,13 @@ internal static class SharedScrollBarScenario
                 // 1) 管理窗口倒计时列表
                 probe.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(main);
-                var countdownList = RequiredElement<ScrollViewer>(main, "CountdownListRegion");
+                var countdownList = Required<ScrollViewer>(main, "CountdownListRegion");
                 VerifySharedScrollBar("MainWindow.CountdownListRegion", countdownList, Orientation.Vertical, [canvasColor, backgroundColor, cardColor], failures);
 
                 // 2) 管理窗口便签列表
                 probe.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
-                var notesList = RequiredElement<ScrollViewer>(main, "NotesListRegion");
+                var notesList = Required<ScrollViewer>(main, "NotesListRegion");
                 VerifySharedScrollBar(
                     "MainWindow.NotesListRegion",
                     notesList,
@@ -132,8 +132,8 @@ internal static class SharedScrollBarScenario
                     failures);
 
                 // 3) 弹层内滚动：筛选弹层
-                var filterButton = RequiredElement<Button>(main, "FilterButton");
-                var filterPopup = RequiredElement<Popup>(main, "FilterPopup");
+                var filterButton = Required<Button>(main, "FilterButton");
+                var filterPopup = Required<Popup>(main, "FilterPopup");
                 VerifyPopupScrollViewer(
                     main,
                     "MainWindow.FilterPopup",
@@ -143,8 +143,8 @@ internal static class SharedScrollBarScenario
                     failures);
 
                 // 4) 弹层内滚动：标签管理弹层
-                var tagManagerButton = RequiredElement<Button>(main, "TagManagerButton");
-                var tagManagerPopup = RequiredElement<Popup>(main, "TagManagerPopup");
+                var tagManagerButton = Required<Button>(main, "TagManagerButton");
+                var tagManagerPopup = Required<Popup>(main, "TagManagerPopup");
                 VerifyPopupScrollViewer(
                     main,
                     "MainWindow.TagManagerPopup",
@@ -154,7 +154,7 @@ internal static class SharedScrollBarScenario
                     failures);
 
                 // 5) 弹层内滚动：标签选择器弹层
-                var noteTags = RequiredElement<TagSelector>(main, "NoteTags");
+                var noteTags = Required<TagSelector>(main, "NoteTags");
                 VerifyPopupScrollViewer(
                     main,
                     "MainWindow.NoteTagsPopup",
@@ -197,7 +197,7 @@ internal static class SharedScrollBarScenario
                 var probe = new MainWindowEmptyStateProbe(main);
                 probe.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
-                var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
                 ForceMainOverflow(main, host, failures);
                 var surfaceColors = new[] { RequiredBrushColor("BackgroundBrush"), RequiredBrushColor("CanvasBrush") };
                 VerifySharedScrollBar("MainWindow.MainWindowScrollHost(V)", host, Orientation.Vertical, surfaceColors, failures);
@@ -629,7 +629,7 @@ internal static class SharedScrollBarScenario
                 var probe = new MainWindowEmptyStateProbe(main);
                 probe.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(main);
-                var list = RequiredElement<ScrollViewer>(main, "CountdownListRegion");
+                var list = Required<ScrollViewer>(main, "CountdownListRegion");
                 var bar = RequireScrollBar(list, Orientation.Vertical, "Motion.CountdownListRegion", failures);
                 if (bar is null)
                 {
@@ -897,12 +897,12 @@ internal static class SharedScrollBarScenario
                     var probe = new MainWindowEmptyStateProbe(main);
                     probe.ShowWorkspace(WorkspaceKind.Countdowns);
                     SettleLayout(main);
-                    var countdownList = RequiredElement<ScrollViewer>(main, "CountdownListRegion");
+                    var countdownList = Required<ScrollViewer>(main, "CountdownListRegion");
                     VerifyVerticalScrollInteractions(main, "MainWindow.CountdownListRegion", countdownList, failures);
 
                     probe.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
-                    var host = RequiredElement<ScrollViewer>(main, "MainWindowScrollHost");
+                    var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
                     ForceMainOverflow(main, host, failures);
                     VerifyHorizontalTrackClickInteraction(main, "MainWindow.MainWindowScrollHost(H)", host, failures);
                 });
@@ -1511,10 +1511,6 @@ internal static class SharedScrollBarScenario
             ? multicast.GetInvocationList().Length
             : 0;
     }
-
-    private static T RequiredElement<T>(MainWindow main, string name) where T : DependencyObject =>
-        main.FindName(name) as T ??
-        throw new InvalidOperationException($"管理窗口缺少滚动条验证元素 {name}（{typeof(T).Name}）。");
 
     private static void PrepareOffscreen(Window window)
     {

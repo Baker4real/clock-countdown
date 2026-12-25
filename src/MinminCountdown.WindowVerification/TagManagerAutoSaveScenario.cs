@@ -725,10 +725,6 @@ internal static class TagManagerAutoSaveScenario
         }
     }
 
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T
-        ?? throw new InvalidOperationException($"标签管理自动保存验证窗口缺少控件 {name}（{typeof(T).Name}）");
-
     private static string DescribeElement(IInputElement? element) =>
         element switch
         {
@@ -736,30 +732,6 @@ internal static class TagManagerAutoSaveScenario
             FrameworkElement fe => $"{fe.GetType().Name}(Name={fe.Name}, AutomationName={AutomationProperties.GetName(fe)})",
             _ => element.GetType().Name
         };
-
-    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject? root) where T : DependencyObject
-    {
-        if (root is null)
-        {
-            yield break;
-        }
-
-        foreach (var child in LogicalTreeHelper.GetChildren(root))
-        {
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            if (child is DependencyObject dependencyChild)
-            {
-                foreach (var descendant in LogicalDescendants<T>(dependencyChild))
-                {
-                    yield return descendant;
-                }
-            }
-        }
-    }
 
     private static void CloseAndCleanup(MainWindow? main, string settingsPath, string diagnosticPath)
     {

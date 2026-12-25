@@ -9,7 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Automation;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static class MonitorGeometryValidation
 {

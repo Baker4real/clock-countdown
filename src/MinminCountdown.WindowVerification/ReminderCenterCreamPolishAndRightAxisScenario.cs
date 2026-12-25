@@ -1059,10 +1059,6 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         owner.FindResource(key) as SolidColorBrush
         ?? throw new InvalidOperationException($"缺少窗口 SolidColorBrush 资源：{key}");
 
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId) where T : DependencyObject =>
-        VisualDescendants<T>(root).Single(candidate =>
-            string.Equals(AutomationProperties.GetAutomationId(candidate), automationId, StringComparison.Ordinal));
-
     private static void PrepareOffscreen(Window window)
     {
         window.ShowInTaskbar = false;

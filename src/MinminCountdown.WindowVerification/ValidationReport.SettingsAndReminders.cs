@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationReport
 {
@@ -60,7 +60,7 @@ internal static partial class ValidationReport
         {
             Notes = new[]
             {
-                new NoteRecord("invalid-note", " ", null, false, Array.Empty<string>(), null, null)
+                new NoteRecord("invalid-note", " ", null, false, Array.Empty<string>(), Array.Empty<ReminderRule>())
             }
         };
         return Rejects(candidate);
@@ -98,21 +98,22 @@ internal static partial class ValidationReport
     private static bool ValidateReminderDispatch()
     {
         var start = new DateTimeOffset(2031, 4, 5, 0, 0, 0, TimeSpan.Zero);
+        var firstDue = start.AddMinutes(30);
+        var rule = new FixedIntervalReminderRule("reminder-probe-rule", firstDue, new ReminderInterval(30));
         var note = new NoteRecord(
             "reminder-probe",
             "提醒探针",
             "2031-04-05",
             false,
             Array.Empty<string>(),
-            30,
-            start);
+            [rule]);
         var settings = CountdownSettings.Empty with { Notes = new[] { note } };
         var scheduler = new ReminderScheduler();
         scheduler.Initialize(settings, start);
-        var first = scheduler.GetDue(settings, start.AddMinutes(30));
-        var pendingRetry = scheduler.GetDue(settings, start.AddMinutes(30));
-        scheduler.ConfirmDisplayed(note, start.AddMinutes(30));
-        var duplicate = scheduler.GetDue(settings, start.AddMinutes(30));
+        var first = scheduler.GetDueOccurrences(settings, firstDue);
+        var pendingRetry = scheduler.GetDueOccurrences(settings, firstDue);
+        scheduler.ConfirmDisplayed(note, rule.Id, firstDue);
+        var duplicate = scheduler.GetDueOccurrences(settings, firstDue);
         return first.Count == 1 && pendingRetry.Count == 1 && duplicate.Count == 0;
     }
 
@@ -127,44 +128,42 @@ internal static partial class ValidationReport
             var beforeStore = new SettingsStore(
                 clock: new ValidationClock(firstDueUtc.AddSeconds(-1)));
             var before = DesktopWorkspace.Load(settingsPath, beforeStore);
+            var onceRule = new AbsoluteOnceReminderRule("once-lifecycle-rule", firstDueUtc);
             if (!before.Apply(new SaveNoteChange(
                     null,
                     "一次性提醒生命周期探针",
                     new DateTime(2031, 4, 6),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(firstDueUtc))).Succeeded)
+                    [onceRule])).Succeeded)
             {
                 return false;
             }
 
-            var early = before.GetDueReminders(firstDueUtc.AddSeconds(-1));
+            var early = before.GetDueReminderOccurrences(firstDueUtc.AddSeconds(-1));
             var afterStore = new SettingsStore(
                 clock: new ValidationClock(firstDueUtc.AddMinutes(5)));
             var after = DesktopWorkspace.Load(settingsPath, afterStore);
-            var overdue = after.GetDueReminders(firstDueUtc.AddMinutes(5));
-            var dueNote = overdue.SingleOrDefault();
-            if (dueNote?.Reminder is not OnceReminder)
+            var overdue = after.GetDueReminderOccurrences(firstDueUtc.AddMinutes(5));
+            var dueOccurrence = overdue.SingleOrDefault();
+            if (dueOccurrence?.Rule is not AbsoluteOnceReminderRule)
             {
                 return false;
             }
 
             Directory.CreateDirectory(settingsPath + ".tmp");
             var failedConfirmation = after.ConfirmReminderDisplayed(
-                dueNote,
-                firstDueUtc.AddMinutes(5));
-            var retryAfterFailure = after.GetDueReminders(firstDueUtc.AddMinutes(5));
+                dueOccurrence.Note,
+                dueOccurrence.Rule.Id,
+                dueOccurrence.ScheduledUtc);
+            var retryAfterFailure = after.GetDueReminderOccurrences(firstDueUtc.AddMinutes(5));
             var pendingSettings = after.Snapshot.Settings;
-            var pendingAfterFailure = ReminderRuleCompatibility.ToLegacy(
-                pendingSettings,
-                pendingSettings.Notes.Single()) is OnceReminder
-            {
-                Delivery: OnceDeliveryState.Pending
-            };
+            var pendingAfterFailure = !pendingSettings.ReminderStates.ContainsKey(onceRule.Id);
             Directory.Delete(settingsPath + ".tmp");
             var successfulConfirmation = after.ConfirmReminderDisplayed(
-                dueNote,
-                firstDueUtc.AddMinutes(5));
+                dueOccurrence.Note,
+                dueOccurrence.Rule.Id,
+                dueOccurrence.ScheduledUtc);
             if (failedConfirmation.Succeeded ||
                 retryAfterFailure.Count != 1 ||
                 !pendingAfterFailure ||
@@ -185,6 +184,8 @@ internal static partial class ValidationReport
                     reloadedOccurrence.ScheduledUtc);
             var disposedAfterRestart = DesktopWorkspace.Load(settingsPath, afterStore)
                 .GetDueReminderOccurrences(firstDueUtc.AddMinutes(5));
+            var expectedOccurrenceKey = ReminderOccurrenceKey.Create(onceRule, firstDueUtc).ToString();
+            var reloadedState = reloaded.Snapshot.Settings.ReminderStates.GetValueOrDefault(onceRule.Id);
             return
                 early.Count == 0 &&
                 overdue.Count == 1 &&
@@ -194,12 +195,8 @@ internal static partial class ValidationReport
                 reloadedOccurrence?.ScheduledUtc == firstDueUtc &&
                 disposition.Succeeded &&
                 disposedAfterRestart.Count == 0 &&
-                ReminderRuleCompatibility.ToLegacy(
-                    reloaded.Snapshot.Settings,
-                    reloaded.Snapshot.Settings.Notes.Single()) is OnceReminder
-                {
-                    Delivery: OnceDeliveryState.Delivered
-                };
+                reloadedState?.HandledThroughUtc == firstDueUtc &&
+                string.Equals(reloadedState?.LastDeliveredOccurrenceKey, expectedOccurrenceKey, StringComparison.Ordinal);
         }
         finally
         {
@@ -230,7 +227,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 4, 7),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(firstDueUtc, 30))).Succeeded)
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc, new ReminderInterval(30)) })).Succeeded)
             {
                 return RepeatingReminderDeliveryExerciseResult.Failed;
             }
@@ -239,8 +236,8 @@ internal static partial class ValidationReport
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             clock.UtcNow = firstDueUtc;
-            var dueBeforeShow = workspace.GetDueReminders(firstDueUtc)
-                .Any(note => note.Id == repeatingId);
+            var dueBeforeShow = workspace.GetDueReminderOccurrences(firstDueUtc)
+                .Any(occurrence => occurrence.SourceKind == ReminderSourceKind.Note && occurrence.SourceId == repeatingId);
             coordinator.Tick(firstDueUtc);
             var window = coordinator.ActiveSurface as ReminderCenterWindow;
             var windowOpened = window?.IsVisible == true && coordinator.ActiveSurfaceCount == 1;
@@ -334,23 +331,23 @@ internal static partial class ValidationReport
             var restarted = DesktopWorkspace.Load(
                 settingsPath,
                 new SettingsStore(clock: clock));
-            var latestDue = restarted.GetDueReminders(latestMissedUtc);
-            var latestNote = latestDue.SingleOrDefault();
-            var latestRule = latestNote?.ReminderRules.SingleOrDefault();
-            var latestScheduledUtc = latestRule is null
-                ? DateTimeOffset.MinValue
-                : ReminderSchedule.GetScheduledUtc(latestRule, latestMissedUtc);
+            var latestDue = restarted.GetDueReminderOccurrences(latestMissedUtc);
+            var latestOccurrence = latestDue.SingleOrDefault();
+            var latestNote = latestOccurrence?.Note;
+            var latestRule = latestOccurrence?.Rule;
+            var latestScheduledUtc = latestOccurrence?.ScheduledUtc ?? DateTimeOffset.MinValue;
             var beforeFailure = SettingsContract.SerializeCanonical(restarted.Snapshot.Settings);
             Directory.CreateDirectory(settingsPath + ".tmp");
             var failedLatestConfirmation = latestNote is null
                 ? new DesktopWorkspaceChangeResult(false, "没有最新 occurrence。")
                 : restarted.ConfirmReminderDisplayed(
                     latestNote,
-                    latestMissedUtc);
+                    latestRule!.Id,
+                    latestScheduledUtc);
             var failureStayedAtomic =
                 !failedLatestConfirmation.Succeeded &&
                 string.Equals(beforeFailure, SettingsContract.SerializeCanonical(restarted.Snapshot.Settings), StringComparison.Ordinal) &&
-                restarted.GetDueReminders(latestMissedUtc).Count == 1;
+                restarted.GetDueReminderOccurrences(latestMissedUtc).Count == 1;
             Directory.Delete(settingsPath + ".tmp");
             var crossedRetryUtc = latestMissedUtc.AddMinutes(31);
             var successfulLatestConfirmation = latestNote is null
@@ -412,7 +409,7 @@ internal static partial class ValidationReport
             var migrationRule = migrated.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var migrationDoesNotRevive =
                 migrated.Snapshot.SettingsWereMigrated &&
-                migrated.GetDueReminders(latestMissedUtc).Count == 0 &&
+                migrated.GetDueReminderOccurrences(latestMissedUtc).Count == 0 &&
                 migrated.Snapshot.Settings.ReminderStates[migrationRule.Id].HandledThroughUtc ==
                     firstDueUtc.AddHours(2);
             var retryKeepsCapturedOccurrence =
@@ -466,7 +463,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 4, 8),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(firstDueUtc, 1))).Succeeded)
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc, new ReminderInterval(1)) })).Succeeded)
             {
                 return false;
             }
@@ -561,8 +558,8 @@ internal static partial class ValidationReport
                 nextAcknowledged &&
                 coordinator.ActiveSurfaceCount == 0 &&
                 coordinator.ActiveEntryCount == 0 &&
-                !workspace.GetDueReminders(staleRetryUtc)
-                    .Any(candidate => candidate.Id == note.Id);
+                !workspace.GetDueReminderOccurrences(staleRetryUtc)
+                    .Any(candidate => candidate.SourceKind == ReminderSourceKind.Note && candidate.SourceId == note.Id);
             return
                 capturedOccurrenceFailed &&
                 nextCycleSuppressedWhileOldRetryFailed &&
@@ -607,7 +604,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 4, 7),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(firstDueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc) })).Succeeded)
             {
                 return false;
             }
@@ -639,10 +636,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var failureEvents = File.ReadLines(diagnosticPath).Count(line =>
                 line.Contains("OneTimeReminderDeliveryPersistFailed", StringComparison.Ordinal));
-            var stillPending = ReminderRuleCompatibility.ToLegacy(
-                workspace.Snapshot.Settings,
-                workspace.Snapshot.Settings.Notes.Single(note => note.Id == noteId)) is
-                OnceReminder { Delivery: OnceDeliveryState.Pending };
+            var stillPending = !workspace.Snapshot.Settings.ReminderStates.ContainsKey(noteRule.Id);
             Directory.Delete(blockedTemporaryPath);
             var restarted = DesktopWorkspace.Load(
                 settingsPath,
@@ -700,7 +694,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 5, 5),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(firstDueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc) })).Succeeded)
             {
                 return false;
             }
@@ -725,7 +719,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 5, 5),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(secondDueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), secondDueUtc) })).Succeeded)
             {
                 return false;
             }
@@ -785,14 +779,14 @@ internal static partial class ValidationReport
                     new DateTime(2031, 5, 6),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc))).Succeeded ||
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) })).Succeeded ||
                 !workspace.Apply(new SaveNoteChange(
                     null,
                     "批量提醒乙",
                     new DateTime(2031, 5, 6),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) })).Succeeded)
             {
                 return ReminderCenterExerciseResult.Failed;
             }
@@ -873,15 +867,15 @@ internal static partial class ValidationReport
             var acknowledgementDistinctFromDelivery =
                 workspace.Snapshot.Settings.ReminderStates.Values.All(state =>
                     state.LastDeliveredOccurrenceKey is not null &&
-                    state.LastAcknowledgedOccurrenceKey is null) &&
+                    state.LastDispositionOccurrenceKey is null) &&
                 center?.EntryCount == 2;
 
             var visibleText = center is null
                 ? Array.Empty<string>()
-                : Descendants<TextBlock>(center).Select(text => text.Text).ToArray();
+                : VisualDescendants<TextBlock>(center).Select(text => text.Text).ToArray();
             var buttons = center is null
                 ? Array.Empty<Button>()
-                : Descendants<Button>(center).ToArray();
+                : VisualDescendants<Button>(center).ToArray();
             var displaysSourceContentAndTime =
                 visibleText.Count(text => string.Equals(text, "便签", StringComparison.Ordinal)) == 2 &&
                 visibleText.Contains(firstNote.Text, StringComparer.Ordinal) &&
@@ -908,7 +902,7 @@ internal static partial class ValidationReport
                 center is not null &&
                 string.Equals(AutomationProperties.GetName(center), "提醒中心", StringComparison.Ordinal) &&
                 buttons.All(button => !string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))) &&
-                Descendants<ScrollViewer>(center).All(scroller =>
+                VisualDescendants<ScrollViewer>(center).All(scroller =>
                     !string.IsNullOrWhiteSpace(AutomationProperties.GetName(scroller)));
 
             var beforeOpenSource = SettingsContract.SerializeCanonical(workspace.Snapshot.Settings);
@@ -931,7 +925,7 @@ internal static partial class ValidationReport
                 sourceWindow.IsActive;
             var sourceWasFocused =
                 openedSourceIds.SequenceEqual([firstNote.Id]) &&
-                Descendants<Border>(sourceWindow).Any(border =>
+                VisualDescendants<Border>(sourceWindow).Any(border =>
                     AutomationProperties.GetName(border).Contains(
                         $"当前提醒来源便签：{firstNote.Text}",
                         StringComparison.Ordinal)) &&
@@ -940,7 +934,7 @@ internal static partial class ValidationReport
             sourceWindow.UpdateTime(ChinaStandardTime.ToBeijingTime(dueUtc.AddMinutes(1)));
             PumpDispatcher();
             var sourceStableAcrossMinuteTick =
-                Descendants<Border>(sourceWindow).Any(border =>
+                VisualDescendants<Border>(sourceWindow).Any(border =>
                     AutomationProperties.GetName(border).Contains(
                         $"当前提醒来源便签：{firstNote.Text}",
                         StringComparison.Ordinal)) &&
@@ -952,7 +946,7 @@ internal static partial class ValidationReport
             var openSourceFindsExactNote =
                 sourceWasFocused &&
                 sourceStableAcrossMinuteTick &&
-                !Descendants<Border>(sourceWindow).Any(border =>
+                !VisualDescendants<Border>(sourceWindow).Any(border =>
                     AutomationProperties.GetName(border).Contains(
                         $"当前提醒来源便签：{firstNote.Text}",
                         StringComparison.Ordinal));
@@ -966,7 +960,7 @@ internal static partial class ValidationReport
                 center.IsFailureVisible(firstKey) &&
                 !center.IsAcknowledgeEnabled(firstKey) &&
                 center.RequestOpenSource(firstKey) &&
-                workspace.Snapshot.Settings.ReminderStates[firstRule.Id].LastAcknowledgedOccurrenceKey is null;
+                workspace.Snapshot.Settings.ReminderStates[firstRule.Id].LastDispositionOccurrenceKey is null;
             var acknowledgementFailureIsAtomic =
                 string.Equals(
                     beforeAcknowledgementFailure,
@@ -988,8 +982,8 @@ internal static partial class ValidationReport
                 center?.EntryCount == 1 &&
                 !center.OrderedKeys.Contains(firstKey) &&
                 center.OrderedKeys.Contains(secondKey) &&
-                workspace.Snapshot.Settings.ReminderStates[firstRule.Id].LastAcknowledgedOccurrenceKey == firstOccurrenceKey &&
-                persistedAfterRetry.LastAcknowledgedOccurrenceKey == firstOccurrenceKey;
+                workspace.Snapshot.Settings.ReminderStates[firstRule.Id].LastDispositionOccurrenceKey == firstOccurrenceKey &&
+                persistedAfterRetry.LastDispositionOccurrenceKey == firstOccurrenceKey;
 
             var secondAcknowledged = center?.RequestAcknowledgement(secondKey) == true;
             PumpDispatcher();
@@ -1006,7 +1000,7 @@ internal static partial class ValidationReport
                 new DateTime(2031, 5, 6),
                 false,
                 Array.Empty<string>(),
-                ReminderSchedule.CreateOnce(reopenedDueUtc))).Succeeded;
+                new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), reopenedDueUtc) })).Succeeded;
             clock.UtcNow = reopenedDueUtc;
             coordinator.Tick(reopenedDueUtc);
             var reopenedCenter = coordinator.ActiveSurface as ReminderCenterWindow;
@@ -1042,7 +1036,7 @@ internal static partial class ValidationReport
                         "2031-05-06",
                         false,
                         Array.Empty<string>(),
-                        NoReminder.Instance),
+                        Array.Empty<ReminderRule>()),
                     index / 3,
                     index % 3));
             }
@@ -1052,8 +1046,8 @@ internal static partial class ValidationReport
                 layoutWindow.Show();
                 PumpDispatcher();
                 layoutWindow.UpdateLayout();
-                var scroller = Descendants<ScrollViewer>(layoutWindow).Single();
-                var longBodies = Descendants<TextBlock>(layoutWindow)
+                var scroller = VisualDescendants<ScrollViewer>(layoutWindow).Single();
+                var longBodies = VisualDescendants<TextBlock>(layoutWindow)
                     .Where(text => text.Text.StartsWith("长内容提醒", StringComparison.Ordinal))
                     .ToArray();
                 var scrollsLongContent =
@@ -1143,7 +1137,7 @@ internal static partial class ValidationReport
                     new DateTime(2026, 9, 10),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(dueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) })).Succeeded)
             {
                 return ReminderCenterCaptureValidation.Failed;
             }
@@ -1330,7 +1324,7 @@ internal static partial class ValidationReport
                         new DateTime(2031, 6, 1),
                         false,
                         Array.Empty<string>(),
-                        ReminderSchedule.CreateOnce(dueUtc))).Succeeded)
+                        new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), dueUtc) })).Succeeded)
                 {
                     note = null!;
                     return false;
@@ -1393,7 +1387,7 @@ internal static partial class ValidationReport
                 new DateTime(2031, 6, 1),
                 false,
                 disabledNote.TagIds,
-                NoReminder.Instance)).Succeeded;
+                Array.Empty<ReminderRule>())).Succeeded;
             clock.UtcNow = disabledDueUtc.AddSeconds(1);
             coordinator.Tick(clock.UtcNow);
             PumpDispatcher();
@@ -1487,7 +1481,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 4, 7),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateOnce(firstDueUtc))).Succeeded)
+                    new ReminderRule[] { new AbsoluteOnceReminderRule(Guid.NewGuid().ToString("N"), firstDueUtc) })).Succeeded)
             {
                 return ReminderDeliveryExerciseResult.Failed;
             }
@@ -1499,7 +1493,7 @@ internal static partial class ValidationReport
                     new DateTime(2031, 4, 7),
                     false,
                     Array.Empty<string>(),
-                    ReminderSchedule.CreateRepeating(repeatingDueUtc, 60))).Succeeded)
+                    new ReminderRule[] { new FixedIntervalReminderRule(Guid.NewGuid().ToString("N"), repeatingDueUtc, new ReminderInterval(60)) })).Succeeded)
             {
                 return ReminderDeliveryExerciseResult.Failed;
             }
@@ -1515,7 +1509,7 @@ internal static partial class ValidationReport
             coordinator.Tick(repeatingDueUtc);
             var repeatingWindow = Application.Current.Windows
                 .OfType<ReminderCenterWindow>()
-                .FirstOrDefault(window => Descendants<TextBlock>(window).Any(text =>
+                .FirstOrDefault(window => VisualDescendants<TextBlock>(window).Any(text =>
                     string.Equals(text.Text, repeatingReminderText, StringComparison.Ordinal)));
             PumpDispatcher();
             var repeatingNote = workspace.Snapshot.Settings.Notes.Single(note => note.Id == repeatingId);
@@ -1552,12 +1546,7 @@ internal static partial class ValidationReport
                 onceWindow.EntryRendered += (_, args) =>
                     onceEntryRendered |= args.Key == onceKey;
             }
-            var pendingBeforeRender = ReminderRuleCompatibility.ToLegacy(
-                workspace.Snapshot.Settings,
-                workspace.Snapshot.Settings.Notes.Single(note => note.Id == onceId)) is OnceReminder
-            {
-                Delivery: OnceDeliveryState.Pending
-            };
+            var pendingBeforeRender = !workspace.Snapshot.Settings.ReminderStates.ContainsKey(onceRule.Id);
             PumpDispatcher();
             var independentOccurrencesWork =
                 repeatingStatePersisted &&
@@ -1568,16 +1557,16 @@ internal static partial class ValidationReport
                 onceWindow?.IsVisible == true &&
                 !ReferenceEquals(onceWindow, repeatingWindow) &&
                 onceEntryRendered &&
-                !workspace.GetDueReminders(firstDueUtc)
-                    .Any(note => note.Id == repeatingId);
+                !workspace.GetDueReminderOccurrences(firstDueUtc)
+                    .Any(occurrence => occurrence.SourceKind == ReminderSourceKind.Note && occurrence.SourceId == repeatingId);
             var dismiss = onceWindow is null
                 ? null
-                : Descendants<Button>(onceWindow).Single(button =>
+                : VisualDescendants<Button>(onceWindow).Single(button =>
                     AutomationProperties.GetName(button).StartsWith("知道了：", StringComparison.Ordinal) &&
                     AutomationProperties.GetName(button).Contains(reminderText, StringComparison.Ordinal));
             var openSource = onceWindow is null
                 ? null
-                : Descendants<Button>(onceWindow).Single(button =>
+                : VisualDescendants<Button>(onceWindow).Single(button =>
                     AutomationProperties.GetName(button).StartsWith("打开便签来源：", StringComparison.Ordinal) &&
                     AutomationProperties.GetName(button).Contains(reminderText, StringComparison.Ordinal));
             var failureStatusVisible =
@@ -1636,12 +1625,10 @@ internal static partial class ValidationReport
 
             Directory.Delete(blockedTemporaryPath);
             coordinator.Tick(firstDueUtc.AddSeconds(95));
-            var delivered = ReminderRuleCompatibility.ToLegacy(
-                workspace.Snapshot.Settings,
-                workspace.Snapshot.Settings.Notes.Single(note => note.Id == onceId)) is OnceReminder
-            {
-                Delivery: OnceDeliveryState.Delivered
-            };
+            var expectedOnceKey = ReminderOccurrenceKey.Create(onceRule, firstDueUtc).ToString();
+            var delivered = workspace.Snapshot.Settings.ReminderStates.TryGetValue(onceRule.Id, out var deliveredState) &&
+                deliveredState.HandledThroughUtc >= firstDueUtc &&
+                string.Equals(deliveredState.LastDeliveredOccurrenceKey, expectedOnceKey, StringComparison.Ordinal);
             var successSingleFlight =
                 delivered &&
                 coordinator.ActiveOccurrenceConfirmed &&

@@ -991,7 +991,7 @@ internal static class DatePickerSingleBoxScenario
                     "2038-07-08",
                     false,
                     Array.Empty<string>(),
-                    NoReminder.Instance),
+                    Array.Empty<ReminderRule>()),
                 0,
                 0));
             ShowAndWaitFirstFrame(reminderCenter);
@@ -1236,15 +1236,6 @@ internal static class DatePickerSingleBoxScenario
             window.UpdateLayout();
         }
     }
-
-    private static T Required<T>(FrameworkElement root, string name) where T : class =>
-        root.FindName(name) as T
-        ?? throw new InvalidOperationException($"窗口缺少命名元素 {name}。");
-
-    private static T FindByAutomationId<T>(DependencyObject root, string automationId)
-        where T : DependencyObject =>
-        VisualDescendants<T>(root).Single(element =>
-            string.Equals(AutomationProperties.GetAutomationId(element), automationId, StringComparison.Ordinal));
 
     private static CornerRadius RequiredCornerRadius(FrameworkElement scope, string key) =>
         scope.TryFindResource(key) is CornerRadius radius

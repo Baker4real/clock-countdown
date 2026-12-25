@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #251：管理窗口密度回收与状态/操作上下文的隔离窗口编排。窗口档复用 #248 的首选、工作区缩小、最小尺寸与真实
 // WM_DPICHANGED 五档；测量在窗口的场景 partial（WindowValidationScenarios.Density）里，判定在测量记录上。

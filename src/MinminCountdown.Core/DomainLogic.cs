@@ -193,12 +193,6 @@ public static class ReminderSchedule
         return true;
     }
 
-    public static OnceReminder CreateOnce(DateTimeOffset firstDueUtc) =>
-        new(firstDueUtc.ToUniversalTime(), OnceDeliveryState.Pending);
-
-    public static RepeatingReminder CreateRepeating(DateTimeOffset firstDueUtc, int intervalMinutes) =>
-        new(firstDueUtc.ToUniversalTime(), new ReminderInterval(intervalMinutes));
-
     public static NoteReminderSummaryProjection ProjectNoteReminderSummary(
         CountdownSettings settings,
         NoteRecord note,
@@ -515,20 +509,6 @@ public sealed class ReminderScheduler
         InvalidateScanGate();
     }
 
-    public IReadOnlyList<NoteRecord> GetDue(CountdownSettings settings, DateTimeOffset nowUtc)
-    {
-        var due = GetDueOccurrences(settings, nowUtc);
-        if (due.Count == 0)
-        {
-            return Array.Empty<NoteRecord>();
-        }
-
-        return due
-            .Where(static occurrence => occurrence.Source is NoteReminderSource)
-            .Select(static occurrence => ((NoteReminderSource)occurrence.Source).Note)
-            .ToArray();
-    }
-
     public IReadOnlyList<DueReminderOccurrence> GetDueOccurrences(
         CountdownSettings settings,
         DateTimeOffset nowUtc)
@@ -834,20 +814,6 @@ public sealed class ReminderScheduler
 
         snoozeUntilUtc = default;
         return false;
-    }
-
-    public void ConfirmDisplayed(NoteRecord note, DateTimeOffset displayedAtUtc)
-    {
-        var rule = note.ReminderRules.FirstOrDefault();
-        if (rule is null)
-        {
-            return;
-        }
-
-        ConfirmDisplayed(
-            note,
-            rule.Id,
-            ReminderSchedule.GetScheduledUtc(rule, displayedAtUtc));
     }
 
     public void ConfirmDisplayed(

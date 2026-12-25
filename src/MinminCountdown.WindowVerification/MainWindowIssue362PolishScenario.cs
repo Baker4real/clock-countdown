@@ -6,11 +6,10 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using MinminCountdown.Core;
-using MinminCountdown.WindowVerification;
 using WpfPath = System.Windows.Shapes.Path;
 using static MinminCountdown.WindowVerification.EmptyStateScenarioSupport;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 // #362：真实管理窗口验收可视 Surface 右轴、筛选状态、显示设置取消、页头几何与接线动效。
 // 弹层分别测量 Surface 与透明外槽；动效只观察真实 Rendering 帧，不用源码形状代替行为。
@@ -765,6 +764,4 @@ internal static class MainWindowIssue362PolishScenario
         element.FindResource(key) as Brush
         ?? throw new InvalidOperationException($"缺少画刷资源 {key}。");
 
-    private static T Required<T>(MainWindow main, string name) where T : class =>
-        main.FindName(name) as T ?? throw new InvalidOperationException($"管理窗口缺少 {name}（{typeof(T).Name}）。");
 }

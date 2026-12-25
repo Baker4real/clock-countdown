@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -533,18 +533,18 @@ internal static partial class ValidationExercises
                     StringComparison.Ordinal),
                 "日历便签无法进入共享规则编辑上下文或摘要丢失。");
 
-            var beforeLegacySave = SettingsContract.SerializeCanonical(workspace.Snapshot.Settings);
-            var rejectedLegacySave = workspace.Apply(new SaveNoteChange(
+            var beforeRulePreservingSave = SettingsContract.SerializeCanonical(workspace.Snapshot.Settings);
+            var rulePreservingSave = workspace.Apply(new SaveNoteChange(
                 note.Id,
                 note.Text,
                 localDue.Date,
                 false,
                 note.TagIds,
-                NoReminder.Instance));
+                note.ReminderRules));
             Must(
-                !rejectedLegacySave.Succeeded &&
-                SettingsContract.SerializeCanonical(workspace.Snapshot.Settings) == beforeLegacySave,
-                "兼容提醒编辑器静默覆盖了日历规则。");
+                rulePreservingSave.Succeeded &&
+                SettingsContract.SerializeCanonical(workspace.Snapshot.Settings) == beforeRulePreservingSave,
+                "共享多规则编辑保存意外改写了日历规则。");
 
             clock.UtcNow = dueUtc;
             coordinator.Tick(clock.UtcNow);

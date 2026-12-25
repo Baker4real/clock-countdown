@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal sealed class ValidationUnhandledExceptionHandler : IDisposable
 {

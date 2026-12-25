@@ -38,7 +38,6 @@ public sealed class SettingsStore
     public SettingsLoadResult LoadForStartup(
         string settingsPath,
         Func<SettingsRecoveryPrompt, SettingsRecoveryDecision> chooseRecovery,
-        bool recoveryAllowed = true,
         DateTimeOffset? migrationUtc = null)
     {
         if (string.IsNullOrWhiteSpace(settingsPath))
@@ -79,13 +78,6 @@ public sealed class SettingsStore
         catch (Exception exception) when (
             exception is SettingsValidationException or IOException or UnauthorizedAccessException)
         {
-            if (!recoveryAllowed)
-            {
-                throw new SettingsRecoveryException(
-                    "当前验收阶段尚未授权恢复写入，应用将退出且不会提示或修改设置。",
-                    exception);
-            }
-
             var candidate = FindLatestLegalBackup(settingsPath, migrationUtc);
             if (candidate is null)
             {

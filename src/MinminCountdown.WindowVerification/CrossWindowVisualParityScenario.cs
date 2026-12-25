@@ -767,7 +767,7 @@ internal static class CrossWindowVisualParityScenario
             var countdownKey = new ActiveReminderOccurrenceKey("p407-r2", FixedUtc.AddMinutes(-3));
             center.AddEntry(new ReminderCenterItem(
                 noteKey,
-                new NoteRecord("p407-n", "确认提醒中心暮蓝金霞跨窗一致性", "2026-07-17", false, Array.Empty<string>(), NoReminder.Instance),
+                new NoteRecord("p407-n", "确认提醒中心暮蓝金霞跨窗一致性", "2026-07-17", false, Array.Empty<string>(), Array.Empty<ReminderRule>()),
                 0, 0));
             center.AddEntry(new ReminderCenterItem(
                 countdownKey,
@@ -891,7 +891,7 @@ internal static class CrossWindowVisualParityScenario
 
     private static void SaveElement144Dpi(FrameworkElement element, string folder, string name)
     {
-        if (!MinminCountdown.ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
+        if (!ValidationReport.ShouldCaptureAuxiliaryEvidence()) return;
         element.UpdateLayout();
         var widthDip = element.ActualWidth > 0 ? element.ActualWidth : element.RenderSize.Width;
         var heightDip = element.ActualHeight > 0 ? element.ActualHeight : element.RenderSize.Height;

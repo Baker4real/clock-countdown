@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
@@ -643,7 +643,7 @@ internal static partial class ValidationExercises
         remainingText.Tag is MainCountdownBlocksHost host &&
         RemainingBlockPairs(host.Surface).Count > 0 &&
         RemainingBlocksGeometry(host.Surface) ==
-            RemainingBlocksGeometry(main.BuildCountdownBlocksForValidation(remaining, isPrimary));
+            RemainingBlocksGeometry(MainWindowValidationScenariosRunner.BuildCountdownBlocks(main, remaining, isPrimary));
 
     private static bool RemainingBlocksMatchFreshFloatingFit(
         FloatingWindow floating,
@@ -1600,10 +1600,10 @@ internal static partial class ValidationExercises
             main.Height = 560;
             VerifyPass("720 七行滚动", CountdownRowFixtureOrder, expectScrollBar: true);
             var before = BoundsOn(main.MainCommandBarZone, main);
-            WindowVerification.MainCoastScenario.SaveNarrowFixture(main, "first");
+            MainCoastScenario.SaveNarrowFixture(main, "first");
             list!.ScrollToBottom();
             VerifyPass("720 末行", CountdownRowFixtureOrder, expectScrollBar: true);
-            WindowVerification.MainCoastScenario.SaveNarrowFixture(main, "last");
+            MainCoastScenario.SaveNarrowFixture(main, "last");
             var last = BoundsOn((Border)rows.Children[^1], viewport!);
             Must(list.VerticalOffset > 0 && last.Top >= -.5 && last.Bottom <= viewport!.ActualHeight + .5 &&
                 before == BoundsOn(main.MainCommandBarZone, main), $"窄窗末行或固定工具区被遮挡 {last}");

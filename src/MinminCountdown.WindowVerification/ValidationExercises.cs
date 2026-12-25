@@ -4,28 +4,10 @@ using System.Windows;
 using System.Windows.Media;
 using MinminCountdown.Core;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static partial class ValidationExercises
 {
-    private static IEnumerable<T> VisualDescendants<T>(DependencyObject root)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                yield return match;
-            }
-
-            foreach (var descendant in VisualDescendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
     public static PersistenceFailureExerciseResult RunPersistenceFailures(
         DesktopWorkspace workspace,
         string settingsPath)
@@ -136,7 +118,13 @@ internal static partial class ValidationExercises
             new DateTime(2032, 2, 3),
             false,
             new[] { projectTag.Id },
-            ReminderSchedule.CreateRepeating(workspace.Snapshot.UtcNow.AddMinutes(30), 30)));
+            new ReminderRule[]
+            {
+                new FixedIntervalReminderRule(
+                    Guid.NewGuid().ToString("N"),
+                    workspace.Snapshot.UtcNow.AddMinutes(30),
+                    new ReminderInterval(30))
+            }));
         var inheritedNote = workspace.Snapshot.Settings.Notes
             .Last(note => note.Text == "浮窗继承标签便签");
         MustApply(workspace, new SaveNoteChange(
@@ -145,7 +133,7 @@ internal static partial class ValidationExercises
             new DateTime(2032, 2, 4),
             false,
             Array.Empty<string>(),
-            NoReminder.Instance));
+            Array.Empty<ReminderRule>()));
         var untaggedNote = workspace.Snapshot.Settings.Notes
             .Last(note => note.Text == "浮窗清空标签便签");
 
@@ -194,7 +182,7 @@ internal static partial class ValidationExercises
             new DateTime(2032, 3, 5),
             false,
             new[] { collaborationTag.Id },
-            inheritedNote.Reminder));
+            inheritedNote.ReminderRules));
         var edited = workspace.Snapshot.Settings.Notes.First(note => note.Id == inheritedNote.Id);
         var editTags =
             edited.TagIds.Count == 1 &&

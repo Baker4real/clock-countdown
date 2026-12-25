@@ -9,7 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace MinminCountdown;
+namespace MinminCountdown.WindowVerification;
 
 internal static class WindowValidationInput
 {
@@ -988,53 +988,16 @@ internal static class WindowValidationInput
         }
     }
 
-    private static Button? FindCalendarNavigationButton(DependencyObject? root, string name)
-    {
-        if (root is null)
-        {
-            return null;
-        }
-
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is Button button &&
-                (string.Equals(AutomationProperties.GetName(button), name, StringComparison.Ordinal) ||
-                 string.Equals(button.ToolTip as string, name, StringComparison.Ordinal)))
-            {
-                return button;
-            }
-
-            var nested = FindCalendarNavigationButton(child, name);
-            if (nested is not null)
-            {
-                return nested;
-            }
-        }
-
-        return null;
-    }
+    private static Button? FindCalendarNavigationButton(DependencyObject? root, string name) =>
+        root is null
+            ? null
+            : VisualDescendants<Button>(root).FirstOrDefault(button =>
+                string.Equals(AutomationProperties.GetName(button), name, StringComparison.Ordinal) ||
+                string.Equals(button.ToolTip as string, name, StringComparison.Ordinal));
 
     private static T? FindVisualDescendant<T>(DependencyObject root)
-        where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                return match;
-            }
-
-            var nested = FindVisualDescendant<T>(child);
-            if (nested is not null)
-            {
-                return nested;
-            }
-        }
-
-        return null;
-    }
+        where T : DependencyObject =>
+        VisualDescendants<T>(root).FirstOrDefault();
 
     private static void ClosePickerForFixture(Control picker, Popup? containingPopup = null)
     {

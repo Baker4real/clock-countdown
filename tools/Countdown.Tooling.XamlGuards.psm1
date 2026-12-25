@@ -504,17 +504,10 @@ function Invoke-ToolingNoRawDecorativeImageCheck {
             $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
         }
     }
-    # TODO(#426): 悬浮窗以下 3 个已折叠的旧暖粉占位 <Image> 将随 Story 19 (#426) 整体删除并改写 6 处悬浮探针；
-    # 仅豁免这 3 个精确名称，不阻止拦截任何其他裸装饰 <Image>；#426 删除后本豁免自然归零且可清理。
-    $legacyFloatingCollapsedImages = @(
-        'FloatingWindow.xaml:DayOuterShellImage',
-        'FloatingWindow.xaml:DayHeaderImage',
-        'FloatingWindow.xaml:DayMascotsImage'
-    )
-    $scan = Get-RawDecorativeImageLeaks -XamlByName $XamlByName -AllowedLegacyKeys $legacyFloatingCollapsedImages
+    $scan = Get-RawDecorativeImageLeaks -XamlByName $XamlByName
     $problems = @($selfTestFailures) + @($scan.Leaks)
     $detail = if ($problems.Count -eq 0) {
-        "扫描 $($XamlByName.Count) 个 XAML，$($scan.SilentImages) 处装饰图均使用 SilentDecorativeImage（裸装饰 <Image>=0，仅留 #426 待删旧占位 3 处）；自检 5 例通过"
+        "扫描 $($XamlByName.Count) 个 XAML，$($scan.SilentImages) 处装饰图均使用 SilentDecorativeImage（裸装饰 <Image>=0，零豁免）；自检 5 例通过"
     } else {
         $problems -join ' | '
     }

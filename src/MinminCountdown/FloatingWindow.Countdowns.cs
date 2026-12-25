@@ -4,25 +4,21 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using MinminCountdown.Core;
 
 namespace MinminCountdown;
 
 public sealed partial class FloatingWindow
 {
-    private const double CountdownMascotSafeInset = 54;
     private const double PrimaryRemainingWidth = 194;
     private const double SecondaryRemainingWidth = 194;
     internal const string RemainingBlocksTag = "FloatingRemainingBlocks";
     private const double KeyTextMinimumFontSize = 12;
     private InteractiveStatusTextBlock? _workdayCompletionIncome;
-    private bool _workdayIncomeHovered;
 
-    private FrameworkElement BuildWarmPaperCountdownRow(FloatingCountdownRow row)
+    private FrameworkElement BuildCoastCountdownRow(FloatingCountdownRow row)
     {
-        var card = _workday || _personal ? BuildCoastTarget(row) : BuildWarmPaperRow(
-            BuildWarmPaperSecondaryContent(row), CountdownRowAccessibleName(row), false);
+        var card = BuildCoastTarget(row);
         _countdownRowRoots[row.Key] = (FrameworkElement)card.Child;
         return card;
     }
@@ -88,9 +84,8 @@ public sealed partial class FloatingWindow
         };
         Typography.SetNumeralAlignment(income, FontNumeralAlignment.Tabular);
         income.Invoked += OnEarningsToggleInvoked;
-        income.MouseEnter += OnWorkdayIncomeMouseEnter;
-        income.MouseLeave += OnWorkdayIncomeMouseLeave;
-        _workdayIncomeHovered = false;
+        income.MouseEnter += OnEarningsMouseEnter;
+        income.MouseLeave += OnEarningsMouseLeave;
         _workdayCompletionIncome = income;
 
         var focusRing = new Border
@@ -130,161 +125,28 @@ public sealed partial class FloatingWindow
         return new Border { Child = _clock, Background = Brushes.Transparent };
     }
 
-    private Border BuildWarmPaperRow(
-        FrameworkElement content,
-        string accessibleName,
+    private RenderedRemainingBlocks BuildRemainingBlocks(
+        RemainingProjection remaining,
         bool isPrimary)
     {
-        var theme = ActiveTheme;
-        var root = new Grid
-        {
-            MinHeight = isPrimary ? 68 : 39,
-            Margin = new Thickness(0),
-            Background = Brushes.Transparent
-        };
-        UiAccessibility.Name(root, accessibleName);
-
-        if (isPrimary)
-        {
-            var tint = new Border
-            {
-                Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
-                Opacity = 0.8,
-                IsHitTestVisible = false
-            };
-            // #250：主倒计时行继续消费 §13.3 RadiusCard。
-            tint.SetResourceReference(Border.CornerRadiusProperty, "RadiusCard");
-            tint.SetResourceReference(Border.BackgroundProperty, "PinkTintSoftBrush");
-            root.Children.Add(tint);
-            var accent = new Border
-            {
-                Width = 3,
-                Height = 42,
-                Margin = new Thickness(0, 0, 0, 1),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                CornerRadius = new CornerRadius(1.5),
-                IsHitTestVisible = false
-            };
-            accent.SetResourceReference(Border.BackgroundProperty, theme.PrimaryCountdownAccentBrushKey);
-            root.Children.Add(accent);
-        }
-        else
-        {
-            var tint = new Border
-            {
-                Margin = new Thickness(0, 0, CountdownMascotSafeInset, 1),
-                IsHitTestVisible = false
-            };
-            ApplicationTheme.ApplyFloatingVectorCardSurface(tint);
-            root.Children.Add(tint);
-            var rail = new Rectangle
-            {
-                Name = "FloatingSecondaryCountdownRail",
-                Width = 2.5,
-                Height = 20,
-                RadiusX = 1.25,
-                RadiusY = 1.25,
-                Margin = new Thickness(0, 8, 0, 8),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                IsHitTestVisible = false,
-                Focusable = false
-            };
-            var railStyle = new Style(typeof(Rectangle), rail.Style);
-            railStyle.Setters.Add(new Setter(UIElement.OpacityProperty, 0.55));
-            var contrast = new Trigger { Property = ApplicationTheme.IsSystemContrastProperty, Value = true };
-            contrast.Setters.Add(new Setter(UIElement.OpacityProperty, 1d));
-            railStyle.Triggers.Add(contrast);
-            rail.Style = railStyle;
-            rail.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, theme.MutedBrushKey);
-            root.Children.Add(rail);
-        }
-
-        var rule = new Border
-        {
-            Height = 1,
-            Margin = new Thickness(0, 0, CountdownMascotSafeInset, 0),
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Opacity = isPrimary ? 0.78 : 0.48,
-            IsHitTestVisible = false
-        };
-        rule.SetResourceReference(Border.BackgroundProperty, theme.BorderBrushKey);
-        if (isPrimary)
-        {
-            root.Children.Add(rule);
-        }
-
-        root.Children.Add(content);
-        var card = new Border
-        {
-            Child = root,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            SnapsToDevicePixels = true,
-            UseLayoutRounding = true
-        };
-        if (isPrimary && _panorama)
-        {
-            root.VerticalAlignment = VerticalAlignment.Top;
-            card.SetResourceReference(MinHeightProperty, "CoastPrimaryHeight");
-        }
-        return card;
-    }
-
-    private FrameworkElement BuildWarmPaperSecondaryContent(
-        FloatingCountdownRow row)
-    {
-        var layout = new Grid
-        {
-            Margin = new Thickness(7, 4, CountdownMascotSafeInset + 14, 4)
-        };
-        layout.ColumnDefinitions.Add(new ColumnDefinition());
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var name = new TextBlock
-        {
-            Margin = new Thickness(0, 0, 10, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            FontSize = (double)FindResource("TypeCaptionFontSize"),
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        ColorEmojiText.SetText(name, row.Name);
-        name.SetResourceReference(TextBlock.ForegroundProperty, ActiveTheme.TextBrushKey);
-        var remainingBlocks = BuildRemainingBlocks(
-            row.Remaining,
-            isPrimary: false);
-        _countdownRemainingBlocks[row.Key] = remainingBlocks;
-        Grid.SetColumn(remainingBlocks.Element, 1);
-        layout.Children.Add(name);
-        layout.Children.Add(remainingBlocks.Element);
-        return layout;
-    }
-
-    private RenderedRemainingBlocks BuildRemainingBlocks(
-        string remaining,
-        bool isPrimary,
-        bool coast = false)
-    {
         FloatingRemainingBlocksBuildCountForValidation++;
-        var theme = ActiveTheme;
-        var valueBrushKey = coast ? "FloatingClockInkBrush" : isPrimary ? "PrimaryCountdownNumberBrush" : theme.TextBrushKey;
-        var pairs = ParseRemainingPairs(remaining);
-        var shapeKey = RemainingPair.ShapeKey(pairs, remaining);
+        const string valueBrushKey = "FloatingClockInkBrush";
+        var parts = remaining.BlockParts;
+        var shapeKey = remaining.ShapeKey;
         var dpiScale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        if (pairs is null || pairs.Count == 0)
+        if (parts.Count == 0)
         {
             var fallback = CountdownRemainingText(
-                pairs is { Count: 0 } ? "少于 1 天" : remaining,
+                remaining.BlockFallbackText ?? remaining.Text,
                 isPrimary
                     ? (double)FindResource("SecondaryWindowTitleFontSize")
                     : (double)FindResource("SecondaryWindowSectionFontSize"),
                 FontWeights.SemiBold);
             FitSingleLineText(fallback, isPrimary ? PrimaryRemainingWidth : SecondaryRemainingWidth);
             fallback.Width = isPrimary ? PrimaryRemainingWidth : SecondaryRemainingWidth;
-            // #148：到期剩余文字不得用强调轨色当字；主项到期回落主项数字色，次项回落主文字。
+            // #148：到期剩余文字不得用强调轨色当字；暮蓝海岸回落统一使用暮蓝墨。
             fallback.SetResourceReference(TextBlock.ForegroundProperty, valueBrushKey);
-            return new RenderedRemainingBlocks(fallback, [], shapeKey, dpiScale, remaining);
+            return new RenderedRemainingBlocks(fallback, [], shapeKey, dpiScale, remaining.Text);
         }
 
         // #198: keep the floating window on the same enlarged countdown
@@ -299,10 +161,10 @@ public sealed partial class FloatingWindow
         const double availableWidth = PrimaryRemainingWidth - rightInset;
         const double blockWidthReserve = 3;
 
-        var valueBlocks = pairs
-            .Select(pair => new TextBlock
+        var valueBlocks = parts
+            .Select(part => new TextBlock
             {
-                Text = pair.Value,
+                Text = part.Value,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = isPrimary ? valueFontPrimary : valueFontSecondary,
@@ -336,17 +198,20 @@ public sealed partial class FloatingWindow
             var unitFontSize = Math.Max(
                 KeyTextMinimumFontSize,
                 (double)FindResource("TypeCaptionFontSize"));
-            var dpi = VisualTreeHelper.GetDpi(this);
             var total = 0d;
-            for (var index = 0; index < pairs.Count; index++)
+            for (var index = 0; index < parts.Count; index++)
             {
                 var valueWidth = ValueBlockWidth(index, font);
-                var unitWidth = MeasureText(pairs[index].Unit, unitFace, unitFontSize, dpi.PixelsPerDip);
+                var unitWidth = MainCountdownBlockRenderer.MeasureText(
+                    parts[index].BlockUnit,
+                    unitFace,
+                    unitFontSize,
+                    dpiScale);
                 var blockWidth = Math.Max(
                     isPrimary ? blockWidthPrimary : blockWidthSecondary,
                     Math.Ceiling(valueWidth) + padding * 2 + blockWidthReserve);
                 total += blockWidth + unitWidth + 2;
-                if (index < pairs.Count - 1)
+                if (index < parts.Count - 1)
                 {
                     total += gap;
                 }
@@ -400,7 +265,6 @@ public sealed partial class FloatingWindow
         var keyFontFloorSatisfied =
             required <= availableWidth && valueFontSize >= KeyTextMinimumFontSize;
 
-        var blockBrushKey = isPrimary ? "PinkBlockBrush" : "SecondaryBlockBrush";
         var blockHeight = isPrimary ? blockHeightPrimary : blockHeightSecondary;
         var blockRadius = Math.Max(4, (isPrimary ? blockWidthPrimary : blockWidthSecondary) / 4);
         var unitFontSize = (double)FindResource("TypeCaptionFontSize");
@@ -414,7 +278,7 @@ public sealed partial class FloatingWindow
             // pixel rounding must not push the final unit outside the column.
             Margin = new Thickness(0, 0, rightInset, 0)
         };
-        for (var index = 0; index < pairs.Count; index++)
+        for (var index = 0; index < parts.Count; index++)
         {
             var pair = new StackPanel
             {
@@ -440,17 +304,16 @@ public sealed partial class FloatingWindow
                 CornerRadius = new CornerRadius(blockRadius),
                 Child = value
             };
-            if (!coast) block.SetResourceReference(Border.BackgroundProperty, blockBrushKey);
             var unit = new TextBlock
             {
-                Text = pairs[index].Unit,
+                Text = parts[index].BlockUnit,
                 Margin = new Thickness(2, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 FontSize = unitFontSize,
                 TextTrimming = TextTrimming.None,
                 TextWrapping = TextWrapping.NoWrap
             };
-            unit.SetResourceReference(TextBlock.ForegroundProperty, coast ? "FloatingClockInkBrush" : theme.MutedBrushKey);
+            unit.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
             pair.Children.Add(block);
             pair.Children.Add(unit);
             pairsPanel.Children.Add(pair);
@@ -463,18 +326,18 @@ public sealed partial class FloatingWindow
             VerticalAlignment = VerticalAlignment.Center,
             Tag = RemainingBlocksTag
         };
-        AutomationProperties.SetName(cluster, remaining);
+        AutomationProperties.SetName(cluster, remaining.Text);
         AutomationProperties.SetItemStatus(
             cluster,
             keyFontFloorSatisfied ? "KeyTextFontFloorSatisfied" : "KeyTextFontFloorExceeded");
         cluster.Children.Add(pairsPanel);
-        return new RenderedRemainingBlocks(cluster, valueBlocks, shapeKey, dpiScale, remaining);
+        return new RenderedRemainingBlocks(cluster, valueBlocks, shapeKey, dpiScale, remaining.Text);
     }
 
-    // WindowVerification uses the same rendering seam for the expired fallback,
-    // which is normally filtered out of the live countdown list.
+    // WindowVerification uses the same rendering seam for the expired fallback and
+    // zero-day block contracts, which are normally driven directly by Core projections.
     internal FrameworkElement BuildRemainingBlocksForValidation(
-        string remaining,
+        RemainingProjection remaining,
         bool isPrimary) =>
         isPrimary ? BuildClockReading(remaining, personal: true).Element : BuildRemainingBlocks(remaining, false).Element;
 
@@ -496,65 +359,6 @@ public sealed partial class FloatingWindow
         public double DpiScale { get; } = dpiScale;
 
         public string Text { get; set; } = text;
-    }
-
-    private static IReadOnlyList<RemainingPair>? ParseRemainingPairs(string remaining)
-    {
-        if (string.Equals(remaining, "已到期", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var tokens = remaining.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0 || tokens.Length % 2 != 0)
-        {
-            return null;
-        }
-
-        var pairs = new List<RemainingPair>(tokens.Length / 2);
-        for (var index = 0; index + 1 < tokens.Length; index += 2)
-        {
-            if (!long.TryParse(tokens[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
-            {
-                return null;
-            }
-
-            var unit = tokens[index + 1] switch
-            {
-                "天" => "天",
-                "小时" => "时",
-                "分钟" => "分",
-                "秒" => "秒",
-                _ => null
-            };
-            if (unit is null)
-            {
-                return null;
-            }
-
-            if (unit != "天" || value != 0)
-            {
-                pairs.Add(new RemainingPair(tokens[index], unit));
-            }
-        }
-
-        return pairs;
-    }
-
-    /// <summary>
-    ///     测量单位字等无排版变体的文本宽度（数值宽度以真实 TextBlock 测量为准）。
-    /// </summary>
-    private static double MeasureText(string text, Typeface typeface, double fontSize, double pixelsPerDip)
-    {
-        var formatted = new FormattedText(
-            text,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            typeface,
-            fontSize,
-            Brushes.Black,
-            pixelsPerDip);
-        return formatted.WidthIncludingTrailingWhitespace + Math.Max(0, formatted.OverhangTrailing);
     }
 
     private TextBlock CountdownRemainingText(
@@ -601,17 +405,4 @@ public sealed partial class FloatingWindow
             fits ? "KeyTextFontFloorSatisfied" : "KeyTextFontFloorExceeded");
         return fits;
     }
-}
-
-internal sealed record RemainingPair(string Value, string Unit)
-{
-    // #240：分格形状键——数字统一替换为 #，反映分格数、单位与每格位数；
-    // 无分格（已到期、少于 1 天等回退文字）时以整段文本为键，文本一变即视为形状变化。
-    internal static string ShapeKey(IReadOnlyList<RemainingPair>? pairs, string remaining) =>
-        pairs is null || pairs.Count == 0
-            ? "\u0000" + remaining
-            : string.Join(
-                "\u001f",
-                pairs.Select(pair => string.Concat(
-                    pair.Value.Select(character => char.IsAsciiDigit(character) ? '#' : character)) + pair.Unit));
 }

@@ -69,9 +69,11 @@ internal static class FloatingVectorCardSurfaceScenario
                 var rail = list.ScrollBarBounds.Right - list.RailWidth;
                 Check(failures, "紧凑页保留海岸与玩偶、隐藏列车且滚动条可达",
                     list.RailWidth == 10 && !list.ScrollBarBounds.IsEmpty && list.ScrollBarBounds.Right <= 485.5 &&
+                    floating.FloatingDayRasterScene.IsVisible && floating.FloatingPlushScene.IsVisible &&
+                    Panel.GetZIndex(floating.FloatingPlushScene) < Panel.GetZIndex(floating.TaskCard) &&
                     floating.DuskBay.IsVisible && floating.DuskCloud.IsVisible && floating.DuskFlowers.IsVisible &&
                     floating.DuskStation.IsVisible && floating.DuskPetals.IsVisible &&
-                    !floating.DuskTram.IsVisible && !floating.DayMascotsImage.IsVisible);
+                    !floating.DuskTram.IsVisible && floating.DayRasterDecorationsAreNonInteractive);
                 foreach (var secondary in secondarySurfaces)
                 {
                     VerifyDaySurface(secondary, "倒计时次项", failures);

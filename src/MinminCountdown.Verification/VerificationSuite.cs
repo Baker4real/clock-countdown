@@ -112,6 +112,8 @@ internal static partial class VerificationSuite
         Run(results, "floating-countdown-projection-filter-scopes", VerifyFloatingCountdownProjectionFilterScopes);
         Run(results, "floating-countdown-projection-keys-and-signature", VerifyFloatingCountdownProjectionKeysAndSignature);
         Run(results, "floating-countdown-projection-follows-custom-order-and-workday-precedence", VerifyFloatingCountdownProjectionCustomOrdering);
+        Run(results, "countdown-remaining-projection-covers-all-precisions-and-zero-day-boundaries", VerifyCountdownRemainingProjectionAllPrecisionsAndZeroDayBoundaries);
+        Run(results, "note-reminder-summary-projection-unifies-manager-and-floating-views", VerifyNoteReminderSummaryProjectionUnifiesManagerAndFloatingViews);
         Run(results, "reminder-rule-preview-builder-and-plain-errors", VerifyReminderRulePreviewBuilderAndPlainErrors);
         Run(results, "reminder-delivery-single-and-concurrent-arrivals-sort-and-gate-on-render", VerifyReminderDeliveryArrivalsSortAndRenderGate);
         Run(results, "reminder-delivery-unrendered-and-show-or-remove-failure-preserves-pending-state", VerifyReminderDeliveryShowAndRemoveFailureRecovery);

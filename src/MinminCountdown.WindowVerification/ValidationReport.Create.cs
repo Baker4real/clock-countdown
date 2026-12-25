@@ -738,7 +738,7 @@ internal static partial class ValidationReport
                               element.ActualHeight > 0)
             .Select(element => BoundsIn(element, floating));
         var floatingContentBounds = floatingTextBounds.Concat(floatingControlBounds).ToArray();
-        var dayMascotsImage = Required<Image>(floating, "DayMascotsImage");
+        var duskCloud = Required<SilentDecorativeImage>(floating, "DuskCloud");
         var floatingPlushScene = Required<Canvas>(floating, "FloatingPlushScene");
         var renderedPlushScene = CapturePlushScene(floatingPlushScene);
         var visiblePlushBounds = renderedPlushScene.Bounds;
@@ -778,7 +778,9 @@ internal static partial class ValidationReport
             Panel.GetZIndex(floatingPlushScene) > Panel.GetZIndex(taskCard) &&
             WindowScenarioAccess.PlushSceneFollowsActiveTheme(floating) &&
             floating.DayRasterShellAndHeaderLoaded &&
-            !dayMascotsImage.IsHitTestVisible;
+            duskCloud.IsVisible &&
+            !duskCloud.IsHitTestVisible &&
+            floating.DayRasterDecorationsAreNonInteractive;
         var plushCharactersAreProminent = panorama ? coastFits : visiblePlushBounds.All(bounds =>
             bounds is { } visible && visible.Width >= 96 && visible.Height >= 72);
         var topPlushPressIntoHeaderBackground = panorama ? coastFits : topPlushBounds.All(bounds =>

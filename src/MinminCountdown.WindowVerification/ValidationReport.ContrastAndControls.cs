@@ -1561,8 +1561,7 @@ internal static partial class ValidationReport
                 return (false, false);
             }
 
-            var coast = WindowScenarioAccess.ExpectsCoast(floating);
-            var expected = Application.Current.FindResource(coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
+            var expected = Application.Current.FindResource("EnamelBaseBrush");
             var usesRole = ReferenceEquals(ring, expected);
             var thickness = new[]
             {
@@ -1572,7 +1571,7 @@ internal static partial class ValidationReport
                 focusRing.BorderThickness.Bottom
             }.Min();
             var contrastPasses = thickness >= 2 && RenderedOuterContrast(root, focusRing) >= 3 &&
-                (!coast || CoastFocusGapPasses(floating, focusRing));
+                CoastFocusGapPasses(floating, focusRing);
             var pointerClearsKeyboardRing = WindowValidationInput.ClickForFocusValidation(selected) &&
                 !FocusVisualState.GetIsKeyboardFocusVisible(selected) &&
                 focusRing.BorderBrush is SolidColorBrush pointerRing && pointerRing.Color.A == 0;

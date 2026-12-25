@@ -238,8 +238,6 @@ internal static class WindowScenarioAccess
         window.FloatingCountdownsButton.IsChecked == true && !window.SettingsRecoveryCompletedStatus.IsVisible &&
         window.FloatingRows.Children.OfType<Border>().Count() <= 2;
 
-    internal static bool ExpectsCoast(this FloatingWindow window) => true;
-
     internal static string MascotPresentationMode(this FloatingWindow window) =>
         window.PlushSceneFollowsActiveTheme() ? "DayRaster" : "Text";
 
@@ -255,29 +253,27 @@ internal static class WindowScenarioAccess
             IsTransparent(window.TaskCard.BorderBrush) &&
             IsTransparent(window.FloatingHeaderSurface.Background) &&
             IsTransparent(window.FloatingHeaderSurface.BorderBrush) &&
-            (window.ExpectsCoast() && recovery
+            (recovery
                 ? ReferenceEquals(window.FloatingThemeBackdrop.Background, window.FindResource("FloatingDuskSurfaceBrush"))
                 : IsTransparent(window.FloatingThemeBackdrop.Background)) &&
             IsTransparent(window.FloatingThemeBackdrop.BorderBrush) &&
             window.FloatingRows.Margin.Equals(
                 window.FloatingNotesButton.IsChecked == true
                     ? new Thickness(0, 6, 0, 0)
-                    : window.ExpectsCoast() ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0));
+                    : new Thickness(11, 0, 11, 0));
     }
 
     internal static bool PlushSceneFollowsActiveTheme(this FloatingWindow window)
     {
-        if (!window.FloatingPlushScene.IsVisible) return false;
+        if (!window.FloatingPlushScene.IsVisible || !window.FloatingDayRasterScene.IsVisible) return false;
         var layers = new[] { window.DuskCloud, window.DuskFlowers, window.DuskStation, window.DuskPetals,
             window.DuskTram, window.DuskBay };
         var seasonLayers = window.FloatingDayRasterScene.Children.OfType<SilentDecorativeImage>()
             .Where(layer => layer != window.DuskBay && layer != window.DuskTram).ToArray();
-        if (!window.ExpectsCoast())
-            return window.DayMascotsImage.IsVisible && window.DayMascotsImage.Source is not null &&
-                layers.All(layer => !layer.IsVisible) && seasonLayers.All(layer => !layer.IsVisible);
         var full = window.ExpectsPanorama();
         var recovery = window.SettingsRecoveryCompletedStatus.IsVisible;
-        return !window.DayMascotsImage.IsVisible && !window.DayHeaderImage.IsVisible && !window.DayOuterShellImage.IsVisible &&
+        return !window.FloatingDayRasterScene.IsHitTestVisible &&
+            !window.FloatingPlushScene.IsHitTestVisible &&
             layers.All(layer => layer.IsVisible == (layer == window.DuskCloud || (!recovery && (full || layer != window.DuskTram))) &&
                 layer.Source is { IsFrozen: true } && !layer.IsHitTestVisible && !layer.Focusable && layer.Opacity == 1) &&
             seasonLayers.All(layer => layer.IsVisible == !recovery &&
@@ -538,7 +534,7 @@ internal static class WindowScenarioAccess
     internal static void ExpandCountdownEditorForValidation(this MainWindow window) =>
         window.SetCountdownEditorExpanded(true);
 
-    internal static Grid BuildCountdownBlocksForValidation(this MainWindow window, string remaining, bool isPrimary) =>
+    internal static Grid BuildCountdownBlocksForValidation(this MainWindow window, RemainingProjection remaining, bool isPrimary) =>
         new MainWindowValidationScenariosRunner(window).BuildCountdownBlocksForValidation(remaining, isPrimary);
 
     internal static void ShowCountdownFieldErrorForValidation(this MainWindow window)

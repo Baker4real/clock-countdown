@@ -28,10 +28,52 @@ public enum NoteStatusFilter
     Completed
 }
 
+public enum RemainingPartUnit
+{
+    Day,
+    Hour,
+    Minute,
+    Second
+}
+
+public sealed record RemainingPart(
+    long NumericValue,
+    string Value,
+    RemainingPartUnit Unit,
+    string TextUnit,
+    string BlockUnit);
+
+public sealed record RemainingProjection(
+    bool IsExpired,
+    string Text,
+    IReadOnlyList<RemainingPart> Parts,
+    IReadOnlyList<RemainingPart> BlockParts,
+    string? BlockFallbackText,
+    string ShapeKey);
+
+public enum NoteReminderSummaryStyle
+{
+    ManagerDetail,
+    FloatingNextDue
+}
+
+public sealed record NoteReminderSummaryProjection(
+    string Text,
+    IReadOnlyList<DateTimeOffset> UpcomingDueUtcs,
+    DateTimeOffset? NextRefreshAtUtc);
+
 public static class CountdownFormatting
 {
     private static readonly TimeZoneInfo BeijingZone =
         TimeZoneInfo.FindSystemTimeZoneById(SettingsSchema.ChinaStandardTimeZoneId);
+
+    private static readonly RemainingProjection ExpiredProjection = new(
+        IsExpired: true,
+        Text: "已到期",
+        Parts: Array.Empty<RemainingPart>(),
+        BlockParts: Array.Empty<RemainingPart>(),
+        BlockFallbackText: "已到期",
+        ShapeKey: "\u0000已到期");
 
     public static DateTimeOffset ToUtc(DateTime date, int hour, int minute, int second)
     {
@@ -41,23 +83,82 @@ public static class CountdownFormatting
         return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, BeijingZone), TimeSpan.Zero);
     }
 
-    public static string FormatRemaining(DateTimeOffset targetUtc, DateTimeOffset nowUtc, string precision)
+    public static RemainingProjection ProjectRemaining(
+        DateTimeOffset targetUtc,
+        DateTimeOffset nowUtc,
+        string precision,
+        bool omitZeroDays = false) =>
+        ProjectRemaining(targetUtc - nowUtc, precision, omitZeroDays);
+
+    public static RemainingProjection ProjectRemaining(
+        TimeSpan remaining,
+        string precision,
+        bool omitZeroDays = false)
     {
-        var remaining = targetUtc - nowUtc;
         if (remaining.TotalSeconds <= 0)
         {
-            return "已到期";
+            return ExpiredProjection;
         }
 
-        var days = (int)Math.Floor(remaining.TotalDays);
-        return precision switch
+        var days = (long)Math.Floor(remaining.TotalDays);
+        var parts = precision switch
         {
-            "Day" => $"{days} 天",
-            "Hour" => $"{days} 天 {remaining.Hours:D2} 小时",
-            "Minute" => $"{days} 天 {remaining.Hours:D2} 小时 {remaining.Minutes:D2} 分钟",
-            _ => $"{days} 天 {remaining.Hours:D2} 小时 {remaining.Minutes:D2} 分钟 {remaining.Seconds:D2} 秒"
+            "Day" => new[]
+            {
+                CreateRemainingPart(days, days.ToString(CultureInfo.InvariantCulture), RemainingPartUnit.Day, "天", "天")
+            },
+            "Hour" => new[]
+            {
+                CreateRemainingPart(days, days.ToString(CultureInfo.InvariantCulture), RemainingPartUnit.Day, "天", "天"),
+                CreateRemainingPart(remaining.Hours, remaining.Hours.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Hour, "小时", "时")
+            },
+            "Minute" => new[]
+            {
+                CreateRemainingPart(days, days.ToString(CultureInfo.InvariantCulture), RemainingPartUnit.Day, "天", "天"),
+                CreateRemainingPart(remaining.Hours, remaining.Hours.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Hour, "小时", "时"),
+                CreateRemainingPart(remaining.Minutes, remaining.Minutes.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Minute, "分钟", "分")
+            },
+            _ => new[]
+            {
+                CreateRemainingPart(days, days.ToString(CultureInfo.InvariantCulture), RemainingPartUnit.Day, "天", "天"),
+                CreateRemainingPart(remaining.Hours, remaining.Hours.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Hour, "小时", "时"),
+                CreateRemainingPart(remaining.Minutes, remaining.Minutes.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Minute, "分钟", "分"),
+                CreateRemainingPart(remaining.Seconds, remaining.Seconds.ToString("D2", CultureInfo.InvariantCulture), RemainingPartUnit.Second, "秒", "秒")
+            }
         };
+
+        var text = string.Join(" ", parts.Select(static part => $"{part.Value} {part.TextUnit}"));
+        var blockParts = omitZeroDays && days == 0
+            ? parts.Length > 1 ? parts[1..] : Array.Empty<RemainingPart>()
+            : parts;
+        var blockFallbackText = blockParts.Length == 0 ? "少于 1 天" : null;
+        return new RemainingProjection(
+            IsExpired: false,
+            Text: text,
+            Parts: Array.AsReadOnly(parts),
+            BlockParts: Array.AsReadOnly(blockParts),
+            BlockFallbackText: blockFallbackText,
+            ShapeKey: BuildRemainingShapeKey(blockParts, text));
     }
+
+    public static string FormatRemaining(DateTimeOffset targetUtc, DateTimeOffset nowUtc, string precision) =>
+        ProjectRemaining(targetUtc, nowUtc, precision).Text;
+
+    private static RemainingPart CreateRemainingPart(
+        long numericValue,
+        string value,
+        RemainingPartUnit unit,
+        string textUnit,
+        string blockUnit) =>
+        new(numericValue, value, unit, textUnit, blockUnit);
+
+    private static string BuildRemainingShapeKey(IReadOnlyList<RemainingPart> parts, string fallbackKey) =>
+        parts.Count == 0
+            ? "\u0000" + fallbackKey
+            : string.Join(
+                "\u001f",
+                parts.Select(static part => string.Concat(
+                    part.Value.Select(static character => char.IsAsciiDigit(character) ? '#' : character)) + part.BlockUnit));
 
     public static string FormatWorkTime(TimeSpan value) =>
         string.Create(CultureInfo.InvariantCulture, $"{value.Hours:D2}:{value.Minutes:D2}");
@@ -97,6 +198,82 @@ public static class ReminderSchedule
 
     public static RepeatingReminder CreateRepeating(DateTimeOffset firstDueUtc, int intervalMinutes) =>
         new(firstDueUtc.ToUniversalTime(), new ReminderInterval(intervalMinutes));
+
+    public static NoteReminderSummaryProjection ProjectNoteReminderSummary(
+        CountdownSettings settings,
+        NoteRecord note,
+        DateTimeOffset nowUtc,
+        NoteReminderSummaryStyle style)
+    {
+        if (note.ReminderRules.Count == 0)
+        {
+            return new NoteReminderSummaryProjection(string.Empty, Array.Empty<DateTimeOffset>(), null);
+        }
+
+        DateTimeOffset[] upcomingDueUtcs;
+        DateTimeOffset? nextRefreshAtUtc = null;
+        if (note.IsCompleted)
+        {
+            upcomingDueUtcs = Array.Empty<DateTimeOffset>();
+        }
+        else
+        {
+            upcomingDueUtcs = note.ReminderRules
+                .Select(rule => GetNextDueUtc(settings, rule, nowUtc))
+                .Where(static due => due is not null)
+                .Select(static due => due!.Value)
+                .Order()
+                .ToArray();
+            var nextIndex = Array.FindIndex(upcomingDueUtcs, value => value > nowUtc);
+            if (nextIndex >= 0)
+            {
+                nextRefreshAtUtc = upcomingDueUtcs[nextIndex];
+            }
+        }
+
+        string text;
+        if (style == NoteReminderSummaryStyle.FloatingNextDue)
+        {
+            text = upcomingDueUtcs.Length == 0
+                ? string.Empty
+                : "下次提醒：" + string.Join("、", upcomingDueUtcs.Select(DateDisplay.Deadline));
+        }
+        else if (note.ReminderRules.Count == 1 &&
+                 note.ReminderRules[0] is AbsoluteOnceReminderRule once)
+        {
+            if (settings.ReminderStates.TryGetValue(once.Id, out var state) &&
+                state.HandledThroughUtc >= once.ScheduledUtc)
+            {
+                text = "已提醒";
+            }
+            else
+            {
+                var suffix = note.IsCompleted ? "（已暂停）" : string.Empty;
+                text = $"一次提醒 {DateDisplay.Deadline(once.ScheduledUtc)}{suffix}";
+            }
+        }
+        else if (note.ReminderRules.Count == 1 &&
+                 note.ReminderRules[0] is FixedIntervalReminderRule repeating)
+        {
+            text = note.IsCompleted
+                ? $"每 {repeating.Interval.Minutes} 分钟（已暂停）"
+                : $"下次 {DateDisplay.Deadline(upcomingDueUtcs[0])} · 每 {repeating.Interval.Minutes} 分钟";
+        }
+        else
+        {
+            var summary = note.ReminderRules.Count == 1 ? "日历重复" : $"{note.ReminderRules.Count} 条提醒";
+            text = note.IsCompleted
+                ? $"{summary}（已暂停）"
+                : upcomingDueUtcs.Length == 0
+                    ? summary
+                    : $"下次 {DateDisplay.Deadline(upcomingDueUtcs[0])} · {summary}";
+        }
+
+        return new NoteReminderSummaryProjection(
+            text,
+            Array.AsReadOnly(upcomingDueUtcs),
+            nextRefreshAtUtc);
+    }
 
     public static DateTimeOffset? GetNextDueUtc(
         CountdownSettings settings,

@@ -35,7 +35,7 @@ public static class FloatingCountdownProjection
                 source.Key,
                 source.Name,
                 source.TargetUtc,
-                CountdownFormatting.FormatRemaining(source.TargetUtc, nowUtc, precision),
+                CountdownFormatting.ProjectRemaining(source.TargetUtc, nowUtc, precision, omitZeroDays: true),
                 IsPrimary: index == 0 && !showsCompletion))
             .ToArray();
         var empty = rows.Length == 0 && !showsCompletion;
@@ -240,8 +240,11 @@ public sealed record FloatingCountdownRow(
     string Key,
     string Name,
     DateTimeOffset TargetUtc,
-    string Remaining,
-    bool IsPrimary);
+    RemainingProjection RemainingProjection,
+    bool IsPrimary)
+{
+    public string Remaining => RemainingProjection.Text;
+}
 
 public sealed record FloatingCountdownView(
     IReadOnlyList<FloatingCountdownRow> Rows,

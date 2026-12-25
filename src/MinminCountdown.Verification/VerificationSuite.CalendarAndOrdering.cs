@@ -1663,4 +1663,226 @@ internal static partial class VerificationSuite
         Equal(true, savedAfterFailures.Succeeded, "校验失败不消耗 GuidSource，随后保存成功");
         Equal(singleGuid.ToString("N"), savedAfterFailures.Rules.Single().Id, "失败后首次成功保存拿到首个规则 ID");
     }
+
+    private static void VerifyCountdownRemainingProjectionAllPrecisionsAndZeroDayBoundaries()
+    {
+        static string DescribeParts(IReadOnlyList<RemainingPart> parts) =>
+            string.Join(",", parts.Select(static p => $"{p.Value}{p.BlockUnit}"));
+
+        var nowUtc = new DateTimeOffset(2034, 5, 6, 1, 0, 0, TimeSpan.Zero);
+
+        // 1. Expired boundaries across all precisions & both omitZeroDays modes.
+        foreach (var delta in new[] { TimeSpan.Zero, TimeSpan.FromMilliseconds(-1), TimeSpan.FromHours(-5) })
+        {
+            foreach (var precision in new[] { "Day", "Hour", "Minute", "Second", "Unknown" })
+            {
+                foreach (var omitZeroDays in new[] { false, true })
+                {
+                    var projected = CountdownFormatting.ProjectRemaining(nowUtc + delta, nowUtc, precision, omitZeroDays);
+                    Equal(true, projected.IsExpired, $"到期判定 delta={delta} precision={precision} omit={omitZeroDays}");
+                    Equal("已到期", projected.Text, $"到期文本 delta={delta} precision={precision}");
+                    Equal(CountdownFormatting.FormatRemaining(nowUtc + delta, nowUtc, precision), projected.Text, "FormatRemaining 与 ProjectRemaining.Text 一致");
+                    Equal(0, projected.Parts.Count, "到期无完整分段");
+                    Equal(0, projected.BlockParts.Count, "到期无分格分段");
+                    Equal<string?>("已到期", projected.BlockFallbackText, "到期分格回退文案");
+                    Equal("\u0000已到期", projected.ShapeKey, "到期形状键");
+                }
+            }
+        }
+
+        // 2. Sub-second positive boundary (+500ms) across all 4 display precisions.
+        var halfSecondUtc = nowUtc.AddMilliseconds(500);
+        var subSecondExpectations = new (string Precision, string Text, string MainBlocks, string FloatingBlocks, string? FloatingFallback)[]
+        {
+            ("Day",    "0 天",                        "0天",                "",                "少于 1 天"),
+            ("Hour",   "0 天 00 小时",                 "0天,00时",           "00时",            null),
+            ("Minute", "0 天 00 小时 00 分钟",          "0天,00时,00分",      "00时,00分",       null),
+            ("Second", "0 天 00 小时 00 分钟 00 秒",    "0天,00时,00分,00秒", "00时,00分,00秒",  null),
+            ("Custom", "0 天 00 小时 00 分钟 00 秒",    "0天,00时,00分,00秒", "00时,00分,00秒",  null)
+        };
+        foreach (var item in subSecondExpectations)
+        {
+            var main = CountdownFormatting.ProjectRemaining(halfSecondUtc, nowUtc, item.Precision, omitZeroDays: false);
+            var floating = CountdownFormatting.ProjectRemaining(halfSecondUtc, nowUtc, item.Precision, omitZeroDays: true);
+            Equal(false, main.IsExpired, $"+500ms 未到期 ({item.Precision})");
+            Equal(item.Text, main.Text, $"+500ms 完整文本 ({item.Precision})");
+            Equal(item.Text, floating.Text, $"+500ms 悬浮完整文本 ({item.Precision})");
+            Equal(item.Text, CountdownFormatting.FormatRemaining(halfSecondUtc, nowUtc, item.Precision), $"+500ms FormatRemaining ({item.Precision})");
+            Equal(item.MainBlocks, DescribeParts(main.BlockParts), $"+500ms 管理窗分格 ({item.Precision})");
+            Equal<string?>(null, main.BlockFallbackText, $"+500ms 管理窗无回退文案 ({item.Precision})");
+            Equal(item.FloatingBlocks, DescribeParts(floating.BlockParts), $"+500ms 悬浮窗分格 ({item.Precision})");
+            Equal(item.FloatingFallback, floating.BlockFallbackText, $"+500ms 悬浮窗回退文案 ({item.Precision})");
+        }
+
+        // 3. Zero-day boundary crossing: 1d 00:00:00 -> 0d 23:59:59 across all precisions.
+        var oneDay = TimeSpan.FromDays(1);
+        var justUnderOneDay = oneDay - TimeSpan.FromSeconds(1);
+        foreach (var precision in new[] { "Day", "Hour", "Minute", "Second" })
+        {
+            var mainAtOne = CountdownFormatting.ProjectRemaining(oneDay, precision, omitZeroDays: false);
+            var floatAtOne = CountdownFormatting.ProjectRemaining(oneDay, precision, omitZeroDays: true);
+            Equal(DescribeParts(mainAtOne.BlockParts), DescribeParts(floatAtOne.BlockParts), $"1 天时双窗分格一致 ({precision})");
+            Equal(mainAtOne.ShapeKey, floatAtOne.ShapeKey, $"1 天时双窗形状键一致 ({precision})");
+
+            var mainAtZero = CountdownFormatting.ProjectRemaining(justUnderOneDay, precision, omitZeroDays: false);
+            var floatAtZero = CountdownFormatting.ProjectRemaining(justUnderOneDay, precision, omitZeroDays: true);
+            Equal(mainAtOne.ShapeKey, mainAtZero.ShapeKey, $"管理窗 1->0 天不省略天分格、形状键不变 ({precision})");
+            Equal(false, string.Equals(floatAtOne.ShapeKey, floatAtZero.ShapeKey, StringComparison.Ordinal),
+                $"悬浮窗 1->0 天省略天分格导致形状键变化 ({precision})");
+            if (precision == "Day")
+            {
+                Equal(0, floatAtZero.BlockParts.Count, "天精度 0 天无分格");
+                Equal<string?>("少于 1 天", floatAtZero.BlockFallbackText, "天精度 0 天回退为少于 1 天");
+            }
+            else
+            {
+                Equal(false, floatAtZero.BlockParts.Any(static p => p.Unit == RemainingPartUnit.Day), $"悬浮窗 {precision} 不含 0 天分格");
+                Equal<string?>(null, floatAtZero.BlockFallbackText, $"悬浮窗 {precision} 仍有非空分格无回退");
+            }
+        }
+
+        // 4. Multi-digit day rollover & extreme 2,000,000 days.
+        var hundredDays = CountdownFormatting.ProjectRemaining(TimeSpan.FromDays(100), "Second", omitZeroDays: true);
+        var ninetyNineA = CountdownFormatting.ProjectRemaining(TimeSpan.FromDays(99) + TimeSpan.FromHours(23) + TimeSpan.FromMinutes(59) + TimeSpan.FromSeconds(59), "Second", omitZeroDays: true);
+        var ninetyNineB = CountdownFormatting.ProjectRemaining(TimeSpan.FromDays(99) + TimeSpan.FromHours(23) + TimeSpan.FromMinutes(59) + TimeSpan.FromSeconds(58), "Second", omitZeroDays: true);
+        Equal(false, string.Equals(hundredDays.ShapeKey, ninetyNineA.ShapeKey, StringComparison.Ordinal), "100 天到 99 天位数变化改变形状键");
+        Equal(ninetyNineA.ShapeKey, ninetyNineB.ShapeKey, "同位数秒变化保持形状键不变");
+
+        var extreme = CountdownFormatting.ProjectRemaining(TimeSpan.FromDays(2_000_000), "Second", omitZeroDays: true);
+        Equal("2000000 天 00 小时 00 分钟 00 秒", extreme.Text, "两百万天文本格式");
+        Equal(2_000_000L, extreme.Parts[0].NumericValue, "两百万天数值");
+        Equal("2000000天,00时,00分,00秒", DescribeParts(extreme.BlockParts), "两百万天分格");
+
+        // 5. FloatingCountdownProjection carries structured omitZeroDays=true projection directly.
+        WithTemporaryDirectory(directory =>
+        {
+            var workspace = FloatingProjectionWorkspace(directory, nowUtc);
+            var workdayEndUtc = nowUtc.AddHours(6).AddMinutes(30);
+            var view = FloatingCountdownProjection.Project(workspace.Snapshot, nowUtc, workdayEndUtc, false);
+            var workdayRow = view.Rows[0];
+            Equal("0 天 06 小时 30 分钟 00 秒", workdayRow.Remaining, "悬浮投影完整文本保留 0 天");
+            Equal("06时,30分,00秒", DescribeParts(workdayRow.RemainingProjection.BlockParts), "悬浮投影结构化分格省略 0 天");
+            Equal(workdayRow.Remaining, workdayRow.RemainingProjection.Text, "悬浮投影文本与结构化投影一致");
+        });
+    }
+
+    private static void VerifyNoteReminderSummaryProjectionUnifiesManagerAndFloatingViews()
+    {
+        // Beijing 2026-07-19 10:00:00 = UTC 2026-07-19 02:00:00
+        var nowUtc = new DateTimeOffset(2026, 7, 19, 2, 0, 0, TimeSpan.Zero);
+        var settings = CountdownSettings.Empty;
+
+        // 1. No reminder rules.
+        var plainNote = new NoteRecord("n-plain", "无提醒便签", "2026-07-19", false, Array.Empty<string>(), Array.Empty<ReminderRule>());
+        var plainMain = ReminderSchedule.ProjectNoteReminderSummary(settings, plainNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var plainFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, plainNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal(string.Empty, plainMain.Text, "无规则管理摘要为空");
+        Equal(string.Empty, plainFloat.Text, "无规则悬浮摘要为空");
+        Equal(0, plainFloat.UpcomingDueUtcs.Count, "无规则无下次到期");
+        Equal<DateTimeOffset?>(null, plainFloat.NextRefreshAtUtc, "无规则无刷新时刻");
+
+        // 2. Single AbsoluteOnce: pending active, past-pending, handled active, handled completed, pending completed.
+        var onceFutureUtc = new DateTimeOffset(2026, 7, 19, 10, 0, 0, TimeSpan.Zero); // 7 月 19 日 18:00
+        var onceRule = new AbsoluteOnceReminderRule("r-once", onceFutureUtc);
+        var onceNote = new NoteRecord("n-once", "一次便签", "2026-07-19", false, Array.Empty<string>(), [onceRule]);
+        var onceMain = ReminderSchedule.ProjectNoteReminderSummary(settings, onceNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var onceFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, onceNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("一次提醒 7 月 19 日 18:00", onceMain.Text, "未处理一次提醒管理摘要");
+        Equal("下次提醒：7 月 19 日 18:00", onceFloat.Text, "未处理一次提醒悬浮摘要");
+        Equal<DateTimeOffset?>(onceFutureUtc, onceFloat.NextRefreshAtUtc, "未来一次提醒缓存刷新时刻");
+
+        var oncePastFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, onceNote, onceFutureUtc.AddMinutes(5), NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("下次提醒：7 月 19 日 18:00", oncePastFloat.Text, "已到期未处理一次提醒仍显示原时刻");
+        Equal<DateTimeOffset?>(null, oncePastFloat.NextRefreshAtUtc, "已到期未处理一次提醒无未来刷新时刻");
+
+        var handledSettings = settings with
+        {
+            ReminderStates = new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase)
+            {
+                [onceRule.Id] = new ReminderRuleState(onceRule.Id, onceFutureUtc, null)
+            }
+        };
+        Equal("已提醒", ReminderSchedule.ProjectNoteReminderSummary(handledSettings, onceNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text, "已处理一次提醒管理摘要");
+        Equal("已提醒", ReminderSchedule.ProjectNoteReminderSummary(handledSettings, onceNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text, "已完成且已处理一次提醒优先显示已提醒");
+        var handledFloat = ReminderSchedule.ProjectNoteReminderSummary(handledSettings, onceNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal(string.Empty, handledFloat.Text, "已处理一次提醒悬浮摘要为空");
+        Equal(0, handledFloat.UpcomingDueUtcs.Count, "已处理一次提醒无待触发时刻");
+
+        var completedOnceMain = ReminderSchedule.ProjectNoteReminderSummary(settings, onceNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var completedOnceFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, onceNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("一次提醒 7 月 19 日 18:00（已暂停）", completedOnceMain.Text, "已完成一次提醒管理摘要带已暂停");
+        Equal(string.Empty, completedOnceFloat.Text, "已完成一次提醒悬浮摘要为空");
+
+        // 3. Single FixedInterval: active before/after first due, and completed.
+        var repeatFirstUtc = new DateTimeOffset(2026, 7, 19, 10, 15, 0, TimeSpan.Zero); // 7 月 19 日 18:15
+        var repeatRule = new FixedIntervalReminderRule("r-rep", repeatFirstUtc, new ReminderInterval(15));
+        var repeatNote = new NoteRecord("n-rep", "周期便签", "2026-07-19", false, Array.Empty<string>(), [repeatRule]);
+        var repBeforeMain = ReminderSchedule.ProjectNoteReminderSummary(settings, repeatNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var repBeforeFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, repeatNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("下次 7 月 19 日 18:15 · 每 15 分钟", repBeforeMain.Text, "周期提醒首轮管理摘要");
+        Equal("下次提醒：7 月 19 日 18:15", repBeforeFloat.Text, "周期提醒首轮悬浮摘要");
+        Equal<DateTimeOffset?>(repeatFirstUtc, repBeforeFloat.NextRefreshAtUtc, "周期提醒首轮刷新时刻");
+
+        var repAfterFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, repeatNote, repeatFirstUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("下次提醒：7 月 19 日 18:30", repAfterFloat.Text, "到达周期时刻后悬浮摘要推进到下一周期");
+        Equal("下次 7 月 19 日 18:30 · 每 15 分钟",
+            ReminderSchedule.ProjectNoteReminderSummary(settings, repeatNote, repeatFirstUtc, NoteReminderSummaryStyle.ManagerDetail).Text,
+            "到达周期时刻后管理摘要推进到下一周期");
+        Equal("每 15 分钟（已暂停）",
+            ReminderSchedule.ProjectNoteReminderSummary(settings, repeatNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text,
+            "已完成周期提醒管理摘要");
+
+        // 4. Single CalendarReminderRule: active & completed.
+        var calRule = new CalendarReminderRule("r-cal", CalendarFrequency.Daily, 1, new DateOnly(2026, 7, 19), new TimeOnly(21, 0), new DailyCalendarSelector());
+        var calNote = new NoteRecord("n-cal", "日历便签", "2026-07-19", false, Array.Empty<string>(), [calRule]);
+        var calMain = ReminderSchedule.ProjectNoteReminderSummary(settings, calNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var calFloat = ReminderSchedule.ProjectNoteReminderSummary(settings, calNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("下次 7 月 19 日 21:00 · 日历重复", calMain.Text, "日历重复管理摘要");
+        Equal("下次提醒：7 月 19 日 21:00", calFloat.Text, "日历重复悬浮摘要");
+        Equal("日历重复（已暂停）",
+            ReminderSchedule.ProjectNoteReminderSummary(settings, calNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text,
+            "已完成日历重复管理摘要");
+
+        // 5. Multiple rules: unsorted input, past-pending + handled + future rules, verify chronological order & NextRefreshAtUtc.
+        var pastOnceUtc = new DateTimeOffset(2026, 7, 19, 1, 30, 0, TimeSpan.Zero); // 7 月 19 日 09:30 (<= nowUtc 10:00)
+        var pastOnce = new AbsoluteOnceReminderRule("r-m-past", pastOnceUtc);
+        var handledOnceUtc = new DateTimeOffset(2026, 7, 19, 0, 30, 0, TimeSpan.Zero);
+        var handledOnce = new AbsoluteOnceReminderRule("r-m-handled", handledOnceUtc);
+        var multiNote = new NoteRecord("n-multi", "多规则便签", "2026-07-19", false, Array.Empty<string>(),
+            [calRule, repeatRule, handledOnce, pastOnce]);
+        var multiSettings = settings with
+        {
+            ReminderStates = new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase)
+            {
+                [handledOnce.Id] = new ReminderRuleState(handledOnce.Id, handledOnceUtc, null)
+            }
+        };
+        var multiMain = ReminderSchedule.ProjectNoteReminderSummary(multiSettings, multiNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail);
+        var multiFloat = ReminderSchedule.ProjectNoteReminderSummary(multiSettings, multiNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue);
+        Equal("下次 7 月 19 日 09:30 · 4 条提醒", multiMain.Text, "多规则管理摘要取最早未处理到期与总规则数");
+        Equal("下次提醒：7 月 19 日 09:30、7 月 19 日 18:15、7 月 19 日 21:00", multiFloat.Text, "多规则悬浮摘要按时间升序排列且排除已处理规则");
+        Equal(3, multiFloat.UpcomingDueUtcs.Count, "多规则待到期数量排除已处理项");
+        Equal<DateTimeOffset?>(repeatFirstUtc, multiFloat.NextRefreshAtUtc, "多规则刷新时刻跳过已过期未处理项、取严格晚于当前的最近项");
+
+        // All rules handled in multi-rule note & completed multi-rule note.
+        var allHandledMultiNote = new NoteRecord("n-multi-done", "全处理多规则", "2026-07-19", false, Array.Empty<string>(),
+            [handledOnce, onceRule]);
+        var allHandledSettings = settings with
+        {
+            ReminderStates = new Dictionary<string, ReminderRuleState>(StringComparer.OrdinalIgnoreCase)
+            {
+                [handledOnce.Id] = new ReminderRuleState(handledOnce.Id, handledOnceUtc, null),
+                [onceRule.Id] = new ReminderRuleState(onceRule.Id, onceFutureUtc, null)
+            }
+        };
+        Equal("2 条提醒",
+            ReminderSchedule.ProjectNoteReminderSummary(allHandledSettings, allHandledMultiNote, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text,
+            "全部已处理的多规则管理摘要省略下次时间");
+        Equal(string.Empty,
+            ReminderSchedule.ProjectNoteReminderSummary(allHandledSettings, allHandledMultiNote, nowUtc, NoteReminderSummaryStyle.FloatingNextDue).Text,
+            "全部已处理的多规则悬浮摘要为空");
+        Equal("2 条提醒（已暂停）",
+            ReminderSchedule.ProjectNoteReminderSummary(settings, allHandledMultiNote with { IsCompleted = true }, nowUtc, NoteReminderSummaryStyle.ManagerDetail).Text,
+            "已完成多规则管理摘要带已暂停");
+    }
 }

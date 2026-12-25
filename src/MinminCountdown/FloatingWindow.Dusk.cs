@@ -23,7 +23,6 @@ public sealed partial class FloatingWindow
     private bool _workday;
     private bool _personal;
     private bool _notes;
-    private bool _coast => true;
     private bool _recovery => SettingsRecoveryCompletedStatus.Visibility == Visibility.Visible;
     private bool _compact => (_workday || _personal) && !_panorama && !_recovery;
     private bool _panorama;
@@ -74,7 +73,7 @@ public sealed partial class FloatingWindow
 
     private void LoadCoast(double scale)
     {
-        if (!_assetsLoaded || !_coast) return;
+        if (!_assetsLoaded) return;
         if (_coastScale != scale)
         {
             _coastScale = scale;
@@ -146,7 +145,6 @@ public sealed partial class FloatingWindow
         var show = _coastReady && !contrast;
         var scenery = show && !_recovery;
         var compactScenery = scenery && !_panorama;
-        DayMascotsImage.Visibility = DayHeaderImage.Visibility = DayOuterShellImage.Visibility = Visibility.Collapsed;
         DuskCloud.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         DawnLight.Visibility = PinkLight.Visibility = DuskBay.Visibility =
             DuskFlowers.Visibility = DuskStation.Visibility = DuskPetals.Visibility =
@@ -155,13 +153,12 @@ public sealed partial class FloatingWindow
         DuskTram.Visibility = scenery && _panorama ? Visibility.Visible : Visibility.Collapsed;
         Panel.SetZIndex(FloatingPlushScene, compactScenery ? 1 : 3);
         Panel.SetZIndex(TaskCard, compactScenery ? 2 : 1);
-        FloatingThemeBackdrop.Margin = !_coast ? new Thickness(27, 54, 32, 26) :
-            contrast ? new Thickness(14) : new Thickness(15, 43, 15, 14);
+        FloatingThemeBackdrop.Margin = contrast ? new Thickness(14) : new Thickness(15, 43, 15, 14);
         FloatingThemeBackdrop.Background = contrast ? ThemeBrush("CanvasBrush") :
-            _coast && !scenery ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
-        TaskWrap.Background = _coast && contrast ? ThemeBrush("CanvasBrush") : Brushes.Transparent;
-        FloatingHeaderSurface.BorderBrush = contrast && !_coast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
-        TaskCard.BorderBrush = contrast && !_coast ? ThemeBrush("ControlBorderBrush") : Brushes.Transparent;
+            !scenery ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
+        TaskWrap.Background = contrast ? ThemeBrush("CanvasBrush") : Brushes.Transparent;
+        FloatingHeaderSurface.BorderBrush = Brushes.Transparent;
+        TaskCard.BorderBrush = Brushes.Transparent;
     }
 
     private void SetClockLayout(FloatingCountdownView? view, DateTimeOffset nowUtc)
@@ -179,7 +176,7 @@ public sealed partial class FloatingWindow
 
     private void UpdateCoastTime(DateTimeOffset nowUtc, CountdownPreferences preferences, FloatingCountdownView? view)
     {
-        if (!_coast || _recovery) return;
+        if (_recovery) return;
         var season = FloatingCoastSeason.OverlayAt(nowUtc);
         if (!string.Equals(_coastSeason, season, StringComparison.Ordinal))
         {
@@ -208,29 +205,27 @@ public sealed partial class FloatingWindow
     {
         var contrast = ApplicationTheme.HighContrastEnabled;
         ApplyCoastScene(contrast, VisualTreeHelper.GetDpi(this).DpiScaleX);
-        FloatingTitle.Margin = _coast ? new Thickness(12, 0, 0, 0) : new Thickness(16, 0, 0, 0);
-        FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, _coast ? "FloatingClockInkBrush" : "FloatingHeaderTextBrush");
-        FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingDuskSurfaceBrush" : "CardAltBrush");
+        FloatingTitle.Margin = new Thickness(12, 0, 0, 0);
+        FloatingTitle.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
+        FloatingHeaderSegmentTrack.SetResourceReference(Border.BackgroundProperty, "FloatingDuskSurfaceBrush");
         FloatingHeaderSegmentTrack.SetResourceReference(Border.BorderBrushProperty,
-            _coast && (_workday || !contrast) ? "FloatingDuskSurfaceBrush" : "WhisperBorderBrush");
-        MinimizeToTrayButton.Margin = new Thickness(_coast ? 20 : 3, 0, 0, 0);
+            _workday || !contrast ? "FloatingDuskSurfaceBrush" : "WhisperBorderBrush");
+        MinimizeToTrayButton.Margin = new Thickness(20, 0, 0, 0);
         var header = FloatingHeaderGrid.Resources;
-        header["FloatingHeaderDangerBrush"] = ThemeBrush(_coast ? "FloatingClockInkBrush" : "FloatingDayHeaderDangerBrush");
-        header["FloatingHeaderTextBrush"] = ThemeBrush(_coast ? "FloatingClockInkBrush" : "FloatingDayHeaderTextBrush");
-        header["FloatingHeaderHoverBrush"] = ThemeBrush(_coast ? "LavenderMistBrush" : "FloatingDayHeaderHoverBrush");
-        header["ActiveHoverBrush"] = ThemeBrush(_coast ? "PlatformIndigoBrush" : "ActiveHoverBrush");
-        header["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
-        header["MainActionFocusBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "MainActionFocusBrush");
-        header["FloatingTabFocusMargin"] = new Thickness(_coast ? -1 : 0);
-        var tabStyle = _coast ? "DuskHeaderSegmentButton" : "FloatingHeaderSegmentButton";
-        FloatingCountdownsButton.SetResourceReference(StyleProperty, tabStyle);
-        FloatingNotesButton.SetResourceReference(StyleProperty, tabStyle);
-        CoastReflection.Visibility = contrast || !_coast ? Visibility.Collapsed : Visibility.Visible;
-        CoastIndicator.SetResourceReference(Border.BackgroundProperty, _coast ? "FloatingEnamelBrush" : "FloatingHeaderSelectedBrush");
-        TaskCard.Margin = !_coast ? new Thickness(45, 72, 47, 43)
-            : contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
-        FloatingHeaderSurface.Height = _coast ? 42 : 62;
-        FloatingHeaderSurface.Padding = _coast ? new Thickness(0, 0, 7, 0) : new Thickness(12, 8, 16.5, 8);
+        header["FloatingHeaderDangerBrush"] = ThemeBrush("FloatingClockInkBrush");
+        header["FloatingHeaderTextBrush"] = ThemeBrush("FloatingClockInkBrush");
+        header["FloatingHeaderHoverBrush"] = ThemeBrush("LavenderMistBrush");
+        header["ActiveHoverBrush"] = ThemeBrush("PlatformIndigoBrush");
+        header["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
+        header["MainActionFocusBrush"] = ThemeBrush("EnamelBaseBrush");
+        header["FloatingTabFocusMargin"] = new Thickness(-1);
+        FloatingCountdownsButton.SetResourceReference(StyleProperty, "DuskHeaderSegmentButton");
+        FloatingNotesButton.SetResourceReference(StyleProperty, "DuskHeaderSegmentButton");
+        CoastReflection.Visibility = contrast ? Visibility.Collapsed : Visibility.Visible;
+        CoastIndicator.SetResourceReference(Border.BackgroundProperty, "FloatingEnamelBrush");
+        TaskCard.Margin = contrast ? new Thickness(24, 23, 29, 22) : new Thickness(29, 62, 34, 24);
+        FloatingHeaderSurface.Height = 42;
+        FloatingHeaderSurface.Padding = new Thickness(0, 0, 7, 0);
         FloatingBodyScroller.Margin = _notes
             ? (contrast ? new Thickness(94, 0, 82, 0) : new Thickness(89, 0, 77, 0))
             : new Thickness(0);
@@ -238,18 +233,18 @@ public sealed partial class FloatingWindow
             ? (contrast ? new Thickness(94, 8, 94, 0) : new Thickness(89, 8, 89, 0))
             : new Thickness(8, 8, 76, 0);
         SettingsRecoveryCompletedStatus.Margin = _notes ? new Thickness(0, 6, 0, 0) : new Thickness(12, 10, 12, 0);
-        FloatingRows.Margin = _notes ? new Thickness(0, 6, 0, 0) : _coast ? new Thickness(11, 0, 11, 0) : new Thickness(9, 13, 10, 0);
+        FloatingRows.Margin = _notes ? new Thickness(0, 6, 0, 0) : new Thickness(11, 0, 11, 0);
         PlaceFloatingStatusLine(_notes);
-        FloatingStatusLine.MinHeight = !_coast ? 0 : contrast ? 34 : _compact ? 28 : _notes ? 26 : 24;
+        FloatingStatusLine.MinHeight = contrast ? 34 : _compact ? 28 : _notes ? 26 : 24;
         var duskScroll = (_compact || (_notes && !_recovery)) && !contrast;
         FloatingBodyScroller.Resources["CoastScrollTrackBrush"] = duskScroll
             ? ThemeBrush("FloatingDuskSurfaceBrush") : Brushes.Transparent;
         FloatingBodyScroller.Resources["CoastScrollThumbAlignment"] = duskScroll
             ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-        FloatingIncomeFocusRing.HorizontalAlignment = _notes ? HorizontalAlignment.Center : _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-        FloatingIncomeFocusRing.Width = _coast ? 166 : double.NaN;
-        FloatingIncome.Margin = _coast && contrast && !_notes ? new Thickness(10, 0, 0, 0) : new Thickness();
-        FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush(_coast ? "EnamelBaseBrush" : "ActiveBrush");
+        FloatingIncomeFocusRing.HorizontalAlignment = _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        FloatingIncomeFocusRing.Width = 166;
+        FloatingIncome.Margin = contrast && !_notes ? new Thickness(10, 0, 0, 0) : new Thickness();
+        FloatingStatusLine.Resources["ActiveBrush"] = ThemeBrush("EnamelBaseBrush");
         if (_notes && !contrast)
         {
             var commands = FloatingCommandButtons.Resources;
@@ -290,11 +285,11 @@ public sealed partial class FloatingWindow
             Resources["CoastRowHeight"] = contrast ? 48d : 39d;
         }
         FloatingStatusLine.VerticalAlignment = VerticalAlignment.Center;
-        FloatingIncome.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
-        FloatingIncome.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
-        FloatingEncouragement.RenderTransform = _coast ? Transform.Identity : new TranslateTransform(2, 3);
-        FloatingEncouragement.HorizontalAlignment = _coast ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        FloatingEncouragement.VerticalAlignment = _coast ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        FloatingIncome.VerticalAlignment = VerticalAlignment.Center;
+        FloatingIncome.RenderTransform = Transform.Identity;
+        FloatingEncouragement.RenderTransform = Transform.Identity;
+        FloatingEncouragement.HorizontalAlignment = HorizontalAlignment.Center;
+        FloatingEncouragement.VerticalAlignment = VerticalAlignment.Center;
         ArrangeCoastFooter();
         if (_clock is not null) _clock.Height = ClockHeight;
         UpdateCompactViewport();
@@ -322,15 +317,14 @@ public sealed partial class FloatingWindow
         {
             FloatingFilterSummaryClearButton.ClearValue(Button.BorderBrushProperty);
         }
-        FloatingStatusLine.Margin = !_coast ? new Thickness(12, 10, 0, 29)
-            : _notes ? new Thickness(11, contrast ? 4 : 0, 11, 2)
+        FloatingStatusLine.Margin = _notes ? new Thickness(11, contrast ? 4 : 0, 11, 2)
             : contrast ? new Thickness(11, 13, 11, 2)
             : new Thickness(11, 0, 11, unavailable ? 0 : 2);
-        FloatingEncouragement.FontWeight = _coast && !arrival ? FontWeights.SemiBold : FontWeights.Normal;
-        FloatingEncouragement.FontSize = (double)FindResource(_coast && !arrival ? "WorkdayCompletionBadgeFontSize" : "TypeCaptionFontSize");
+        FloatingEncouragement.FontWeight = !arrival ? FontWeights.SemiBold : FontWeights.Normal;
+        FloatingEncouragement.FontSize = (double)FindResource(!arrival ? "WorkdayCompletionBadgeFontSize" : "TypeCaptionFontSize");
         FloatingEncouragement.HorizontalAlignment = filterSummaryVisible
             ? HorizontalAlignment.Left
-            : _coast ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            : HorizontalAlignment.Center;
         FloatingEncouragement.TextTrimming = filterSummaryVisible
             ? TextTrimming.CharacterEllipsis
             : TextTrimming.None;
@@ -339,7 +333,7 @@ public sealed partial class FloatingWindow
             : unavailable || _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         FloatingIncomeFocusRing.HorizontalAlignment = filterSummaryVisible
             ? HorizontalAlignment.Left
-            : _notes ? HorizontalAlignment.Center : _coast ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            : _notes ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         // 两条个人目标时从读数与次项之间回收 2 DIP，不压低状态字号或挤占前景。
         var primaryHeight = _panorama && !contrast ? unavailable ? 191d : 193d : 0d;
         if (!Equals(Resources["CoastPrimaryHeight"], primaryHeight)) Resources["CoastPrimaryHeight"] = primaryHeight;
@@ -540,7 +534,7 @@ public sealed partial class FloatingWindow
                 reservePetals && FloatingDeleteUndoLine.Visibility == Visibility.Visible
                     ? ThemeBrush("FloatingDuskSurfaceBrush")
                     : Brushes.Transparent;
-            FloatingNotesDecoRow.Visibility = _coast || contrast ? Visibility.Collapsed : Visibility.Visible;
+            FloatingNotesDecoRow.Visibility = Visibility.Collapsed;
         }
 
         FloatingDeleteUndoText.Padding = !_quickAddExpanded && _notes && !contrast && !_recovery
@@ -572,7 +566,7 @@ public sealed partial class FloatingWindow
         };
         ColorEmojiText.SetText(name, row.Name);
         name.SetResourceReference(TextBlock.ForegroundProperty, "FloatingClockInkBrush");
-        var remaining = BuildRemainingBlocks(row.Remaining, isPrimary: false, coast: true);
+        var remaining = BuildRemainingBlocks(row.RemainingProjection, isPrimary: false);
         _countdownRemainingBlocks[row.Key] = remaining;
         remaining.Element.SetResourceReference(MarginProperty, "CoastSecondaryRemainingMargin");
         Grid.SetColumn(remaining.Element, 1);
@@ -674,7 +668,7 @@ public sealed partial class FloatingWindow
             clock.Children.Insert(0, mist);
         }
         Grid.SetRow(host, 1);
-        var blocks = BuildClockReading(row.Remaining, _personal);
+        var blocks = BuildClockReading(row.RemainingProjection, _personal);
         host.Children.Add(blocks.Element);
         scene.Children.Add(host);
         _countdownRemainingBlocks[row.Key] = blocks;
@@ -683,10 +677,10 @@ public sealed partial class FloatingWindow
         return new Border { Child = clock, Background = Brushes.Transparent };
     }
 
-    private RenderedRemainingBlocks BuildClockReading(string remaining, bool personal)
+    private RenderedRemainingBlocks BuildClockReading(RemainingProjection remaining, bool personal)
     {
-        var pairs = ParseRemainingPairs(remaining);
-        if (pairs is not { Count: > 0 })
+        var partsData = remaining.BlockParts;
+        if (partsData.Count == 0)
         {
             var fallback = BuildRemainingBlocks(remaining, isPrimary: true);
             fallback.Element.HorizontalAlignment = HorizontalAlignment.Center;
@@ -703,25 +697,27 @@ public sealed partial class FloatingWindow
         var values = new List<TextBlock>();
         var parts = new List<(TextBlock Value, TextBlock Unit)>();
         var compactBox = _compact && !ApplicationTheme.HighContrastEnabled;
-        foreach (var pair in pairs)
+        foreach (var part in partsData)
         {
             var group = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 8, 0) };
             var value = new TextBlock
             {
-                Text = pair.Value,
+                Text = part.Value,
                 TextAlignment = TextAlignment.Center,
                 FontSize = (double)FindResource("FloatingClockFontSize"),
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center
             };
             value.FontFamily = (FontFamily)FindResource("NumeralFontFamily");
-            value.SetResourceReference(TextBlock.ForegroundProperty, pair.Unit == "秒" ? "FloatingClockSecondsBrush" : "FloatingClockInkBrush");
+            value.SetResourceReference(
+                TextBlock.ForegroundProperty,
+                part.Unit == RemainingPartUnit.Second ? "FloatingClockSecondsBrush" : "FloatingClockInkBrush");
             Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
             values.Add(value);
             var box = new Border { Height = compactBox ? 68 : 74 };
             var unit = new TextBlock
             {
-                Text = pair.Unit,
+                Text = part.BlockUnit,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(1, 0, 0, compactBox ? 15 : 18),
                 FontSize = (double)FindResource("TypeBodyFontSize"),
@@ -763,7 +759,7 @@ public sealed partial class FloatingWindow
             AutomationProperties.SetItemStatus(cluster, fit.Fits ? "KeyTextFontFloorSatisfied" : "KeyTextFontFloorExceeded");
         }
         cluster.Children.Add(strip);
-        AutomationProperties.SetName(cluster, remaining);
-        return new RenderedRemainingBlocks(cluster, values, RemainingPair.ShapeKey(pairs, remaining), VisualTreeHelper.GetDpi(this).PixelsPerDip, remaining);
+        AutomationProperties.SetName(cluster, remaining.Text);
+        return new RenderedRemainingBlocks(cluster, values, remaining.ShapeKey, dpi.PixelsPerDip, remaining.Text);
     }
 }

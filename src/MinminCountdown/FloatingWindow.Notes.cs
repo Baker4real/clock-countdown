@@ -345,16 +345,14 @@ public sealed partial class FloatingWindow
         }
 
         FloatingNextReminderComputationCountForValidation++;
-        // 每条规则的下一次由领域调度器决定，按北京时间依次呈现。已到期项仍可能等待处理，
-        // 所以缓存截止点取严格晚于当前时刻的第一项，而非列表的第一项。
-        var due = note.ReminderRules
-            .Select(rule => ReminderSchedule.GetNextDueUtc(settings,
-                note.ReminderRules.Count == 1 ? note : note with { ReminderRules = [rule] }, nowUtc))
-            .OfType<DateTimeOffset>().Order().ToArray();
-        var text = due.Length == 0 ? string.Empty : "下次提醒：" + string.Join("、", due.Select(DateDisplay.Deadline));
-        var next = Array.FindIndex(due, value => value > nowUtc);
-        _nextReminderCache[note.Id] = new CachedNextReminder(text, next < 0 ? null : due[next], nowUtc);
-        return text;
+        // 每条规则的下一次与缓存刷新截止点统一由无界面核心投影产出。
+        var projection = ReminderSchedule.ProjectNoteReminderSummary(
+            settings,
+            note,
+            nowUtc,
+            NoteReminderSummaryStyle.FloatingNextDue);
+        _nextReminderCache[note.Id] = new CachedNextReminder(projection.Text, projection.NextRefreshAtUtc, nowUtc);
+        return projection.Text;
     }
 
     private void RefreshAfterStateChange()

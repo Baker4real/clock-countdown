@@ -127,6 +127,21 @@ try {
     Check (@((Probe).Report.Failures -match 'HashMismatch').Count -gt 0) 'frozen-historical-binding-still-hashes-in-tree-manifest'
     Git @('rm', '--cached', '--quiet', $retiredMainManifest)
 
+    # 冻结文档指向仍在树内的基线 manifest 且 manifest 自身哈希匹配时，不向视觉基线内部现役源码绑定递归（现役基线新鲜度归 VisualReferenceBaseline）。
+    Write-Fixture $retiredMainManifest ('{"sourceBinding":{"files":[{"path":"src/DeletedDuringPhaseB.cs","sha256":"' + ('B' * 64) + '"}]}}')
+    $inTreeManifestSha = (Get-FileHash -LiteralPath (Join-Path $fixture $retiredMainManifest) -Algorithm SHA256).Hash
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/frozen/binding.json') -Value @{
+        hash_scope = 'git-blob'
+        current_source_bindings = @{
+            'main-window' = @{ manifest = $retiredMainManifest; manifest_sha256 = $inTreeManifestSha }
+        }
+        entries = @(@{ path = 'local.png'; sha256 = $frozenLocalSha })
+    }
+    Git @('add', $retiredMainManifest, 'docs/evidence/frozen/binding.json')
+    $frozenInTreeProbe = Probe
+    Check ($frozenInTreeProbe.ExitCode -eq 0 -and $frozenInTreeProbe.Report.Valid) 'frozen-historical-binding-does-not-recurse-into-in-tree-baseline-manifest'
+    Git @('rm', '--cached', '--quiet', $retiredMainManifest)
+
     # 冻结文档中若哈希格式非法，仍须报 InvalidHash。
     Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/frozen/binding.json') -Value @{
         hash_scope = 'git-blob'

@@ -81,12 +81,13 @@ function Test-PublicationHashReference {
     }
     $path = Resolve-PublicationReference $Context.Snapshot $Document $Target -RepositoryRelative:$RepositoryRelative
     # 按 ADR-0005：已登记冻结的历史证据文档在 current_source_bindings 中指向旧版视觉基线 manifest 时，
-    # 若该基线仍在树内则照常校验其 SHA-256；若旧基线已按留存策略移出工作树，则校验哈希格式并计为历史归档引用，
-    # 不强迫改写已结案历史目录；目录内本地截图与兄弟 JSON 仍按树内 blob 严格校验。
-    if ($InCurrentSourceBindings -and
+    # 若该基线仍在树内则照常校验 manifest 文件自身的 SHA-256，但不向其内部现役源码绑定递归（现役基线新鲜度唯一归 VisualReferenceBaseline）；
+    # 若旧基线已按留存策略移出工作树，则校验哈希格式并计为历史归档引用，不强迫改写已结案历史目录；
+    # 目录内本地截图与兄弟 JSON 仍按树内 blob 严格校验。
+    $isFrozenHistoricalBaselineManifest = $InCurrentSourceBindings -and
         $Context.FrozenHistoricalSourceBindings.Contains($Document) -and
-        $path -cmatch '^assets/ui-references/(?:main-window|floating-window)/[^/]+/\d{4}-\d{2}-\d{2}-v\d+/manifest\.json$' -and
-        -not $Context.Snapshot.Files.ContainsKey($path)) {
+        ($path -cmatch '^assets/ui-references/(?:main-window|floating-window)/[^/]+/\d{4}-\d{2}-\d{2}-v\d+/manifest\.json$')
+    if ($isFrozenHistoricalBaselineManifest -and -not $Context.Snapshot.Files.ContainsKey($path)) {
         if ($Expected -cnotmatch '^[0-9A-Fa-f]{64}$') { $Context.Failures.Add("InvalidHash: $Document -> $Target"); return }
         $Context.Result.ExternalReferences++
         return
@@ -100,7 +101,7 @@ function Test-PublicationHashReference {
     $bytes = Read-PublicationBlob $Context.Snapshot $path
     $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
     if ($actual -cne $Expected.ToUpperInvariant()) { $Context.Failures.Add("HashMismatch: $Document -> $Target; expected=$Expected; actual=$actual"); return }
-    if ($path.EndsWith('.json',[StringComparison]::OrdinalIgnoreCase)) { Visit-PublicationEvidenceDocument $Context $path }
+    if (-not $isFrozenHistoricalBaselineManifest -and $path.EndsWith('.json',[StringComparison]::OrdinalIgnoreCase)) { Visit-PublicationEvidenceDocument $Context $path }
 }
 
 function Visit-PublicationEvidenceObject {

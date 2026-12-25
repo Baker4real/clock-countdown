@@ -15,7 +15,7 @@ pwsh -NoLogo -NoProfile -File ./tools/Test-CountdownPublicationEvidence.ps1 -Sou
 
 需要机器核验的当前证据根放在 `docs/evidence/`，声明 `"hash_scope": "git-blob"`。检查器验证根内及其可达 JSON 中的文件引用：`path`/`sha256`、`path`/`pngSha256`，以及同一对象中的 `manifest`/`manifest_sha256`、`report`/`report_sha256` 等成对字段。被引用 JSON 继续递归检查，循环引用只读取一次。[现役证据根登记](publication-evidence.json)固定必需根；删除登记中的文件或移除其 `hash_scope` 都会失败。没有声明的历史证据不被冒称已验证。
 
-一般引用相对当前 JSON；现役视觉合同的 `sourceBinding`、`current_source_bindings` 和 `captures` 内路径相对仓库根。按 [ADR-0005](../adr/0005-visual-baseline-scope-and-frozen-evidence.md)，已在 `publication-evidence.json` 的 `frozenHistoricalSourceBindings` 登记的结案历史归档文档若其 `current_source_bindings` 指向已按留存策略移出工作树的旧版 `assets/ui-references/*/*/<version>/manifest.json`，检查器校验其 64 位哈希格式并计为 `ExternalReferences`（若该 manifest 仍在树内则照常校验其 SHA-256），同时继续严格校验该历史目录下的全部本地截图与兄弟 JSON 哈希；未列入冻结名单的文档仍按树内 blob 严格拒绝缺失目标。需要新增引用形状时，同时添加公开接口的正反例，不靠猜测字段名扩展其含义。
+一般引用相对当前 JSON；现役视觉合同的 `sourceBinding`、`current_source_bindings` 和 `captures` 内路径相对仓库根。按 [ADR-0005](../adr/0005-visual-baseline-scope-and-frozen-evidence.md)，已在 `publication-evidence.json` 的 `frozenHistoricalSourceBindings` 登记的结案历史归档文档若其 `current_source_bindings` 指向 `assets/ui-references/*/*/<version>/manifest.json`：当该 manifest 仍在树内时照常校验其自身 SHA-256 但不向其内部现役源码绑定递归（现役视觉基线源码新鲜度唯一归 `VisualReferenceBaseline` 负责）；当旧基线已按留存策略移出工作树时校验其 64 位哈希格式并计为 `ExternalReferences`；同时继续严格校验该历史目录下的全部本地截图与兄弟 JSON 哈希；未列入冻结名单的文档仍按树内 blob 严格拒绝缺失目标。需要新增引用形状时，同时添加公开接口的正反例，不靠猜测字段名扩展其含义。
 
 版本化哈希以 Git blob 的实际字节为准。写新 JSON 时正常导入 [Countdown.PublicationEvidence.psm1](../../tools/Countdown.PublicationEvidence.psm1)，使用 `Write-CountdownEvidenceJson -Path <file> -Value <object>`：它写 UTF-8 无 BOM 和 LF，再由调用方计算引用哈希。该写入器不会重算或修复已有哈希；修改被引用内容后，旧引用应当报红。基线生成入口已使用此写法。
 

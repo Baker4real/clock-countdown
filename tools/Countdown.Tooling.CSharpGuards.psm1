@@ -1449,6 +1449,218 @@ internal sealed class ThemeHost
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 禁止在 src/MinminCountdown/ 中将 IManagerWorkspaceHost 或管理窗口宿主抽象向下转型为具体 MainWindow
+# （含 is MainWindow、as MainWindow、(MainWindow) 强转、case MainWindow 与 switch 表达式臂 MainWindow x =>），
+# 所有跨窗口管理操作必须经正式 IManagerWorkspaceHost 接口分派（#428）。
+function Get-ManagerHostDowncastLeaks {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName)
+
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $downcastPatterns = @(
+        @{ Kind = 'is MainWindow'; Regex = [regex]'\bis\s+(?:not\s+)?MainWindow\b' },
+        @{ Kind = 'as MainWindow'; Regex = [regex]'\bas\s+MainWindow\b' },
+        @{ Kind = '(MainWindow)'; Regex = [regex]'\(\s*MainWindow\s*\)' },
+        @{ Kind = 'case MainWindow'; Regex = [regex]'\bcase\s+MainWindow\b' },
+        @{ Kind = 'switch MainWindow =>'; Regex = [regex]'(?m)^\s*MainWindow\s+(?:[A-Za-z_]\w*|_|\{[^}\r\n]*\})\s*(?:when\b[^\r\n]*?)?=>' }
+    )
+
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        if (-not $raw.Contains('MainWindow')) { continue }
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+        $seenLines = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($rule in $downcastPatterns) {
+            foreach ($match in $rule.Regex.Matches($masked)) {
+                $lineNumber = ($masked.Substring(0, $match.Index) -split "`n").Count
+                $key = "${fileName}:${lineNumber}:$($rule.Kind)"
+                if ($seenLines.Add($key)) {
+                    $leaks.Add("${fileName}:${lineNumber} 禁止向具体类型 MainWindow 向下转型（命中 $($rule.Kind)），请经 IManagerWorkspaceHost 正式接口或强类型参数调用")
+                }
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedFiles = $checkedFiles
+    }
+}
+
+function Invoke-ToolingNoManagerHostDowncastCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+
+    $selfTestCases = @(
+        @{ Name = 'is-pattern-downcast'; Leaks = 1; Code = @{ 'App.xaml.cs' = 'class C { void M(IManagerWorkspaceHost manager) { if (manager is MainWindow main) main.RefreshBeforeShow(); } }' } },
+        @{ Name = 'as-downcast'; Leaks = 1; Code = @{ 'App.xaml.cs' = 'class C { void M(IManagerWorkspaceHost manager) { var main = manager as MainWindow; } }' } },
+        @{ Name = 'c-style-cast-downcast'; Leaks = 1; Code = @{ 'FloatingWindow.Notes.cs' = 'class C { void M(IManagerWorkspaceHost manager) { ((MainWindow)manager).Reveal(default); } }' } },
+        @{ Name = 'switch-expression-arm-downcast'; Leaks = 1; Code = @{ 'App.xaml.cs' = "class C { bool M(IManagerWorkspaceHost manager) => manager switch {`n    MainWindow mainWindow => true,`n    _ => false`n}; }" } },
+        @{ Name = 'switch-case-downcast'; Leaks = 1; Code = @{ 'App.xaml.cs' = 'class C { void M(IManagerWorkspaceHost manager) { switch (manager) { case MainWindow m: break; } } }' } },
+        @{ Name = 'clean-interface-dispatch'; Leaks = 0; Code = @{ 'FloatingWindow.Notes.cs' = 'class C { void M(IManagerWorkspaceHost manager, string id) { manager.RevealNoteEditor(id); } }' } },
+        @{ Name = 'clean-concrete-field-and-ctor'; Leaks = 0; Code = @{ 'App.xaml.cs' = 'class C { MainWindow? _w; MainWindow Build() => new MainWindow(ws, logger, root); void Show(MainWindow manager) => manager.RefreshBeforeShow(); }' } },
+        @{ Name = 'comments-and-strings-ignored'; Leaks = 0; Code = @{ 'Doc.cs' = 'class D { /* manager is MainWindow m; (MainWindow)manager */ string S = "manager as MainWindow"; }' } }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $selfTestCases) {
+        $caseLeaks = @((Get-ManagerHostDowncastLeaks -CodeByName $case.Code).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+
+    $scan = Get-ManagerHostDowncastLeaks -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个产品源码文件，向 MainWindow 向下转型归零；自检 $($selfTestCases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
+# 冻结产品程序集 src/MinminCountdown/ 中 *ForValidation 声明存量上限（只减不增），并禁止已外迁的
+# 产品内验证断言与界面变异探针回流产品代码，闭合 ADR-0003 验证程序集抽离（#428）。
+function Get-ProductValidationHookDeclarations {
+    param([Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName)
+
+    $triviaPattern = [regex]'//[^\r\n]*|/\*[\s\S]*?\*/|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*'''
+    $typeDeclPattern = [regex]'\b(?:class|struct|interface|enum|record(?:\s+(?:class|struct))?)\s+(?<name>[A-Za-z_]\w*ForValidation)\b'
+    $memberDeclPattern = [regex]'(?m)^\s*(?:(?:public|internal|protected|private)\s+)+(?:(?:static|virtual|override|sealed|abstract|new|readonly|const|volatile|async|extern|unsafe|partial|required)\s+)*[A-Za-z_][\w\.<>,\?\*\[\]\s\(\)]*?\b(?<name>[A-Za-z_]\w*ForValidation)\b\s*(?:<[^>]+>)?\s*(?:\(|=>|\{|;|=)'
+    $interfaceMemberPattern = [regex]'(?m)^\s*(?!return\b|throw\b|await\b|yield\b|var\b|else\b|case\b|new\b)(?:void|[A-Za-z_][\w\.<>,\?\*\[\]]*)\s+(?<name>[A-Za-z_]\w*ForValidation)\s*(?:<[^>]+>)?\s*(?:\(|=>|\{)'
+    $retiredAssertionNames = @(
+        'CountdownRemainingLayoutMatches',
+        'MainNoteCompletionStyleIsScoped',
+        'VisibleSegmentIndicatorsSettledForCapture',
+        'HasLiveStatusRegions',
+        'HasAccessibleCoreControls',
+        'HasOnDemandPanels',
+        'CharacterBackgroundRemainsSubtle',
+        'CharacterBackgroundOpacity',
+        'MainReferenceDecorationsAreNonInteractive',
+        'MainReferenceDecorationsFollowActiveTheme',
+        'CharacterPanelDocksFollowActiveTheme',
+        'CharacterPanelDecorationsAreNonInteractive',
+        'TagChipsHaveAccessibleThemeText',
+        'UsesDedicatedThemePalette',
+        'DayRasterComponentAssetNames',
+        'DayRasterShellAndHeaderLoaded',
+        'DayRasterDecorationsAreNonInteractive',
+        'DynamicHeaderControlsRemainWpf',
+        'HasAccessibleThemeTextContrast',
+        'HeaderControlsHaveAccessibleStates',
+        'IsBottomAnchored',
+        'ProbeCreateAction',
+        'PopupSurfaceFollowsActiveTheme',
+        'CreateButtonIsDefault',
+        'CreateActionVisible'
+    )
+    $retiredAlternation = ($retiredAssertionNames | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $retiredDeclPattern = [regex]"(?m)^\s*(?:(?:public|internal|protected|private)\s+)+(?:(?:static|virtual|override|sealed|new|readonly)\s+)*[A-Za-z_][\w\.<>,\?\*\[\]\s\(\)]*?\b(?<name>$retiredAlternation)\b\s*(?:\(|=>|\{)"
+
+    $declarations = [System.Collections.Generic.List[string]]::new()
+    $retiredViolations = [System.Collections.Generic.List[string]]::new()
+    $checkedFiles = 0
+
+    foreach ($entry in $CodeByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $checkedFiles++
+        $raw = [string]$entry.Value
+        $masked = $triviaPattern.Replace($raw, { param($m) [regex]::Replace($m.Value, '[^\r\n]', ' ') })
+
+        if ($masked.Contains('ForValidation')) {
+            $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($pattern in @($typeDeclPattern, $memberDeclPattern, $interfaceMemberPattern)) {
+                foreach ($m in $pattern.Matches($masked)) {
+                    $name = $m.Groups['name'].Value
+                    $lineNumber = ($masked.Substring(0, $m.Index) -split "`n").Count
+                    $key = "${fileName}:${lineNumber}:${name}"
+                    if ($seen.Add($key)) {
+                        $declarations.Add($key)
+                    }
+                }
+            }
+        }
+
+        foreach ($rm in $retiredDeclPattern.Matches($masked)) {
+            $name = $rm.Groups['name'].Value
+            $lineNumber = ($masked.Substring(0, $rm.Index) -split "`n").Count
+            $retiredViolations.Add("${fileName}:${lineNumber} 禁止在产品程序集回流已外迁验证断言/探针 ${name}")
+        }
+    }
+
+    [pscustomobject]@{
+        Declarations = @($declarations)
+        RetiredViolations = @($retiredViolations)
+        CheckedFiles = $checkedFiles
+    }
+}
+
+function Invoke-ToolingProductValidationHookCeilingCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $CodeByName,
+        [int] $Ceiling = 34
+    )
+    if ($null -eq $CodeByName) {
+        $CodeByName = [ordered]@{}
+        foreach ($csFile in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src/MinminCountdown') -Filter '*.cs' -File | Sort-Object Name) {
+            $CodeByName[$csFile.Name] = [System.IO.File]::ReadAllText($csFile.FullName)
+        }
+    }
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    $selfTestCases = @(
+        @{ Name = 'property-and-method-counted'; ExpectedDecls = 2; ExpectedRetired = 0; Code = @{ 'Sample.cs' = "class C {`n    internal int CountForValidation { get; private set; }`n    internal void ResetForValidation() {}`n    void Use() { CountForValidation++; ResetForValidation(); }`n}" } },
+        @{ Name = 'interface-method-counted'; ExpectedDecls = 1; ExpectedRetired = 0; Code = @{ 'Host.cs' = "interface IHost {`n    void InvokeRestoreForValidation();`n}" } },
+        @{ Name = 'type-decl-counted'; ExpectedDecls = 1; ExpectedRetired = 0; Code = @{ 'Scope.cs' = 'internal sealed class ScopeForValidation {}' } },
+        @{ Name = 'comments-and-strings-ignored'; ExpectedDecls = 0; ExpectedRetired = 0; Code = @{ 'Doc.cs' = 'class D { /* internal bool FooForValidation => true; */ string S = "internal bool HasAccessibleThemeTextContrast => true;"; }' } },
+        @{ Name = 'retired-product-assertion-blocked'; ExpectedDecls = 0; ExpectedRetired = 2; Code = @{ 'Window.cs' = "class W {`n    internal bool HasAccessibleThemeTextContrast => true;`n    public bool ProbeCreateAction(string q) => false;`n}" } }
+    )
+    foreach ($case in $selfTestCases) {
+        $caseScan = Get-ProductValidationHookDeclarations -CodeByName $case.Code
+        if (@($caseScan.Declarations).Count -ne $case.ExpectedDecls -or @($caseScan.RetiredViolations).Count -ne $case.ExpectedRetired) {
+            $selfTestFailures.Add("self-test $($case.Name): expected decls=$($case.ExpectedDecls) retired=$($case.ExpectedRetired), got decls=$(@($caseScan.Declarations).Count) retired=$(@($caseScan.RetiredViolations).Count)")
+        }
+    }
+
+    $scan = Get-ProductValidationHookDeclarations -CodeByName $CodeByName
+    $actualCount = @($scan.Declarations).Count
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($v in $scan.RetiredViolations) {
+        $failures.Add($v)
+    }
+    if ($actualCount -gt $Ceiling) {
+        $failures.Add("产品程序集 *ForValidation 声明共 $actualCount 处，超过棘轮上限 $Ceiling（禁止新增，新探针请写在 src/MinminCountdown.WindowVerification/）：$($scan.Declarations -join ', ')")
+    }
+    elseif ($actualCount -lt $Ceiling) {
+        $failures.Add("产品程序集 *ForValidation 声明已降至 $actualCount 处：请将棘轮上限从 $Ceiling 收紧为 $actualCount")
+    }
+
+    $problems = @($selfTestFailures) + @($failures)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($scan.CheckedFiles) 个产品源码文件，*ForValidation 最小运行时 seam 精确锁定 $actualCount/$Ceiling 处，已外迁产品断言零回流；自检 $($selfTestCases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingWindowVerificationCSharpByName,
     Invoke-ToolingControlNameLookupsCheck,
@@ -1469,4 +1681,8 @@ Export-ModuleMember -Function `
     Get-ScatteredBrushResourceWriteLeaks,
     Invoke-ToolingNoScatteredBrushWritesCheck,
     Get-UnpairedStaticOrLayoutEventLeaks,
-    Invoke-ToolingPairedEventUnsubscriptionCheck
+    Invoke-ToolingPairedEventUnsubscriptionCheck,
+    Get-ManagerHostDowncastLeaks,
+    Invoke-ToolingNoManagerHostDowncastCheck,
+    Get-ProductValidationHookDeclarations,
+    Invoke-ToolingProductValidationHookCeilingCheck

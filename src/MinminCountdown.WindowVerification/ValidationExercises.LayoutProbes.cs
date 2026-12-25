@@ -148,7 +148,7 @@ internal static partial class ValidationExercises
                 }
                 Must(workspace is not null && mode != "cancel", "#228 取消恢复不可启动工作区。");
                 using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-                var manager = new MainWindow(workspace!, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+                var manager = new MainWindow(workspace!, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
                 var floating = new FloatingWindow(workspace!, calendar, manager, AppContext.BaseDirectory);
                 PrepareOffscreenValidationWindow(floating);
                 var announcements = new List<string>();
@@ -1766,7 +1766,7 @@ internal static partial class ValidationExercises
             [tag], Array.Empty<ReminderRule>()));
         using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         FloatingWindow? floating = null;
         ReminderCenterWindow? center = null;
         ReminderRulesEditorWindow? editor = null;

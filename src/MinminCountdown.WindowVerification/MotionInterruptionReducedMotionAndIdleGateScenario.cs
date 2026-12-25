@@ -326,7 +326,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                     !mainTabTranslate.HasAnimatedProperties && !mainTabPill.HasAnimatedProperties &&
                     cdWorkspace.Opacity == 1 && !cdWorkspace.HasAnimatedProperties &&
                     (Translation(cdWorkspace) is null or { X: 0, HasAnimatedProperties: false }) &&
-                    main.VisibleSegmentIndicatorsSettledForCapture, 1000),
+                    main.VisibleSegmentIndicatorsSettledForCapture(), 1000),
                     "管理窗口连续反向切页终态未稳定或残留时钟。", failures);
                 Check(HitTestMatches(mainRoot, mainTabCd) && HitTestMatches(mainRoot, mainTabNotes),
                     "管理窗口连续切页终态页签命中失效。", failures);
@@ -340,7 +340,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                     !mainTabTranslate.HasAnimatedProperties && !mainTabPill.HasAnimatedProperties &&
                     notesWorkspace.Opacity == 1 && !notesWorkspace.HasAnimatedProperties &&
                     (Translation(notesWorkspace) is null or { X: 0, HasAnimatedProperties: false }) &&
-                    main.VisibleSegmentIndicatorsSettledForCapture);
+                    main.VisibleSegmentIndicatorsSettledForCapture());
                 Check(mainKbSpace, "管理窗口页签键盘 Space 切页未首帧到位（胶囊或工作区残留动画时钟）。", failures);
 
                 WindowValidationInput.RaisePreviewKey(main, Key.D1, ModifierKeys.Control);
@@ -378,7 +378,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 Check(WindowValidationInput.WaitUntil(main.Dispatcher, () =>
                     segActive.IsChecked == true && !segTranslate.HasAnimatedProperties && !segPill.HasAnimatedProperties &&
                     !activeReveal.HasAnimatedProperties && !completedReveal.HasAnimatedProperties &&
-                    main.VisibleSegmentIndicatorsSettledForCapture, 1000),
+                    main.VisibleSegmentIndicatorsSettledForCapture(), 1000),
                     "便签分段连续反向终态未收敛或残留时钟。", failures);
 
                 main.Activate();
@@ -387,7 +387,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                 var segKb = ObserveFirstFrame(main.Dispatcher, () =>
                     segCompleted.IsChecked == true && !segTranslate.HasAnimatedProperties && !segPill.HasAnimatedProperties &&
                     !activeReveal.HasAnimatedProperties && !completedReveal.HasAnimatedProperties &&
-                    main.VisibleSegmentIndicatorsSettledForCapture);
+                    main.VisibleSegmentIndicatorsSettledForCapture());
                 Check(segKb, "便签分段键盘 Space 切换未首帧到位（胶囊或分组揭示残留时钟）。", failures);
                 Keyboard.Focus(segActive);
                 KeyboardSpace(segActive);
@@ -412,7 +412,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
                     !mainTabTranslate.HasAnimatedProperties && !mainTabPill.HasAnimatedProperties &&
                     notesWorkspace.Opacity == 1 && !notesWorkspace.HasAnimatedProperties &&
                     (Translation(notesWorkspace) is null or { X: 0, HasAnimatedProperties: false }) &&
-                    main.VisibleSegmentIndicatorsSettledForCapture);
+                    main.VisibleSegmentIndicatorsSettledForCapture());
                 Check(snapped, "切页中途关闭客户区动画未立即清钟落位。", failures);
                 SaveElement144Dpi(mainRoot, captureDir, "12-main-notes-reduced-firstframe-144dpi");
             }
@@ -1249,7 +1249,7 @@ internal static class MotionInterruptionReducedMotionAndIdleGateScenario
         try
         {
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory)
                 {
                     ShowInTaskbar = false,
                     ShowActivated = false,

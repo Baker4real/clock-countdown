@@ -865,7 +865,7 @@ internal static class MainAndFloatingFilterSyncScenario
         HolidayCalendar calendar,
         string diagnosticPath,
         string assetRoot) =>
-        new(workspace, calendar, new DiagnosticLogger(diagnosticPath), assetRoot)
+        new(workspace, new DiagnosticLogger(diagnosticPath), assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = true,
@@ -893,6 +893,7 @@ internal static class MainAndFloatingFilterSyncScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 
     private sealed class MutableClock(DateTimeOffset utcNow) : IClock

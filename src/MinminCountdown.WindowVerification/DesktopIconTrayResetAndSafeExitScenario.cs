@@ -294,7 +294,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
         try
         {
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 window =>
                 {
                     SharedWindowIcon.ApplyTo(window);
@@ -317,12 +317,11 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
             floating.FloatingNoteText.Text = "托盘单击保留草稿";
             WindowValidationInput.Pump(floating.Dispatcher);
 
-            tray = new FloatingTrayController(
+            tray = ProductValidationProbes.CreateTrayController(
                 floating,
                 SharedWindowIcon.ResolveIconPath() ?? Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 canTransition: static () => true,
                 foregroundInterop: new AlwaysAcceptForegroundInterop(),
-                attachShellNotifyIcon: false,
                 openManager: () => lifecycle.RestorePreservingState());
 
             var restoredEvents = 0;
@@ -371,7 +370,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
         try
         {
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 window =>
                 {
                     SharedWindowIcon.ApplyTo(window);
@@ -417,12 +416,11 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
                 $"AC2: Ctrl+R 未将离屏悬浮窗夹回副屏工作区（left={floating.Left}, top={floating.Top}）。");
 
             // 3) 托盘「复位窗口位置」能恢复隐藏离屏窗口并夹回工作区
-            tray = new FloatingTrayController(
+            tray = ProductValidationProbes.CreateTrayController(
                 floating,
                 SharedWindowIcon.ResolveIconPath() ?? Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 canTransition: static () => true,
                 foregroundInterop: new AlwaysAcceptForegroundInterop(),
-                attachShellNotifyIcon: false,
                 openManager: () => lifecycle.RestorePreservingState());
 
             floating.Left = -1900.0;
@@ -508,7 +506,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
         try
         {
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 window =>
                 {
                     SharedWindowIcon.ApplyTo(window);
@@ -560,12 +558,11 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
 
             FloatingWindowCloseBridge.Attach(floating, RequestShutdown, () => shuttingDown);
             floating.ExitRequested += (_, _) => RequestShutdown();
-            tray = new FloatingTrayController(
+            tray = ProductValidationProbes.CreateTrayController(
                 floating,
                 SharedWindowIcon.ResolveIconPath() ?? Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 canTransition: () => !shuttingDown,
                 foregroundInterop: new AlwaysAcceptForegroundInterop(),
-                attachShellNotifyIcon: false,
                 openManager: () => lifecycle.RestorePreservingState());
             tray.ExitRequested += (_, _) => RequestShutdown();
 
@@ -1022,7 +1019,7 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
         try
         {
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 window => SharedWindowIcon.ApplyTo(window));
             main = lifecycle.EnsureCreated();
             floating = new FloatingWindow(workspace, calendar, lifecycle, AppContext.BaseDirectory);

@@ -613,7 +613,7 @@ internal static class CrossWindowVisualParityScenario
         FloatingWindow? floating = null;
         try
         {
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

@@ -79,7 +79,7 @@ internal static partial class ValidationReport
                     Panel.GetZIndex(window.FloatingPlushScene) < Panel.GetZIndex(window.TaskCard) &&
                     window.DuskBay.IsVisible && window.DuskCloud.IsVisible &&
                     window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
-                    !window.DuskTram.IsVisible && window.DayRasterDecorationsAreNonInteractive &&
+                    !window.DuskTram.IsVisible && window.DayRasterDecorationsAreNonInteractive() &&
                     new Point(window.Left, window.Top) == location && Footer(window).SequenceEqual(footer) &&
                     visible.Bottom <= footer.Min(r => r.Top) && rail.IsVisible && rail.IsHitTestVisible &&
                     noOverlap, $"{name} 阅读区或底栏漂移、缺少暮蓝舞台或被前景遮挡");
@@ -610,7 +610,7 @@ internal static partial class ValidationReport
         {
             var window = fixture.Floating;
             var workspace = fixture.Workspace;
-            window.DismissDeleteUndoForValidation();
+            window.DismissDeleteUndo(workspace);
             EmptyStateScenarioSupport.Apply(workspace, new SetNotesCompletionChange(
                 workspace.Snapshot.VisibleActiveNotes.Select(n => n.Id).ToArray(), true), window.Dispatcher);
             window.SettleScrollContextForValidation();

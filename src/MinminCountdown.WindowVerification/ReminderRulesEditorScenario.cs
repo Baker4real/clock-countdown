@@ -122,7 +122,7 @@ internal static class ReminderRulesEditorScenario
                 (surface.BorderThickness == new Thickness(0) ||
                  surface.BorderBrush is null or { Opacity: 0 } or SolidColorBrush { Color.A: 0 }),
                 "头部关闭按钮常态仍显示边框。", failures);
-            CheckIssue367(SecondaryWindowChrome.IsInteractiveDragSource(close, editor.DragHeader),
+            CheckIssue367(SecondaryWindowChrome.IsInteractiveDragSource(close, editor.DragHeader()),
                 "头部拖拽未排除关闭按钮命中。",
                 failures);
             var style = GetWindowLong(new WindowInteropHelper(editor).Handle, -16);

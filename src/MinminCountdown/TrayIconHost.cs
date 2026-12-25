@@ -7,6 +7,12 @@ using Windows.Win32;
 
 namespace MinminCountdown;
 
+internal sealed record TrayIconCallbacks(
+    Action Restore,
+    Action Exit,
+    Action? ResetPosition,
+    Action? OpenManager);
+
 internal interface ITrayIconHost : IDisposable
 {
     bool IsVisible { get; }
@@ -14,33 +20,15 @@ internal interface ITrayIconHost : IDisposable
     void Show();
 
     void Hide();
-
-    void InvokeRestoreForValidation();
-
-    void InvokeResetPositionForValidation();
-
-    void InvokeExitForValidation();
-
-    void InvokeOpenManagerForValidation();
-
-    void InvokeIconClickForValidation();
 }
 
 internal sealed class MemoryTrayIconHost : ITrayIconHost
 {
-    private readonly Action _restore;
-    private readonly Action _exit;
-    private readonly Action? _resetPosition;
-    private readonly Action? _openManager;
     private bool _visible;
     private bool _disposed;
 
-    public MemoryTrayIconHost(Action restore, Action exit, Action? resetPosition = null, Action? openManager = null)
+    public MemoryTrayIconHost()
     {
-        _restore = restore;
-        _exit = exit;
-        _resetPosition = resetPosition;
-        _openManager = openManager;
     }
 
     public bool IsVisible => !_disposed && _visible;
@@ -59,16 +47,6 @@ internal sealed class MemoryTrayIconHost : ITrayIconHost
         }
     }
 
-    public void InvokeRestoreForValidation() => _restore();
-
-    public void InvokeResetPositionForValidation() => _resetPosition?.Invoke();
-
-    public void InvokeExitForValidation() => _exit();
-
-    public void InvokeOpenManagerForValidation() => _openManager?.Invoke();
-
-    public void InvokeIconClickForValidation() => _restore();
-
     public void Dispose()
     {
         _visible = false;
@@ -86,10 +64,6 @@ internal sealed class TrayIconHost : ITrayIconHost
     private readonly Action? _resetPosition;
     private readonly Action? _openManager;
     private readonly Icon _icon;
-    private readonly MenuItem _openManagerItem;
-    private readonly MenuItem _restoreItem;
-    private readonly MenuItem _resetPositionItem;
-    private readonly MenuItem _exitItem;
     private readonly ContextMenu _menu;
     private readonly TaskbarIcon _taskbarIcon;
     private bool _visible;
@@ -110,7 +84,7 @@ internal sealed class TrayIconHost : ITrayIconHost
         _resetPosition = resetPosition;
         _openManager = openManager;
         _icon = LoadSmallIcon(iconPath, dpiScale);
-        (_menu, _openManagerItem, _restoreItem, _resetPositionItem, _exitItem) = TrayMenuFactory.Create(
+        (_menu, _, _, _, _) = TrayMenuFactory.Create(
             () => Invoke(OpenManager),
             () => Invoke(_restore),
             () => Invoke(ResetPosition),
@@ -128,8 +102,6 @@ internal sealed class TrayIconHost : ITrayIconHost
 
     public bool IsVisible => !_disposed && _visible;
 
-    internal System.Drawing.Size LoadedIconSizeForValidation => _icon.Size;
-
     public void Show()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -146,16 +118,6 @@ internal sealed class TrayIconHost : ITrayIconHost
             _visible = false;
         }
     }
-
-    public void InvokeRestoreForValidation() => _restoreItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-
-    public void InvokeOpenManagerForValidation() => _openManagerItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-
-    public void InvokeIconClickForValidation() => _restore();
-
-    public void InvokeResetPositionForValidation() => _resetPositionItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-
-    public void InvokeExitForValidation() => _exitItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
     public void Dispose()
     {

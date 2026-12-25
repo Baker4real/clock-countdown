@@ -433,12 +433,11 @@ internal static class MainWindowRefreshScenario
                 main,
                 new Size(3840, 2160));
             floating = CreateOffscreenFloatingWindow(workspace, calendar, lifecycle);
-            trayController = new FloatingTrayController(
+            trayController = ProductValidationProbes.CreateTrayController(
                 floating,
                 Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 static () => true,
                 foregroundInterop: null,
-                attachShellNotifyIcon: false,
                 openManager: () => lifecycle.RestorePreservingState());
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
@@ -786,7 +785,7 @@ internal static class MainWindowRefreshScenario
         DesktopWorkspace workspace,
         HolidayCalendar calendar,
         DiagnosticLogger logger) =>
-        new(workspace, calendar, logger, AppContext.BaseDirectory)
+        new(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             ShowActivated = false,

@@ -86,7 +86,7 @@ internal static class FloatingQuickAddJourneyScenario
                 calendar.State == "Ready");
 
             var logger = new DiagnosticLogger(diagnosticPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory, deferAssets: false, diagnostics: logger);
             PrepareOffscreen(main);
             PrepareOffscreen(floating);

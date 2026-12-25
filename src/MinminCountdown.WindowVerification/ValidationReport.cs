@@ -99,7 +99,7 @@ internal static partial class ValidationReport
         using var calendar = new HolidayCalendar(assetRoot);
         var logger = new DiagnosticLogger(diagnosticPath);
 
-        var main = new MainWindow(workspace, calendar, logger, assetRoot)
+        var main = new MainWindow(workspace, logger, assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = false,
@@ -213,7 +213,7 @@ internal static partial class ValidationReport
         var logger = new DiagnosticLogger(diagnosticPath);
         using var logicalWorkArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 1600), 1, 1));
-        var owner = new MainWindow(workspace, calendar, logger, assetRoot)
+        var owner = new MainWindow(workspace, logger, assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = false,
@@ -279,7 +279,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(temporaryRoot);
             validationMain = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 assetRoot)
             {
@@ -777,7 +776,7 @@ internal static partial class ValidationReport
             _ = WindowValidationInput.PumpRenderedFrames(
                 root.Dispatcher,
                 1000,
-                () => window.VisibleSegmentIndicatorsSettledForCapture);
+                () => window.VisibleSegmentIndicatorsSettledForCapture());
             // 先走 96 DPI 捕获路径（处理透明窗口与离屏合成），DPI 档再按窗口当前 DPI 直接渲染同一布局。
             BitmapSource bitmap = CaptureVisual(root);
             var dpi = VisualTreeHelper.GetDpi(root);
@@ -1017,7 +1016,7 @@ internal static partial class ValidationReport
 
     private static void WaitForMainReferenceMotion(MainWindow window, FrameworkElement root)
     {
-        if (!WaitForRenderedCaptureState(root, () => window.VisibleSegmentIndicatorsSettledForCapture))
+        if (!WaitForRenderedCaptureState(root, () => window.VisibleSegmentIndicatorsSettledForCapture()))
         {
             throw new InvalidOperationException(
                 $"主窗口参考帧未在 300ms 内到达选中指示条终态：{window.CurrentWorkspace}。");

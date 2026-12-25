@@ -584,7 +584,7 @@ internal static class CountdownDeadlineTimeInputScenario
         DesktopWorkspace workspace,
         HolidayCalendar calendar,
         string diagnosticPath) =>
-        new(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+        new(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             ShowActivated = false,

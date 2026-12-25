@@ -48,7 +48,7 @@ internal static partial class ValidationReport
             main.ApplyTheme();
             main.UpdateTime(ChinaStandardTime.ToBeijingTime(restoreUtc));
             PumpDispatcher();
-            return main.TagChipsHaveAccessibleThemeText;
+            return main.TagChipsHaveAccessibleThemeText();
         }
         finally
         {
@@ -738,7 +738,7 @@ internal static partial class ValidationReport
                 [new TagRecord("contrast-tag", "系统色标签", "#FFD36B")], CountdownSettings.Empty.Preferences));
             var workspace = DesktopWorkspace.Load(settingsPath, store);
             using var calendar = new HolidayCalendar(temporaryRoot);
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), assetRoot)
+            main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), assetRoot)
                 { ShowInTaskbar = false, Opacity = 0 };
             floating = new FloatingWindow(workspace, calendar, main, assetRoot)
                 { ShowInTaskbar = false, Opacity = 0 };
@@ -1740,7 +1740,7 @@ internal static partial class ValidationReport
                 Math.Abs(firstTop - (workArea.Top + 18)) <= 1.5;
 
             var reminderRequestsBefore = reminder.NativeWindowDragRequestCount;
-            reminder.DragHeader.RaiseEvent(CreateHeaderDragGesture());
+            reminder.DragHeader().RaiseEvent(CreateHeaderDragGesture());
             PumpDispatcher();
             var reminderHeaderRequestsDrag =
                 reminder.NativeWindowDragRequestCount == reminderRequestsBefore + 1 &&
@@ -1772,7 +1772,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
             editor.UpdateLayout();
             var editorRequestsBefore = editor.NativeWindowDragRequestCount;
-            editor.DragHeader.RaiseEvent(CreateHeaderDragGesture());
+            editor.DragHeader().RaiseEvent(CreateHeaderDragGesture());
             PumpDispatcher();
             var editorHeaderRequestsDrag =
                 editor.NativeWindowDragRequestCount == editorRequestsBefore + 1 &&
@@ -1795,8 +1795,8 @@ internal static partial class ValidationReport
             recovery.Show();
             activation.Show();
             PumpDispatcher();
-            recovery.DragHeaderForValidation.RaiseEvent(CreateHeaderDragGesture());
-            activation.DragHeaderForValidation.RaiseEvent(CreateHeaderDragGesture());
+            recovery.DragHeader().RaiseEvent(CreateHeaderDragGesture());
+            activation.DragHeader().RaiseEvent(CreateHeaderDragGesture());
             PumpDispatcher();
             var startupHeadersRequestDrag =
                 recovery.NativeWindowDragRequestCountForValidation == 1 &&

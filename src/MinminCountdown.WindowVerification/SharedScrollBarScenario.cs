@@ -109,19 +109,18 @@ internal static class SharedScrollBarScenario
             (main, workspace) =>
             {
                 _ = workspace;
-                var probe = new MainWindowEmptyStateProbe(main);
                 var canvasColor = RequiredBrushColor("CanvasBrush");
                 var backgroundColor = RequiredBrushColor("BackgroundBrush");
                 var cardColor = RequiredBrushColor("CardBrush");
 
                 // 1) 管理窗口倒计时列表
-                probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                main.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(main);
                 var countdownList = Required<ScrollViewer>(main, "CountdownListRegion");
                 VerifySharedScrollBar("MainWindow.CountdownListRegion", countdownList, Orientation.Vertical, [canvasColor, backgroundColor, cardColor], failures);
 
                 // 2) 管理窗口便签列表
-                probe.ShowWorkspace(WorkspaceKind.Notes);
+                main.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
                 var notesList = Required<ScrollViewer>(main, "NotesListRegion");
                 VerifySharedScrollBar(
@@ -194,8 +193,7 @@ internal static class SharedScrollBarScenario
             (main, workspace) =>
             {
                 _ = workspace;
-                var probe = new MainWindowEmptyStateProbe(main);
-                probe.ShowWorkspace(WorkspaceKind.Notes);
+                main.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(main);
                 var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
                 ForceMainOverflow(main, host, failures);
@@ -626,8 +624,7 @@ internal static class SharedScrollBarScenario
             (main, workspace) =>
             {
                 _ = workspace;
-                var probe = new MainWindowEmptyStateProbe(main);
-                probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                main.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(main);
                 var list = Required<ScrollViewer>(main, "CountdownListRegion");
                 var bar = RequireScrollBar(list, Orientation.Vertical, "Motion.CountdownListRegion", failures);
@@ -894,13 +891,12 @@ internal static class SharedScrollBarScenario
                 noteCount: 14,
                 (main, _) =>
                 {
-                    var probe = new MainWindowEmptyStateProbe(main);
-                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    main.ShowWorkspace(WorkspaceKind.Countdowns);
                     SettleLayout(main);
                     var countdownList = Required<ScrollViewer>(main, "CountdownListRegion");
                     VerifyVerticalScrollInteractions(main, "MainWindow.CountdownListRegion", countdownList, failures);
 
-                    probe.ShowWorkspace(WorkspaceKind.Notes);
+                    main.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                     var host = Required<ScrollViewer>(main, "MainWindowScrollHost");
                     ForceMainOverflow(main, host, failures);
@@ -1397,7 +1393,6 @@ internal static class SharedScrollBarScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             var main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory);
             PrepareOffscreen(main);
@@ -1555,5 +1550,6 @@ internal static class SharedScrollBarScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

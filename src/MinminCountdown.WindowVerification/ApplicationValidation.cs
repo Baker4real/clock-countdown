@@ -65,7 +65,6 @@ internal static class ApplicationValidation
             calendar = new HolidayCalendar(applicationRoot, AppContext.BaseDirectory);
             mainWindow = new MainWindow(
                 desktopWorkspace,
-                calendar,
                 logger,
                 AppContext.BaseDirectory);
             mainWindow.ApplyTheme();
@@ -74,13 +73,12 @@ internal static class ApplicationValidation
                 calendar,
                 mainWindow,
                 AppContext.BaseDirectory);
-            floatingTrayController = new FloatingTrayController(
+            floatingTrayController = ProductValidationProbes.CreateTrayController(
                 floatingWindow,
                 Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 // Validate-only must be allowed to exercise tray transitions; this is not an acceptance gate.
                 static () => true,
                 foregroundInterop: null,
-                attachShellNotifyIcon: false,
                 openManager: () => ManagerWindowRestore.ShowPreservingState(mainWindow));
             // #213：与生产宿主相同，最小化只收起管理窗口。
             mainWindow.MinimizeToTrayRequested += (_, _) =>
@@ -174,7 +172,6 @@ internal static class ApplicationValidation
             calendar = new HolidayCalendar(applicationRoot, AppContext.BaseDirectory);
             mainWindow = new MainWindow(
                 desktopWorkspace,
-                calendar,
                 logger,
                 AppContext.BaseDirectory)
             {
@@ -196,12 +193,11 @@ internal static class ApplicationValidation
                 ShowActivated = false,
                 Opacity = 1
             };
-            floatingTrayController = new FloatingTrayController(
+            floatingTrayController = ProductValidationProbes.CreateTrayController(
                 floatingWindow,
                 Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
                 static () => true,
                 foregroundInterop: null,
-                attachShellNotifyIcon: false,
                 openManager: () => ManagerWindowRestore.ShowPreservingState(mainWindow));
             mainWindow.MinimizeToTrayRequested += (_, _) =>
                 ManagerWindowRestore.HideManagerOnly(mainWindow);

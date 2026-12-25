@@ -1899,7 +1899,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
             !Workspace.Snapshot.Settings.Notes.Any(note =>
                 string.Equals(note.Id, noteId, StringComparison.Ordinal));
         // #214：就地撤销是瞬时状态，布局探针继续测量收起后的命令区。
-        window.DismissDeleteUndoForValidation();
+        window.DismissDeleteUndo(Workspace);
         return deleted;
     }
 
@@ -2467,7 +2467,7 @@ internal sealed partial class FloatingWindowValidationScenariosRunner
         var panelColor = window.ThemeColor(activeTheme.PanelBrushKey).ToString();
         var plushGlowColor = window.PlushGlowColor();
         var mascotPresentationMode = window.MascotPresentationMode();
-        var textContrast = window.HasAccessibleThemeTextContrast;
+        var textContrast = window.HasAccessibleThemeTextContrast();
         var surfacesFollowActiveTheme = window.SurfacesFollowActiveTheme();
         var plushSceneFollowsActiveTheme = window.PlushSceneFollowsActiveTheme();
         return new FloatingThemeExerciseResult(

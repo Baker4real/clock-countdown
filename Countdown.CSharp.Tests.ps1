@@ -4335,7 +4335,7 @@ exit 23
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true (
         $requestNoteDeleteBody -match 'new ConfirmationDialog\(\s*this,\s*"删除便签"' -and
-        $requestNoteDeleteBody -match 'DeleteConfirmationCopy\.For\(note\.Text\)' -and
+        $requestNoteDeleteBody -match 'ConfirmationCopy\.Delete\(note\.Text\)' -and
         $requestNoteDeleteBody -match 'ShowDialog\(\) != true[\s\S]*ApplyWithUndo\(new DeleteNoteChange\(note\.Id\), WorkspaceUndoSurface\.Floating\)' -and
         $requestNoteDeleteBody -notmatch 'NoteDeleted') '悬浮窗删除便签确认写明 10 秒可撤销，确认后才带撤销提交、在悬浮窗就地登记撤销载荷（#214 源码契约）'
     $updateInteractiveStateBody = [regex]::Match(
@@ -4429,11 +4429,12 @@ exit 23
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     $narratorTextAssignAt = $narratorAnnounceBody.IndexOf('target.Text = text')
     $narratorRaiseAt = $narratorAnnounceBody.IndexOf('RaiseAutomationEvent(AutomationEvents.LiveRegionChanged)')
+    $narratorFooterCode = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\MainFooterFeedbackUndoController.cs') -Raw -Encoding UTF8
     $narratorFloatingCode = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.xaml.cs') -Raw -Encoding UTF8
     $narratorNotesCode = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.Notes.cs') -Raw -Encoding UTF8
     $narratorRulesCode = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src\MinminCountdown\ReminderRulesEditorWindow.cs') -Raw -Encoding UTF8
-    $narratorSetMessage = [regex]::Match($mainWindowCodeSource, 'private void SetMessage\(TextBlock target, string text, bool isError\).*?\r?\n    // #151', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
-    $narratorSetFieldError = [regex]::Match($mainWindowCodeSource, 'private static void SetFieldError\(TextBlock field, string message\).*?\r?\n    private IEnumerable<Control> CountdownValidationControls', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
+    $narratorSetMessage = [regex]::Match($narratorFooterCode, 'internal void SetMessage\(TextBlock target, string text, bool isError\).*?\r?\n    internal void ClearStatusErrorIfMatching', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
+    $narratorSetFieldError = [regex]::Match($narratorFooterCode, 'internal static void SetFieldError\(TextBlock field, string message\).*?\r?\n    internal void SetMessage', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     $narratorSetCount = [regex]::Match($mainWindowCodeSource, 'private static void SetRecordCountText\(TextBlock target, string text\).*?\r?\n    // #156：可见标签', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     $narratorSetNoteMessage = [regex]::Match($narratorFloatingCode, 'private void SetNoteMessage\(string text\).*?\r?\n    private void ClearNoteFieldErrors', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     $narratorSetNoteField = [regex]::Match($narratorFloatingCode, 'private static void SetNoteFieldError\(TextBlock field, string message\).*?\r?\n    private IEnumerable<Control> NoteValidationControls', [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
@@ -4471,7 +4472,7 @@ exit 23
         Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.xaml.cs') -Raw -Encoding UTF8
     Assert-Equal $true (
         $trayIconHostSource -match '"复位窗口位置"' -and
-        $trayIconHostSource -match 'InvokeResetPositionForValidation') '托盘菜单提供「复位窗口位置」入口（#156 源码契约）'
+        $trayIconHostSource -match 'resetPositionItem\.Click') '托盘菜单提供「复位窗口位置」入口（#156 源码契约）'
     Assert-Equal $true (
         $trayProjectSource -match '<PackageReference Include="H\.NotifyIcon\.Wpf" Version="2\.4\.1"' -and
         $trayProjectSource -notmatch '<UseWindowsForms>true</UseWindowsForms>' -and
@@ -4487,7 +4488,7 @@ exit 23
         $floatingTraySource -match 'private void ResetWindowPosition\(\) => _floatingWindow\.ResetPositionIntoWorkArea\(\);') '托盘复位动作直达悬浮窗夹取实现（#156 源码契约）'
     $resetPositionBody = [regex]::Match(
         $floatingWindowHostSource,
-        'internal void ResetPositionIntoWorkArea\(\).*?\r?\n    internal void ParkOffscreenForValidation',
+        'internal void ResetPositionIntoWorkArea\(\).*?\r?\n    internal void ApplyTheme',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true (
         $resetPositionBody -match 'Show\(\)' -and
@@ -5239,27 +5240,29 @@ exit 23
     Assert-Equal $true (
         $onDeleteNoteBody -match 'new ConfirmationDialog\(\s*this,\s*"删除便签"' -and
         $onDeleteNoteBody -match 'ShowDialog\(\) != true[\s\S]*ApplyWithUndo\(new DeleteNoteChange\(id\), WorkspaceUndoSurface\.Main\)') '便签删除先经确认弹层（取消即返回不删），确认后才带撤销提交 DeleteNoteChange 并经状态条提供撤销（#155/#214 源码契约）'
+    $mainFooterUndoSource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown\MainFooterFeedbackUndoController.cs') -Raw -Encoding UTF8
     $mainUndoChangedBody = [regex]::Match(
-        $mainWindowCountdownBehaviorSource,
+        $mainFooterUndoSource,
         'private void OnMainUndoChanged\(object\? sender, WorkspaceUndoChangedEventArgs change\).*?\r?\n    private void CommitMainUndo',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true (
         $mainUndoChangedBody.Length -gt 0 -and
         $mainUndoChangedBody -match 'WorkspaceUndoSurface\.Main' -and
-        $mainUndoChangedBody -match 'MainStatusUndoButton\.Visibility = Visibility\.Visible' -and
-        $mainUndoChangedBody -match 'MainStatusUndoButton\.Visibility = Visibility\.Collapsed') '主窗只呈现自己发起的撤销载荷，槽换走或收起时收起状态条入口（#155/#214 源码契约）'
+        $mainUndoChangedBody -match '_undoButton\.Visibility = Visibility\.Visible' -and
+        $mainUndoChangedBody -match '_undoButton\.Visibility = Visibility\.Collapsed') '主窗只呈现自己发起的撤销载荷，槽换走或收起时收起状态条入口（#155/#214 源码契约）'
     Assert-Equal $true (
-        $mainWindowCountdownBehaviorSource -match 'Key\.Z' -and
-        $mainWindowCountdownBehaviorSource -match 'SetUndoHovered\(WorkspaceUndoSurface\.Main, true\)' -and
-        $mainWindowCountdownBehaviorSource -match 'SetUndoFocused\(WorkspaceUndoSurface\.Main, true\)') '管理窗口撤销期间 Ctrl+Z 生效，焦点或悬停暂停计时（#214 源码契约）'
+        $mainFooterUndoSource -match 'Key\.Z' -and
+        $mainFooterUndoSource -match 'SetUndoHovered\(WorkspaceUndoSurface\.Main, true\)' -and
+        $mainFooterUndoSource -match 'SetUndoFocused\(WorkspaceUndoSurface\.Main, true\)') '管理窗口撤销期间 Ctrl+Z 生效，焦点或悬停暂停计时（#214 源码契约）'
     $floatingWindowCodeSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown\FloatingWindow.xaml.cs') -Raw -Encoding UTF8
-    $deleteUndoOfferSource = Get-Content -LiteralPath (
-        Join-Path $PSScriptRoot 'src\MinminCountdown\DeleteUndoOffer.cs') -Raw -Encoding UTF8
+    $confirmationCopySource = Get-Content -LiteralPath (
+        Join-Path $PSScriptRoot 'src\MinminCountdown.Core\ConfirmationCopy.cs') -Raw -Encoding UTF8
     $desktopWorkspaceUndoSource = Get-Content -LiteralPath (
         Join-Path $PSScriptRoot 'src\MinminCountdown.Core\DesktopWorkspace.cs') -Raw -Encoding UTF8
     Assert-Equal $true (
-        $deleteUndoOfferSource -match '删除后 10 秒内可撤销' -and
+        $confirmationCopySource -match '删除后 10 秒内可撤销' -and
         $desktopWorkspaceUndoSource -match 'UndoWindow \{ get; \} = TimeSpan\.FromSeconds\(10\)') '删除确认写明 10 秒可撤销，撤销窗口为 10 秒（#214 源码契约）'
     Assert-Equal $true (
         $floatingWindowCodeSource -match 'Key\.Z' -and
@@ -5273,7 +5276,7 @@ exit 23
         'internal string\? DescribeUnsavedExitWork\(\).*?\r?\n    private void OnNoteCompletionChanged',
         [System.Text.RegularExpressions.RegexOptions]::Singleline).Value
     Assert-Equal $true (
-        $describeUnsavedExitWorkBody -match 'HasUnsavedSettingsEdits' -and
+        $describeUnsavedExitWorkBody -match '_preferencesController\.HasUnsavedEdits' -and
         $describeUnsavedExitWorkBody -match '_editingCountdownId is not null' -and
         $describeUnsavedExitWorkBody -match '_editingNoteId is not null \|\| _noteDateDirty \|\| !string\.IsNullOrEmpty\(NoteText\.Text\)') '退出脏描述覆盖显示设置、倒计时编辑器与便签编辑器（#155 源码契约）'
     $reminderRuleEditingSource = Get-Content -LiteralPath (

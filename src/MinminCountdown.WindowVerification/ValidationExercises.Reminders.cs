@@ -40,7 +40,7 @@ internal static partial class ValidationExercises
 
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -1270,7 +1270,7 @@ internal static partial class ValidationExercises
             if (center is null ||
                 coordinator.ActiveEntryCount != 3 ||
                 keys.Any(key => !center.IsAcknowledgeEnabled(key)) ||
-                !center.IsAcknowledgeAllEnabled)
+                !center.IsAcknowledgeAllEnabled())
             {
                 return ReminderCenterAcknowledgeAllExerciseResult.Failed;
             }
@@ -1349,7 +1349,7 @@ internal static partial class ValidationExercises
                 failureCenter is null ||
                 coordinator.ActiveEntryCount != 3 ||
                 failureKeys.Any(key => !failureCenter.IsAcknowledgeEnabled(key)) ||
-                !failureCenter.IsAcknowledgeAllEnabled)
+                !failureCenter.IsAcknowledgeAllEnabled())
             {
                 return new ReminderCenterAcknowledgeAllExerciseResult(
                     writesAllDispositions,
@@ -1369,7 +1369,7 @@ internal static partial class ValidationExercises
                 failureKeys.All(key => failureCenter.IsFailureVisible(key)) &&
                 failureKeys.All(key => !failureCenter.IsAcknowledgeEnabled(key)) &&
                 failureKeys.All(key => failureCenter.IsOpenSourceEnabled(key)) &&
-                !failureCenter.IsAcknowledgeAllEnabled &&
+                !failureCenter.IsAcknowledgeAllEnabled() &&
                 string.Equals(beforeFailure, SettingsContract.SerializeCanonical(workspace.Snapshot.Settings), StringComparison.Ordinal) &&
                 failureRules.All(rule =>
                     workspace.Snapshot.Settings.ReminderStates[rule.Id].LastDispositionOccurrenceKey is null &&

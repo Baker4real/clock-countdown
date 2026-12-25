@@ -602,7 +602,6 @@ internal static class TagManagerAutoSaveScenario
         string diagnosticPath) =>
         new(
             workspace,
-            calendar,
             new DiagnosticLogger(diagnosticPath),
             AppContext.BaseDirectory)
         {

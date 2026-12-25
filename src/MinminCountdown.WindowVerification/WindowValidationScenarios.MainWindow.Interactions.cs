@@ -183,9 +183,9 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 window.CompletedNotesSegment, window.NotesSegmentHost, window.NotesSegmentIndicator);
 
             var rapidSwitchStaysAligned =
-                window.SegmentIndicatorRapidSwitchIsStableForValidation;
+                window.SegmentIndicatorRapidSwitchIsStable();
             var reducedMotionIsImmediate =
-                window.SegmentIndicatorReducedMotionIsImmediateForValidation;
+                ProductValidationProbes.SegmentIndicatorReducedMotionIsImmediate();
             var observations = new[] { countdownTab, notesTab, activeSegment, completedSegment };
 
             return new SegmentIndicatorScenarios(

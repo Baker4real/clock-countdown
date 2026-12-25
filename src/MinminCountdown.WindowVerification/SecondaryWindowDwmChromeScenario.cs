@@ -147,7 +147,6 @@ internal static class SecondaryWindowDwmChromeScenario
                 calendar = new HolidayCalendar(AppContext.BaseDirectory);
                 main = new MainWindow(
                     workspace,
-                    calendar,
                     new DiagnosticLogger(logPath),
                     AppContext.BaseDirectory,
                     dwmChromeHost: host)
@@ -275,7 +274,7 @@ internal static class SecondaryWindowDwmChromeScenario
 
             // 头部可拖动，交互按钮不触发拖动，手动位置在 ReapplyPlacement 后保留。
             var dragBefore = center.NativeWindowDragRequestCount;
-            center.DragHeader.RaiseEvent(CreateLeftMouseDown());
+            center.DragHeader().RaiseEvent(CreateLeftMouseDown());
             Settle(center);
             if (center.NativeWindowDragRequestCount != dragBefore + 1)
             {
@@ -398,7 +397,7 @@ internal static class SecondaryWindowDwmChromeScenario
             }
 
             var dragBefore = editor.NativeWindowDragRequestCount;
-            editor.DragHeader.RaiseEvent(CreateLeftMouseDown());
+            editor.DragHeader().RaiseEvent(CreateLeftMouseDown());
             Settle(editor);
             if (editor.NativeWindowDragRequestCount != dragBefore + 1)
             {
@@ -582,7 +581,7 @@ internal static class SecondaryWindowDwmChromeScenario
             }
 
             var centerDragBefore = center.NativeWindowDragRequestCount;
-            center.DragHeader.RaiseEvent(CreateLeftMouseDown());
+            center.DragHeader().RaiseEvent(CreateLeftMouseDown());
             Settle(center);
             if (center.NativeWindowDragRequestCount != centerDragBefore + 1)
             {
@@ -647,7 +646,7 @@ internal static class SecondaryWindowDwmChromeScenario
             }
 
             var editorDragBefore = editor.NativeWindowDragRequestCount;
-            editor.DragHeader.RaiseEvent(CreateLeftMouseDown());
+            editor.DragHeader().RaiseEvent(CreateLeftMouseDown());
             Settle(editor);
             if (editor.NativeWindowDragRequestCount != editorDragBefore + 1)
             {

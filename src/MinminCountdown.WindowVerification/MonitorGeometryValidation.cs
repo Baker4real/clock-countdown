@@ -148,7 +148,7 @@ internal static class MonitorGeometryValidation
         {
             var workspace = DesktopWorkspace.Load(settings, new SettingsStore());
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-            manager = new MainWindow(workspace, calendar, new DiagnosticLogger(settings + ".log"), AppContext.BaseDirectory);
+            manager = new MainWindow(workspace, new DiagnosticLogger(settings + ".log"), AppContext.BaseDirectory);
             using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1),
                 new MonitorWorkArea(new Rect(-1536, 0, 1536, 826), 1.25, 1.25));
@@ -167,9 +167,9 @@ internal static class MonitorGeometryValidation
             WindowValidationInput.RaisePreviewKey(floating, Key.R, ModifierKeys.Control);
             WindowValidationInput.Pump(floating.Dispatcher);
             var keyReset = Math.Abs(floating.Left + 1524) < 1;
-            using var tray = new FloatingTrayController(floating,
+            using var tray = ProductValidationProbes.CreateTrayController(floating,
                 Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
-                static () => true, null, attachShellNotifyIcon: false);
+                static () => true, null);
             floating.Left = -1700;
             tray.InvokeResetPositionForValidation();
             WindowValidationInput.Pump(floating.Dispatcher);
@@ -323,7 +323,7 @@ internal static class MonitorGeometryValidation
             using var monitors = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1),
                 new MonitorWorkArea(new Rect(-1536, 0, 1536, 826), 1.25, 1.25));
-            var main = new MainWindow(workspace, calendar, new DiagnosticLogger(settings + ".log"), AppContext.BaseDirectory);
+            var main = new MainWindow(workspace, new DiagnosticLogger(settings + ".log"), AppContext.BaseDirectory);
             main.Show();
             WindowValidationInput.Pump(main.Dispatcher);
             var floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory);

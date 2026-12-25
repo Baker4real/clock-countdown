@@ -88,7 +88,7 @@ internal static class FormErrorBordersSpreadScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+            main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -1812,7 +1812,7 @@ internal static class FormErrorBordersSpreadScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
-        public void RevealNoteEditor(string noteId) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 
     private sealed class ToggleableFailureSettingsFileOperations : ISettingsFileOperations

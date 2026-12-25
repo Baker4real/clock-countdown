@@ -221,7 +221,6 @@ internal static class DisabledStateScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {
@@ -673,7 +672,6 @@ internal static class DisabledStateScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory);
             var projection = (FrameworkElement)main.FindName("MainContentProjection")

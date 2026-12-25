@@ -256,7 +256,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         var coastBounds = Bounds(coastDecoration, root);
         check(coastDecoration.IsVisible &&
               coastBounds.Bottom <= 182.5 &&
-              main.MainReferenceDecorationsAreNonInteractive,
+              main.MainReferenceDecorationsAreNonInteractive(),
             $"AC1: 海岸场景必须仅留在标题区（bottom={coastBounds.Bottom:0.##}）");
 
         // 通过纯键盘触发（聚焦设置齿轮 + Click）打开显示设置弹层
@@ -1261,7 +1261,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
         HolidayCalendar calendar,
         string diagnosticPath,
         string assetRoot) =>
-        new(workspace, calendar, new DiagnosticLogger(diagnosticPath), assetRoot)
+        new(workspace, new DiagnosticLogger(diagnosticPath), assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = true,
@@ -1289,6 +1289,7 @@ internal static class MainPreferencesAndWorkHoursRecalcScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 
     private sealed class MutableClock(DateTimeOffset utcNow) : IClock

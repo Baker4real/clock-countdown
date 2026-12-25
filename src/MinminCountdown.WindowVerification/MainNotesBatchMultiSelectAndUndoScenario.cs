@@ -878,7 +878,7 @@ internal static class MainNotesBatchMultiSelectAndUndoScenario
         HolidayCalendar calendar,
         DiagnosticLogger logger,
         string assetRoot) =>
-        new(workspace, calendar, logger, assetRoot)
+        new(workspace, logger, assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = false,
@@ -906,6 +906,7 @@ internal static class MainNotesBatchMultiSelectAndUndoScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 
     private sealed class MutableClock(DateTimeOffset utcNow) : IClock

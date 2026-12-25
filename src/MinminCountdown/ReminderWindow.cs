@@ -373,10 +373,6 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
 
     internal int NativeWindowDragCompletionCount => _nativeWindowDragCompletionCount;
 
-    internal Border DragHeader => _dragHeader;
-
-    internal SilentDecorativeImage CoastHeaderImage => _coastHeaderImage;
-
     internal void ReapplyPlacement() => ApplyAutomaticPlacementIfNeeded();
 
     private void ApplyAutomaticPlacementIfNeeded()
@@ -429,29 +425,6 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
     internal int RenderedEntryCount => _viewModel.RenderedEntryCount;
 
     internal IReadOnlyList<ActiveReminderOccurrenceKey> OrderedKeys => _viewModel.OrderedKeys;
-
-    internal bool IsFailureVisible(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsFailureVisible(key);
-
-    internal bool IsAcknowledgeEnabled(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsAcknowledgeEnabled(key);
-
-    internal bool IsSnoozeEnabled(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsSnoozeEnabled(key);
-
-    internal bool IsCompleteEnabled(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsCompleteEnabled(key);
-
-    internal bool IsOpenSourceEnabled(ActiveReminderOccurrenceKey key) =>
-        FindRowVisuals(key) is { OpenSource.IsEnabled: true };
-
-    internal bool IsRetryEnabled(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsRetryEnabled(key);
-
-    internal bool IsCustomSnoozeErrorVisible(ActiveReminderOccurrenceKey key) =>
-        _viewModel.IsCustomSnoozeErrorVisible(key);
-
-    internal bool IsAcknowledgeAllEnabled => _viewModel.CanAcknowledgeAll;
 
     public void AddEntry(ReminderCenterItem item)
     {
@@ -1113,42 +1086,8 @@ internal sealed class ReminderCenterWindow : Window, IReminderCenterSurface
         TimeSpan? retryDelay = null) =>
         _viewModel.ShowPersistenceFailure(key, kind, retryDelay);
 
-    internal void ShowDeliveryFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
-        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Delivery, retryDelay);
-
-    internal void ShowAcknowledgementFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
-        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Acknowledgement, retryDelay);
-
-    internal void ShowSnoozeFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
-        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Snooze, retryDelay);
-
-    internal void ShowCompletionFailure(ActiveReminderOccurrenceKey key, TimeSpan? retryDelay = null) =>
-        _viewModel.ShowPersistenceFailure(key, ReminderPersistenceFailureKind.Completion, retryDelay);
-
     public void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message) =>
         _viewModel.ShowCustomSnoozeError(key, message, focusFirstInvalid: true);
-
-    internal bool RequestFirstAcknowledgement() => _viewModel.RequestFirstAcknowledgement();
-
-    internal bool RequestAcknowledgeAll() => _viewModel.RequestAcknowledgeAll();
-
-    internal bool RequestAcknowledgement(ActiveReminderOccurrenceKey key) =>
-        _viewModel.RequestAcknowledgement(key);
-
-    internal bool RequestSnooze(
-        ActiveReminderOccurrenceKey key,
-        ReminderSnoozeOption option,
-        DateTimeOffset? customBeijing = null) =>
-        _viewModel.RequestSnooze(key, option, customBeijing);
-
-    internal bool RequestComplete(ActiveReminderOccurrenceKey key) =>
-        _viewModel.RequestComplete(key);
-
-    internal bool RequestOpenSource(ActiveReminderOccurrenceKey key) =>
-        _viewModel.RequestOpenSource(key);
-
-    internal bool RequestRetry(ActiveReminderOccurrenceKey key) =>
-        _viewModel.RequestRetry(key);
 
     public void CloseWhenEmpty()
     {

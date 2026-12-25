@@ -159,7 +159,7 @@ internal static class MainNotesCoastBrowseScenario
                 Check(res.Succeeded, $"写入已完成便签失败：{res.Error}");
             }
 
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".jsonl"), effectiveAssetRoot)
+            main = new MainWindow(workspace, new DiagnosticLogger(path + ".jsonl"), effectiveAssetRoot)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -577,7 +577,7 @@ internal static class MainNotesCoastBrowseScenario
 
             // 独立空工作区验证「无记录」空态与「无匹配」区分
             var emptyWorkspace = DesktopWorkspace.Load(emptyPath, new SettingsStore(clock: new MutableClock(BaseUtc)));
-            emptyMain = new MainWindow(emptyWorkspace, calendar, new DiagnosticLogger(emptyPath + ".jsonl"), effectiveAssetRoot)
+            emptyMain = new MainWindow(emptyWorkspace, new DiagnosticLogger(emptyPath + ".jsonl"), effectiveAssetRoot)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

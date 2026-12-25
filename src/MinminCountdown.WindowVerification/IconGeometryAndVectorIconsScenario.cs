@@ -144,7 +144,7 @@ internal static class IconGeometryAndVectorIconsScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             var logger = new DiagnosticLogger(diagnosticPath);
 
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -355,8 +355,7 @@ internal static class IconGeometryAndVectorIconsScenario
         Geometry expectedPlus,
         ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
 
         var saveCountdown = Required<Button>(main, "SaveCountdownButton");
@@ -405,7 +404,7 @@ internal static class IconGeometryAndVectorIconsScenario
         }
 
         // 切到便签页验证 SaveNoteButton
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
 
         var saveNote = Required<Button>(main, "SaveNoteButton");
@@ -617,7 +616,7 @@ internal static class IconGeometryAndVectorIconsScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             var logger = new DiagnosticLogger(diagnosticPath);
 
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -749,7 +748,7 @@ internal static class IconGeometryAndVectorIconsScenario
             CheckShared(failures, "Floating.AddNoteTogglePlus", FirstPath(Required<Button>(floating, "FloatingAddNoteToggle")), expected["IconPlusGeometry"]);
 
             // 9. Switch MainWindow to Notes workspace to inspect NoteDateChevron, Clock, Tag (×3), StickyNote, BellOutline, Search, Checkmark (×5)
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             SettleLayout(main);
 
             var noteDateChevron = VisualDescendants<WpfPath>(Required<FrameworkElement>(main, "NotesListRegion"))
@@ -943,5 +942,6 @@ internal static class IconGeometryAndVectorIconsScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

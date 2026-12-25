@@ -92,7 +92,7 @@ internal sealed class DualWindowValidationFixture
         try
         {
             var assets = assetRoot ?? AppContext.BaseDirectory;
-            _main = CreateWindow(() => new MainWindow(Workspace, Calendar, Logger, assets));
+            _main = CreateWindow(() => new MainWindow(Workspace, Logger, assets));
             _floating = CreateWindow(() => new FloatingWindow(Workspace, Calendar, Main, assets, deferAssets, Logger));
             foreach (var window in _windows)
             {

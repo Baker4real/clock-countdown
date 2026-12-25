@@ -1164,7 +1164,7 @@ internal static class ThemeLayeredControlSurfaceScenario
             settingsPath,
             new SettingsStore(clock: new FixedClock(FixtureUtc)));
         var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             ShowActivated = false,

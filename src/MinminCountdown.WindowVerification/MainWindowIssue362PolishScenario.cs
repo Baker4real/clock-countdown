@@ -503,11 +503,10 @@ internal static class MainWindowIssue362PolishScenario
 
     private static void VerifyHeaderAndTabs(MainWindow main, ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var layout = Required<Canvas>(main, "MainLayoutSurface");
         var title = Required<TextBlock>(main, "MainTitleText");
         var motif = Required<WpfPath>(main, "NotesTitleMotif");
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         Settle(main);
         Check(Math.Abs(motif.Width - 16) <= Tolerance && Math.Abs(motif.Height - 16) <= Tolerance &&
               motif.StrokeThickness == 1.5 && motif.StrokeStartLineCap == PenLineCap.Round &&
@@ -730,7 +729,7 @@ internal static class MainWindowIssue362PolishScenario
             main.FindName("TagManagerPopup") is Popup tags && !tags.IsOpen)
         {
             _ = WindowValidationInput.PumpRenderedFrames(main.Dispatcher, 500,
-                () => main.VisibleSegmentIndicatorsSettledForCapture);
+                () => main.VisibleSegmentIndicatorsSettledForCapture());
         }
     }
 

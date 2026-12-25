@@ -155,10 +155,6 @@ internal sealed class ReminderRulesEditorWindow : Window
 
     internal int NativeWindowDragCompletionCount => _nativeWindowDragCompletionCount;
 
-    internal Border DragHeader => _dragHeader;
-
-    internal SilentDecorativeImage CoastHeaderImage => _coastHeaderImage;
-
     internal void ReapplyPlacement()
     {
         var monitor = MonitorWorkAreaResolver.ResolveForWindow(

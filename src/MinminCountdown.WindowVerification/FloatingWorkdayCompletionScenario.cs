@@ -838,5 +838,6 @@ internal static class FloatingWorkdayCompletionScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

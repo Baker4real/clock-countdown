@@ -350,7 +350,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
                 center.Width = w;
                 center.Height = h;
                 Settle(center);
-                RequireTrue(!center.CoastHeaderImage.IsHitTestVisible && !center.CoastHeaderImage.Focusable,
+                RequireTrue(!center.CoastHeaderImage().IsHitTestVisible && !center.CoastHeaderImage().Focusable,
                     $"AC1 提醒中心海岸装饰在 {w}x{h} 可命中或可聚焦。", failures);
                 VerifyReminderButtonsReachableAndNotClipped(center, $"ReminderCenter@{w}x{h}", failures);
             }
@@ -630,7 +630,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
                 main.NotesReferenceDecoration.Visibility == Visibility.Visible &&
                 floating.FloatingPlushScene.Visibility == Visibility.Visible &&
                 floating.FloatingDayRasterScene.Visibility == Visibility.Visible &&
-                center.CoastHeaderImage.Visibility == Visibility.Visible &&
+                center.CoastHeaderImage().Visibility == Visibility.Visible &&
                 FindByAutomationId<SilentDecorativeImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId).Visibility == Visibility.Visible &&
                 main.NoteText.Template?.FindName("InputSlotTopInset", main.NoteText) is Border { Visibility: Visibility.Visible } &&
                 main.NoteDate.Template?.FindName("InputSlotTopInset", main.NoteDate) is Border { Visibility: Visibility.Visible },
@@ -1309,7 +1309,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
             ("Floating.DayRasterScene", floating.FloatingDayRasterScene),
             ("Floating.CoastReflection", floating.CoastReflection),
             ("Floating.CoastSignature", floating.CoastSignature),
-            ("ReminderCenter.CoastHeader", center.CoastHeaderImage),
+            ("ReminderCenter.CoastHeader", center.CoastHeaderImage()),
             ("ReminderRules.CoastHeader", FindByAutomationId<SilentDecorativeImage>(editor, ReminderRulesCoast.CoastHeaderAutomationId))
         };
         foreach (var (name, element) in collapsedElements)
@@ -2104,7 +2104,7 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
     }
 
     private static MainWindow CreateOffscreenMainWindow(DesktopWorkspace workspace, HolidayCalendar calendar, DiagnosticLogger logger) =>
-        new(workspace, calendar, logger, AppContext.BaseDirectory)
+        new(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             ShowActivated = false,

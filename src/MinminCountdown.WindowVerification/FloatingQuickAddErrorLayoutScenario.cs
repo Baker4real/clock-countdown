@@ -378,7 +378,7 @@ internal static class FloatingQuickAddErrorLayoutScenario
         }
         finally
         {
-            floating.DismissDeleteUndoForValidation();
+            floating.DismissDeleteUndo(workspace);
             if (originalFocus is not null) Keyboard.Focus(originalFocus);
             else Keyboard.ClearFocus();
             viewer.ScrollToHome();
@@ -827,5 +827,6 @@ internal static class FloatingQuickAddErrorLayoutScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

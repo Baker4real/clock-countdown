@@ -672,7 +672,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(assetRoot);
             window = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(settingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {

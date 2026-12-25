@@ -1643,7 +1643,7 @@ internal static class MainCalendarAndTimeInputScenario
         HolidayCalendar calendar,
         string diagnosticPath,
         string assetRoot) =>
-        new(workspace, calendar, new DiagnosticLogger(diagnosticPath), assetRoot)
+        new(workspace, new DiagnosticLogger(diagnosticPath), assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = false,

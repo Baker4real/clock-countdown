@@ -1587,7 +1587,7 @@ internal static class CountdownKeyboardBadgeAndResetScenario
             var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var monitorOverride = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
-            var main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+            var main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

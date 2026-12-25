@@ -73,7 +73,7 @@ internal static class FloatingVectorCardSurfaceScenario
                     Panel.GetZIndex(floating.FloatingPlushScene) < Panel.GetZIndex(floating.TaskCard) &&
                     floating.DuskBay.IsVisible && floating.DuskCloud.IsVisible && floating.DuskFlowers.IsVisible &&
                     floating.DuskStation.IsVisible && floating.DuskPetals.IsVisible &&
-                    !floating.DuskTram.IsVisible && floating.DayRasterDecorationsAreNonInteractive);
+                    !floating.DuskTram.IsVisible && floating.DayRasterDecorationsAreNonInteractive());
                 foreach (var secondary in secondarySurfaces)
                 {
                     VerifyDaySurface(secondary, "倒计时次项", failures);

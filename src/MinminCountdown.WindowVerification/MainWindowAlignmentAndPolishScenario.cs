@@ -139,7 +139,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                 using (ApplicationTheme.OverrideAnimationPreferenceForValidation(false))
                 {
                     theme.Apply();
-                    new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+                    main.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                     VerifyNotesReducedPointerFirstFrame(main, failures);
                     VerifyNotesPillGeometryAndStates(main, theme, failures);
@@ -220,7 +220,6 @@ internal static class MainWindowAlignmentAndPolishScenario
         ApplicationTheme theme,
         ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var layout = Required<Canvas>(main, "MainLayoutSurface");
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
         var host = Required<Grid>(main, "MainWorkspaceTabHost");
@@ -239,11 +238,11 @@ internal static class MainWindowAlignmentAndPolishScenario
                      (WorkspaceKind.Notes, notesTab, "NoteEditorSurface")
                  })
         {
-            probe.ShowWorkspace(kind);
+            main.ShowWorkspace(kind);
             SettleLayout(main);
             _ = WindowValidationInput.WaitUntil(
                 main.Dispatcher,
-                () => main.VisibleSegmentIndicatorsSettledForCapture,
+                () => main.VisibleSegmentIndicatorsSettledForCapture(),
                 1000);
             tab.ApplyTemplate();
             var surface = RequiredTemplate<Border>(tab, "Surface");
@@ -296,7 +295,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         }
 
         // 未选中 hover 使用暖底/暖边；选中 hover 的自身 Surface 必须保持透明。
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         var selectedSurface = RequiredTemplate<Border>(countdownTab, "Surface");
         if (!WindowValidationInput.WaitUntil(main.Dispatcher, () =>
@@ -336,7 +335,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         }
 
         // 系统对比度只给底层胶囊增加 2 DIP Highlight 轮廓；关闭后完整恢复日间。
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         VerifyPillHighContrastRoundTrip(main, theme, indicator, "PinkTintBrush", "工作区", failures);
 
@@ -346,7 +345,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                      (WorkspaceKind.Notes, "NoteEditorSurface")
                  })
         {
-            probe.ShowWorkspace(kind);
+            main.ShowWorkspace(kind);
             SettleLayout(main);
             var currentTop = Bounds(Required<FrameworkElement>(main, contentName), layout).Top;
             if (Math.Abs(currentTop - contentTops[kind]) > GeometryTolerance)
@@ -379,7 +378,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         DesktopWorkspace workspace,
         ICollection<string> failures)
     {
-        new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         var active = Required<ToggleButton>(main, "ActiveNotesSegment");
         var completed = Required<ToggleButton>(main, "CompletedNotesSegment");
         var indicator = Required<Border>(main, "NotesSegmentIndicator");
@@ -402,7 +401,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         SettleLayout(main);
         _ = WindowValidationInput.WaitUntil(
             main.Dispatcher,
-            () => main.VisibleSegmentIndicatorsSettledForCapture,
+            () => main.VisibleSegmentIndicatorsSettledForCapture(),
             1000);
         var beforeAdd = VerifyNotesCountImmediate(
             main, completed, 9, 113, "初始已完成 113", () => { }, failures, requireImmediate: false);
@@ -473,7 +472,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         SettleLayout(main);
         _ = WindowValidationInput.WaitUntil(
             main.Dispatcher,
-            () => main.VisibleSegmentIndicatorsSettledForCapture,
+            () => main.VisibleSegmentIndicatorsSettledForCapture(),
             1000);
         var beforeActiveCompletion = VerifyNotesCountImmediate(
             main, active, 10, 113, "激活段完成前 10", () => { }, failures, requireImmediate: false);
@@ -687,7 +686,7 @@ internal static class MainWindowAlignmentAndPolishScenario
             SettleLayout(main);
             _ = WindowValidationInput.WaitUntil(
                 main.Dispatcher,
-                () => main.VisibleSegmentIndicatorsSettledForCapture,
+                () => main.VisibleSegmentIndicatorsSettledForCapture(),
                 1000);
             selected.ApplyTemplate();
             unselected.ApplyTemplate();
@@ -796,7 +795,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         SettleLayout(main);
         _ = WindowValidationInput.WaitUntil(
             main.Dispatcher,
-            () => main.VisibleSegmentIndicatorsSettledForCapture,
+            () => main.VisibleSegmentIndicatorsSettledForCapture(),
             1000);
         VerifyReducedPointerFirstFrame(
             main,
@@ -816,7 +815,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         SettleLayout(main);
         _ = WindowValidationInput.WaitUntil(
             main.Dispatcher,
-            () => main.VisibleSegmentIndicatorsSettledForCapture,
+            () => main.VisibleSegmentIndicatorsSettledForCapture(),
             1000);
         VerifyReducedPointerFirstFrame(
             main,
@@ -894,7 +893,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         var visibilityChanges = new List<bool>();
         main.IsVisibleChanged += (_, args) => visibilityChanges.Add((bool)args.NewValue);
         main.Hide();
-        new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         WindowValidationInput.Pump(main.Dispatcher);
         main.Show();
         var revealObserved = false;
@@ -914,7 +913,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         if (!revealFrame.Completed || !revealObserved)
         {
             var laterAligned = WindowValidationInput.WaitUntil(main.Dispatcher, () =>
-                main.VisibleSegmentIndicatorsSettledForCapture, 1000);
+                main.VisibleSegmentIndicatorsSettledForCapture(), 1000);
             failures.Add($"隐藏后首次揭示未即时对齐（actual={FormatRect(revealActual)}, expected={FormatRect(revealExpected)}, animated={revealAnimated}, visible={main.IsVisible}, hostLoaded={host.IsLoaded}, hostVisible={host.IsVisible}, notesLoaded={notesTab.IsLoaded}, notesVisible={notesTab.IsVisible}, visibility={string.Join(',', visibilityChanges)}, laterAligned={laterAligned}）。");
         }
     }
@@ -1037,7 +1036,6 @@ internal static class MainWindowAlignmentAndPolishScenario
 
     private static void VerifyCommandBarAlignment(MainWindow main, ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var surface = Required<Canvas>(main, "MainLayoutSurface");
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
         var tabHost = Required<Grid>(main, "MainWorkspaceTabHost");
@@ -1057,12 +1055,12 @@ internal static class MainWindowAlignmentAndPolishScenario
                      (WorkspaceKind.Notes, "NoteEditorSurface", "NotesListSurface", "便签页")
                  })
         {
-            probe.ShowWorkspace(workspaceKind);
+            main.ShowWorkspace(workspaceKind);
             SettleLayout(main);
             _ = WindowValidationInput.PumpRenderedFrames(
                 main.Dispatcher,
                 500,
-                () => main.VisibleSegmentIndicatorsSettledForCapture);
+                () => main.VisibleSegmentIndicatorsSettledForCapture());
             SettleLayout(main);
 
             var commandBounds = Bounds(commandBar, surface);
@@ -1094,8 +1092,8 @@ internal static class MainWindowAlignmentAndPolishScenario
                 failures.Add($"{label}：页签容器或页签尺寸偏离现役几何（container={FormatRect(tabContainerBounds)}, padding={tabContainer.Padding}）");
             }
 
-            if (!main.VisibleSegmentIndicatorsSettledForCapture ||
-                (workspaceKind == WorkspaceKind.Notes && !main.SegmentIndicatorGeometryMatchesForValidation))
+            if (!main.VisibleSegmentIndicatorsSettledForCapture() ||
+                (workspaceKind == WorkspaceKind.Notes && !main.SegmentIndicatorGeometryMatches()))
             {
                 failures.Add($"{label}：选中指示条未对齐当前激活页签/分段。");
             }
@@ -1167,7 +1165,6 @@ internal static class MainWindowAlignmentAndPolishScenario
 
     private static void VerifyTitleInvariantAcrossTabs(MainWindow main, ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var surface = Required<Canvas>(main, "MainLayoutSurface");
         var titleZone = Required<StackPanel>(main, "MainTitleZone");
         var titleText = VisualDescendants<TextBlock>(titleZone)
@@ -1181,7 +1178,7 @@ internal static class MainWindowAlignmentAndPolishScenario
             return;
         }
 
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         var countdownTitle = Bounds(titleText, surface);
         var countdownSubtitle = Bounds(subtitleText, surface);
@@ -1201,7 +1198,7 @@ internal static class MainWindowAlignmentAndPolishScenario
             }
         }
 
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
         var notesTitle = Bounds(titleText, surface);
         var notesSubtitle = Bounds(subtitleText, surface);
@@ -1242,7 +1239,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                 $"主标题与副标题左缘未对齐（countdownTitle={countdownTitle.Left:0.##}, subtitle={countdownSubtitle.Left:0.##}, notesTitle={notesTitle.Left:0.##}）"));
         }
 
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         var restoredTitle = Bounds(titleText, surface);
         if (Math.Abs(restoredTitle.Left - countdownTitle.Left) > GeometryTolerance)
@@ -1256,7 +1253,6 @@ internal static class MainWindowAlignmentAndPolishScenario
         DesktopWorkspace workspace,
         ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var surface = Required<Canvas>(main, "MainLayoutSurface");
         var editorSurface = Required<Border>(main, "NoteEditorSurface");
         var noteText = Required<TextBox>(main, "NoteText");
@@ -1266,7 +1262,7 @@ internal static class MainWindowAlignmentAndPolishScenario
         var cancelButton = Required<Button>(main, "CancelNoteEdit");
         var secondaryReference = Required<Button>(main, "ManageNoteReminderRulesButton");
 
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
 
         if (cancelButton.Visibility != Visibility.Collapsed)
@@ -1371,7 +1367,6 @@ internal static class MainWindowAlignmentAndPolishScenario
         DesktopWorkspace workspace,
         ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var primaryBrush = RequiredBrush(main, "MainActionBrush");
         var secondaryBorderBrush = RequiredBrush(main, "SecondaryCapsuleBorderBrush");
         var activeBrush = RequiredBrush(main, "ActiveBrush");
@@ -1387,7 +1382,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                          "空态点击不丢草稿-便签", () => workspace.Snapshot.Settings.Notes.Count, "便签首次空态引导")
                  })
         {
-            probe.ShowWorkspace(workspaceKind);
+            main.ShowWorkspace(workspaceKind);
             main.Activate();
             Keyboard.Focus(Required<ToggleButton>(main, "CountdownTab"));
             SettleLayout(main);
@@ -1498,7 +1493,6 @@ internal static class MainWindowAlignmentAndPolishScenario
         ApplicationTheme theme,
         ICollection<string> failures)
     {
-        var probe = new MainWindowEmptyStateProbe(main);
         var surface = Required<Canvas>(main, "MainLayoutSurface");
         var commandBar = Required<Grid>(main, "MainCommandBarZone");
         var statusBar = Required<Border>(main, "MainStatusBarSurface");
@@ -1510,14 +1504,14 @@ internal static class MainWindowAlignmentAndPolishScenario
         var decorationLayer = Required<Canvas>(main, "MainReferenceDecorationLayer");
 
         // 1) 记录日间基线布局
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         var dayCommandBottom = Bounds(commandBar, surface).Bottom;
         var dayCountdownEditorTop = Bounds(countdownEditor, surface).Top;
         var dayCountdownListHeight = countdownList.ActualHeight;
         var dayCountdownGap = Bounds(countdownList, surface).Top - dayCommandBottom;
 
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
         var dayNotesEditorTop = Bounds(noteEditor, surface).Top;
         var dayNotesListHeight = notesList.ActualHeight;
@@ -1556,7 +1550,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                 }
             }
 
-            probe.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             SettleLayout(main);
             var hcCommandBottom = Bounds(commandBar, surface).Bottom;
             var hcCountdownEditorTop = Bounds(countdownEditor, surface).Top;
@@ -1574,7 +1568,7 @@ internal static class MainWindowAlignmentAndPolishScenario
 
             VerifyEmptyGuideHighContrast(main, "AddEmptyCountdownButton", "倒计时空态引导（高对比度）", failures);
 
-            probe.ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             SettleLayout(main);
             var hcNotesEditorTop = Bounds(noteEditor, surface).Top;
             var hcNotesGap = hcNotesEditorTop - Bounds(notesListSurface, surface).Bottom;
@@ -1595,13 +1589,12 @@ internal static class MainWindowAlignmentAndPolishScenario
             // 对比度已开启时新打开的管理窗口也必须直接收起装饰带空间
             WithMainWindow(seedData: false, (freshMain, _) =>
             {
-                var freshProbe = new MainWindowEmptyStateProbe(freshMain);
                 var freshSurface = Required<Canvas>(freshMain, "MainLayoutSurface");
                 var freshBarBottom = Bounds(Required<Grid>(freshMain, "MainCommandBarZone"), freshSurface).Bottom;
-                freshProbe.ShowWorkspace(WorkspaceKind.Countdowns);
+                freshMain.ShowWorkspace(WorkspaceKind.Countdowns);
                 SettleLayout(freshMain);
                 var freshCountdownGap = Bounds(Required<ScrollViewer>(freshMain, "CountdownListRegion"), freshSurface).Top - freshBarBottom;
-                freshProbe.ShowWorkspace(WorkspaceKind.Notes);
+                freshMain.ShowWorkspace(WorkspaceKind.Notes);
                 SettleLayout(freshMain);
                 var freshNotesGap = Bounds(Required<Border>(freshMain, "NotesListSurface"), freshSurface).Top - freshBarBottom;
                 if (Math.Abs(freshBarBottom - 116) > GeometryTolerance || Math.Abs(freshCountdownGap) > GeometryTolerance ||
@@ -1622,7 +1615,7 @@ internal static class MainWindowAlignmentAndPolishScenario
             failures.Add("关闭系统对比度后主装饰图层未恢复显示。");
         }
 
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         SettleLayout(main);
         var restoredCountdownEditorTop = Bounds(countdownEditor, surface).Top;
         if (Math.Abs(restoredCountdownEditorTop - dayCountdownEditorTop) > GeometryTolerance ||
@@ -1633,7 +1626,7 @@ internal static class MainWindowAlignmentAndPolishScenario
                 $"关闭系统对比度后倒计时页未恢复原样（top={restoredCountdownEditorTop:0.##} vs {dayCountdownEditorTop:0.##}, listH={countdownList.ActualHeight:0.##} vs {dayCountdownListHeight:0.##}）"));
         }
 
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
         var restoredNotesEditorTop = Bounds(noteEditor, surface).Top;
         if (Math.Abs(restoredNotesEditorTop - dayNotesEditorTop) > GeometryTolerance ||
@@ -1705,7 +1698,6 @@ internal static class MainWindowAlignmentAndPolishScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {

@@ -810,7 +810,6 @@ internal static class ExtendedNumericInputsScenario
 
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {
@@ -1830,5 +1829,6 @@ internal static class ExtendedNumericInputsScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

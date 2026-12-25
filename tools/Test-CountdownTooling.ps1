@@ -444,6 +444,16 @@ Register-ToolingCheck -Name 'csharp:paired-event-unsubscriptions' -Action {
     Add-ToolingCheck -Name 'csharp:paired-event-unsubscriptions' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'csharp:no-manager-host-downcast' -Action {
+    $r = Invoke-ToolingNoManagerHostDowncastCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'csharp:no-manager-host-downcast' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'csharp:product-validation-hook-ceiling' -Action {
+    $r = Invoke-ToolingProductValidationHookCeilingCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'csharp:product-validation-hook-ceiling' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'powershell:forced-move-item' -Action {
     $r = Invoke-ToolingForcedMoveItemCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'powershell:forced-move-item' -Passed $r.Passed -Detail $r.Detail

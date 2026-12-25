@@ -52,7 +52,6 @@ internal static class InputFocusAndErrorScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {

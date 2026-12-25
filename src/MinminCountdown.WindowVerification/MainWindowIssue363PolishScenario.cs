@@ -251,7 +251,7 @@ internal static class MainWindowIssue363PolishScenario
             main.SelectNotesSegment(showCompleted);
             SettleLayout(main);
             _ = WindowValidationInput.WaitUntil(main.Dispatcher,
-                () => main.VisibleSegmentIndicatorsSettledForCapture, 1000);
+                () => main.VisibleSegmentIndicatorsSettledForCapture(), 1000);
             var rail = Required<Border>(main,
                 showCompleted ? "CompletedNotesSegmentRail" : "ActiveNotesSegmentRail");
             var label = Required<TextBlock>(main,

@@ -1240,7 +1240,7 @@ internal static class CountdownCrossWindowSyncAndRestartScenario
             DiagnosticLogger logger,
             DateTimeOffset nowUtc)
         {
-            var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+            var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

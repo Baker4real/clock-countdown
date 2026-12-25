@@ -86,7 +86,6 @@ internal static partial class ValidationExercises
                 new MonitorWorkArea(windowCase.WorkArea, windowCase.Dpi, windowCase.Dpi));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);

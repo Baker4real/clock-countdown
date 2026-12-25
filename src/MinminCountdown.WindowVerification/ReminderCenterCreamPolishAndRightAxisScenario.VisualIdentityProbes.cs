@@ -691,9 +691,9 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
         var pressedFill = (SolidColorBrush)window.FindResource("SecondaryCapsulePressedBrush");
         var activeBrush = window.FindResource("ActiveBrush");
 
-        var heading = VisualDescendants<TextBlock>(window.DragHeader)
+        var heading = VisualDescendants<TextBlock>(window.DragHeader())
             .Single(text => string.Equals(text.Text, "提醒中心", StringComparison.Ordinal));
-        var countBadge = VisualDescendants<Border>(window.DragHeader).SingleOrDefault(border =>
+        var countBadge = VisualDescendants<Border>(window.DragHeader()).SingleOrDefault(border =>
             string.Equals(AutomationProperties.GetAutomationId(border), "ReminderCenterCountBadge", StringComparison.Ordinal));
         Must(
             countBadge is not null &&
@@ -718,7 +718,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             ApplicationTheme.MeetsContrast(countBadge.Background, countText.Foreground, 4.5),
             "#373：计数胶囊内部文字未采用 13 DIP 半粗体、暮蓝前景、表格数字对齐与单行不换行，或计数与无障碍名称绑定缺失。");
 
-        var acknowledgeAll = VisualDescendants<Button>(window.DragHeader).SingleOrDefault(button =>
+        var acknowledgeAll = VisualDescendants<Button>(window.DragHeader()).SingleOrDefault(button =>
             string.Equals(AutomationProperties.GetAutomationId(button), "ReminderCenterAcknowledgeAll", StringComparison.Ordinal));
         Must(
             acknowledgeAll is not null &&
@@ -730,7 +730,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
             ButtonHasIconAndText(acknowledgeAll, "全部知道了"),
             "#373：顶栏「全部知道了」未收敛为最小高度 34 DIP、水平内边距 11 DIP 的次级胶囊按钮。");
 
-        var minimize = VisualDescendants<Button>(window.DragHeader).SingleOrDefault(button =>
+        var minimize = VisualDescendants<Button>(window.DragHeader()).SingleOrDefault(button =>
             string.Equals(AutomationProperties.GetAutomationId(button), "ReminderCenterMinimizeToTaskbar", StringComparison.Ordinal));
         Must(
             minimize is not null &&
@@ -852,7 +852,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 window.Width = width;
                 WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
                 window.UpdateLayout();
-                var header = window.DragHeader;
+                var header = window.DragHeader();
                 Rect HeaderRect(FrameworkElement element) =>
                     new(element.TranslatePoint(new Point(0, 0), header), new Size(element.ActualWidth, element.ActualHeight));
                 var headingRect = HeaderRect(heading);
@@ -904,7 +904,7 @@ internal static partial class ReminderCenterCreamPolishAndRightAxisScenario
                 RoutedEvent = UIElement.MouseLeftButtonDownEvent
             };
         var dragBefore = window.NativeWindowDragRequestCount;
-        window.DragHeader.RaiseEvent(CreateHeaderMouseDown());
+        window.DragHeader().RaiseEvent(CreateHeaderMouseDown());
         WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
         Must(window.NativeWindowDragRequestCount == dragBefore + 1, "#373：顶栏空白处拖拽未正常生效。");
 

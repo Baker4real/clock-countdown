@@ -327,7 +327,7 @@ internal static class WindowScenarioAccess
     internal static IReadOnlyList<ReminderRule> ReadMainCountdownReminderRules(MainWindow window) =>
         ReadReminderRulesThroughEditor(
             window,
-            () => window.ApplyCountdownReminderModeForValidation(CountdownReminderMode.Custom));
+            () => window.ApplyCountdownReminderMode(CountdownReminderMode.Custom));
 
     internal static DateTimeOffset? GetCountdownTargetUtc(MainWindow window)
     {
@@ -396,7 +396,8 @@ internal static class WindowScenarioAccess
     internal static bool SegmentIndicatorAligned(
         FrameworkElement root,
         Control target,
-        Border indicator)
+        Border indicator,
+        double tolerance = 0.75)
     {
         if (!root.IsLoaded || !root.IsVisible || !target.IsLoaded || !target.IsVisible ||
             target.ActualWidth <= 0 || target.ActualHeight <= 0 ||
@@ -423,7 +424,7 @@ internal static class WindowScenarioAccess
             translation?.Y ?? 0,
             Math.Abs(indicator.Width),
             Math.Abs(indicator.Height));
-        return SegmentIndicator.GeometryMatches(actual, expected);
+        return SegmentIndicator.GeometryMatches(actual, expected, tolerance);
     }
 
     internal static WorkspaceKind CurrentWorkspace(FloatingWindow window) =>

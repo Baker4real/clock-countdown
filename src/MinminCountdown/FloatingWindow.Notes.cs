@@ -864,7 +864,7 @@ public sealed partial class FloatingWindow
 
     private void RequestNoteEdit(NoteRecord note)
     {
-        ManagerWindowLifecycle.RevealNoteEditor(_manager, _desktopWorkspace, note.Id);
+        _manager.RevealNoteEditor(note.Id);
     }
 
     private UIElement? _pendingNoteDeleteFocusReturn;
@@ -899,7 +899,7 @@ public sealed partial class FloatingWindow
             if (new ConfirmationDialog(
                     this,
                     "删除便签",
-                    DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
+                    ConfirmationCopy.Delete(note.Text)).ShowDialog() != true)
             {
                 RestoreNoteDeleteFocusIfReachable(focus, note.Id);
                 return;

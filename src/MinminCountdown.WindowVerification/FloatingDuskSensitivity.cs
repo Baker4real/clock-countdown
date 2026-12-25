@@ -14,7 +14,7 @@ internal static partial class FloatingDuskScenario
         var top = Canvas.GetTop(petals);
         var opacity = scene.Opacity;
         ValidationReport.VerifyCoastComposition(window);
-        Require(window.UsesDedicatedThemePalette && window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme(),
+        Require(window.UsesDedicatedThemePalette() && window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme(),
             "海湾分层、布局或主题资源未通过当前页面的诊断");
         try
         {
@@ -22,7 +22,7 @@ internal static partial class FloatingDuskScenario
             try
             {
                 window.FloatingTitle.SetCurrentValue(TextBlock.ForegroundProperty, new SolidColorBrush(ink.Color));
-                ExpectFailure(folder, "raw-ink", "原色", () => Require(window.UsesDedicatedThemePalette, "标题使用同色原色绕过主题资源"));
+                ExpectFailure(folder, "raw-ink", "原色", () => Require(window.UsesDedicatedThemePalette(), "标题使用同色原色绕过主题资源"));
             }
             finally { window.FloatingTitle.SetCurrentValue(TextBlock.ForegroundProperty, ink); }
             try

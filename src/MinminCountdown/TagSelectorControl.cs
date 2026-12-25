@@ -497,27 +497,13 @@ internal sealed class TagSelector : Grid
         }
     }
 
-    public bool CreateActionVisible => _create.Visibility == Visibility.Visible;
-
     public string SummaryText => _triggerText.Text;
-
-    public bool CreateButtonIsDefault => _create.IsDefault;
 
     internal Popup Popup => _popup;
 
     internal Button PopupTrigger => _trigger;
 
     internal TextBox PopupInitialFocus => _search;
-
-    internal bool PopupSurfaceFollowsActiveTheme =>
-        ReferenceEquals(_surface.Background, Application.Current.FindResource("OverlaySurfaceBrush")) &&
-        ReferenceEquals(_surface.BorderBrush, Application.Current.FindResource("OverlayBorderBrush"));
-
-    public bool ProbeCreateAction(string query)
-    {
-        _search.Text = query;
-        return _create.Visibility == Visibility.Visible;
-    }
 
     public void SetTags(IReadOnlyList<TagRecord> tags)
     {

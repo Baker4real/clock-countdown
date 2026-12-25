@@ -1041,12 +1041,11 @@ internal static partial class ValidationReport
     private static bool RunFailedRestoreKeepsTrayStateProbe(FloatingWindow floating)
     {
         var interop = new GatedTrayForegroundInterop();
-        var controller = new FloatingTrayController(
+        var controller = ProductValidationProbes.CreateTrayController(
             floating,
             Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
             static () => true,
-            interop,
-            attachShellNotifyIcon: false);
+            interop);
         try
         {
             controller.MinimizeToTray();

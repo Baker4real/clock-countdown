@@ -257,11 +257,18 @@ internal static partial class ValidationExercises
                 "src/MinminCountdown.Core/NoteOrdering.cs",
                 "src/MinminCountdown.Core/DesktopWorkspace.cs",
                 "src/MinminCountdown.Core/DesktopWorkspace.Transactions.cs",
-                "src/MinminCountdown/NoteCompletionExit.cs",
-                "src/MinminCountdown/DeleteUndoOffer.cs"
+                "src/MinminCountdown/NoteCompletionExit.cs"
+            };
+            var mainControllerSources = new[]
+            {
+                "src/MinminCountdown/MainFooterFeedbackUndoController.cs",
+                "src/MinminCountdown/MainNotesBatchSelectionController.cs",
+                "src/MinminCountdown/MainPreferencesController.cs",
+                "src/MinminCountdown/MainTagManagerController.cs"
             };
             Must(
                 interactionSources
+                    .Concat(mainControllerSources)
                     .Append("src/MinminCountdown/DisclosureMotion.cs")
                     .Append("src/MinminCountdown/SegmentIndicator.cs")
                     .All(path => VisualReferenceBaseline.Main.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)) &&
@@ -272,8 +279,10 @@ internal static partial class ValidationExercises
                     .All(path => VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)) &&
                 !VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(
                     "src/MinminCountdown/DisclosureMotion.cs",
-                    StringComparer.Ordinal),
-                "视觉基线源码绑定漏掉了交互行为源码或误绑定主窗专属 DisclosureMotion。");
+                    StringComparer.Ordinal) &&
+                mainControllerSources.All(path =>
+                    !VisualReferenceBaseline.Floating.CanonicalSourcePaths.Contains(path, StringComparer.Ordinal)),
+                "视觉基线源码绑定漏掉了交互行为/主窗控制器源码或误将主窗专属模块绑入悬浮窗基线。");
             foreach (var relativePath in VisualReferenceBaseline.Main.CanonicalSourcePaths
                          .Concat(VisualReferenceBaseline.Floating.CanonicalSourcePaths)
                          .Distinct(StringComparer.Ordinal))

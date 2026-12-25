@@ -929,7 +929,6 @@ internal static class DatePickerSingleBoxScenario
 
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {
@@ -1010,7 +1009,6 @@ internal static class DatePickerSingleBoxScenario
                 ReminderSnoozeOption.Custom);
             SettleWindow(reminderCenter);
 
-            var probe = new MainWindowEmptyStateProbe(main);
             var countdownName = Required<TextBox>(main, "CountdownName");
             var countdownDate = Required<DatePicker>(main, "CountdownDate");
             var saveCountdown = Required<Button>(main, "SaveCountdownButton");
@@ -1049,7 +1047,7 @@ internal static class DatePickerSingleBoxScenario
                     PrepareVisible: () =>
                     {
                         filterPopup.IsOpen = false;
-                        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                        main.ShowWorkspace(WorkspaceKind.Countdowns);
                         SettleWindow(main);
                     },
                     CleanupVisible: () =>
@@ -1069,7 +1067,7 @@ internal static class DatePickerSingleBoxScenario
                     PrepareVisible: () =>
                     {
                         filterPopup.IsOpen = false;
-                        probe.ShowWorkspace(WorkspaceKind.Notes);
+                        main.ShowWorkspace(WorkspaceKind.Notes);
                         SettleWindow(main);
                     },
                     CleanupVisible: () =>
@@ -1088,7 +1086,7 @@ internal static class DatePickerSingleBoxScenario
                     PreviousTabElement: noteUndatedFilter,
                     PrepareVisible: () =>
                     {
-                        probe.ShowWorkspace(WorkspaceKind.Notes);
+                        main.ShowWorkspace(WorkspaceKind.Notes);
                         main.Activate();
                         SettleWindow(main);
                         filterPopup.IsOpen = true;

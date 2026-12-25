@@ -444,19 +444,19 @@ internal static partial class ValidationReport
             PumpDispatcher();
             main.UpdateLayout();
             backgroundColors.Add(BrushColor(main.Background));
-            characterOpacities.Add((int)Math.Round(main.CharacterBackgroundOpacity * 100));
+            characterOpacities.Add((int)Math.Round(main.CharacterBackgroundOpacity() * 100));
             characterPanelColors.Add(BrushColor(characterPanel.Background));
             reminderLabelFollowsTheme &=
                 ReferenceEquals(reminderLabel.Foreground, reminderLabel.FindResource("BodyBrush"));
             segmentSelectedTextContrast &= MainSegmentButtonsHaveAccessibleSelectedStates(main);
-            characterPanelDocksFollowTheme &= main.CharacterPanelDocksFollowActiveTheme;
-            referenceDecorationsFollowTheme &= main.MainReferenceDecorationsFollowActiveTheme;
+            characterPanelDocksFollowTheme &= main.CharacterPanelDocksFollowActiveTheme();
+            referenceDecorationsFollowTheme &= main.MainReferenceDecorationsFollowActiveTheme();
 
             main.ShowWorkspace(WorkspaceKind.Notes);
             PumpDispatcher();
             main.UpdateLayout();
-            characterPanelDocksFollowTheme &= main.CharacterPanelDocksFollowActiveTheme;
-            referenceDecorationsFollowTheme &= main.MainReferenceDecorationsFollowActiveTheme;
+            characterPanelDocksFollowTheme &= main.CharacterPanelDocksFollowActiveTheme();
+            referenceDecorationsFollowTheme &= main.MainReferenceDecorationsFollowActiveTheme();
         }
         finally
         {
@@ -539,7 +539,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(temporaryRoot);
             validationMain = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 assetRoot)
             {
@@ -755,7 +754,7 @@ internal static partial class ValidationReport
         {
             theme.Apply();
             PumpDispatcher();
-            return selector.PopupSurfaceFollowsActiveTheme;
+            return selector.PopupSurfaceFollowsActiveTheme();
         }
         finally
         {
@@ -782,7 +781,7 @@ internal static partial class ValidationReport
             };
         }
 
-        var defaultTagColorsMatch = MainWindow.DefaultTagColors.SequenceEqual(
+        var defaultTagColorsMatch = MainTagManagerController.DefaultTagColors.SequenceEqual(
             new[] { "#FFF7E8", "#FBAE90", "#FEF5DC", "#F9DFDB" },
             StringComparer.OrdinalIgnoreCase);
         try

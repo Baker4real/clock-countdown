@@ -216,7 +216,7 @@ internal static partial class FloatingDuskScenario
                 Panel.GetZIndex(window.FloatingPlushScene) < Panel.GetZIndex(window.TaskCard) &&
                 window.DuskBay.IsVisible && window.DuskCloud.IsVisible && !window.DuskTram.IsVisible &&
                 window.DuskFlowers.IsVisible && window.DuskStation.IsVisible && window.DuskPetals.IsVisible &&
-                window.DayRasterDecorationsAreNonInteractive &&
+                window.DayRasterDecorationsAreNonInteractive() &&
                 window.FloatingIncome.IsVisible && initialStatus.Top >= 335 && initialStatus.Bottom <= 366 &&
                 body.ScrollableHeight > 0 && body.ComputedVerticalScrollBarVisibility == Visibility.Visible &&
                 VisualDescendants<TextBlock>(rows[0]).Any(t => t.IsVisible && t.Text == "距离下班"),
@@ -290,12 +290,12 @@ internal static partial class FloatingDuskScenario
         var frame = Capture(window.TaskWrap, folder, workday ? "compact-workday" : "compact-personal");
         var ring = (Border)tab.Template.FindName("FocusRing", tab);
         Require(window.FloatingRows.Children.Count == 3 && !window.ExpectsPanorama() &&
-            window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme() && window.UsesDedicatedThemePalette &&
+            window.SurfacesFollowActiveTheme() && window.PlushSceneFollowsActiveTheme() && window.UsesDedicatedThemePalette() &&
             window.FloatingDayRasterScene.IsVisible &&
             Panel.GetZIndex(window.FloatingPlushScene) < Panel.GetZIndex(window.TaskCard) &&
             window.DuskBay.IsVisible && window.DuskCloud.IsVisible && window.DuskFlowers.IsVisible &&
             window.DuskStation.IsVisible && window.DuskPetals.IsVisible && !window.DuskTram.IsVisible &&
-            window.DayRasterDecorationsAreNonInteractive &&
+            window.DayRasterDecorationsAreNonInteractive() &&
             tab.IsKeyboardFocused && ReferenceEquals(ring.BorderBrush, Application.Current.FindResource("EnamelBaseBrush")) &&
             ValidationReport.RenderedOuterContrast(window.TaskWrap, ring) >= 3,
             $"紧凑页的角色、实际邻色或场景有误 workday={workday} ring={ring.BorderBrush}");

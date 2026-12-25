@@ -289,7 +289,7 @@ public sealed partial class App : Application
             var logger = _logger ??
                          throw new InvalidOperationException("诊断日志尚未初始化。");
             var managerLifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(desktopWorkspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(desktopWorkspace, logger, AppContext.BaseDirectory),
                 AttachManagerWindow);
             _managerLifecycle = managerLifecycle;
             _reminderDeliveryCoordinator = new ReminderDeliveryCoordinator(
@@ -1188,15 +1188,11 @@ internal static class ManagerWindowRestore
 {
     internal static void HideManagerOnly(Window manager) => manager.Hide();
 
-    internal static void ShowPreservingState(Window manager)
+    internal static void ShowPreservingState(MainWindow manager)
     {
         if (!manager.IsVisible)
         {
-            if (manager is MainWindow main)
-            {
-                main.RefreshBeforeShow();
-            }
-
+            manager.RefreshBeforeShow();
             manager.Show();
         }
 
@@ -1213,6 +1209,7 @@ internal interface IManagerWorkspaceHost
 {
     void Reveal(WorkspaceKind workspace);
     void RevealPreferences(WorkspaceKind workspace);
+    bool RevealNoteEditor(string noteId);
 }
 
 internal sealed class ManagerWindowLifecycle : IManagerWorkspaceHost
@@ -1264,42 +1261,7 @@ internal sealed class ManagerWindowLifecycle : IManagerWorkspaceHost
     /// <summary>
     ///     打开管理窗口并进入指定便签的编辑态（悬浮窗“…”菜单的编辑路径复用主窗口编辑流程）。
     /// </summary>
-    public bool RevealNoteEditor(string noteId, DesktopWorkspace workspace)
-    {
-        var window = EnsureCreated();
-        return RevealNoteEditorOnWindow(window, workspace, noteId);
-    }
-
-    /// <summary>
-    ///     兼容两类宿主注入：ManagerWindowLifecycle（应用组合根）与直接注入的 MainWindow（验收/验证组合）。
-    /// </summary>
-    internal static bool RevealNoteEditor(
-        IManagerWorkspaceHost manager,
-        DesktopWorkspace workspace,
-        string noteId) =>
-        manager switch
-        {
-            ManagerWindowLifecycle lifecycle => lifecycle.RevealNoteEditor(noteId, workspace),
-            MainWindow mainWindow => RevealNoteEditorOnWindow(mainWindow, workspace, noteId),
-            _ => false
-        };
-
-    private static bool RevealNoteEditorOnWindow(
-        MainWindow window,
-        DesktopWorkspace workspace,
-        string noteId)
-    {
-        var note = workspace.Snapshot.Settings.Notes.FirstOrDefault(candidate =>
-            string.Equals(candidate.Id, noteId, StringComparison.OrdinalIgnoreCase));
-        if (note is null)
-        {
-            return false;
-        }
-
-        window.Reveal(WorkspaceKind.Notes);
-        window.LoadNoteIntoEditor(note);
-        return true;
-    }
+    public bool RevealNoteEditor(string noteId) => EnsureCreated().RevealNoteEditor(noteId);
 }
 
 // #241：交互时钟仍是每 250ms 一拍；每拍后按当前时刻重算间隔，让下一拍落在下一个

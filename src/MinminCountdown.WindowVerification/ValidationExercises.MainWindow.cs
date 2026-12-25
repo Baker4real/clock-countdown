@@ -29,16 +29,15 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
         var lifecycle = new ManagerWindowLifecycle(
-            () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+            () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
             PrepareOffscreenValidationWindow);
         var floating = new FloatingWindow(workspace, calendar, lifecycle, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(floating);
-        var trayController = new FloatingTrayController(
+        var trayController = ProductValidationProbes.CreateTrayController(
             floating,
             Path.Combine(AppContext.BaseDirectory, "countdown-icon.ico"),
             canTransition: static () => true,
-            foregroundInterop: null,
-            attachShellNotifyIcon: false);
+            foregroundInterop: null);
         floating.Show();
         try
         {
@@ -107,7 +106,7 @@ internal static partial class ValidationExercises
                 Array.Empty<ReminderRule>()));
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var main = new MainWindow(
-                workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory);
+                workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);
             try
             {
@@ -117,7 +116,7 @@ internal static partial class ValidationExercises
                 main.UpdateLayout();
                 var rows = (Panel)main.FindName("CountdownRows");
                 var blocksBefore = VisualDescendants<TextBlock>(rows).ToArray();
-                var remainingBefore = main.CountdownRemainingTextsForValidation.Values.Single().Text;
+                var remainingBefore = main.CountdownRemainingTexts().Values.Single().Text;
                 var nowText = (TextBlock)main.FindName("NowText");
                 var timeBefore = nowText.Text;
                 Must(blocksBefore.Length > 0, "隐藏刷新探针必须先渲染真实倒计时分格。");
@@ -129,7 +128,7 @@ internal static partial class ValidationExercises
                 Must(
                     !main.IsVisible &&
                     blocksBefore.SequenceEqual(VisualDescendants<TextBlock>(rows)) &&
-                    main.CountdownRemainingTextsForValidation.Values.Single().Text == remainingBefore &&
+                    main.CountdownRemainingTexts().Values.Single().Text == remainingBefore &&
                     nowText.Text == timeBefore,
                     "#230：管理窗口隐藏期间 tick 不得重建倒计时分格或更新时间文本。");
 
@@ -140,7 +139,7 @@ internal static partial class ValidationExercises
                 Must(
                     main.IsVisible &&
                     nowText.Text == "当前北京时间：2038 年 7 月 8 日 09:02:00" &&
-                    main.CountdownRemainingTextsForValidation.Values.Single().Text != remainingBefore,
+                    main.CountdownRemainingTexts().Values.Single().Text != remainingBefore,
                     "#230：管理窗口重新显示后必须立即显示最新时刻与剩余时间，不等待下一次 tick。");
                 return true;
             }
@@ -199,7 +198,7 @@ internal static partial class ValidationExercises
                     floating.UpdateLayout();
                 }
 
-                TextBlock MainText(string id) => main.CountdownRemainingTextsForValidation[id];
+                TextBlock MainText(string id) => main.CountdownRemainingTexts()[id];
                 Grid? MainSurface(string id) => (MainText(id).Tag as MainCountdownBlocksHost)?.Surface;
                 TextBlock[] MainValues(params string[] ids) => ids
                     .SelectMany(id => RemainingBlockPairs(MainSurface(id)).Select(item => item.Value))
@@ -722,7 +721,7 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             for (var index = 0; index < 8; index++)
@@ -772,7 +771,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-text-shortcuts-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -859,7 +858,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-enter-form-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -928,7 +927,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-floating-keyboard-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         var floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory);
         try
         {
@@ -987,7 +986,7 @@ internal static partial class ValidationExercises
         MustApply(workspace, new SaveNoteChange(null, "键盘删除便签", workspace.Snapshot.BeijingNow.Date, false,
             Array.Empty<string>(), Array.Empty<ReminderRule>()));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         var floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory);
         void DeleteFrom(Window owner, UIElement source, string expected, bool confirm)
         {
@@ -1013,7 +1012,7 @@ internal static partial class ValidationExercises
             Must(workspace.Snapshot.Settings.Countdowns.Count == 1 && edit.IsKeyboardFocusWithin,
                 "#224：Delete取消保留倒计时并归还原行焦点。");
             DeleteFrom(main, edit, "键盘删除倒计时", true);
-            Must(workspace.Snapshot.Settings.Countdowns.Count == 0 && main.DeleteUndoForValidation is not null,
+            Must(workspace.Snapshot.Settings.Countdowns.Count == 0 && workspace.DeleteUndo(WorkspaceUndoSurface.Main) is not null,
                 "#224：Delete确认仍提供既有撤销。");
             var name = (TextBox)main.FindName("CountdownName");
             name.Text = "输入撤销"; name.CaretIndex = name.Text.Length; name.SelectedText = "保留";
@@ -1043,7 +1042,7 @@ internal static partial class ValidationExercises
             DeleteFrom(floating, floatingCheck, "键盘删除便签", false);
             Must(workspace.Snapshot.Settings.Notes.Count == 1, "#224：悬浮行Delete取消应保留便签。");
             DeleteFrom(floating, floatingCheck, "键盘删除便签", true);
-            Must(workspace.Snapshot.Settings.Notes.Count == 0 && floating.DeleteUndoForValidation is not null,
+            Must(workspace.Snapshot.Settings.Notes.Count == 0 && workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is not null,
                 "#224：悬浮行Delete确认仍提供撤销。");
             ((Button)floating.FindName("FloatingAddNoteToggle")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             WindowValidationInput.Pump(floating.Dispatcher);
@@ -1070,7 +1069,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-note-separation-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1127,7 +1126,7 @@ internal static partial class ValidationExercises
                     $"note-row-rule-{index}", new DateTimeOffset(2038, 7, 10, 1, 0, 0, TimeSpan.Zero)) }));
         }
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1197,7 +1196,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-redundancy-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         var announcements = new List<TextBlock>();
         void Remember(TextBlock block) => announcements.Add(block);
         UiAccessibility.Announced += Remember;
@@ -1255,7 +1254,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-topmost-sync-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1289,7 +1288,7 @@ internal static partial class ValidationExercises
         var path = Path.Combine(Path.GetTempPath(), $"MinminCountdown-preferences-popup-{Guid.NewGuid():N}.json");
         var workspace = DesktopWorkspace.Load(path);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1344,7 +1343,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.ClosePopupForCleanup(popup);
             main.Hide();
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory),
+                () => new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory),
                 PrepareOffscreenValidationWindow);
             try
             {
@@ -1394,7 +1393,7 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         MustApply(workspace, new SaveCountdownChange(null, "编辑展开", DateTimeOffset.UtcNow.AddDays(3),
             Array.Empty<string>(), Array.Empty<ReminderRule>()));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -1535,7 +1534,7 @@ internal static partial class ValidationExercises
         // 与列表优先探针同一口径固定首选 864×1000：七行必出纵向滚动条，两行以内不出。
         using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), assetRoot);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), assetRoot);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -2005,7 +2004,7 @@ internal static partial class ValidationExercises
         // 与倒计时行几何探针同一口径固定首选 864×1000。
         using var workArea = MonitorWorkAreaResolver.OverrideForValidation(
             new MonitorWorkArea(new Rect(0, 0, 2560, 2000), 1, 1));
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -2405,7 +2404,7 @@ internal static partial class ValidationExercises
 
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var main = new MainWindow(
-                workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory);
+                workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);
             try
             {
@@ -2574,7 +2573,7 @@ internal static partial class ValidationExercises
                 Must(
                     Math.Abs(MonitorWorkAreaResolver.ResolveForScreenRect(new Rect(100, 100, 200, 200), 1, 1).DpiScaleX - workAreaCase.Dpi) <= 0.001,
                     "注入的工作区解析应按注入值返回 DIP 矩形与 DPI。");
-                var main = new MainWindow(workspace, calendar, logger, assetRoot);
+                var main = new MainWindow(workspace, logger, assetRoot);
                 PrepareOffscreenValidationWindow(main);
                 using var tracking = NativeWorkAreaProbe.OverrideTrackingCapacity(main, new Size(3840, 2160));
                 try
@@ -2672,7 +2671,7 @@ internal static partial class ValidationExercises
             using (var workAreaOverride = MonitorWorkAreaResolver.OverrideForValidation(
                        new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1)))
             {
-                var main = new MainWindow(workspace, calendar, logger, assetRoot);
+                var main = new MainWindow(workspace, logger, assetRoot);
                 PrepareOffscreenValidationWindow(main);
                 using var tracking = NativeWorkAreaProbe.OverrideTrackingCapacity(main, new Size(3840, 2160));
                 try
@@ -2807,7 +2806,7 @@ internal static partial class ValidationExercises
             var logger = new DiagnosticLogger(diagnosticPath);
             using var workAreaOverride = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 2560, 1600), 1, 1));
-            var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            var main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);
             try
             {

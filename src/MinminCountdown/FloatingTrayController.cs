@@ -49,22 +49,26 @@ internal sealed class FloatingTrayController : IDisposable
         Func<bool>? canTransition,
         TrayForegroundInterop? foregroundInterop,
         bool attachShellNotifyIcon,
-        Action? openManager = null)
+        Action? openManager = null,
+        Func<TrayIconCallbacks, ITrayIconHost>? trayIconFactory = null)
     {
         _floatingWindow = floatingWindow;
         _canTransition = canTransition ?? (() => true); // Production default: allow tray transitions unless a host supplies a guard.
         _foregroundInterop = foregroundInterop ?? TrayForegroundInterop.System;
         _openManager = openManager;
-        _trayIcon = attachShellNotifyIcon
-            ? new TrayIconHost(
-                iconPath,
-                floatingWindow.Dispatcher,
-                Restore,
-                RequestExit,
-                ResetWindowPosition,
-                OpenManager,
-                ResolveTrayDpiScale(floatingWindow))
-            : new MemoryTrayIconHost(Restore, RequestExit, ResetWindowPosition, OpenManager);
+        var callbacks = new TrayIconCallbacks(Restore, RequestExit, ResetWindowPosition, OpenManager);
+        _trayIcon = trayIconFactory is not null
+            ? trayIconFactory(callbacks)
+            : attachShellNotifyIcon
+                ? new TrayIconHost(
+                    iconPath,
+                    floatingWindow.Dispatcher,
+                    Restore,
+                    RequestExit,
+                    ResetWindowPosition,
+                    OpenManager,
+                    ResolveTrayDpiScale(floatingWindow))
+                : new MemoryTrayIconHost();
         _floatingWindow.MinimizeToTrayRequested += OnMinimizeRequested;
         // #213：应用运行期间托盘图标常驻，不等到悬浮窗隐藏才出现。
         _trayIcon.Show();
@@ -79,16 +83,6 @@ internal sealed class FloatingTrayController : IDisposable
     internal event EventHandler? Restored;
 
     internal event EventHandler? ExitRequested;
-
-    internal void InvokeRestoreForValidation() => _trayIcon.InvokeRestoreForValidation();
-
-    internal void InvokeResetPositionForValidation() => _trayIcon.InvokeResetPositionForValidation();
-
-    internal void InvokeExitForValidation() => _trayIcon.InvokeExitForValidation();
-
-    internal void InvokeOpenManagerForValidation() => _trayIcon.InvokeOpenManagerForValidation();
-
-    internal void InvokeIconClickForValidation() => _trayIcon.InvokeIconClickForValidation();
 
     internal string ActivationState => !_floatingWindow.IsVisible
         ? IsTrayIconVisible ? "Tray" : "Hidden"

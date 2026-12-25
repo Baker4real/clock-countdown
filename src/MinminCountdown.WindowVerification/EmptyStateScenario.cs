@@ -117,7 +117,6 @@ internal static class EmptyStateScenario
         Action<string>? revealed)
     {
         RequireEmptyData(workspace);
-        IMainWindowEmptyStateProbe probe = new MainWindowEmptyStateProbe(main);
         var originalWorkspace = CurrentWorkspace(main);
         var originalFilter = workspace.Snapshot.Filter;
         var originalSegment = Required<ToggleButton>(main, "CompletedNotesSegment").IsChecked == true;
@@ -127,7 +126,7 @@ internal static class EmptyStateScenario
 
         void Measure(WorkspaceKind workspaceKind, string state)
         {
-            probe.ShowWorkspace(workspaceKind);
+            main.ShowWorkspace(workspaceKind);
             var workspaceName = workspaceKind == WorkspaceKind.Countdowns ? "countdowns" : "notes";
             measurements.Add(MeasureEmptyStateGeometry(
                 main,
@@ -168,7 +167,7 @@ internal static class EmptyStateScenario
             workspace.ApplyFilter(originalFilter);
             Required<TextBox>(main, "NoteSearch").Text = originalFilter.NoteSearch ?? string.Empty;
             SelectNotesSegment(main, originalSegment);
-            probe.ShowWorkspace(originalWorkspace);
+            main.ShowWorkspace(originalWorkspace);
             SettleLayout(main);
         }
     }
@@ -234,7 +233,6 @@ internal static class EmptyStateScenario
     private static MainEmptyStateGuidanceProbe ProbeGuidance(MainWindow main, DesktopWorkspace workspace)
     {
         RequireEmptyData(workspace);
-        IMainWindowEmptyStateProbe probe = new MainWindowEmptyStateProbe(main);
         var originalWorkspace = CurrentWorkspace(main);
         var originalFilter = workspace.Snapshot.Filter;
         var originalSegment = Required<ToggleButton>(main, "CompletedNotesSegment").IsChecked == true;
@@ -247,7 +245,7 @@ internal static class EmptyStateScenario
 
         MainEmptyStateView Read(WorkspaceKind workspaceKind, string state)
         {
-            probe.ShowWorkspace(workspaceKind);
+            main.ShowWorkspace(workspaceKind);
             SettleLayout(main);
             var view = ReadEmptyStateView(main);
             details.Add($"{state}：{view.Describe()}");
@@ -292,7 +290,7 @@ internal static class EmptyStateScenario
             countdownIds.Add(SaveCountdown(workspace, "空态引导探针倒计时", 7, Application.Current.Dispatcher));
             noteIds.Add(SaveNote(workspace, "空态引导探针便签", Application.Current.Dispatcher));
 
-            probe.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             Click(main, "CountdownExpiredFilter");
             var countdownFiltered = Read(WorkspaceKind.Countdowns, "倒计时筛选无结果");
             Click(main, "ResetEmptyCountdownFiltersButton");
@@ -302,7 +300,7 @@ internal static class EmptyStateScenario
                 Required<Panel>(main, "CountdownRows").Children.Count > 0 &&
                 !Required<Panel>(main, "CountdownEmptyStateContent").IsVisible;
 
-            probe.ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             var noteSearch = Required<TextBox>(main, "NoteSearch");
             noteSearch.Text = NoMatchSearch;
             WindowValidationInput.RaisePreviewKey(noteSearch, Key.Enter);
@@ -349,7 +347,7 @@ internal static class EmptyStateScenario
             SelectNotesSegment(main, originalSegment);
             Required<TextBox>(main, "CountdownName").Text = originalCountdownName;
             Required<TextBox>(main, "NoteText").Text = originalNoteText;
-            probe.ShowWorkspace(originalWorkspace);
+            main.ShowWorkspace(originalWorkspace);
             if (originalFocus is not null)
             {
                 Keyboard.Focus(originalFocus);
@@ -429,7 +427,6 @@ internal static class EmptyStateScenario
                 new MonitorWorkArea(windowCase.WorkArea, windowCase.Dpi, windowCase.Dpi));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {
@@ -510,7 +507,7 @@ internal static class EmptyStateScenario
             _ = WindowValidationInput.PumpRenderedFrames(
                 root.Dispatcher,
                 1000,
-                () => window.VisibleSegmentIndicatorsSettledForCapture);
+                () => window.VisibleSegmentIndicatorsSettledForCapture());
             WriteNewBytes(Path.Combine(directory, label + ".png"), EncodePng(CaptureVisual(root)));
         };
     }

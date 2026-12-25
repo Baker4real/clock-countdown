@@ -646,7 +646,7 @@ internal static class TimeInputSpreadScenario
                     ? Task.FromResult(year2030Json)
                     : Task.FromException<string>(new HttpRequestException($"no fixture for {year}")));
 
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+            main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

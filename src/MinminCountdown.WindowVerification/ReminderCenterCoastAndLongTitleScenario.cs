@@ -635,7 +635,7 @@ internal static class ReminderCenterCoastAndLongTitleScenario
             Settle(center);
 
             var surface = (Border)center.Content;
-            var coast = center.CoastHeaderImage;
+            var coast = center.CoastHeaderImage();
             var heading = VisualDescendants<TextBlock>(center).Single(t => t.Text == "提醒中心");
             var ackAll = FindByAutomationId<Button>(center, "ReminderCenterAcknowledgeAll");
             var minimize = FindByAutomationId<Button>(center, "ReminderCenterMinimizeToTaskbar");
@@ -804,14 +804,14 @@ internal static class ReminderCenterCoastAndLongTitleScenario
                     var faultAckAll = FindByAutomationId<Button>(faultWindow, "ReminderCenterAcknowledgeAll");
                     var logText = File.Exists(faultLog) ? File.ReadAllText(faultLog) : string.Empty;
                     Check(
-                        faultWindow.CoastHeaderImage.Visibility == Visibility.Collapsed &&
-                        faultWindow.CoastHeaderImage.Source is null &&
+                        faultWindow.CoastHeaderImage().Visibility == Visibility.Collapsed &&
+                        faultWindow.CoastHeaderImage().Source is null &&
                         faultSurface.Background is SolidColorBrush { Color: var bgColor } &&
                         bgColor == Color.FromRgb(0xEE, 0xEA, 0xF9) &&
                         faultAckAll.IsVisible && faultAckAll.IsEnabled &&
                         logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal),
-                        $"#400 资产故障({fault})未安全降级或缺少诊断日志：vis={faultWindow.CoastHeaderImage.Visibility}, " +
-                        $"src={faultWindow.CoastHeaderImage.Source is not null}, bg={faultSurface.Background}, logHasEvent={logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal)}",
+                        $"#400 资产故障({fault})未安全降级或缺少诊断日志：vis={faultWindow.CoastHeaderImage().Visibility}, " +
+                        $"src={faultWindow.CoastHeaderImage().Source is not null}, bg={faultSurface.Background}, logHasEvent={logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal)}",
                         failures);
                 }
                 finally

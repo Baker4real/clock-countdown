@@ -1067,7 +1067,7 @@ internal static partial class ValidationExercises
         var noteId = workspace.Snapshot.Settings.Notes.Single().Id;
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -1314,7 +1314,6 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var main = new MainWindow(
             workspace,
-            calendar,
             new DiagnosticLogger(diagnosticPath),
             AppContext.BaseDirectory)
         {

@@ -429,7 +429,7 @@ internal static partial class ValidationExercises
             var workspace = DesktopWorkspace.Load(settingsPath);
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(diagnosticPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);
             floating = new FloatingWindow(
                 workspace,

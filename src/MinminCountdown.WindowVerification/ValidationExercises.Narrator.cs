@@ -43,11 +43,11 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
         var lifecycle = new ManagerWindowLifecycle(
-            () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+            () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
             PrepareOffscreenValidationWindow);
         var floating = new FloatingWindow(workspace, calendar, lifecycle, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(floating);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -484,12 +484,12 @@ internal static partial class ValidationExercises
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
         var lifecycle = new ManagerWindowLifecycle(
-            () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+            () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
             PrepareOffscreenValidationWindow);
         var floating = new FloatingWindow(workspace, calendar, lifecycle, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(floating);
         floating.Show();
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -587,7 +587,7 @@ internal static partial class ValidationExercises
                 "筛选「清除」的可访问名必须说明清除的是便签日期筛选。");
 
             Must(
-                main.HasAccessibleCoreControls,
+                main.HasAccessibleCoreControls(),
                 "图标按钮与核心控件继续拥有可访问名（显式名或标签关系）。");
 
             // 完成一条便签：数量直播区文字随真实数量变化为完整句，分段名同步。

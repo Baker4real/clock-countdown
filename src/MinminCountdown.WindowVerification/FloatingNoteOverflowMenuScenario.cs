@@ -832,7 +832,7 @@ internal static class FloatingNoteOverflowMenuScenario
             var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(diagnosticPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false
             };

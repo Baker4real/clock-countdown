@@ -1017,7 +1017,7 @@ internal static class MainNotesInlineEditAndDraftScenario
         HolidayCalendar calendar,
         string diagnosticPath,
         string assetRoot) =>
-        new(workspace, calendar, new DiagnosticLogger(diagnosticPath), assetRoot)
+        new(workspace, new DiagnosticLogger(diagnosticPath), assetRoot)
         {
             ShowInTaskbar = false,
             ShowActivated = false,
@@ -1058,6 +1058,7 @@ internal static class MainNotesInlineEditAndDraftScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 
     private sealed class MutableClock(DateTimeOffset utcNow) : IClock

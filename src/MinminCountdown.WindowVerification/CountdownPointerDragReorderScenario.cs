@@ -561,7 +561,7 @@ internal static class CountdownPointerDragReorderScenario
                 session.DragTo(topSlot);
 
                 var genBefore = fixture.Main.CountdownRowRebuildGenerationForValidation;
-                var remainingBefore = fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text;
+                var remainingBefore = fixture.Main.CountdownRemainingTexts()[idSoon].Text;
 
                 for (var sec = 1; sec <= 2; sec++)
                 {
@@ -574,7 +574,7 @@ internal static class CountdownPointerDragReorderScenario
                 sawTickNoRebuild = fixture.Main.CountdownRowRebuildGenerationForValidation == genBefore;
                 sawSameCardInstance = ReferenceEquals(FindCard(fixture.Main, idFar), cardFar);
                 sawRemainingTextUpdated = !string.Equals(
-                    fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text,
+                    fixture.Main.CountdownRemainingTexts()[idSoon].Text,
                     remainingBefore,
                     StringComparison.Ordinal);
 
@@ -624,7 +624,7 @@ internal static class CountdownPointerDragReorderScenario
 
             var allIdsAfterDrop = VisibleAllIds(fixture.Main);
             var activeIdsAfterDrop = VisibleActiveIds(fixture.Main, fixture.Workspace);
-            var expiredText = fixture.Main.CountdownRemainingTextsForValidation[idExpiring].Text;
+            var expiredText = fixture.Main.CountdownRemainingTexts()[idExpiring].Text;
             Check(
                 failures,
                 "AC5 被拖倒计时松手前自然到期时中止重排、不写盘并立即刷新落回底部已到期区",
@@ -710,7 +710,7 @@ internal static class CountdownPointerDragReorderScenario
 
             var allIdsAfterNoOp = VisibleAllIds(fixture.Main);
             var activeIdsAfterNoOp = VisibleActiveIds(fixture.Main, fixture.Workspace);
-            var expiredText = fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text;
+            var expiredText = fixture.Main.CountdownRemainingTexts()[idSoon].Text;
             var newHeroCard = FindCard(fixture.Main, idA);
             Check(
                 failures,
@@ -756,7 +756,7 @@ internal static class CountdownPointerDragReorderScenario
             });
 
             var allIdsAfterFail = VisibleAllIds(fixture.Main);
-            var expiredText = fixture.Main.CountdownRemainingTextsForValidation[idSoon].Text;
+            var expiredText = fixture.Main.CountdownRemainingTexts()[idSoon].Text;
             Check(
                 failures,
                 "AC5 无关倒计时拖拽中到期且保存失败时，必须提示失败并立即刷新将其移入已到期区",
@@ -1493,7 +1493,7 @@ internal static class CountdownPointerDragReorderScenario
             var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var monitorOverride = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
-            var main = new MainWindow(workspace, calendar, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
+            var main = new MainWindow(workspace, new DiagnosticLogger(diagnosticPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,

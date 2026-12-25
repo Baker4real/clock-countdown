@@ -92,7 +92,7 @@ internal static class ReminderRulesDraftAndValidationScenario
             ShowAndSettle(editor);
 
             // 1. 暮蓝站台页头：存在、可见、零命中、零朗读、不压标题与计数胶囊
-            var coast = editor.CoastHeaderImage;
+            var coast = editor.CoastHeaderImage();
             var coastId = AutomationProperties.GetAutomationId(coast);
             var coastPeer = UIElementAutomationPeer.CreatePeerForElement(coast);
             var countBadge = FindByAutomationId<Border>(editor, "ReminderRulesCountBadge");
@@ -208,10 +208,10 @@ internal static class ReminderRulesDraftAndValidationScenario
             var saveButton = FindByAutomationId<Button>(fallbackEditor, "SaveReminderRuleButton");
             InvokeButton(fallbackEditor, saveButton);
             check(
-                fallbackEditor.CoastHeaderImage.Visibility == Visibility.Collapsed &&
+                fallbackEditor.CoastHeaderImage().Visibility == Visibility.Collapsed &&
                 logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal) &&
                 FindByAutomationId<TextBlock>(fallbackEditor, "ReminderRulesCount").Text == "1 / 8 条",
-                $"AC1: 缺图降级失败（coastVis={fallbackEditor.CoastHeaderImage.Visibility}, hasLog={logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal)}, count={FindByAutomationId<TextBlock>(fallbackEditor, "ReminderRulesCount").Text}）");
+                $"AC1: 缺图降级失败（coastVis={fallbackEditor.CoastHeaderImage().Visibility}, hasLog={logText.Contains("ReminderCoastUnavailable", StringComparison.Ordinal)}, count={FindByAutomationId<TextBlock>(fallbackEditor, "ReminderRulesCount").Text}）");
         }
         finally
         {
@@ -315,7 +315,7 @@ internal static class ReminderRulesDraftAndValidationScenario
         MainWindow? main = null;
         try
         {
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(logPath), AppContext.BaseDirectory)
+            main = new MainWindow(workspace, new DiagnosticLogger(logPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -753,7 +753,7 @@ internal static class ReminderRulesDraftAndValidationScenario
         MainWindow? main = null;
         try
         {
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(logPath), AppContext.BaseDirectory)
+            main = new MainWindow(workspace, new DiagnosticLogger(logPath), AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -881,7 +881,7 @@ internal static class ReminderRulesDraftAndValidationScenario
                 Math.Abs(editor.ActualHeight - 300) <= GeometryTolerance,
                 $"AC4: 最小尺寸未精确到达 560x300（actual={editor.ActualWidth:0.##}x{editor.ActualHeight:0.##}）");
 
-            var header = editor.DragHeader;
+            var header = editor.DragHeader();
             var countBadge = FindByAutomationId<Border>(editor, "ReminderRulesCountBadge");
             var closeButton = FindByAutomationId<Button>(editor, "CloseReminderRulesEditorButton");
             var accept = FindByAutomationId<Button>(editor, "AcceptReminderRulesButton");

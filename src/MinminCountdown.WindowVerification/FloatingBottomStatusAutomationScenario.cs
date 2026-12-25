@@ -826,5 +826,6 @@ internal static class FloatingBottomStatusAutomationScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

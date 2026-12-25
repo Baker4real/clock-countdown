@@ -804,7 +804,6 @@ internal static partial class ValidationReport
             calendar = new HolidayCalendar(assetRoot);
             sourceWindow = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 assetRoot)
             {
@@ -1162,7 +1161,7 @@ internal static partial class ValidationReport
 
             if (center.EntryCount != 1 ||
                 !center.IsAcknowledgeEnabled(key) ||
-                !center.IsAcknowledgeAllEnabled ||
+                !center.IsAcknowledgeAllEnabled() ||
                 center.Content is not FrameworkElement root)
             {
                 return ReminderCenterCaptureValidation.Failed;

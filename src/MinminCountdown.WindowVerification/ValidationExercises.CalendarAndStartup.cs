@@ -477,7 +477,7 @@ internal static partial class ValidationExercises
         var countdown = workspace.Snapshot.Settings.Countdowns.Single();
         using var holidayCalendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, holidayCalendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,

@@ -54,7 +54,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(assetRoot);
             var probe = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(settingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {
@@ -156,7 +155,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(assetRoot);
             var probe = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(settingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {
@@ -257,7 +255,6 @@ internal static partial class ValidationReport
             using var calendar = new HolidayCalendar(assetRoot);
             var probe = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(settingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {
@@ -589,7 +586,6 @@ internal static partial class ValidationReport
             // 管理窗口与共享弹层（Representative：三条倒计时、三张便签、三枚标签）。
             var main = Open(new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(settingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {
@@ -658,7 +654,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
 
             // 共享删除确认：长便签正文。
-            var dialog = Open(new ConfirmationDialog(main, "删除便签", DeleteConfirmationCopy.For(stress.Notes[0].Text)));
+            var dialog = Open(new ConfirmationDialog(main, "删除便签", ConfirmationCopy.Delete(stress.Notes[0].Text)));
             FrameworkElement DialogRoot() => VisualTreeHelper.GetChildrenCount(dialog) > 0 &&
                 VisualTreeHelper.GetChild(dialog, 0) is FrameworkElement dialogRoot
                     ? dialogRoot
@@ -675,7 +671,6 @@ internal static partial class ValidationReport
             // 管理窗口长内容（Stress：九条倒计时含 30 字标题与已到期、四张未完成便签含长正文）。
             var stressMain = Open(new MainWindow(
                 stressWorkspace,
-                calendar,
                 new DiagnosticLogger(stressSettingsPath + ".diagnostic.jsonl"),
                 assetRoot)
             {

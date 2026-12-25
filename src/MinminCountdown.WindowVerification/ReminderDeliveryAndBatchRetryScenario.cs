@@ -208,7 +208,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                         !activeWindow.IsAcknowledgeEnabled(key) &&
                         !activeWindow.IsSnoozeEnabled(key) &&
                         !activeWindow.IsCompleteEnabled(key) &&
-                        !activeWindow.IsAcknowledgeAllEnabled;
+                        !activeWindow.IsAcknowledgeAllEnabled();
                     writeObservedOpenSourceEnabled = activeWindow.IsOpenSourceEnabled(key);
                     writeObservedConfirmed = coordinator.ActiveOccurrenceConfirmed;
                 }
@@ -228,7 +228,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 !center.IsAcknowledgeEnabled(key) &&
                 !center.IsSnoozeEnabled(key) &&
                 !center.IsCompleteEnabled(key) &&
-                !center.IsAcknowledgeAllEnabled &&
+                !center.IsAcknowledgeAllEnabled() &&
                 center.IsOpenSourceEnabled(key) &&
                 !center.IsFailureVisible(key) &&
                 !VisualDescendants<Button>(center).Any(b =>
@@ -374,7 +374,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 center.IsAcknowledgeEnabled(key) &&
                 center.IsSnoozeEnabled(key) &&
                 center.IsCompleteEnabled(key) &&
-                center.IsAcknowledgeAllEnabled &&
+                center.IsAcknowledgeAllEnabled() &&
                 ReferenceEquals(Keyboard.FocusedElement, ackBtn) &&
                 workspace.Snapshot.Settings.ReminderStates[rule.Id].LastDeliveredOccurrenceKey == expectedOccurrenceKey &&
                 reloaded.Snapshot.Settings.ReminderStates[rule.Id].LastDeliveredOccurrenceKey == expectedOccurrenceKey,
@@ -518,7 +518,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 !center.IsAcknowledgeEnabled(key) &&
                 !center.IsSnoozeEnabled(key) &&
                 !center.IsCompleteEnabled(key) &&
-                !center.IsAcknowledgeAllEnabled &&
+                !center.IsAcknowledgeAllEnabled() &&
                 openSourceBtn.IsEnabled &&
                 SettingsContract.SerializeCanonical(workspace.Snapshot.Settings) == beforeCanonical &&
                 File.ReadAllText(settingsPath) == beforeDisk &&
@@ -641,7 +641,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 center.IsFailureVisible(keyA) &&
                 !center.IsAcknowledgeEnabled(keyA) &&
                 center.IsAcknowledgeEnabled(keyB) &&
-                center.IsAcknowledgeAllEnabled,
+                center.IsAcknowledgeAllEnabled(),
                 "#402 AC1：A 稍后失败且 B 就绪时，全部知道了应仅针对就绪项启用。",
                 failures);
 
@@ -1078,7 +1078,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                       center.IsAcknowledgeEnabled(keyB) &&
                       center.IsAcknowledgeEnabled(keyC) &&
                       center.IsAcknowledgeEnabled(keyD) &&
-                      center.IsAcknowledgeAllEnabled,
+                      center.IsAcknowledgeAllEnabled(),
                 2500);
             Settle(center);
 
@@ -1100,7 +1100,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 coordinator.ActiveEntryCount == 4 &&
                 center.EntryCount == 4 &&
                 countLabel.Text == "4 条" &&
-                !center.IsAcknowledgeAllEnabled &&
+                !center.IsAcknowledgeAllEnabled() &&
                 new[] { keyA, keyB, keyC, keyD }.All(k =>
                     center.IsFailureVisible(k) &&
                     !center.IsAcknowledgeEnabled(k) &&

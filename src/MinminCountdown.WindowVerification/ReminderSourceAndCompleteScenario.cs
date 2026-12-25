@@ -224,7 +224,7 @@ internal static class ReminderSourceAndCompleteScenario
 
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(logPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             PrepareOffscreen(main);
             main.Width = 864;
             main.Height = 1000;
@@ -632,7 +632,7 @@ internal static class ReminderSourceAndCompleteScenario
 
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(logPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             PrepareOffscreen(main);
             main.Width = 864;
             main.Height = 1000;
@@ -940,7 +940,7 @@ internal static class ReminderSourceAndCompleteScenario
 
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(logPath);
-            main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             PrepareOffscreen(main);
             main.Show();
             main.ShowWorkspace(WorkspaceKind.Countdowns);

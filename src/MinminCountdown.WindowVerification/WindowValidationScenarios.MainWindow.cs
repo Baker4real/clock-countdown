@@ -212,11 +212,11 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 .OfType<ReminderRulesEditorWindow>()
                 .Count();
             window.CountdownReminderTimeRadio.IsChecked = true;
-            window.ApplyCountdownReminderModeForValidation(CountdownReminderMode.AtDeadline);
+            window.ApplyCountdownReminderMode(CountdownReminderMode.AtDeadline);
             WindowValidationInput.Pump(window.Dispatcher);
             var timeFocusesDate = window.CountdownDate.IsKeyboardFocusWithin;
             window.CountdownReminderCustomRadio.IsChecked = true;
-            window.ApplyCountdownReminderModeForValidation(CountdownReminderMode.Custom);
+            window.ApplyCountdownReminderMode(CountdownReminderMode.Custom);
             WindowValidationInput.Pump(window.Dispatcher);
             var customFocusesDate =
                 window.CountdownDate.IsKeyboardFocusWithin &&
@@ -898,11 +898,11 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 countdownNoResults.ShowReset;
             var (countdownEmptyPointerResetWorks, countdownEmptyKeyboardResetWorks) =
                 ProbeCountdownEmptyResetBehavior(countdownNoResults.Message);
-            var countdownLayoutMatches = window.CountdownRemainingLayoutMatches;
+            var countdownLayoutMatches = window.CountdownRemainingLayoutMatches();
             var countdownRemainingSamples = ProbeCountdownRemainingSamples();
             var countdownIncrementalRefresh = ProbeCountdownIncrementalRefresh();
             var noteListPolish = ProbeNoteListPolishScenarios();
-            var noteCompletionStyleScoped = window.MainNoteCompletionStyleIsScoped;
+            var noteCompletionStyleScoped = window.MainNoteCompletionStyleIsScoped();
             var originalSearchForSync = window.NoteSearch.Text;
             Workspace.ApplyFilter(originalFilter with { NoteSearch = "sync-from-outside" });
             WindowValidationInput.Pump(window.Dispatcher);
@@ -1717,7 +1717,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             WindowValidationInput.Pump(window.Dispatcher);
             window.UpdateLayout();
             var rowBefore = WindowScenarioAccess.FindMainCountdownRow(window, record.Id);
-            var textBefore = window.CountdownRemainingTextsForValidation.GetValueOrDefault(record.Id)
+            var textBefore = window.CountdownRemainingTexts().GetValueOrDefault(record.Id)
                 ?? throw new InvalidOperationException("倒计时首行缺少剩余时间文本。");
             var pointerRow = WindowScenarioAccess.FindMainCountdownRow(window, pointerRecord.Id);
             var focusTarget = WindowScenarioAccess.FindMainCountdownFocusTarget(window, pointerRecord.Id);
@@ -1743,7 +1743,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
             window.UpdateLayout();
             var ordinaryIdentityPreserved =
                 ReferenceEquals(rowBefore, WindowScenarioAccess.FindMainCountdownRow(window, record.Id)) &&
-                ReferenceEquals(textBefore, window.CountdownRemainingTextsForValidation.GetValueOrDefault(record.Id));
+                ReferenceEquals(textBefore, window.CountdownRemainingTexts().GetValueOrDefault(record.Id));
             var secondsValues = WindowValidationInput.RemainingSecondsValues(window.CountdownRows);
             var countdownSecondsSwitchWithoutAnimation =
                 secondsPrecisionSaved &&
@@ -1822,7 +1822,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 rowAfter is Border expiredCard &&
                 ReferenceEquals(expiredCard.Background, window.FindResource("MainCoastExpiredBrush"));
             var expiryRemainingTextFlipped =
-                window.CountdownRemainingTextsForValidation.TryGetValue(record.Id, out var textAfter) &&
+                window.CountdownRemainingTexts().TryGetValue(record.Id, out var textAfter) &&
                 !ReferenceEquals(textBefore, textAfter) &&
                 // #148：到期剩余文字不用删除红；该记录是首行主项，到期后回落主项数字色。
                 ReferenceEquals(textAfter.Foreground, window.FindResource("PrimaryCountdownNumberBrush"));
@@ -2499,7 +2499,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 {
                     continue;
                 }
-                if (!window.CountdownRemainingTextsForValidation.TryGetValue(record.Id, out var text))
+                if (!window.CountdownRemainingTexts().TryGetValue(record.Id, out var text))
                 {
                     continue;
                 }
@@ -2515,7 +2515,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 var longNowUtc = Workspace.Snapshot.UtcNow;
                 window.UpdateTime(ChinaStandardTime.ToBeijingTime(longNowUtc));
                 window.UpdateLayout();
-                if (window.CountdownRemainingTextsForValidation.TryGetValue(longRecord.Id, out var longText))
+                if (window.CountdownRemainingTexts().TryGetValue(longRecord.Id, out var longText))
                 {
                     var expected = CountdownFormatting.FormatRemaining(longRecord.TargetUtc, longNowUtc, "Second");
                     samples.Add(CaptureMainCountdownRemaining("SecondLongDays", longRecord, expected, longText, longResult.Succeeded));
@@ -2533,7 +2533,7 @@ internal sealed partial class MainWindowValidationScenariosRunner
                 WindowValidationInput.Pump(window.Dispatcher);
                 window.UpdateTime(ChinaStandardTime.ToBeijingTime(sampleNowUtc));
                 window.UpdateLayout();
-                if (window.CountdownRemainingTextsForValidation.TryGetValue(ordinaryRecord.Id, out var text))
+                if (window.CountdownRemainingTexts().TryGetValue(ordinaryRecord.Id, out var text))
                 {
                     samples.Add(CaptureMainCountdownRemaining("Second999Days", ordinaryRecord,
                         "999 天 13 小时 18 分钟 59 秒", text, saved));

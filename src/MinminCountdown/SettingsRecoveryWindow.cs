@@ -71,8 +71,6 @@ internal sealed class SettingsRecoveryWindow : Window
         IDwmWindowChromeHost? dwmChromeHost) =>
         new(message, canRecover, dwmChromeHost);
 
-    internal Border DragHeaderForValidation => _dragHeader;
-
     internal int NativeWindowDragRequestCountForValidation => _nativeWindowDragRequestCount;
 
     internal int NativeWindowDragCompletionCountForValidation => _nativeWindowDragCompletionCount;
@@ -143,8 +141,6 @@ internal sealed class InstanceActivationFailureWindow : Window
 
     internal static InstanceActivationFailureWindow CreateForValidation(
         IDwmWindowChromeHost? dwmChromeHost) => new(dwmChromeHost);
-
-    internal Border DragHeaderForValidation => _dragHeader;
 
     internal int NativeWindowDragRequestCountForValidation => _nativeWindowDragRequestCount;
 

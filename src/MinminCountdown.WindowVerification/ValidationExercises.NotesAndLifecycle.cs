@@ -22,7 +22,7 @@ internal static partial class ValidationExercises
         var workspace = DesktopWorkspace.Load(path, new SettingsStore());
         using var theme = new ApplicationTheme(Application.Current.Resources);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -72,7 +72,7 @@ internal static partial class ValidationExercises
             Array.Empty<string>(), Array.Empty<ReminderRule>()));
         using var theme = new ApplicationTheme(Application.Current.Resources);
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             PrepareOffscreenValidationWindow(main);
@@ -242,7 +242,7 @@ internal static partial class ValidationExercises
         var clock = new AdvancingValidationClock(new DateTimeOffset(2038, 7, 8, 1, 0, 0, TimeSpan.Zero));
         var workspace = DesktopWorkspace.Load(path, new SettingsStore(clock: clock));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         var announcements = new List<string>();
         void RecordSelection(TextBlock block)
         {
@@ -323,7 +323,7 @@ internal static partial class ValidationExercises
         var clock = new AdvancingValidationClock(new DateTimeOffset(2038, 7, 8, 1, 0, 0, TimeSpan.Zero));
         var workspace = DesktopWorkspace.Load(path, new SettingsStore(clock: clock));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         try
         {
             for (var index = 0; index < 3; index++)
@@ -395,7 +395,7 @@ internal static partial class ValidationExercises
         var clock = new AdvancingValidationClock(new DateTimeOffset(2038, 7, 8, 1, 0, 0, TimeSpan.Zero));
         var workspace = DesktopWorkspace.Load(path, new SettingsStore(clock: clock));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
-        var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
         var diagnosticLogger = new DiagnosticLogger(path + ".log");
         using var coordinator = new ReminderDeliveryCoordinator(
             workspace,
@@ -559,7 +559,7 @@ internal static partial class ValidationExercises
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(diagnosticPath);
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 PrepareOffscreenValidationWindow);
             var floating = new FloatingWindow(
                 workspace,
@@ -647,7 +647,7 @@ internal static partial class ValidationExercises
             var workspace = DesktopWorkspace.Load(settingsPath);
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
             var logger = new DiagnosticLogger(diagnosticPath);
-            var window = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+            var window = new MainWindow(workspace, logger, AppContext.BaseDirectory);
             WindowValidationInput.Pump(window.Dispatcher);
 
             var countdownDecoration = (Image)window.FindName("CountdownReferenceDecoration");
@@ -744,7 +744,7 @@ internal static partial class ValidationExercises
             MainWindow? hostField = null;
             var failAttach = true;
             var lifecycle = new ManagerWindowLifecycle(
-                () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+                () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
                 window =>
                 {
                     if (failAttach)

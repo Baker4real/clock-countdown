@@ -100,7 +100,6 @@ internal static class SpacingTokenWiringScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {
@@ -113,7 +112,7 @@ internal static class SpacingTokenWiringScenario
             };
             main.Show();
             SettleLayout(main);
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             SettleLayout(main);
 
             // SpacingFieldRow (10 -> 19)
@@ -391,7 +390,7 @@ internal static class SpacingTokenWiringScenario
             var root = FindByAutomationId<Grid>(center, "ReminderCenterContentRoot", allowMultipleTakeFirst: true);
             CheckValue("ReminderCenter.ContentRoot.Margin.Left(excluded)", root.Margin.Left, 14, failures);
             var header = FindByAutomationId<Border>(center, "ReminderCenterDragHeader", allowMultipleTakeFirst: true);
-            CheckValue("ReminderCenter.DragHeader.Margin.Bottom(excluded)", header.Margin.Bottom, 14, failures);
+            CheckValue("ReminderCenter.DragHeader().Margin.Bottom(excluded)", header.Margin.Bottom, 14, failures);
             var entryBody = VisualDescendants<TextBlock>(center)
                 .Single(text => string.Equals(text.Text, "提醒中心间距验收便签", StringComparison.Ordinal));
             CheckValue("ReminderCenter.EntryBody.Margin.Top(excluded)", entryBody.Margin.Top, 5, failures);
@@ -509,7 +508,6 @@ internal static class SpacingTokenWiringScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory);
 
@@ -560,5 +558,6 @@ internal static class SpacingTokenWiringScenario
     {
         public void Reveal(WorkspaceKind workspace) { }
         public void RevealPreferences(WorkspaceKind workspace) { }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

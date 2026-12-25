@@ -91,7 +91,7 @@ internal static partial class ValidationExercises
             MustApply(workspace, new SaveNoteChange(
                 null, "标签动作便签", null, false, new[] { tag.Id }, Array.Empty<ReminderRule>()));
             calendar = new HolidayCalendar(AppContext.BaseDirectory);
-            var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
+            var main = new MainWindow(workspace, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
             PrepareOffscreenValidationWindow(main);
             main.Show();
             WindowValidationInput.Pump(main.Dispatcher);
@@ -725,7 +725,7 @@ internal static partial class ValidationExercises
                 button.Content?.ToString() == "删除").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(!floating.FloatingDeleteUndoButton.IsVisible && main.MainStatusUndoButton.IsVisible &&
-                main.DeleteUndoForValidation is not null, "#233：删除必须替换完成撤销，不能保留竞争槽。");
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is not null, "#233：删除必须替换完成撤销，不能保留竞争槽。");
             main.MainStatusUndoButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             latestDisk = new SettingsStore(clock: clock).Load(path).Settings;
@@ -791,7 +791,7 @@ internal static partial class ValidationExercises
 
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -810,7 +810,7 @@ internal static partial class ValidationExercises
                 undoButton is not null &&
                 statusText is not null &&
                 main.DescribeUnsavedExitWork() is null &&
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 undoButton.Visibility == Visibility.Collapsed,
                 "撤销入口初始状态必须干净且不可见。");
 
@@ -828,14 +828,14 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
                 workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdownA.Id) &&
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 undoButton!.Visibility == Visibility.Collapsed,
                 "删除倒计时确认框取消后必须原样保留记录且不出现撤销入口。");
 
             QueueConfirmationDialogResponse(main, confirm: true);
             DeleteButton(countdownA.Id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            var undo = main.DeleteUndoForValidation;
+            var undo = workspace.DeleteUndo(WorkspaceUndoSurface.Main);
             Must(
                 !workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdownA.Id) &&
                 !workspace.Snapshot.Settings.ReminderStates.ContainsKey(rule.Id) &&
@@ -864,7 +864,7 @@ internal static partial class ValidationExercises
                 string.Equals(restoredA.Name, countdownA.Name, StringComparison.Ordinal) &&
                 workspace.Snapshot.Settings.ReminderStates.TryGetValue(rule.Id, out var restoredState) &&
                 restoredState == stateBefore &&
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 undoButton.Visibility == Visibility.Collapsed &&
                 string.Equals(
                     statusText!.Text,
@@ -881,7 +881,7 @@ internal static partial class ValidationExercises
             QueueConfirmationDialogResponse(main, confirm: true);
             DeleteButton(noteC.Id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
-            var latestUndo = main.DeleteUndoForValidation;
+            var latestUndo = workspace.DeleteUndo(WorkspaceUndoSurface.Main);
             Must(
                 !workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdownB.Id) &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteC.Id) &&
@@ -896,21 +896,21 @@ internal static partial class ValidationExercises
             Must(
                 workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteC.Id) &&
                 !workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdownB.Id) &&
-                main.DeleteUndoForValidation is null,
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null,
                 "撤销入口必须只恢复最近一次删除的记录。");
 
             QueueConfirmationDialogResponse(main, confirm: true);
             DeleteButton(noteC.Id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
-                main.DeleteUndoForValidation is not null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is not null &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteC.Id),
                 "删除后撤销入口应可用。");
             clock.UtcNow = clock.UtcNow.Add(DesktopWorkspace.UndoWindow);
             workspace.ExpireUndoIfDue();
             WindowValidationInput.Pump(main.Dispatcher);
             Must(
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 undoButton!.Visibility == Visibility.Collapsed &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteC.Id),
                 "撤销入口过期后必须收起且不影响已删除状态。");
@@ -974,7 +974,7 @@ internal static partial class ValidationExercises
         var logger = new DiagnosticLogger(diagnosticPath);
         var preexistingWindows = Application.Current.Windows.Cast<Window>().ToHashSet();
         var lifecycle = new ManagerWindowLifecycle(
-            () => new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory),
+            () => new MainWindow(workspace, logger, AppContext.BaseDirectory),
             PrepareOffscreenValidationWindow);
         var floating = new FloatingWindow(
             workspace,
@@ -1013,7 +1013,7 @@ internal static partial class ValidationExercises
                 "删除确认框取消必须仍是安全默认。");
             Must(
                 workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteA.Id) &&
-                floating.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is null &&
                 floating.FloatingDeleteUndoLine.Visibility == Visibility.Collapsed &&
                 floating.FloatingDeleteUndoButton.Visibility == Visibility.Collapsed &&
                 lifecycle.Window is null,
@@ -1023,7 +1023,7 @@ internal static partial class ValidationExercises
             Must(
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteA.Id) &&
                 !workspace.Snapshot.Settings.ReminderStates.ContainsKey(rule.Id) &&
-                floating.DeleteUndoForValidation is not null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is not null &&
                 floating.FloatingDeleteUndoLine.Visibility == Visibility.Visible &&
                 floating.FloatingDeleteUndoButton.Visibility == Visibility.Visible &&
                 string.Equals(
@@ -1049,7 +1049,7 @@ internal static partial class ValidationExercises
                 string.Equals(restoredA.Text, noteA.Text, StringComparison.Ordinal) &&
                 workspace.Snapshot.Settings.ReminderStates.TryGetValue(rule.Id, out var restoredState) &&
                 restoredState == stateBefore &&
-                floating.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is null &&
                 floating.FloatingDeleteUndoButton.Visibility == Visibility.Collapsed,
                 "点击悬浮窗撤销必须原样恢复便签及其规则提醒状态。");
 
@@ -1061,7 +1061,7 @@ internal static partial class ValidationExercises
             Must(
                 workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteA.Id) &&
                 workspace.Snapshot.Settings.ReminderStates.ContainsKey(rule.Id) &&
-                floating.DeleteUndoForValidation is null,
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is null,
                 "悬浮窗 Ctrl+Z 必须撤销刚刚的删除。");
 
             // 撤销计时只读工作区的注入时钟；validate-only 没有 App 节拍，推进时钟后显式检查到期。
@@ -1089,14 +1089,14 @@ internal static partial class ValidationExercises
                 "移开鼠标后必须按剩余时间继续，而不是重新算满 10 秒。");
             AdvanceUndoClock(2);
             Must(
-                floating.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is null &&
                 floating.FloatingDeleteUndoButton.Visibility == Visibility.Collapsed &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteA.Id),
                 "悬停移开后计时必须继续，到点收起且不恢复便签。");
 
             DriveFloatingNoteDelete(floating, noteB, confirm: true);
             Must(
-                floating.DeleteUndoForValidation is not null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is not null &&
                 lifecycle.Window is null,
                 "第二张便签的撤销仍必须留在悬浮窗，且管理窗口仍未创建。");
             RaiseMouseTransition(floating.FloatingDeleteUndoButton, Mouse.MouseEnterEvent);
@@ -1108,9 +1108,9 @@ internal static partial class ValidationExercises
             Must(
                 main is not null &&
                 CurrentCreatedMainWindows(preexistingWindows).Length == 1 &&
-                floating.DeleteUndoForValidation is not null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is { } floatingUndo &&
                 string.Equals(
-                    floating.DeleteUndoForValidation.Description,
+                    floatingUndo.Description,
                     noteB.Text,
                     StringComparison.Ordinal) &&
                 floating.FloatingDeleteUndoButton.Visibility == Visibility.Visible,
@@ -1139,8 +1139,8 @@ internal static partial class ValidationExercises
                 !workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdown.Id) &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteB.Id) &&
                 floating.FloatingDeleteUndoLine.Visibility == Visibility.Collapsed &&
-                floating.DeleteUndoForValidation is null &&
-                main.DeleteUndoForValidation is not null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Floating) is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is not null &&
                 main.MainStatusUndoButton.Visibility == Visibility.Visible &&
                 string.Equals(
                     AutomationProperties.GetName(main.MainStatusUndoButton),
@@ -1159,7 +1159,7 @@ internal static partial class ValidationExercises
             Must(
                 workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdown.Id) &&
                 !workspace.Snapshot.Settings.Notes.Any(item => item.Id == noteB.Id) &&
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 main.MainStatusUndoButton.Visibility == Visibility.Collapsed,
                 "管理窗口 Ctrl+Z 只能恢复最近一次删除。");
 
@@ -1179,7 +1179,7 @@ internal static partial class ValidationExercises
             Must(main.StatusText.Focus(), "焦点必须能离开撤销按钮。");
             AdvanceUndoClock(12);
             Must(
-                main.DeleteUndoForValidation is null &&
+                workspace.DeleteUndo(WorkspaceUndoSurface.Main) is null &&
                 main.MainStatusUndoButton.Visibility == Visibility.Collapsed &&
                 !workspace.Snapshot.Settings.Countdowns.Any(item => item.Id == countdown.Id),
                 "焦点移开后计时必须继续并到点收起。");
@@ -1253,7 +1253,7 @@ internal static partial class ValidationExercises
 
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory)
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory)
         {
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.Manual,
@@ -1376,7 +1376,7 @@ internal static partial class ValidationExercises
         var workspace = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var logger = new DiagnosticLogger(diagnosticPath);
-        var main = new MainWindow(workspace, calendar, logger, AppContext.BaseDirectory);
+        var main = new MainWindow(workspace, logger, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(main);
         var floating = new FloatingWindow(workspace, calendar, main, AppContext.BaseDirectory);
         PrepareOffscreenValidationWindow(floating);

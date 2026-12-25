@@ -20,233 +20,19 @@ namespace MinminCountdown;
 
 public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 {
-    private readonly HashSet<string> _selectedNoteIds = new(StringComparer.OrdinalIgnoreCase);
-    private string? _noteSelectionAnchor;
-    private bool _clearNoteSelectionPointerInitiated;
-    private bool _displayedCompletedNotes;
-    private bool _committingNoteBatch;
-    private bool _committingMainUndo;
     private bool _committingResetCountdownOrder;
     private bool _committingDelete;
     private bool _committingNoteCompletion;
     private CheckBox? _keyboardCompletionCheckBox;
 
-    private Border[] VisibleNoteSelectionRows() =>
-        _noteSourceRows.Values.OfType<Border>().Where(row =>
-        {
-            if (!row.IsVisible || row.Tag is not string id) return false;
-            var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item => item.Id == id);
-            if (note is null) return false;
-            if (id == _reminderSourceNoteId) return true;
-            return note.IsCompleted == _displayedCompletedNotes &&
-                !_collapsedNoteDateSections.Contains((note.IsCompleted, note.Date));
-        }).ToArray();
+    private void OnClearSelectedNotes(object sender, RoutedEventArgs args) =>
+        _notesBatchSelection.ClearSelection(sender);
 
-    private void UpdateNoteSelection(bool animateBanner = false)
-    {
-        var visible = VisibleNoteSelectionRows().Select(row => (string)row.Tag).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _selectedNoteIds.IntersectWith(visible);
-        if (_noteSelectionAnchor is not null && !visible.Contains(_noteSelectionAnchor)) _noteSelectionAnchor = null;
-        var cardPadding = (double)FindResource("SpacingCardPadding");
-        var highContrast = ApplicationTheme.HighContrastEnabled;
-        foreach (var row in _noteSourceRows.Values.OfType<Border>())
-        {
-            var selected = _selectedNoteIds.Contains((string)row.Tag);
-            var note = _desktopWorkspace.Snapshot.AllNotes.FirstOrDefault(item => item.Id == (string)row.Tag);
-            if (note is null) continue;
-            var selectionCard = (NoteSelectionCard)row;
-            var isReminderSource = string.Equals(note.Id, _reminderSourceNoteId, StringComparison.OrdinalIgnoreCase);
-            var emphasized = selected || isReminderSource;
-            selectionCard.IsSelected = selected;
-            // #391：多选采用 2 DIP 暮紫轮廓并同步内缩 1 DIP Padding，保持卡内几何 0 DIP 漂移；提醒来源保持 ActiveBrush。
-            row.BorderThickness = new Thickness(emphasized ? 2 : 1);
-            row.Padding = new Thickness(emphasized ? cardPadding - 1 : cardPadding);
-            row.SetResourceReference(Border.BorderBrushProperty, isReminderSource
-                ? "ActiveBrush" : selected ? "PeachRailBrush" : selectionCard.BoundaryResource);
-            row.SetResourceReference(Border.BackgroundProperty, selected ? "PeachTintBrush" : selectionCard.SurfaceResource);
-            SetNotePaperSheenVisibility(row, visible: !emphasized && !highContrast);
-            UiAccessibility.Name(row, isReminderSource ? $"当前提醒来源便签：{note.Text}；{(selected ? "已选择" : "未选择")}" :
-                $"{(selected ? "已选择" : "未选择")}便签：{note.Text}");
-        }
-        HeightRevealMotion.SetExpanded(
-            NoteBatchActionsBanner,
-            _selectedNoteIds.Count > 0,
-            immediate: !animateBanner);
-        CompleteSelectedNotesButton.IsEnabled = _selectedNoteIds.Count > 0 && CompletedNotesSegment.IsChecked != true;
-        UiAccessibility.Announce(SelectedNotesCount, $"已选择 {_selectedNoteIds.Count} 条");
-    }
+    private void OnCompleteSelectedNotes(object sender, RoutedEventArgs args) =>
+        _notesBatchSelection.CompleteSelectedNotes();
 
-    private static void SetNotePaperSheenVisibility(Border row, bool visible)
-    {
-        if (row.Child is Grid layout)
-        {
-            foreach (var child in layout.Children)
-            {
-                if (child is Border border && string.Equals(border.Uid, "NotePaperSheen", StringComparison.Ordinal))
-                {
-                    border.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-                    break;
-                }
-            }
-        }
-    }
-
-    private void SyncNotePaperSheens()
-    {
-        var highContrast = ApplicationTheme.HighContrastEnabled;
-        foreach (var row in _noteSourceRows.Values.OfType<Border>())
-        {
-            var emphasized = row.BorderThickness.Left >= 1.5;
-            SetNotePaperSheenVisibility(row, visible: !emphasized && !highContrast);
-        }
-    }
-
-    private void SelectNoteRow(Border row, ModifierKeys modifiers, bool animateBanner = false)
-    {
-        if (_reminderSourceNoteId is not null)
-        {
-            _reminderSourceNoteId = null;
-            _reminderSourceNoteWasCompleted = false;
-        }
-
-        var id = (string)row.Tag;
-        var rows = VisibleNoteSelectionRows();
-        if (modifiers.HasFlag(ModifierKeys.Shift) && _noteSelectionAnchor is not null)
-        {
-            var anchor = Array.FindIndex(rows, item => (string)item.Tag == _noteSelectionAnchor);
-            var target = Array.IndexOf(rows, row);
-            if (anchor < 0 || target < 0) return;
-            if (!modifiers.HasFlag(ModifierKeys.Control)) _selectedNoteIds.Clear();
-            for (var index = Math.Min(anchor, target); index <= Math.Max(anchor, target); index++)
-                _selectedNoteIds.Add((string)rows[index].Tag);
-        }
-        else
-        {
-            if (!modifiers.HasFlag(ModifierKeys.Control)) _selectedNoteIds.Clear();
-            if (!_selectedNoteIds.Add(id) && modifiers.HasFlag(ModifierKeys.Control)) _selectedNoteIds.Remove(id);
-            _noteSelectionAnchor = id;
-        }
-        UpdateNoteSelection(animateBanner);
-    }
-
-    private void AttachNoteSelection(Border row, NoteRecord note)
-    {
-        row.Uid = "SelectableNoteRow"; row.Tag = note.Id; row.Focusable = true;
-        row.FocusVisualStyle = (Style)FindResource("MainKeyboardFocusVisual");
-        row.ToolTip = "单击选择；Ctrl+单击切换选择；Shift+单击连续选择。键盘使用 Ctrl+空格、Shift+方向键。";
-        KeyboardNavigation.SetIsTabStop(row, true);
-        row.PreviewMouseLeftButtonDown += (_, args) =>
-        {
-            var source = args.OriginalSource as DependencyObject;
-            while (source is not null && source != row)
-            {
-                if (source is ButtonBase or TextBoxBase) return;
-                source = (source is Visual ? VisualTreeHelper.GetParent(source) : null)
-                    ?? LogicalTreeHelper.GetParent(source);
-            }
-            row.Focus(); SelectNoteRow(row, Keyboard.Modifiers, animateBanner: true); args.Handled = true;
-        };
-        row.GotKeyboardFocus += (_, _) => UpdateNoteSelection();
-        row.LostKeyboardFocus += (_, _) => UpdateNoteSelection();
-        row.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Handled || !row.IsKeyboardFocused || !MainShortcutScopeIsSafe) return;
-            var modifiers = MainShortcutInput.ResolveModifiers(args);
-            if (args.Key == Key.Space)
-            {
-                args.Handled = true;
-                if (!args.IsRepeat) SelectNoteRow(row, modifiers);
-            }
-            else if (args.Key is Key.Down or Key.Up)
-            {
-                var rows = VisibleNoteSelectionRows();
-                if (rows.Length == 0) return;
-                var index = Math.Clamp(Array.IndexOf(rows, row) + (args.Key == Key.Down ? 1 : -1), 0, rows.Length - 1);
-                if (modifiers.HasFlag(ModifierKeys.Shift) && _noteSelectionAnchor is null) _noteSelectionAnchor = note.Id;
-                if (modifiers != ModifierKeys.Control) SelectNoteRow(rows[index], modifiers);
-                rows[index].Focus(); rows[index].BringIntoView(); args.Handled = true;
-            }
-            else if (args.Key == Key.Escape)
-            {
-                args.Handled = true;
-                if (!args.IsRepeat) OnClearSelectedNotes(this, new RoutedEventArgs());
-            }
-        };
-    }
-
-    private void OnClearSelectedNotes(object sender, RoutedEventArgs args)
-    {
-        var animateBanner = ReferenceEquals(sender, ClearSelectedNotesButton) && _clearNoteSelectionPointerInitiated;
-        _clearNoteSelectionPointerInitiated = false;
-        var hadBannerFocus = NoteBatchActionsBanner.IsKeyboardFocusWithin;
-        var restoreTargetId = _noteSelectionAnchor;
-        _selectedNoteIds.Clear();
-        _noteSelectionAnchor = null;
-        UpdateNoteSelection(animateBanner);
-        if (hadBannerFocus)
-        {
-            var rows = VisibleNoteSelectionRows();
-            var target = rows.FirstOrDefault(row =>
-                    restoreTargetId is not null &&
-                    string.Equals(row.Tag as string, restoreTargetId, StringComparison.OrdinalIgnoreCase))
-                ?? rows.FirstOrDefault()
-                ?? (UIElement)NotesListRegion;
-            if (target.IsVisible && target.IsEnabled)
-            {
-                target.Focus();
-                Keyboard.Focus(target);
-            }
-        }
-    }
-
-    private void OnCompleteSelectedNotes(object sender, RoutedEventArgs args)
-    {
-        if (_committingNoteBatch || _displayedCompletedNotes) return;
-        var ids = _selectedNoteIds.ToArray();
-        if (ids.Length == 0) return;
-        _committingNoteBatch = true;
-        try
-        {
-            var result = _desktopWorkspace.ApplyWithUndo(new SetNotesCompletionChange(ids, true), WorkspaceUndoSurface.Main);
-            if (!result.Succeeded) { SetMessage(StatusText, $"完成失败：{result.Error}", true); return; }
-            OnClearSelectedNotes(this, args);
-            MainStatusUndoButton.Focus();
-        }
-        finally
-        {
-            _committingNoteBatch = false;
-        }
-    }
-
-    private void OnDeleteSelectedNotes(object sender, RoutedEventArgs args)
-    {
-        if (_committingNoteBatch) return;
-        var ids = _selectedNoteIds.ToArray();
-        if (ids.Length == 0) return;
-        var focus = Keyboard.FocusedElement;
-        _committingNoteBatch = true;
-        try
-        {
-            if (new ConfirmationDialog(this, "删除所选便签", $"确定删除所选 {ids.Length} 条便签吗？{DeleteConfirmationCopy.UndoWindowNotice}。").ShowDialog() != true)
-            {
-                if (focus is UIElement { IsVisible: true, IsEnabled: true } element) Keyboard.Focus(element);
-                return;
-            }
-            var result = _desktopWorkspace.ApplyWithUndo(new DeleteNotesChange(ids), WorkspaceUndoSurface.Main);
-            if (!result.Succeeded)
-            {
-                SetMessage(StatusText, $"删除失败：{result.Error}", true);
-                if (focus is UIElement { IsVisible: true, IsEnabled: true } element) Keyboard.Focus(element);
-                return;
-            }
-            OnClearSelectedNotes(this, args);
-            MainStatusUndoButton.Focus();
-        }
-        finally
-        {
-            _committingNoteBatch = false;
-        }
-    }
+    private void OnDeleteSelectedNotes(object sender, RoutedEventArgs args) =>
+        _notesBatchSelection.DeleteSelectedNotes();
 
     // 列宽让四格次项在 10 DIP 间距下、四格主项在紧凑 4 DIP 间距下都留出余量（DESIGN.md §8）。
     private const double CountdownRemainingColumnWidth = 228;
@@ -279,67 +65,13 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private const double NoteCardTagRowGap = 4;
     // #302：便签搜索连续输入合并时长；Enter 可随时立即应用。
     private static readonly TimeSpan NoteSearchDebounceInterval = TimeSpan.FromMilliseconds(150);
-    private static readonly TimeSpan StatusSuccessHoldDuration = TimeSpan.FromSeconds(3);
-
-    private readonly DispatcherTimer _statusSuccessHoldTimer;
-    private AnimationClock? _statusSuccessFadeClock;
-    private bool _statusSuccessActive;
-    private bool _statusErrorActive;
-    private bool _statusPointerInside;
-    private bool _statusSuccessHoldFinished;
-
-    private static readonly (string BrushKey, string Name)[] DefaultTagColorPalette =
-    [
-        ("TagBrush", "暖白色"),
-        ("TagPalettePeachBrush", "蜜桃色"),
-        ("TagPaletteNoteYellowBrush", "便签黄色"),
-        ("TagPaletteCoralBrush", "珊瑚色")
-    ];
-
-    private static readonly string[] DefaultTagColorBrushKeys =
-        DefaultTagColorPalette.Select(static item => item.BrushKey).ToArray();
-
-    internal static IReadOnlyList<string> DefaultTagColors =>
-        DefaultTagColorBrushKeys.Select(ApplicationTheme.DayHexFor).ToArray();
-
-    private static string DescribeTagColorName(string? hex)
-    {
-        var effective = string.IsNullOrWhiteSpace(hex)
-            ? ApplicationTheme.DayHexFor("TagBrush")
-            : hex.Trim();
-        foreach (var (brushKey, name) in DefaultTagColorPalette)
-        {
-            if (TagColorsEqual(effective, ApplicationTheme.DayHexFor(brushKey)))
-            {
-                return name;
-            }
-        }
-
-        return effective;
-    }
-
-    private static bool TagColorsEqual(string? leftHex, string? rightHex)
-    {
-        if (string.IsNullOrWhiteSpace(leftHex) || string.IsNullOrWhiteSpace(rightHex))
-        {
-            return false;
-        }
-
-        try
-        {
-            var left = (Color)ColorConverter.ConvertFromString(leftHex.Trim());
-            var right = (Color)ColorConverter.ConvertFromString(rightHex.Trim());
-            return left == right;
-        }
-        catch (FormatException)
-        {
-            return string.Equals(leftHex.Trim(), rightHex.Trim(), StringComparison.OrdinalIgnoreCase);
-        }
-    }
 
     private readonly DesktopWorkspace _desktopWorkspace;
-    private readonly HolidayCalendar _calendar;
     private readonly DiagnosticLogger _logger;
+    private readonly MainFooterFeedbackUndoController _footerFeedbackUndo;
+    private readonly MainPreferencesController _preferencesController;
+    private readonly MainTagManagerController _tagManagerController;
+    private readonly MainNotesBatchSelectionController _notesBatchSelection;
     private readonly Dictionary<string, CheckBox> _noteCompletionBoxes =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, FrameworkElement> _countdownSourceRows =
@@ -373,8 +105,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool _completedSegmentSelected;
     private bool _settingDefaultDate;
     private bool _noteDateDirty;
-    private bool _settingsDraftDirty;
-    private bool _loadingPreferences;
     private bool _syncingNoteSearch;
     private bool _syncingNoteDateFilter;
     private bool _needsRefresh;
@@ -417,20 +147,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private string? _countdownTagRenderSignature;
     private string? _tagPickersRenderSignature;
     private string? _filterTagsRenderSignature;
-    private string? _tagManagerRenderSignature;
-    private readonly List<TagManagerRowState> _tagManagerRowStates = [];
-    private bool _committingTagRename;
-    private bool _restoringTagRenameFocus;
-    private bool _suppressTagRenameOnClose;
-    private bool _deletingTagInProgress;
-    private string? _pendingDeleteTagId;
-    private string _newTagErrorMessage = string.Empty;
     private string? _lastSyncedFilterNoteSearch;
     private NoteCompletionExit? _noteCompletionExit;
     private readonly CountdownDragReorderController _countdownDragController;
     private bool _pendingCountdownRebuildAfterDrag;
 
-    internal bool CountdownRowsWereRebuiltForValidation { get; private set; }
     internal long CountdownRowRebuildGenerationForValidation { get; private set; }
     // #240：剩余时间分格按现有排版与适配算法（重新）构建的累计次数；跳过与就地更新都不计入。
     internal long CountdownRemainingBlocksBuildCountForValidation { get; private set; }
@@ -462,59 +183,18 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal const string NoteEmptyStateHint = "先写下一件想记住的事。";
 
-    internal bool CountdownRemainingLayoutMatches
-    {
-        get
-        {
-            if (_countdownRemainingTexts.Count == 0)
-            {
-                return true;
-            }
-
-            return _countdownRemainingTexts.All(pair =>
-                pair.Value.TextWrapping == TextWrapping.NoWrap &&
-                pair.Value.TextTrimming == TextTrimming.None &&
-                pair.Value.TextAlignment == TextAlignment.Right &&
-                pair.Value.HorizontalAlignment == HorizontalAlignment.Stretch &&
-                pair.Value.Typography.NumeralAlignment == FontNumeralAlignment.Tabular &&
-                pair.Value.Parent is Grid grid &&
-                grid.ColumnDefinitions.Count >= 2 &&
-                Math.Abs(grid.ColumnDefinitions[1].Width.Value - 300) <= 0.01);
-        }
-    }
-
-    internal IReadOnlyDictionary<string, TextBlock> CountdownRemainingTextsForValidation =>
-        _countdownRemainingTexts;
-
-    internal bool MainNoteCompletionStyleIsScoped
-    {
-        get
-        {
-            var mainBox = _noteCompletionBoxes.Values.FirstOrDefault();
-            var global = Application.Current.TryFindResource(typeof(CheckBox)) as Style;
-            return mainBox is null ||
-                (mainBox.Style is not null &&
-                 !ReferenceEquals(mainBox.Style, global) &&
-                 Math.Abs(mainBox.ActualWidth - 30) <= 1);
-        }
-    }
-
     internal MainWindow(
         DesktopWorkspace desktopWorkspace,
-        HolidayCalendar calendar,
         DiagnosticLogger logger,
         string assetRoot,
         IDwmWindowChromeHost? dwmChromeHost = null)
     {
         _desktopWorkspace = desktopWorkspace;
-        _calendar = calendar;
         _logger = logger;
         _dwmChromeHost = dwmChromeHost;
         InitializeComponent();
         AttachCoastPalette();
         OverlaySurfaceMaterial.Apply(FilterPopup);
-        OverlaySurfaceMaterial.Apply(TagManagerPopup);
-        OverlaySurfaceMaterial.Apply(PreferencesPopup);
         _workspaceTabIndicator = new SegmentIndicator(
             MainWorkspaceTabHost,
             MainWorkspaceTabIndicatorLayer,
@@ -531,17 +211,73 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             Interval = NoteSearchDebounceInterval
         };
         _noteSearchDebounceTimer.Tick += (_, _) => ApplyNoteSearchInput();
-        _statusSuccessHoldTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
-        {
-            Interval = StatusSuccessHoldDuration
-        };
-        _statusSuccessHoldTimer.Tick += OnStatusSuccessHoldElapsed;
         PopupFocusLifecycle.Attach(FilterPopup, FilterButton, FilterInitialFocusTarget);
-        PopupFocusLifecycle.Attach(TagManagerPopup, TagManagerButton, () => NewTagInput, DiscardPendingTagManagerEdits);
-        PopupFocusLifecycle.Attach(PreferencesPopup, PreferencesButton, () => DisplayPrecision);
         PopupFocusLifecycle.ClipToCanvas(FilterPopup, MainWindowScrollHost, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(TagManagerPopup, MainWindowScrollHost, MainCommandBarZone);
-        PopupFocusLifecycle.ClipToCanvas(PreferencesPopup, MainWindowScrollHost, MainCommandBarZone);
+        _footerFeedbackUndo = new MainFooterFeedbackUndoController(
+            this,
+            _desktopWorkspace,
+            StatusText,
+            RecordCountText,
+            MainStatusUndoButton,
+            ResetCountdownOrderButton,
+            () => MainShortcutScopeIsSafe,
+            IsTextEntryFocus);
+        _preferencesController = new MainPreferencesController(
+            this,
+            _desktopWorkspace,
+            _footerFeedbackUndo,
+            PreferencesPopup,
+            PreferencesButton,
+            DisplayPrecision,
+            MonthlySalary,
+            WorkStart,
+            WorkEnd,
+            MonthlySalaryError,
+            WorkStartError,
+            WorkEndError,
+            PreferencesSaveError,
+            SavePreferencesButton,
+            CancelPreferencesButton,
+            StatusText,
+            MainWindowScrollHost,
+            MainCommandBarZone);
+        _tagManagerController = new MainTagManagerController(
+            this,
+            MainContentProjection,
+            _desktopWorkspace,
+            _footerFeedbackUndo,
+            TagManagerPopup,
+            TagManagerButton,
+            NewTagInput,
+            CreateTagButton,
+            TagManagerRows,
+            TagManagerMessage,
+            [NewTagColorWarmWhite, NewTagColorPeach, NewTagColorNoteYellow, NewTagColorCoral],
+            MainWindowScrollHost,
+            MainCommandBarZone);
+        _notesBatchSelection = new MainNotesBatchSelectionController(
+            this,
+            _desktopWorkspace,
+            _footerFeedbackUndo,
+            NoteBatchActionsBanner,
+            SelectedNotesCount,
+            CompleteSelectedNotesButton,
+            DeleteSelectedNotesButton,
+            ClearSelectedNotesButton,
+            CompletedNotesSegment,
+            NotesListRegion,
+            ActiveNoteRows,
+            CompletedNoteRows,
+            StatusText,
+            () => _noteSourceRows.Values.OfType<Border>(),
+            () => _reminderSourceNoteId,
+            () =>
+            {
+                _reminderSourceNoteId = null;
+                _reminderSourceNoteWasCompleted = false;
+            },
+            (isCompleted, date) => _collapsedNoteDateSections.Contains((isCompleted, date)),
+            () => MainShortcutScopeIsSafe);
         NoteTags.FitSummaryToTriggerWidth = true;
         NoteTags.ConfigurePopupHost(MainLayoutSurface);
         CountdownTags.FitSummaryToTriggerWidth = true;
@@ -568,7 +304,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _desktopWorkspace.StateChanged += OnWorkspaceStateChanged;
         ResetCountdownEditor();
         ResetNoteEditor();
-        LoadPreferences();
+        _preferencesController.Load();
         ShowWorkspace(WorkspaceKind.Countdowns);
         RefreshAll();
         WindowWorkAreaGeometry.TrackChanges(this, ApplyWorkAreaGeometry,
@@ -634,100 +370,11 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     internal bool CompletedNotesAreCollapsed => !_completedSegmentSelected;
 
-    internal bool SegmentIndicatorGeometryMatchesForValidation =>
-        _workspaceTabIndicator.IsAlignedTo(
-            _workspace == WorkspaceKind.Countdowns ? CountdownTab : NotesTab) &&
-        _notesSegmentIndicator.IsAlignedTo(
-            _completedSegmentSelected ? CompletedNotesSegment : ActiveNotesSegment);
-
-    internal bool VisibleSegmentIndicatorsSettledForCapture =>
-        _workspaceTabIndicator.IsAlignedTo(
-            _workspace == WorkspaceKind.Countdowns ? CountdownTab : NotesTab, tolerance: 0) &&
-        (_workspace != WorkspaceKind.Notes || _notesSegmentIndicator.IsAlignedTo(
-            _completedSegmentSelected ? CompletedNotesSegment : ActiveNotesSegment, tolerance: 0));
-
-    internal bool SegmentIndicatorRapidSwitchIsStableForValidation
-    {
-        get
-        {
-            _workspaceTabIndicator.MoveTo(CountdownTab);
-            _workspaceTabIndicator.MoveTo(NotesTab);
-            _workspaceTabIndicator.MoveTo(CountdownTab);
-            var workspaceStable = WaitForSegmentIndicatorAlignment(
-                () => _workspaceTabIndicator.IsAlignedTo(CountdownTab));
-
-            _notesSegmentIndicator.MoveTo(ActiveNotesSegment);
-            _notesSegmentIndicator.MoveTo(CompletedNotesSegment);
-            _notesSegmentIndicator.MoveTo(ActiveNotesSegment);
-            var notesStable = WaitForSegmentIndicatorAlignment(
-                () => _notesSegmentIndicator.IsAlignedTo(ActiveNotesSegment));
-            return workspaceStable && notesStable;
-        }
-    }
-
-    private bool WaitForSegmentIndicatorAlignment(Func<bool> isAligned)
-    {
-        if (isAligned())
-        {
-            return true;
-        }
-
-        var frame = new DispatcherFrame();
-        var deadlineUtc = DateTime.UtcNow.AddMilliseconds(300);
-        // 在实际渲染优先级观察终态，避免高负载下 Background 定时器饿死而误报不对齐。
-        var timer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(10)
-        };
-        EventHandler tick = (_, _) =>
-        {
-            if (isAligned() || DateTime.UtcNow >= deadlineUtc)
-            {
-                timer.Stop();
-                frame.Continue = false;
-            }
-        };
-        timer.Tick += tick;
-        try
-        {
-            timer.Start();
-            Dispatcher.PushFrame(frame);
-            return isAligned();
-        }
-        finally
-        {
-            timer.Stop();
-            timer.Tick -= tick;
-        }
-    }
-
-    internal bool SegmentIndicatorReducedMotionIsImmediateForValidation =>
-        SegmentIndicator.EffectiveDuration(MotionTokens.IndicatorDuration, false) == TimeSpan.Zero;
-
-    internal bool HasLiveStatusRegions =>
-        AutomationProperties.GetLiveSetting(StatusText) == AutomationLiveSetting.Polite &&
-        AutomationProperties.GetLiveSetting(CountdownMessage) == AutomationLiveSetting.Polite &&
-        AutomationProperties.GetLiveSetting(NoteMessage) == AutomationLiveSetting.Polite;
-
-    internal bool HasAccessibleCoreControls =>
-        FindCoreControls().All(control =>
-            !string.IsNullOrWhiteSpace(AutomationProperties.GetName(control)) ||
-            // #156：可访问名允许经由标签关系（LabeledBy）从可见标签取得——此时输入不再
-            // 携带重复显式名，避免同一字段被读两遍。
-            AutomationProperties.GetLabeledBy(control) is not null);
-
-    internal bool HasOnDemandPanels =>
-        !PreferencesPopup.IsOpen &&
-        !FilterPopup.IsOpen &&
-        !TagManagerPopup.IsOpen &&
-        !CountdownTags.IsPopupOpen &&
-        !NoteTags.IsPopupOpen;
-
     internal bool MainShortcutScopeIsSafe =>
         IsEnabled &&
-        !PreferencesPopup.IsOpen &&
+        !_preferencesController.IsPopupOpen &&
         !FilterPopup.IsOpen &&
-        !TagManagerPopup.IsOpen &&
+        !_tagManagerController.IsPopupOpen &&
         !CountdownTags.IsPopupOpen &&
         !NoteTags.IsPopupOpen &&
         !CountdownDate.IsDropDownOpen && !NoteDate.IsDropDownOpen &&
@@ -746,7 +393,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return;
         }
 
-        if (TryUndoDeleteFromShortcut(modifiers, args.Key))
+        if (_footerFeedbackUndo.TryHandleUndoShortcut(modifiers, args.Key, Keyboard.FocusedElement))
         {
             args.Handled = true;
             return;
@@ -761,26 +408,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private bool IsCommitShortcut(ModifierKeys modifiers, Key key) =>
         MainShortcutScopeIsSafe && (
             (modifiers == ModifierKeys.Control && key == Key.S) ||
-            (modifiers == ModifierKeys.Control && key == Key.Z && !IsTextEntryFocus(Keyboard.FocusedElement)) ||
+            _footerFeedbackUndo.IsUndoCommitShortcut(modifiers, key, Keyboard.FocusedElement) ||
             (modifiers == ModifierKeys.Control && key == Key.Enter && _workspace == WorkspaceKind.Notes && NoteText.IsKeyboardFocusWithin) ||
             (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S));
-
-    private bool TryUndoDeleteFromShortcut(ModifierKeys modifiers, Key key)
-    {
-        if (modifiers != ModifierKeys.Control || key != Key.Z ||
-            !MainShortcutScopeIsSafe || IsTextEntryFocus(Keyboard.FocusedElement))
-        {
-            return false;
-        }
-
-        if (_desktopWorkspace.UndoOffer?.Surface != WorkspaceUndoSurface.Main)
-        {
-            return false;
-        }
-
-        CommitMainUndo();
-        return true;
-    }
 
     internal bool TryExecuteShortcut(ModifierKeys modifiers, Key key)
     {
@@ -813,8 +443,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
                 return true;
             case (ModifierKeys.Control, Key.T):
-                RenderTagManager();
-                PopupMotionBehavior.Open(TagManagerPopup, immediate: true);
+                _tagManagerController.OpenImmediate();
                 return true;
             case (ModifierKeys.Control, Key.M):
                 MinimizeToTray();
@@ -827,7 +456,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 SaveNote();
                 return true;
             case (ModifierKeys.Control | ModifierKeys.Shift, Key.S):
-                SavePreferences();
+                _preferencesController.Save();
                 return true;
             default:
                 return false;
@@ -1024,15 +653,26 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     void IManagerWorkspaceHost.RevealPreferences(WorkspaceKind workspace) => RevealPreferences(workspace);
 
+    bool IManagerWorkspaceHost.RevealNoteEditor(string noteId) => RevealNoteEditor(noteId);
+
+    internal bool RevealNoteEditor(string noteId)
+    {
+        var note = _desktopWorkspace.Snapshot.Settings.Notes.FirstOrDefault(candidate =>
+            string.Equals(candidate.Id, noteId, StringComparison.OrdinalIgnoreCase));
+        if (note is null)
+        {
+            return false;
+        }
+
+        Reveal(WorkspaceKind.Notes);
+        LoadNoteIntoEditor(note);
+        return true;
+    }
+
     internal void RevealPreferences(WorkspaceKind workspace)
     {
         Reveal(workspace);
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
-        {
-            PreferencesButton.Focus();
-            Keyboard.Focus(PreferencesButton);
-            PreferencesPopup.IsOpen = true;
-        }));
+        _preferencesController.OpenOnReveal();
     }
 
     private void UpdateCountdownListHeight()
@@ -1358,92 +998,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void OnPaletteChanged(object? sender, EventArgs args)
     {
         ApplyTheme();
-        SyncNotePaperSheens();
+        _notesBatchSelection.SyncNotePaperSheens();
         SyncHeroBadgeHighContrastOutline();
-        if (!ApplicationTheme.ClientAreaAnimationEnabled && _statusSuccessFadeClock is not null)
-        {
-            CompleteStatusSuccess();
-        }
-    }
-
-    internal bool CharacterBackgroundRemainsSubtle =>
-        CharacterBackgroundLayer.Visibility == Visibility.Collapsed
-            ? MainReferenceDecorationsLoaded
-            : CharacterBackgroundLayer.Opacity is > 0 and <= 0.16;
-
-    internal double CharacterBackgroundOpacity => CharacterBackgroundLayer.Opacity;
-
-    internal bool MainReferenceDecorationsLoaded =>
-        CountdownReferenceDecoration.Source is not null &&
-        NotesReferenceDecoration.Source is not null;
-
-    internal bool MainReferenceDecorationsAreNonInteractive =>
-        !MainReferenceDecorationLayer.IsHitTestVisible &&
-        !CountdownReferenceDecoration.IsHitTestVisible &&
-        !NotesReferenceDecoration.IsHitTestVisible;
-
-    internal bool MainReferenceDecorationsFollowActiveTheme
-    {
-        get
-        {
-            var referencesVisible = MainReferenceDecorationsLoaded;
-            var countdownVisible = _workspace == WorkspaceKind.Countdowns
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            var notesVisible = _workspace == WorkspaceKind.Notes
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            return referencesVisible &&
-                CharacterBackgroundLayer.Visibility == Visibility.Collapsed &&
-                CharacterPanelLayer.Visibility == Visibility.Collapsed &&
-                CountdownReferenceDecoration.Visibility == countdownVisible &&
-                NotesReferenceDecoration.Visibility == notesVisible;
-        }
-    }
-
-    internal bool CharacterPanelDocksFollowActiveTheme
-    {
-        get
-        {
-            var showingNotes = _workspace == WorkspaceKind.Notes;
-            var panelBrush = showingNotes ? "NoteBrush" : "CharacterPanelBrush";
-            var lineBrush = showingNotes ? "NoteLineBrush" : "CharacterLineBrush";
-            return
-                ReferenceEquals(CharacterPanelSurface.Background, FindResource(panelBrush)) &&
-                ReferenceEquals(CharacterPanelSurface.BorderBrush, FindResource(lineBrush)) &&
-        MyMelodyCharacterDock.Background is null &&
-        CinnamorollCharacterDock.Background is null &&
-        KuromiCharacterDock.Background is null &&
-                ReferenceEquals(MyMelodyCharacterDock.BorderBrush, FindResource("CharacterLineBrush")) &&
-                ReferenceEquals(CinnamorollCharacterDock.BorderBrush, FindResource("CharacterLineBrush")) &&
-                ReferenceEquals(KuromiCharacterDock.BorderBrush, FindResource("CharacterLineBrush"));
-        }
-    }
-
-    internal bool CharacterPanelDecorationsAreNonInteractive =>
-        !CharacterPanelLayer.IsHitTestVisible &&
-        !MyMelodyCharacterDock.IsHitTestVisible &&
-        !CinnamorollCharacterDock.IsHitTestVisible &&
-        !KuromiCharacterDock.IsHitTestVisible &&
-        !MyMelodyPanelCharacter.IsHitTestVisible &&
-        !CinnamorollPanelCharacter.IsHitTestVisible &&
-        !KuromiPanelCharacter.IsHitTestVisible;
-
-    internal bool TagChipsHaveAccessibleThemeText
-    {
-        get
-        {
-            if (FindResource("TagChipTextBrush") is not SolidColorBrush foreground ||
-                FindResource("TagBrush") is not SolidColorBrush defaultBackground ||
-                !ApplicationTheme.MeetsContrast(defaultBackground, foreground, 4.5))
-            {
-                return false;
-            }
-
-            return DefaultTagColors.All(color =>
-                TagColorSwatch.TryParseBrush(color) is SolidColorBrush background &&
-                ApplicationTheme.MeetsContrast(background, foreground, 4.5));
-        }
+        _footerFeedbackUndo.OnPaletteChanged();
     }
 
     private FrameworkElement[] KeyboardPathControls =>
@@ -1462,10 +1019,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void ConfigureControls()
     {
-        DisplayPrecision.Items.Add("天");
-        DisplayPrecision.Items.Add("小时");
-        DisplayPrecision.Items.Add("分钟");
-        DisplayPrecision.Items.Add("秒");
         AnyTagMode.IsChecked = true;
         CountdownAllFilter.IsChecked = true;
         NoteAllFilter.IsChecked = true;
@@ -1603,17 +1156,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         };
     }
 
-    private static void AttachSingleLineSubmit(TextBox field, Action submit, Func<bool> scopeIsSafe)
-    {
-        field.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Handled || args.Key != Key.Enter ||
-                MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None || !scopeIsSafe()) return;
-            args.Handled = true;
-            if (args.IsRepeat) return;
-            submit();
-        };
-    }
+    private static void AttachSingleLineSubmit(TextBox field, Action submit, Func<bool> scopeIsSafe) =>
+        MainShortcutInput.AttachSingleLineSubmit(field, submit, scopeIsSafe);
 
     private static bool IsTextEntryFocus(IInputElement? focused)
     {
@@ -1669,26 +1213,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         CloseButton.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         MinimizeButton.Click += (_, _) => MinimizeToTray();
-        static void BindKeyboardAwareClick(ButtonBase button, Action<bool> onClick)
-        {
-            var keyboardInitiated = false;
-            button.PreviewKeyDown += (_, args) =>
-            {
-                if (args.Key is Key.Space or Key.Enter && MainShortcutInput.ResolveModifiers(args) == ModifierKeys.None)
-                {
-                    keyboardInitiated = true;
-                }
-            };
-            button.PreviewMouseLeftButtonDown += (_, _) => keyboardInitiated = false;
-            button.LostKeyboardFocus += (_, _) => keyboardInitiated = false;
-            button.Unloaded += (_, _) => keyboardInitiated = false;
-            button.Click += (_, _) =>
-            {
-                var immediate = keyboardInitiated;
-                keyboardInitiated = false;
-                onClick(immediate);
-            };
-        }
 
         void BindWorkspaceTab(ToggleButton tab, WorkspaceKind target)
         {
@@ -1731,25 +1255,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         BindWorkspaceTab(NotesTab, WorkspaceKind.Notes);
         KeyboardFocusPolicy.SuppressRepeatActivation(ResetCountdownOrderButton);
         ResetCountdownOrderButton.Click += (_, _) => ResetCountdownOrder();
-        BindKeyboardAwareClick(FilterButton, immediate => PopupMotionBehavior.ToggleWithMode(FilterPopup, immediate));
-        BindKeyboardAwareClick(TagManagerButton, immediate =>
-        {
-            RenderTagManager();
-            PopupMotionBehavior.ToggleWithMode(TagManagerPopup, immediate);
-        });
-        TagManagerPopup.Opened += (_, _) =>
-        {
-            _suppressTagRenameOnClose = false;
-            _pendingDeleteTagId = null;
-            SelectDefaultNewTagColor();
-        };
-        TagManagerPopup.Closed += (_, _) =>
-        {
-            _suppressTagRenameOnClose = false;
-            _pendingDeleteTagId = null;
-            ClearNewTagError();
-            ResetTagManagerRowsToPersistedState();
-        };
+        MainShortcutInput.BindKeyboardAwareClick(FilterButton, immediate => PopupMotionBehavior.ToggleWithMode(FilterPopup, immediate));
         CountdownReminderNoRadio.Click += (_, _) => ApplyCountdownReminderMode(CountdownReminderMode.None);
         CountdownReminderTimeRadio.Click += (_, _) => ApplyCountdownReminderMode(CountdownReminderMode.AtDeadline);
         CountdownReminderCustomRadio.Click += (_, _) => ApplyCountdownReminderMode(CountdownReminderMode.Custom);
@@ -1760,24 +1266,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         KeyboardFocusPolicy.SuppressRepeatActivation(SaveCountdownButton);
         AttachSingleLineSubmit(CountdownName, SaveCountdown, () => MainShortcutScopeIsSafe);
         AttachSingleLineSubmit(CountdownTime, SaveCountdown, () => MainShortcutScopeIsSafe);
-        BindKeyboardAwareClick(PreferencesButton, immediate => PopupMotionBehavior.ToggleWithMode(PreferencesPopup, immediate));
-        Deactivated += (_, _) =>
-        {
-            // #362：窗口外轻触只关闭，不回滚草稿；显式取消才调用 CancelPreferences。
-            if (PreferencesPopup.IsOpen)
-            {
-                PopupMotionBehavior.Close(PreferencesPopup);
-            }
-        };
         DisclosureMotion.Bind(CountdownEditorExpandButton, animate =>
             SetCountdownEditorExpanded(!_countdownEditorExpanded, animate));
         CancelCountdownEdit.Click += (_, _) => CancelCountdownEditAndRestoreFocus();
         AddEmptyCountdownButton.Click += (_, _) => FocusCountdownNameFromEmptyState();
-        KeyboardFocusPolicy.SuppressRepeatActivation(SavePreferencesButton);
-        SavePreferencesButton.Click += (_, _) => SavePreferences();
-        CancelPreferencesButton.Click += (_, _) => CancelPreferences();
-        foreach (var field in new[] { MonthlySalary, WorkStart, WorkEnd })
-            AttachSingleLineSubmit(field, SavePreferences, () => IsEnabled && PreferencesPopup.IsOpen);
         // #151：字段值修正后立即清除对应字段错误（镜像悬浮窗快速新增）。
         CountdownName.TextChanged += (_, _) =>
         {
@@ -1802,17 +1294,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 ClearCountdownFieldError(CountdownTimeError);
             }
         };
-        DisplayPrecision.SelectionChanged += (_, _) => MarkSettingsDraftDirty();
-        ConfigureMonthlySalaryNumericInput();
-        MonthlySalary.TextChanged += (_, _) =>
-        {
-            MarkSettingsDraftDirty();
-            ValidateMonthlySalaryImmediate();
-        };
-        WorkStart.TextChanged += (_, _) => OnWorkStartTextChanged();
-        WorkStart.LostKeyboardFocus += (_, _) => ValidateWorkStartOnBlur();
-        WorkEnd.TextChanged += (_, _) => OnWorkEndTextChanged();
-        WorkEnd.LostKeyboardFocus += (_, _) => ValidateWorkEndOnBlur();
         KeyboardFocusPolicy.SuppressRepeatActivation(SaveNoteButton);
         SaveNoteButton.Click += (_, _) => SaveNote();
         CancelNoteEdit.Click += (_, _) => CancelNoteEditAndRestoreFocus();
@@ -1834,35 +1315,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 _lastNotesFocus = element;
             }
         };
-        MainStatusUndoButton.Click += (_, _) => CommitMainUndo();
-        MainStatusUndoButton.MouseEnter += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, true);
-        MainStatusUndoButton.MouseLeave += (_, _) => _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
-        MainStatusUndoButton.GotKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, true);
-        MainStatusUndoButton.LostKeyboardFocus += (_, _) => _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
-        MainStatusUndoButton.IsVisibleChanged += (_, args) =>
-        {
-            if (args.NewValue is false)
-            {
-                _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
-                _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
-            }
-        };
-        StatusText.MouseEnter += (_, _) => SetStatusPointerInside(true);
-        StatusText.MouseLeave += (_, _) => SetStatusPointerInside(false);
-        StatusText.GotKeyboardFocus += (_, _) => OnStatusInteractionChanged();
-        StatusText.LostKeyboardFocus += (_, _) => OnStatusInteractionChanged();
-        _desktopWorkspace.UndoChanged += OnMainUndoChanged;
         ApplicationTheme.PaletteChanged += OnPaletteChanged;
         Closed += (_, _) =>
         {
             _noteSearchDebounceTimer.Stop();
-            CancelStatusSuccess();
+            _footerFeedbackUndo.Dispose();
             _countdownDragController.Dispose();
             _desktopWorkspace.StateChanged -= OnWorkspaceStateChanged;
             ApplicationTheme.PaletteChanged -= OnPaletteChanged;
-            _desktopWorkspace.UndoChanged -= OnMainUndoChanged;
-            _desktopWorkspace.SetUndoHovered(WorkspaceUndoSurface.Main, false);
-            _desktopWorkspace.SetUndoFocused(WorkspaceUndoSurface.Main, false);
             _lastNotesFocus = null;
             _focusBeforeHide = null;
         };
@@ -1882,28 +1342,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             }
 
             ClearNoteFieldError(NoteDateError);
-        };
-        ClearSelectedNotesButton.PreviewMouseLeftButtonDown += (_, _) => _clearNoteSelectionPointerInitiated = true;
-        ClearSelectedNotesButton.PreviewKeyDown += (_, _) => _clearNoteSelectionPointerInitiated = false;
-        ClearSelectedNotesButton.LostKeyboardFocus += (_, _) => _clearNoteSelectionPointerInitiated = false;
-        ClearSelectedNotesButton.Unloaded += (_, _) => _clearNoteSelectionPointerInitiated = false;
-        KeyboardFocusPolicy.SuppressRepeatActivation(CompleteSelectedNotesButton);
-        KeyboardFocusPolicy.SuppressRepeatActivation(DeleteSelectedNotesButton);
-        KeyboardFocusPolicy.SuppressRepeatActivation(ClearSelectedNotesButton);
-        KeyboardFocusPolicy.SuppressRepeatActivation(MainStatusUndoButton);
-        NoteBatchActionsBanner.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Handled || args.Key != Key.Escape || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
-                !MainShortcutScopeIsSafe || _selectedNoteIds.Count == 0)
-            {
-                return;
-            }
-
-            args.Handled = true;
-            if (!args.IsRepeat)
-            {
-                OnClearSelectedNotes(this, new RoutedEventArgs());
-            }
         };
         void BindNotesSegment(ToggleButton segment, bool showCompleted)
         {
@@ -1943,18 +1381,8 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
         BindNotesSegment(ActiveNotesSegment, showCompleted: false);
         BindNotesSegment(CompletedNotesSegment, showCompleted: true);
-        CountdownTags.CreateRequested += CreateTagFromSelector;
-        NoteTags.CreateRequested += CreateTagFromSelector;
-        NewTagInput.TextChanged += (_, _) => ClearNewTagError();
-        foreach (var radio in NewTagColorRadios())
-        {
-            radio.KeyDown += OnNewTagColorKeyDown;
-        }
-        CreateTagButton.Click += (_, _) => CreateTag(NewTagInput.Text, null);
-        AttachSingleLineSubmit(NewTagInput, () =>
-        {
-            CreateTag(NewTagInput.Text, null);
-        }, () => IsEnabled && TagManagerPopup.IsOpen);
+        CountdownTags.CreateRequested += _tagManagerController.CreateTagFromSelector;
+        NoteTags.CreateRequested += _tagManagerController.CreateTagFromSelector;
 
         AnyTagMode.Click += (_, _) =>
         {
@@ -2175,7 +1603,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             ClearReminderSourceReveal();
         }
         _lastRenderedFilter = snapshot.Filter;
-        var tagSignature = BuildTagRenderSignature(snapshot.Settings.Tags);
+        var tagSignature = MainTagManagerController.BuildTagRenderSignature(snapshot.Settings.Tags);
         if (!string.Equals(tagSignature, _tagPickersRenderSignature, StringComparison.Ordinal))
         {
             _tagPickersRenderSignature = tagSignature;
@@ -2186,9 +1614,9 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         SyncNoteSearchFromFilter();
         SyncFilterControlsFromSnapshot(snapshot.Filter);
         RenderFilterTags();
-        RenderTagManager();
+        _tagManagerController.Render();
         RenderVisibleWorkspace();
-        LoadPreferences();
+        _preferencesController.Load();
     }
 
     private void SyncNoteSearchFromFilter()
@@ -2669,7 +2097,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             "|",
             records.Select(record =>
                 $"{record.Id}:{record.Name}:{record.TargetUtc.UtcTicks}:{string.Join(',', record.TagIds)}:{record.TargetUtc > effectiveNowUtc}:{snapshot.Settings.Preferences.DisplayPrecision}"));
-        var tagSignature = BuildTagRenderSignature(snapshot.Settings.Tags);
+        var tagSignature = MainTagManagerController.BuildTagRenderSignature(snapshot.Settings.Tags);
         var shouldRebuild = !string.Equals(
             signature,
             _countdownRenderSignature,
@@ -2704,7 +2132,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 _countdownDragController.ClearDropSettleAnimation();
                 var (hadFocusInEditor, previousFocused) = DetachInlineCountdownEditorBeforeClear();
-                CountdownRowsWereRebuiltForValidation = true;
                 CountdownRowRebuildGenerationForValidation++;
                 _countdownRenderSignature = signature;
                 CountdownRows.Children.Clear();
@@ -2804,7 +2231,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                 : null;
         _countdownDragController.ClearDropSettleAnimation();
         var (hadInlineFocus, previousInlineFocused) = DetachInlineCountdownEditorBeforeClear();
-        CountdownRowsWereRebuiltForValidation = true;
         CountdownRowRebuildGenerationForValidation++;
         _countdownRenderSignature = signature;
         _countdownTagRenderSignature = tagSignature;
@@ -3318,7 +2744,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         bool animateReveal,
         bool immediateIndicator)
     {
-        _displayedCompletedNotes = showCompleted;
         ActiveNotesSegment.IsChecked = !showCompleted;
         CompletedNotesSegment.IsChecked = showCompleted;
         UpdateNotesSegmentIndicator(showCompleted, immediate: countsChanged || immediateIndicator);
@@ -3332,7 +2757,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             immediate: !animateReveal);
         SetNoteStatusSegmentState(ActiveNotesSegment, "未完成", activeCount);
         SetNoteStatusSegmentState(CompletedNotesSegment, "已完成", completedCount);
-        UpdateNoteSelection();
+        _notesBatchSelection.SetDisplayedCompletedNotes(showCompleted);
     }
 
     private void UpdateWorkspaceTabIndicator(bool immediate)
@@ -3359,7 +2784,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private (double Top, double Bottom)? NoteListContentSpan(Visual presenter)
     {
-        var sections = (_displayedCompletedNotes ? CompletedNoteRows : ActiveNoteRows).Children;
+        var sections = _notesBatchSelection.DisplayedNotesRoot.Children;
         return sections.Count == 0 ? null : ScrollContextHint.LayoutSpan(presenter,
             (FrameworkElement)sections[0], ((NoteDateSection)sections[^1]).LastContent);
     }
@@ -3460,7 +2885,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
                     SyncNoteEditorHost();
                 }
 
-                UpdateNoteSelection();
+                _notesBatchSelection.UpdateSelection();
             });
             var dateText = ((Grid)sectionToggle.Content).Children.OfType<TextBlock>()
                 .Single(text => text.Uid == "NoteDateLabel");
@@ -3789,14 +3214,14 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         grid.Children.Add(actions);
         var card = NoteCard(grid, note.IsCompleted || visibleIndex % 2 == 1);
         NoteCompletionExit.SetCompletionIdentity(card, NoteCompletionExit.NoteIdentity(note.Id));
-        AttachNoteSelection(card, note);
+        _notesBatchSelection.AttachRow(card, note);
         card.PreviewKeyDown += (_, args) =>
         {
             if (args.Handled || args.Key != Key.Delete || MainShortcutInput.ResolveModifiers(args) != ModifierKeys.None ||
                 !MainShortcutScopeIsSafe || IsTextEntryFocus(Keyboard.FocusedElement)) return;
             args.Handled = true;
             if (args.IsRepeat) return;
-            if (card.IsKeyboardFocused && _selectedNoteIds.Contains(note.Id)) OnDeleteSelectedNotes(this, args);
+            if (card.IsKeyboardFocused && _notesBatchSelection.IsSelected(note.Id)) OnDeleteSelectedNotes(this, args);
             else delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         };
         _noteSourceRows[note.Id] = card;
@@ -3808,7 +3233,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             card.Padding = new Thickness(cardPadding - 1);
             card.SetResourceReference(Border.BorderBrushProperty, "ActiveBrush");
             sheen.Visibility = Visibility.Collapsed;
-            UiAccessibility.Name(card, $"当前提醒来源便签：{note.Text}；{(_selectedNoteIds.Contains(note.Id) ? "已选择" : "未选择")}");
+            UiAccessibility.Name(card, $"当前提醒来源便签：{note.Text}；{(_notesBatchSelection.IsSelected(note.Id) ? "已选择" : "未选择")}");
         }
 
         return card;
@@ -4273,235 +3698,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    private const string InvalidMonthlySalaryFormatError = "月薪格式无效。";
-    private const string NegativeMonthlySalaryError = "月薪不能小于 0。";
-    private const string WorkStartFormatErrorMessage = "上班时间请使用 HH:mm。";
-    private const string WorkEndFormatErrorMessage = "下班时间请使用 HH:mm。";
-    private const string WorkTimeOrderErrorMessage = "下班时间必须晚于上班时间。";
-
-    private void ConfigureMonthlySalaryNumericInput()
-    {
-        DecimalNumericInputBehavior.SetMinimum(MonthlySalary, 0m);
-        DecimalNumericInputBehavior.SetMaximum(MonthlySalary, decimal.MaxValue);
-        DecimalNumericInputBehavior.SetStep(MonthlySalary, 1m);
-        DecimalNumericInputBehavior.SetDecimalPlaces(MonthlySalary, 2);
-        DecimalNumericInputBehavior.SetFormatString(MonthlySalary, "N2");
-        DecimalNumericInputBehavior.SetRequireFocusForMouseWheel(MonthlySalary, true);
-        DecimalNumericInputBehavior.SetFormatOnLostFocus(MonthlySalary, true);
-        DecimalNumericInputBehavior.SetIsEnabled(MonthlySalary, true);
-    }
-
-    private void ValidateMonthlySalaryImmediate()
-    {
-        if (_loadingPreferences || string.IsNullOrEmpty(MonthlySalary.Text))
-        {
-            ClearPreferenceFieldError(MonthlySalaryError);
-            return;
-        }
-
-        if (!DecimalNumericInputBehavior.TryParseDecimal(MonthlySalary.Text, out var salary))
-        {
-            ShowPreferenceFieldError(MonthlySalaryError, InvalidMonthlySalaryFormatError, MonthlySalary);
-            return;
-        }
-
-        if (salary < 0m)
-        {
-            ShowPreferenceFieldError(MonthlySalaryError, NegativeMonthlySalaryError, MonthlySalary);
-            return;
-        }
-
-        ClearPreferenceFieldError(MonthlySalaryError);
-    }
-
-    private void OnWorkStartTextChanged()
-    {
-        MarkSettingsDraftDirty();
-        if (TimeInputBehavior.TryParseStrict(WorkStart.Text, TimeInputFormat.HourMinute, out var start))
-        {
-            ClearPreferenceFieldError(WorkStartError);
-            if (TimeInputBehavior.TryParseStrict(WorkEnd.Text, TimeInputFormat.HourMinute, out var end) &&
-                end > start &&
-                string.Equals(WorkEndError.Text, WorkTimeOrderErrorMessage, StringComparison.Ordinal))
-            {
-                ClearPreferenceFieldError(WorkEndError);
-            }
-        }
-    }
-
-    private void OnWorkEndTextChanged()
-    {
-        MarkSettingsDraftDirty();
-        if (TimeInputBehavior.TryParseStrict(WorkEnd.Text, TimeInputFormat.HourMinute, out var end))
-        {
-            if (!TimeInputBehavior.TryParseStrict(WorkStart.Text, TimeInputFormat.HourMinute, out var start) ||
-                end > start ||
-                !string.Equals(WorkEndError.Text, WorkTimeOrderErrorMessage, StringComparison.Ordinal))
-            {
-                ClearPreferenceFieldError(WorkEndError);
-            }
-        }
-    }
-
-    private void ValidateWorkStartOnBlur()
-    {
-        if (_loadingPreferences ||
-            !PreferencesPopup.IsOpen ||
-            PopupMotionBehavior.IsClosing(PreferencesPopup) ||
-            !WorkStart.IsVisible)
-        {
-            return;
-        }
-
-        if (!TimeInputBehavior.TryParseStrict(WorkStart.Text, TimeInputFormat.HourMinute, out var workStart))
-        {
-            ShowPreferenceFieldError(WorkStartError, WorkStartFormatErrorMessage, WorkStart);
-            return;
-        }
-
-        ClearPreferenceFieldError(WorkStartError);
-        if (TimeInputBehavior.TryParseStrict(WorkEnd.Text, TimeInputFormat.HourMinute, out var workEnd))
-        {
-            if (workEnd <= workStart)
-            {
-                ShowPreferenceFieldError(WorkEndError, WorkTimeOrderErrorMessage, WorkEnd);
-            }
-            else if (string.Equals(WorkEndError.Text, WorkTimeOrderErrorMessage, StringComparison.Ordinal))
-            {
-                ClearPreferenceFieldError(WorkEndError);
-            }
-        }
-    }
-
-    private void ValidateWorkEndOnBlur()
-    {
-        if (_loadingPreferences ||
-            !PreferencesPopup.IsOpen ||
-            PopupMotionBehavior.IsClosing(PreferencesPopup) ||
-            !WorkEnd.IsVisible)
-        {
-            return;
-        }
-
-        if (!TimeInputBehavior.TryParseStrict(WorkEnd.Text, TimeInputFormat.HourMinute, out var workEnd))
-        {
-            ShowPreferenceFieldError(WorkEndError, WorkEndFormatErrorMessage, WorkEnd);
-            return;
-        }
-
-        if (TimeInputBehavior.TryParseStrict(WorkStart.Text, TimeInputFormat.HourMinute, out var workStart) &&
-            workEnd <= workStart)
-        {
-            ShowPreferenceFieldError(WorkEndError, WorkTimeOrderErrorMessage, WorkEnd);
-            return;
-        }
-
-        ClearPreferenceFieldError(WorkEndError);
-    }
-
-    private void SavePreferences()
-    {
-        // #151/#329/#313：偏好格式与上下班顺序错误收集全部出错字段、挂接错误边框、镜像首错到底栏并聚焦首个出错字段。
-        ClearPreferenceFieldErrors();
-        var validations = new List<(TextBlock Field, string Message, Control Source)>();
-        if (!DecimalNumericInputBehavior.TryParseDecimal(MonthlySalary.Text, out var salary))
-        {
-            validations.Add((MonthlySalaryError, InvalidMonthlySalaryFormatError, MonthlySalary));
-        }
-        else if (salary < 0m)
-        {
-            validations.Add((MonthlySalaryError, NegativeMonthlySalaryError, MonthlySalary));
-        }
-
-        var workStartValid = TimeInputBehavior.TryParseStrict(
-            WorkStart.Text,
-            TimeInputFormat.HourMinute,
-            out var workStart);
-        if (!workStartValid)
-        {
-            validations.Add((WorkStartError, WorkStartFormatErrorMessage, WorkStart));
-        }
-
-        var workEndValid = TimeInputBehavior.TryParseStrict(
-            WorkEnd.Text,
-            TimeInputFormat.HourMinute,
-            out var workEnd);
-        if (!workEndValid)
-        {
-            validations.Add((WorkEndError, WorkEndFormatErrorMessage, WorkEnd));
-        }
-        else if (workStartValid && workEnd <= workStart)
-        {
-            validations.Add((WorkEndError, WorkTimeOrderErrorMessage, WorkEnd));
-        }
-
-        if (validations.Count > 0)
-        {
-            foreach (var (field, message, source) in validations)
-            {
-                ShowPreferenceFieldError(field, message, source);
-            }
-
-            SetMessage(StatusText, validations[0].Message, true);
-            validations[0].Source.Focus();
-            if (PreferencesPopup.IsOpen && (IsActive || IsKeyboardFocusWithin || PreferencesPopup.IsKeyboardFocusWithin))
-            {
-                Keyboard.Focus(validations[0].Source);
-            }
-
-            return;
-        }
-
-        var precision = DisplayPrecision.SelectedIndex switch
-        {
-            0 => "Day",
-            1 => "Hour",
-            2 => "Minute",
-            _ => "Second"
-        };
-        var result = _desktopWorkspace.Apply(new SavePreferencesChange(
-            precision,
-            salary,
-            workStart,
-            workEnd));
-        if (!result.Succeeded)
-        {
-            var saveError = $"设置保存失败：{result.Error}";
-            SetFieldError(PreferencesSaveError, saveError);
-            SetMessage(StatusText, saveError, true);
-            if (PreferencesPopup.IsOpen && !PreferencesPopup.IsKeyboardFocusWithin &&
-                (IsActive || IsKeyboardFocusWithin))
-            {
-                SavePreferencesButton.Focus();
-                Keyboard.Focus(SavePreferencesButton);
-            }
-
-            return;
-        }
-
-        _settingsDraftDirty = false;
-        LoadPreferences();
-        SetMessage(StatusText, "设置已保存", false);
-    }
-
-    private void CancelPreferences()
-    {
-        // #362：只有显式取消回滚；Esc 与 StaysOpen=False 的层外轻触仍由原生命周期保留草稿。
-        _settingsDraftDirty = false;
-        LoadPreferences();
-        ClearPreferenceFieldErrors();
-        if (ColorEmojiText.GetSourceText(StatusText).StartsWith("设置保存失败：", StringComparison.Ordinal))
-        {
-            SetMessage(StatusText, string.Empty, isError: false);
-        }
-
-        PopupMotionBehavior.Close(PreferencesPopup, immediate: true);
-        Activate();
-        FocusManager.SetFocusedElement(this, PreferencesButton);
-        PreferencesButton.Focus();
-        Keyboard.Focus(PreferencesButton);
-    }
-
     private void OnEditCountdown(object sender, RoutedEventArgs eventArgs)
     {
         if (sender is not Button { Tag: string id })
@@ -4597,7 +3793,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (new ConfirmationDialog(
                     this,
                     "删除倒计时",
-                    DeleteConfirmationCopy.For(record.Name)).ShowDialog() != true)
+                    ConfirmationCopy.Delete(record.Name)).ShowDialog() != true)
             {
                 RestoreDeleteFocusIfReachable(focus, isNote: false, id);
                 return;
@@ -4744,7 +3940,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             if (new ConfirmationDialog(
                     this,
                     "删除便签",
-                    DeleteConfirmationCopy.For(note.Text)).ShowDialog() != true)
+                    ConfirmationCopy.Delete(note.Text)).ShowDialog() != true)
             {
                 RestoreDeleteFocusIfReachable(focus, isNote: true, id);
                 return;
@@ -4813,91 +4009,12 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    // #155/#214：管理窗口发起的删除与完成经状态条呈现；槽换到悬浮窗或收起时只收起本窗入口，
-    // 状态条文字留到下一条消息。计时与载荷都在 DesktopWorkspace。
-    private void OnMainUndoChanged(object? sender, WorkspaceUndoChangedEventArgs change)
-    {
-        if (change.Current is { Surface: WorkspaceUndoSurface.Main } offer)
-        {
-            AutomationProperties.SetName(
-                MainStatusUndoButton,
-                offer.Payload.AccessibleName);
-            MainStatusUndoButton.Visibility = Visibility.Visible;
-            SetMessage(StatusText, offer.Payload.OfferedMessage, false);
-            return;
-        }
-
-        MainStatusUndoButton.Visibility = Visibility.Collapsed;
-        OnStatusInteractionChanged();
-    }
-
-    private void CommitMainUndo()
-    {
-        if (_committingMainUndo)
-        {
-            return;
-        }
-
-        if (_desktopWorkspace.UndoOffer is not { Surface: WorkspaceUndoSurface.Main } offer)
-        {
-            return;
-        }
-
-        var undoButtonHadFocus = MainStatusUndoButton.IsKeyboardFocused;
-        var undoButtonHadKeyboardFocusVisible = undoButtonHadFocus &&
-            FocusVisualState.GetIsKeyboardFocusVisible(MainStatusUndoButton);
-        _committingMainUndo = true;
-        try
-        {
-            var result = _desktopWorkspace.Undo(WorkspaceUndoSurface.Main);
-            if (!result.Succeeded)
-            {
-                SetMessage(StatusText, $"撤销失败：{result.Error}", true);
-                return;
-            }
-
-            SetMessage(StatusText, offer.Payload.RestoredMessage, false);
-            if (undoButtonHadFocus)
-            {
-                FrameworkElement? fallbackFocus = offer.Payload is ResetCountdownOrderUndo &&
-                    ResetCountdownOrderButton is { IsVisible: true, IsEnabled: true, Focusable: true }
-                        ? ResetCountdownOrderButton
-                        : StatusText is { IsVisible: true, Focusable: true }
-                            ? StatusText
-                            : null;
-                if (fallbackFocus is not null)
-                {
-                    if (undoButtonHadKeyboardFocusVisible)
-                    {
-                        FocusManager.SetFocusedElement(this, fallbackFocus);
-                        fallbackFocus.Focus();
-                        Keyboard.Focus(fallbackFocus);
-                        KeyboardFocusPolicy.ShowForKeyboardInput(fallbackFocus);
-                    }
-                    else
-                    {
-                        KeyboardFocusPolicy.FocusFromPointer(fallbackFocus);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            _committingMainUndo = false;
-        }
-    }
-
-    internal DeletedRecordUndo? DeleteUndoForValidation =>
-        _desktopWorkspace.UndoOffer is { Surface: WorkspaceUndoSurface.Main } offer
-            ? offer.Payload as DeletedRecordUndo
-            : null;
-
-    // #155：退出确认的脏状态描述——显示设置脏沿用既有 HasUnsavedSettingsEdits 语义；
+    // #155：退出确认的脏状态描述——显示设置脏沿用既有 HasUnsavedEdits 语义；
     // 编辑器脏指倒计时编辑、便签编辑与便签草稿正文，进程退出会丢弃这些未保存内容。
     internal string? DescribeUnsavedExitWork()
     {
         var parts = new List<string>();
-        if (HasUnsavedSettingsEdits(_desktopWorkspace.Snapshot.Settings.Preferences))
+        if (_preferencesController.HasUnsavedEdits(_desktopWorkspace.Snapshot.Settings.Preferences))
         {
             parts.Add("显示设置有未保存的更改。");
         }
@@ -5173,7 +4290,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             return false;
         }
 
-        var displayedRoot = _displayedCompletedNotes ? CompletedNoteRows : ActiveNoteRows;
+        var displayedRoot = _notesBatchSelection.DisplayedNotesRoot;
         if (!displayedRoot.IsAncestorOf(sectionRows))
         {
             return false;
@@ -5245,74 +4362,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     {
         CountdownDate.SelectedDate = beijing.Date;
         TimeInputBehavior.SetValue(CountdownTime, new TimeSpan(beijing.Hour, beijing.Minute, beijing.Second));
-    }
-
-    private void MarkSettingsDraftDirty()
-    {
-        if (!_loadingPreferences)
-        {
-            _settingsDraftDirty = true;
-            ClearPreferencesSaveError();
-        }
-    }
-
-    private bool HasUnsavedSettingsEdits(CountdownPreferences preferences)
-    {
-        if (!_settingsDraftDirty)
-        {
-            return false;
-        }
-
-        return
-            DisplayPrecision.SelectedIndex != PrecisionIndex(preferences.DisplayPrecision) ||
-            !string.Equals(
-                MonthlySalary.Text,
-                FormatMonthlySalary(preferences.MonthlySalary),
-                StringComparison.Ordinal) ||
-            !string.Equals(
-                WorkStart.Text,
-                CountdownFormatting.FormatWorkTime(preferences.WorkStart),
-                StringComparison.Ordinal) ||
-            !string.Equals(
-                WorkEnd.Text,
-                CountdownFormatting.FormatWorkTime(preferences.WorkEnd),
-                StringComparison.Ordinal);
-    }
-
-    // #148：月薪与「今日已赚」使用同一套本地数字格式（N2，当前区域千位分隔 + 两位小数），
-    // 显示可用 NumberStyles.Number 原样解析回写。
-    private static string FormatMonthlySalary(decimal salary) =>
-        salary.ToString("N2", CultureInfo.CurrentCulture);
-
-    private static int PrecisionIndex(string displayPrecision) => displayPrecision switch
-    {
-        "Day" => 0,
-        "Hour" => 1,
-        "Minute" => 2,
-        _ => 3
-    };
-
-    private void LoadPreferences()
-    {
-        var preferences = _desktopWorkspace.Snapshot.Settings.Preferences;
-        if (HasUnsavedSettingsEdits(preferences))
-        {
-            return;
-        }
-
-        _settingsDraftDirty = false;
-        _loadingPreferences = true;
-        try
-        {
-            DisplayPrecision.SelectedIndex = PrecisionIndex(preferences.DisplayPrecision);
-            MonthlySalary.Text = FormatMonthlySalary(preferences.MonthlySalary);
-            TimeInputBehavior.SetValue(WorkStart, preferences.WorkStart);
-            TimeInputBehavior.SetValue(WorkEnd, preferences.WorkEnd);
-        }
-        finally
-        {
-            _loadingPreferences = false;
-        }
     }
 
     private void OpenNoteReminderRulesEditor(
@@ -5429,9 +4478,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         UpdateCountdownReminderRulesSummary();
     }
-
-    internal void ApplyCountdownReminderModeForValidation(CountdownReminderMode mode) =>
-        ApplyCountdownReminderMode(mode);
 
     private void FocusCountdownDatePrerequisite()
     {
@@ -5585,7 +4631,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         var filter = snapshot.Filter;
         var tags = snapshot.Settings.Tags;
         var chipGap = SpacingTokens.Resolve(this, SpacingTokens.Unit);
-        var tagSignature = BuildTagRenderSignature(tags);
+        var tagSignature = MainTagManagerController.BuildTagRenderSignature(tags);
         UntaggedOnly.IsChecked = filter.UntaggedOnly;
         UntaggedOnly.Margin = new Thickness(0, 0, chipGap, chipGap);
 
@@ -5639,9 +4685,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
         ToggleButton? restoreFocus = null;
         var contentTemplate = (DataTemplate)MainContentProjection.FindResource("FilterTagContentTemplate");
-        var colorNames = NewTagColorRadios().ToDictionary(
-            radio => ApplicationTheme.DayHexFor((string)radio.Tag),
-            radio => AutomationProperties.GetName(radio), StringComparer.OrdinalIgnoreCase);
+        var colorNames = _tagManagerController.BuildColorNameLookup();
         foreach (var tag in tags)
         {
             var option = new ToggleButton
@@ -5706,764 +4750,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
             {
                 KeyboardFocusPolicy.FocusFromPointer(restoreFocus);
             }
-        }
-    }
-
-    private void RenderTagManager()
-    {
-        var tags = _desktopWorkspace.Snapshot.Settings.Tags;
-        var tagSignature = BuildTagRenderSignature(tags);
-        if (string.Equals(tagSignature, _tagManagerRenderSignature, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _tagManagerRenderSignature = tagSignature;
-        foreach (var previous in _tagManagerRowStates)
-        {
-            previous.Detached = true;
-        }
-
-        _tagManagerRowStates.Clear();
-        TagManagerRows.Children.Clear();
-        foreach (var tag in tags)
-        {
-            var tagId = tag.Id;
-            var name = UiAccessibility.Name(
-                new TextBox { Text = tag.Name, MaxLength = 30 },
-                $"标签名称 {tag.Name}");
-            var delete = InlineActionButton.Create(
-                this, InlineActionSurface.TagManager, InlineActionIntent.Delete, tag.Id, $"删除标签 {tag.Name}");
-            var rowError = new TextBlock
-            {
-                Margin = new Thickness(0, SpacingTokens.Resolve(this, SpacingTokens.Unit), 0, 0),
-                TextWrapping = TextWrapping.Wrap,
-                Visibility = Visibility.Collapsed
-            };
-            rowError.SetResourceReference(TextBlock.FontSizeProperty, "TypeCaptionFontSize");
-            rowError.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
-            UiAccessibility.MarkLive(rowError);
-
-            var swatch = TagColorSwatch.Create(this, tag, "TagManagerColorSwatch");
-            var currentColorName = DescribeTagColorName(tag.Color);
-            var colorButtonStyle = MainContentProjection.TryFindResource("MainTagRowSwatchButton") as Style
-                ?? throw new ResourceReferenceKeyNotFoundException("未找到“MainTagRowSwatchButton”资源。", "MainTagRowSwatchButton");
-            var colorButton = UiAccessibility.Name(
-                new Button
-                {
-                    Content = swatch,
-                    Style = colorButtonStyle,
-                    Margin = new Thickness(0, 0, 6, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                },
-                $"更改标签 {tag.Name} 颜色");
-            AutomationProperties.SetHelpText(colorButton, $"当前颜色：{currentColorName}，按回车或点击展开色板");
-
-            var colorChoiceStyle = MainContentProjection.TryFindResource("MainTagColorChoiceToggle") as Style
-                ?? throw new ResourceReferenceKeyNotFoundException("未找到“MainTagColorChoiceToggle”资源。", "MainTagColorChoiceToggle");
-            var colorPalettePanel = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(30, 6, 0, 2),
-                Visibility = Visibility.Collapsed
-            };
-            var paletteCaption = new TextBlock
-            {
-                Text = $"颜色 · {currentColorName}",
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 0)
-            };
-            paletteCaption.SetResourceReference(TextBlock.FontSizeProperty, "TypeCaptionFontSize");
-            paletteCaption.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            colorPalettePanel.Children.Add(paletteCaption);
-
-            var colorChoices = new List<ToggleButton>(DefaultTagColorPalette.Length);
-            var colorHexes = new List<string>(DefaultTagColorPalette.Length);
-            foreach (var (brushKey, colorName) in DefaultTagColorPalette)
-            {
-                var hex = ApplicationTheme.DayHexFor(brushKey);
-                var choice = UiAccessibility.Name(
-                    new ToggleButton
-                    {
-                        Style = colorChoiceStyle,
-                        Background = TagColorSwatch.TryParseBrush(hex),
-                        IsChecked = !string.IsNullOrWhiteSpace(tag.Color) && TagColorsEqual(tag.Color, hex),
-                        Tag = hex
-                    },
-                    $"将标签 {tag.Name} 设为{colorName}");
-                colorChoices.Add(choice);
-                colorHexes.Add(hex);
-                colorPalettePanel.Children.Add(choice);
-            }
-
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
-            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetRow(colorButton, 0);
-            Grid.SetColumn(colorButton, 0);
-            Grid.SetRow(name, 0);
-            Grid.SetColumn(name, 1);
-            Grid.SetRow(delete, 0);
-            Grid.SetColumn(delete, 2);
-            Grid.SetRow(rowError, 1);
-            Grid.SetColumn(rowError, 0);
-            Grid.SetColumnSpan(rowError, 3);
-            Grid.SetRow(colorPalettePanel, 2);
-            Grid.SetColumn(colorPalettePanel, 0);
-            Grid.SetColumnSpan(colorPalettePanel, 3);
-            row.Children.Add(colorButton);
-            row.Children.Add(name);
-            row.Children.Add(delete);
-            row.Children.Add(rowError);
-            row.Children.Add(colorPalettePanel);
-
-            var entry = new TagManagerRowState(
-                tagId,
-                row,
-                colorButton,
-                name,
-                delete,
-                rowError,
-                colorPalettePanel,
-                colorChoices.ToArray());
-            _tagManagerRowStates.Add(entry);
-            TagManagerRows.Children.Add(row);
-
-            colorButton.Click += (_, _) =>
-            {
-                if (entry.Detached)
-                {
-                    return;
-                }
-
-                var willOpen = entry.ColorPalettePanel.Visibility != Visibility.Visible;
-                foreach (var other in _tagManagerRowStates)
-                {
-                    if (!other.Detached)
-                    {
-                        other.ColorPalettePanel.Visibility = Visibility.Collapsed;
-                    }
-                }
-
-                entry.ColorPalettePanel.Visibility = willOpen ? Visibility.Visible : Visibility.Collapsed;
-                if (willOpen)
-                {
-                    var targetChoice = entry.ColorChoices.FirstOrDefault(item => item.IsChecked == true)
-                        ?? entry.ColorChoices[0];
-                    targetChoice.Focus();
-                    Keyboard.Focus(targetChoice);
-                }
-                else
-                {
-                    entry.ColorButton.Focus();
-                    Keyboard.Focus(entry.ColorButton);
-                }
-            };
-
-            for (var choiceIndex = 0; choiceIndex < colorChoices.Count; choiceIndex++)
-            {
-                var choice = colorChoices[choiceIndex];
-                var chosenHex = colorHexes[choiceIndex];
-                var capturedIndex = choiceIndex;
-                choice.KeyDown += (_, args) =>
-                {
-                    if (entry.Detached)
-                    {
-                        return;
-                    }
-
-                    if (args.Key is Key.Left or Key.Up or Key.Right or Key.Down)
-                    {
-                        var delta = args.Key is Key.Left or Key.Up ? -1 : 1;
-                        var next = entry.ColorChoices[(capturedIndex + delta + entry.ColorChoices.Length) % entry.ColorChoices.Length];
-                        next.Focus();
-                        Keyboard.Focus(next);
-                        args.Handled = true;
-                    }
-                };
-                choice.Click += (_, _) =>
-                {
-                    if (entry.Detached)
-                    {
-                        return;
-                    }
-
-                    var pointerInitiated = choice.IsMouseOver;
-                    CommitTagColorChange(entry, chosenHex, pointerInitiated);
-                };
-            }
-
-            name.TextChanged += (_, _) =>
-            {
-                if (entry.Detached)
-                {
-                    return;
-                }
-
-                ClearTagRowError(entry);
-            };
-            AttachSingleLineSubmit(
-                name,
-                () => CommitTagRename(entry, blurNewFocus: null, fromEnter: true),
-                () => !entry.Detached && IsEnabled && TagManagerPopup.IsOpen);
-            name.LostKeyboardFocus += (_, args) =>
-            {
-                if (entry.Detached ||
-                    _committingTagRename ||
-                    _restoringTagRenameFocus ||
-                    _suppressTagRenameOnClose ||
-                    _deletingTagInProgress ||
-                    _pendingDeleteTagId is not null)
-                {
-                    return;
-                }
-
-                CommitTagRename(entry, blurNewFocus: args.NewFocus, fromEnter: false);
-            };
-
-            delete.PreviewMouseLeftButtonDown += (_, _) =>
-            {
-                if (!entry.Detached)
-                {
-                    _pendingDeleteTagId = tagId;
-                }
-            };
-            delete.LostMouseCapture += (_, _) =>
-            {
-                if (string.Equals(_pendingDeleteTagId, tagId, StringComparison.OrdinalIgnoreCase))
-                {
-                    _pendingDeleteTagId = null;
-                }
-            };
-            delete.Click += (_, _) =>
-            {
-                _pendingDeleteTagId = null;
-                _deletingTagInProgress = true;
-                try
-                {
-                    if (new ConfirmationDialog(this, "删除标签", "标签会从记录中解除，但记录本身不会删除。").ShowDialog() != true)
-                    {
-                        return;
-                    }
-
-                    var result = _desktopWorkspace.Apply(new DeleteTagChange(tagId));
-                    if (result.Succeeded)
-                    {
-                        SelectDefaultNewTagColor();
-                    }
-                    else
-                    {
-                        SetMessage(TagManagerMessage, result.Error, true);
-                    }
-                }
-                finally
-                {
-                    _deletingTagInProgress = false;
-                }
-            };
-        }
-    }
-
-    // #308：标签管理行按 Enter 或失焦提交改名；仅在修剪后名称确实变化时才提交，
-    // 失败时错误贴在该行、保留输入并归还焦点，Esc 关闭前先放弃未提交改名。
-    private void CommitTagRename(TagManagerRowState entry, IInputElement? blurNewFocus, bool fromEnter)
-    {
-        if (entry.Detached ||
-            _committingTagRename ||
-            _restoringTagRenameFocus ||
-            _suppressTagRenameOnClose ||
-            _deletingTagInProgress)
-        {
-            return;
-        }
-
-        var currentTag = _desktopWorkspace.Snapshot.Settings.Tags.FirstOrDefault(
-            item => string.Equals(item.Id, entry.TagId, StringComparison.OrdinalIgnoreCase));
-        if (currentTag is null)
-        {
-            return;
-        }
-
-        var trimmed = entry.Input.Text.Trim();
-        if (string.Equals(trimmed, currentTag.Name, StringComparison.Ordinal))
-        {
-            if (!string.Equals(entry.Input.Text, currentTag.Name, StringComparison.Ordinal))
-            {
-                entry.Input.Text = currentTag.Name;
-                if (fromEnter)
-                {
-                    entry.Input.CaretIndex = entry.Input.Text.Length;
-                }
-            }
-
-            ClearTagRowError(entry);
-            return;
-        }
-
-        var focusTarget = fromEnter
-            ? new TagManagerFocusTarget(entry.TagId, TagManagerRowControlKind.Input, PointerInitiated: false)
-            : ResolveTagManagerFocusTarget(blurNewFocus);
-
-        DesktopWorkspaceChangeResult result;
-        _committingTagRename = true;
-        try
-        {
-            result = _desktopWorkspace.Apply(new RenameTagChange(currentTag.Id, trimmed, currentTag.Color));
-        }
-        finally
-        {
-            _committingTagRename = false;
-        }
-
-        if (result.Succeeded)
-        {
-            UiAccessibility.Announce(TagManagerMessage, string.Empty);
-            if (focusTarget is not null &&
-                TagManagerPopup.IsOpen &&
-                !PopupMotionBehavior.IsClosing(TagManagerPopup) &&
-                !_suppressTagRenameOnClose)
-            {
-                RestoreTagManagerFocusAfterRebuild(focusTarget);
-            }
-
-            return;
-        }
-
-        ShowTagRowError(entry, result.Error);
-        if (TagManagerPopup.IsOpen &&
-            !PopupMotionBehavior.IsClosing(TagManagerPopup) &&
-            !_suppressTagRenameOnClose)
-        {
-            RestoreTagRenameInputFocus(entry);
-        }
-    }
-
-    private TagManagerFocusTarget? ResolveTagManagerFocusTarget(IInputElement? target)
-    {
-        if (target is null)
-        {
-            return null;
-        }
-
-        var pointerInitiated = target is UIElement uiElement &&
-                               uiElement.IsMouseOver &&
-                               Mouse.LeftButton == MouseButtonState.Pressed;
-        foreach (var candidate in _tagManagerRowStates)
-        {
-            if (ReferenceEquals(target, candidate.ColorButton))
-            {
-                return new TagManagerFocusTarget(candidate.TagId, TagManagerRowControlKind.ColorButton, pointerInitiated);
-            }
-
-            if (ReferenceEquals(target, candidate.Input))
-            {
-                return new TagManagerFocusTarget(candidate.TagId, TagManagerRowControlKind.Input, pointerInitiated);
-            }
-
-            if (ReferenceEquals(target, candidate.DeleteButton))
-            {
-                return new TagManagerFocusTarget(candidate.TagId, TagManagerRowControlKind.DeleteButton, pointerInitiated);
-            }
-        }
-
-        return null;
-    }
-
-    private void CommitTagColorChange(TagManagerRowState entry, string chosenHex, bool pointerInitiated)
-    {
-        if (entry.Detached ||
-            _committingTagRename ||
-            _restoringTagRenameFocus ||
-            _suppressTagRenameOnClose ||
-            _deletingTagInProgress)
-        {
-            return;
-        }
-
-        var currentTag = _desktopWorkspace.Snapshot.Settings.Tags.FirstOrDefault(
-            item => string.Equals(item.Id, entry.TagId, StringComparison.OrdinalIgnoreCase));
-        if (currentTag is null)
-        {
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(currentTag.Color) && TagColorsEqual(currentTag.Color, chosenHex))
-        {
-            SyncRowColorChoiceChecks(entry, currentTag.Color);
-            entry.ColorPalettePanel.Visibility = Visibility.Collapsed;
-            ClearTagRowError(entry);
-            if (pointerInitiated)
-            {
-                KeyboardFocusPolicy.FocusFromPointer(entry.ColorButton);
-            }
-            else
-            {
-                entry.ColorButton.Focus();
-                Keyboard.Focus(entry.ColorButton);
-            }
-
-            return;
-        }
-
-        var focusTarget = new TagManagerFocusTarget(entry.TagId, TagManagerRowControlKind.ColorButton, pointerInitiated);
-        DesktopWorkspaceChangeResult result;
-        _committingTagRename = true;
-        try
-        {
-            result = _desktopWorkspace.Apply(new RenameTagChange(currentTag.Id, currentTag.Name, chosenHex));
-        }
-        finally
-        {
-            _committingTagRename = false;
-        }
-
-        if (result.Succeeded)
-        {
-            UiAccessibility.Announce(TagManagerMessage, string.Empty);
-            if (TagManagerPopup.IsOpen &&
-                !PopupMotionBehavior.IsClosing(TagManagerPopup) &&
-                !_suppressTagRenameOnClose)
-            {
-                RestoreTagManagerFocusAfterRebuild(focusTarget);
-            }
-
-            return;
-        }
-
-        SyncRowColorChoiceChecks(entry, currentTag.Color);
-        ShowTagRowError(entry, result.Error);
-    }
-
-    private static void SyncRowColorChoiceChecks(TagManagerRowState entry, string? persistedColor)
-    {
-        foreach (var choice in entry.ColorChoices)
-        {
-            var hex = choice.Tag as string;
-            choice.IsChecked = !string.IsNullOrWhiteSpace(persistedColor) && TagColorsEqual(persistedColor, hex);
-        }
-    }
-
-    private void RestoreTagManagerFocusAfterRebuild(TagManagerFocusTarget focusTarget)
-    {
-        var rebuilt = _tagManagerRowStates.FirstOrDefault(
-            item => string.Equals(item.TagId, focusTarget.TagId, StringComparison.OrdinalIgnoreCase));
-        if (rebuilt is null)
-        {
-            return;
-        }
-
-        Control targetControl = focusTarget.Kind switch
-        {
-            TagManagerRowControlKind.ColorButton => rebuilt.ColorButton,
-            TagManagerRowControlKind.Input => rebuilt.Input,
-            _ => rebuilt.DeleteButton
-        };
-        _restoringTagRenameFocus = true;
-        try
-        {
-            if (focusTarget.PointerInitiated)
-            {
-                KeyboardFocusPolicy.FocusFromPointer(targetControl);
-            }
-            else
-            {
-                targetControl.Focus();
-                Keyboard.Focus(targetControl);
-            }
-
-            if (targetControl is TextBox textBox)
-            {
-                textBox.CaretIndex = textBox.Text.Length;
-            }
-        }
-        finally
-        {
-            _restoringTagRenameFocus = false;
-        }
-    }
-
-    private void RestoreTagRenameInputFocus(TagManagerRowState entry)
-    {
-        _restoringTagRenameFocus = true;
-        try
-        {
-            entry.Input.Focus();
-            Keyboard.Focus(entry.Input);
-            entry.Input.CaretIndex = entry.Input.Text.Length;
-            entry.Row.BringIntoView();
-        }
-        finally
-        {
-            _restoringTagRenameFocus = false;
-        }
-    }
-
-    private void ShowTagRowError(TagManagerRowState entry, string message)
-    {
-        ClearNewTagError();
-        UiAccessibility.Announce(TagManagerMessage, string.Empty);
-        SetFieldError(entry.ErrorText, message);
-        AutomationProperties.SetHelpText(entry.Input, message);
-        InputErrorState.SetHasError(entry.Input, !string.IsNullOrWhiteSpace(message));
-    }
-
-    private static void ClearTagRowError(TagManagerRowState entry)
-    {
-        var previousMessage = entry.ErrorText.Text;
-        if (string.IsNullOrEmpty(previousMessage) &&
-            entry.ErrorText.Visibility != Visibility.Visible &&
-            !InputErrorState.GetHasError(entry.Input))
-        {
-            return;
-        }
-
-        SetFieldError(entry.ErrorText, string.Empty);
-        InputErrorState.SetHasError(entry.Input, false);
-        if (!string.IsNullOrEmpty(previousMessage) &&
-            string.Equals(
-                AutomationProperties.GetHelpText(entry.Input),
-                previousMessage,
-                StringComparison.Ordinal))
-        {
-            AutomationProperties.SetHelpText(entry.Input, string.Empty);
-        }
-    }
-
-    private void DiscardPendingTagManagerEdits()
-    {
-        _suppressTagRenameOnClose = true;
-        _pendingDeleteTagId = null;
-        ClearNewTagError();
-        ResetTagManagerRowsToPersistedState();
-    }
-
-    private void ResetTagManagerRowsToPersistedState()
-    {
-        var tagsById = _desktopWorkspace.Snapshot.Settings.Tags
-            .ToDictionary(tag => tag.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in _tagManagerRowStates)
-        {
-            if (entry.Detached)
-            {
-                continue;
-            }
-
-            if (tagsById.TryGetValue(entry.TagId, out var persisted))
-            {
-                if (!string.Equals(entry.Input.Text, persisted.Name, StringComparison.Ordinal))
-                {
-                    entry.Input.Text = persisted.Name;
-                }
-
-                SyncRowColorChoiceChecks(entry, persisted.Color);
-            }
-
-            entry.ColorPalettePanel.Visibility = Visibility.Collapsed;
-            ClearTagRowError(entry);
-        }
-    }
-
-    private enum TagManagerRowControlKind
-    {
-        ColorButton,
-        Input,
-        DeleteButton
-    }
-
-    private sealed record TagManagerFocusTarget(
-        string TagId,
-        TagManagerRowControlKind Kind,
-        bool PointerInitiated);
-
-    private sealed class TagManagerRowState
-    {
-        internal TagManagerRowState(
-            string tagId,
-            Grid row,
-            Button colorButton,
-            TextBox input,
-            Button deleteButton,
-            TextBlock errorText,
-            StackPanel colorPalettePanel,
-            ToggleButton[] colorChoices)
-        {
-            TagId = tagId;
-            Row = row;
-            ColorButton = colorButton;
-            Input = input;
-            DeleteButton = deleteButton;
-            ErrorText = errorText;
-            ColorPalettePanel = colorPalettePanel;
-            ColorChoices = colorChoices;
-        }
-
-        internal string TagId { get; }
-        internal Grid Row { get; }
-        internal Button ColorButton { get; }
-        internal TextBox Input { get; }
-        internal Button DeleteButton { get; }
-        internal TextBlock ErrorText { get; }
-        internal StackPanel ColorPalettePanel { get; }
-        internal ToggleButton[] ColorChoices { get; }
-        internal bool Detached { get; set; }
-    }
-
-    private void CreateTagFromSelector(object? sender, string name)
-    {
-        if (CreateTag(name, sender as TagSelector) is { } tag && sender is TagSelector selector)
-        {
-            selector.SelectedTagIds.Add(tag.Id);
-            selector.SetSelection(selector.SelectedTagIds);
-        }
-    }
-
-    private RadioButton[] NewTagColorRadios() =>
-        [NewTagColorWarmWhite, NewTagColorPeach, NewTagColorNoteYellow, NewTagColorCoral];
-
-    private void OnNewTagColorKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (sender is not RadioButton { IsEnabled: true } source)
-        {
-            return;
-        }
-
-        if (args.Key is Key.Enter or Key.Space)
-        {
-            source.IsChecked = true;
-            args.Handled = true;
-            return;
-        }
-
-        if (args.Key is not (Key.Left or Key.Up or Key.Right or Key.Down))
-        {
-            return;
-        }
-
-        var radios = NewTagColorRadios();
-        var current = Array.IndexOf(radios, source);
-        if (current < 0) return;
-        var direction = args.Key is Key.Left or Key.Up ? -1 : 1;
-        var target = radios[(current + direction + radios.Length) % radios.Length];
-        target.IsChecked = true;
-        target.Focus();
-        Keyboard.Focus(target);
-        args.Handled = true;
-    }
-
-    private void SelectDefaultNewTagColor()
-    {
-        var radios = NewTagColorRadios();
-        var selected = _desktopWorkspace.Snapshot.Settings.Tags.Count % radios.Length;
-        for (var index = 0; index < radios.Length; index++)
-        {
-            radios[index].IsChecked = index == selected;
-        }
-    }
-
-    private string SelectedNewTagColor()
-    {
-        var selected = NewTagColorRadios().FirstOrDefault(radio => radio.IsChecked == true);
-        var colors = DefaultTagColors;
-        return selected?.Tag is string brushKey
-            ? ApplicationTheme.DayHexFor(brushKey)
-            : colors[_desktopWorkspace.Snapshot.Settings.Tags.Count % colors.Count];
-    }
-
-    private TagRecord? CreateTag(string name, TagSelector? selector)
-    {
-        var normalized = name.Trim();
-        if (normalized.Length == 0)
-        {
-            const string emptyMessage = "请输入标签名称。";
-            if (selector is not null)
-            {
-                selector.ShowCreateError(emptyMessage);
-            }
-            else
-            {
-                ShowNewTagError(emptyMessage);
-            }
-
-            return null;
-        }
-
-        var colors = DefaultTagColors;
-        var color = selector is null
-            ? SelectedNewTagColor()
-            : colors[_desktopWorkspace.Snapshot.Settings.Tags.Count % colors.Count];
-        var result = _desktopWorkspace.Apply(new CreateTagChange(normalized, color));
-        if (!result.Succeeded)
-        {
-            if (selector is not null)
-            {
-                selector.ShowCreateError(result.Error);
-            }
-            else
-            {
-                ShowNewTagError(result.Error);
-            }
-
-            return null;
-        }
-
-        if (selector is not null)
-        {
-            selector.ClearCreateError();
-        }
-        else
-        {
-            ClearNewTagError();
-            NewTagInput.Clear();
-            SelectDefaultNewTagColor();
-            SetMessage(TagManagerMessage, "标签已创建。", false);
-        }
-
-        return result.CreatedTag;
-    }
-
-    private void ShowNewTagError(string message)
-    {
-        _newTagErrorMessage = message;
-        SetMessage(TagManagerMessage, message, true);
-        AutomationProperties.SetHelpText(TagManagerMessage, message);
-        AutomationProperties.SetHelpText(NewTagInput, message);
-        InputErrorState.SetHasError(NewTagInput, !string.IsNullOrWhiteSpace(message));
-        if (TagManagerPopup.IsOpen)
-        {
-            NewTagInput.Focus();
-            Keyboard.Focus(NewTagInput);
-        }
-    }
-
-    private void ClearNewTagError()
-    {
-        var previousMessage = _newTagErrorMessage;
-        var hasError = InputErrorState.GetHasError(NewTagInput);
-        if (string.IsNullOrEmpty(previousMessage) && !hasError)
-        {
-            return;
-        }
-
-        _newTagErrorMessage = string.Empty;
-        InputErrorState.SetHasError(NewTagInput, false);
-        if (!string.IsNullOrEmpty(previousMessage) &&
-            string.Equals(
-                AutomationProperties.GetHelpText(NewTagInput),
-                previousMessage,
-                StringComparison.Ordinal))
-        {
-            AutomationProperties.SetHelpText(NewTagInput, string.Empty);
-        }
-
-        if (!string.IsNullOrEmpty(previousMessage) &&
-            string.Equals(TagManagerMessage.Text, previousMessage, StringComparison.Ordinal))
-        {
-            UiAccessibility.Announce(TagManagerMessage, string.Empty);
-            AutomationProperties.SetHelpText(TagManagerMessage, string.Empty);
         }
     }
 
@@ -6576,14 +4862,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         _settingDefaultDate = false;
     }
 
-    private static string BuildTagRenderSignature(IReadOnlyList<TagRecord> tags) =>
-        string.Create(CultureInfo.InvariantCulture, $"{tags.Count}|") +
-        string.Join(
-            "|",
-            tags.Select(static tag => string.Create(
-                CultureInfo.InvariantCulture,
-                $"{tag.Id.Length}:{tag.Id}/{tag.Name.Length}:{tag.Name}/{tag.Color?.Length ?? -1}:{tag.Color}")));
-
     // #364：倒计时与管理/悬浮便签共用同一芯片构造；rowGap 只控制折行后的行距。
     private WrapPanel CreateTagChips(IReadOnlyList<string> tagIds, double rowGap = 0)
     {
@@ -6650,32 +4928,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     // #257：行内动作统一由 InlineActionButton 构造；原 #227/#247 的 53×33、caption、4 DIP、
     // 铅笔/垃圾桶、危险语义与「（Delete）」提示均在共享契约内保留。
 
-    private IEnumerable<FrameworkElement> FindCoreControls()
-    {
-        yield return CountdownName;
-        yield return CountdownDate;
-        yield return CountdownTime;
-        yield return CountdownReminderHelp;
-        yield return CountdownReminderNoRadio;
-        yield return CountdownReminderTimeRadio;
-        yield return CountdownReminderCustomRadio;
-        yield return SaveCountdownButton;
-        yield return DisplayPrecision;
-        yield return MonthlySalary;
-        yield return WorkStart;
-        yield return WorkEnd;
-        yield return SavePreferencesButton;
-        yield return MinimizeButton;
-        yield return CloseButton;
-        yield return NoteText;
-        yield return NoteDate;
-        yield return SaveNoteButton;
-        yield return NoteSearch;
-        yield return ResetCountdownOrderButton;
-        yield return FilterButton;
-        yield return TagManagerButton;
-    }
-
     private static void NameControl(FrameworkElement control, string name) =>
         UiAccessibility.Name(control, name);
 
@@ -6710,147 +4962,17 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    private void SetMessage(TextBlock target, string text, bool isError)
-    {
-        if (!ReferenceEquals(target, StatusText))
-        {
-            UiAccessibility.Announce(target, text, block => block.SetResourceReference(
-                TextBlock.ForegroundProperty,
-                isError ? "DangerBrush" : "SuccessBrush"));
-            return;
-        }
+    private void SetMessage(TextBlock target, string text, bool isError) =>
+        _footerFeedbackUndo.SetMessage(target, text, isError);
 
-        CancelStatusSuccess();
-        _statusErrorActive = isError && !string.IsNullOrWhiteSpace(text);
-        if (_statusErrorActive)
-        {
-            StatusText.ToolTip = text;
-            UiAccessibility.Announce(StatusText, text, block =>
-                block.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush"));
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            RenderStatusFilterSummary();
-            return;
-        }
-
-        _statusSuccessActive = true;
-        _statusSuccessHoldFinished = false;
-        StatusText.ToolTip = text;
-        UiAccessibility.Announce(StatusText, text, block =>
-            block.SetResourceReference(TextBlock.ForegroundProperty, "StatusSuccessBrush"));
-        _statusSuccessHoldTimer.Start();
-    }
-
-    private bool StatusInteractionPresent =>
-        _statusPointerInside || StatusText.IsMouseOver || StatusText.IsKeyboardFocusWithin ||
-        MainStatusUndoButton.IsVisible;
-
-    private void SetStatusPointerInside(bool inside)
-    {
-        _statusPointerInside = inside;
-        OnStatusInteractionChanged();
-    }
-
-    private void OnStatusInteractionChanged()
-    {
-        if (!_statusSuccessActive) return;
-        if (_statusSuccessFadeClock is { } clock)
-        {
-            if (StatusInteractionPresent) clock.Controller.Pause();
-            else clock.Controller.Resume();
-            return;
-        }
-
-        if (_statusSuccessHoldFinished && !StatusInteractionPresent)
-        {
-            TryBeginStatusSuccessFade();
-        }
-    }
-
-    private void OnStatusSuccessHoldElapsed(object? sender, EventArgs args)
-    {
-        _statusSuccessHoldTimer.Stop();
-        _statusSuccessHoldFinished = true;
-        TryBeginStatusSuccessFade();
-    }
-
-    private void TryBeginStatusSuccessFade()
-    {
-        if (!_statusSuccessActive || StatusInteractionPresent || _statusSuccessFadeClock is not null) return;
-        var duration = TryFindResource("MotionStatusSuccessFadeDuration") is Duration { HasTimeSpan: true } configured
-            ? configured.TimeSpan
-            : MotionTokens.StatusSuccessFadeDuration;
-        duration = ApplicationTheme.GetEffectiveMotionDuration(duration);
-        if (duration <= TimeSpan.Zero)
-        {
-            CompleteStatusSuccess();
-            return;
-        }
-
-        var animation = new DoubleAnimation(1, 0, new Duration(duration))
-        {
-            EasingFunction = TryFindResource("MotionEaseOut") as IEasingFunction ?? MotionTokens.CreateEaseOut()
-        };
-        var clock = animation.CreateClock();
-        clock.Completed += OnStatusSuccessFadeCompleted;
-        _statusSuccessFadeClock = clock;
-        StatusText.ApplyAnimationClock(UIElement.OpacityProperty, clock);
-    }
-
-    private void OnStatusSuccessFadeCompleted(object? sender, EventArgs args)
-    {
-        if (_statusSuccessActive) CompleteStatusSuccess();
-    }
-
-    private void CompleteStatusSuccess()
-    {
-        CancelStatusSuccess();
-        _statusErrorActive = false;
-        RenderStatusFilterSummary();
-    }
-
-    private void CancelStatusSuccess()
-    {
-        _statusSuccessHoldTimer.Stop();
-        _statusSuccessHoldFinished = false;
-        _statusSuccessActive = false;
-        if (_statusSuccessFadeClock is { } clock)
-        {
-            clock.Completed -= OnStatusSuccessFadeCompleted;
-            _statusSuccessFadeClock = null;
-        }
-
-        StatusText.BeginAnimation(UIElement.OpacityProperty, null);
-        StatusText.Opacity = 1;
-    }
-
-    private void RenderStatusFilterSummary()
-    {
-        if (_statusSuccessActive || _statusErrorActive) return;
-        var filtered = _desktopWorkspace.Snapshot.AppliedFilterCount > 0;
-        var summary = filtered ? $"已筛选：{RecordCountText.Text}" : string.Empty;
-        StatusText.ToolTip = string.IsNullOrWhiteSpace(summary) ? null : summary;
-        UiAccessibility.Announce(
-            StatusText,
-            summary,
-            block => block.SetResourceReference(TextBlock.ForegroundProperty, "BodyBrush"));
-    }
+    private void RenderStatusFilterSummary() =>
+        _footerFeedbackUndo.RenderStatusFilterSummary();
 
     // #151/#303：字段级错误反馈（镜像悬浮窗快速新增）——错误文本完整出现在字段旁、不裁切；
     // 名称/帮助文本同步到错误行与来源控件，来源输入挂上独立错误边框，修正字段值后立即清除。
     private static void ShowCountdownValidationError(TextBlock field, string message, Control source)
     {
-        SetFieldError(field, message);
-        AutomationProperties.SetHelpText(source, message);
-        InputErrorState.SetHasError(source, !string.IsNullOrWhiteSpace(message));
-    }
-
-    private static void ShowPreferenceFieldError(TextBlock field, string message, Control source)
-    {
-        SetFieldError(field, message);
+        MainFooterFeedbackUndoController.SetFieldError(field, message);
         AutomationProperties.SetHelpText(source, message);
         InputErrorState.SetHasError(source, !string.IsNullOrWhiteSpace(message));
     }
@@ -6864,7 +4986,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
 
     private void ShowNoteValidationError(TextBlock field, string message, Control source)
     {
-        SetFieldError(field, message);
+        MainFooterFeedbackUndoController.SetFieldError(field, message);
         AutomationProperties.SetHelpText(source, message);
         InputErrorState.SetHasError(source, !string.IsNullOrWhiteSpace(message));
     }
@@ -6878,7 +5000,7 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
     private void ClearNoteFieldError(TextBlock field)
     {
         var previousMessage = field.Text;
-        SetFieldError(field, string.Empty);
+        MainFooterFeedbackUndoController.SetFieldError(field, string.Empty);
         var source = NoteValidationControl(field);
         if (source is not null)
         {
@@ -6900,31 +5022,10 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         }
     }
 
-    private void ClearPreferenceFieldErrors()
-    {
-        ClearPreferenceFieldError(MonthlySalaryError);
-        ClearPreferenceFieldError(WorkStartError);
-        ClearPreferenceFieldError(WorkEndError);
-        ClearPreferencesSaveError();
-    }
-
-    private void ClearPreferencesSaveError()
-    {
-        var previousMessage = PreferencesSaveError.Text;
-        SetFieldError(PreferencesSaveError, string.Empty);
-        if (!string.IsNullOrWhiteSpace(previousMessage) &&
-            string.Equals(ColorEmojiText.GetSourceText(StatusText), previousMessage, StringComparison.Ordinal))
-        {
-            CancelStatusSuccess();
-            _statusErrorActive = false;
-            RenderStatusFilterSummary();
-        }
-    }
-
     private void ClearCountdownFieldError(TextBlock field)
     {
         var previousMessage = field.Text;
-        SetFieldError(field, string.Empty);
+        MainFooterFeedbackUndoController.SetFieldError(field, string.Empty);
         foreach (var control in CountdownValidationControls(field))
         {
             if (string.Equals(
@@ -6943,64 +5044,6 @@ public sealed partial class MainWindow : Window, IManagerWorkspaceHost
         {
             UiAccessibility.Announce(CountdownMessage, string.Empty);
         }
-    }
-
-    private void ClearPreferenceFieldError(TextBlock field)
-    {
-        var previousMessage = field.Text;
-        SetFieldError(field, string.Empty);
-        var source = PreferenceValidationControl(field);
-        if (source is not null)
-        {
-            if (string.Equals(
-                    AutomationProperties.GetHelpText(source),
-                    previousMessage,
-                    StringComparison.Ordinal))
-            {
-                AutomationProperties.SetHelpText(source, string.Empty);
-            }
-
-            InputErrorState.SetHasError(source, false);
-        }
-
-        if (!string.IsNullOrWhiteSpace(previousMessage) &&
-            string.Equals(ColorEmojiText.GetSourceText(StatusText), previousMessage, StringComparison.Ordinal))
-        {
-            CancelStatusSuccess();
-            _statusErrorActive = false;
-            RenderStatusFilterSummary();
-        }
-    }
-
-    private Control? PreferenceValidationControl(TextBlock field)
-    {
-        if (ReferenceEquals(field, MonthlySalaryError))
-        {
-            return MonthlySalary;
-        }
-
-        if (ReferenceEquals(field, WorkStartError))
-        {
-            return WorkStart;
-        }
-
-        if (ReferenceEquals(field, WorkEndError))
-        {
-            return WorkEnd;
-        }
-
-        return null;
-    }
-
-    private static void SetFieldError(TextBlock field, string message)
-    {
-        UiAccessibility.Announce(field, message, block =>
-        {
-            AutomationProperties.SetHelpText(block, message);
-            block.Visibility = string.IsNullOrWhiteSpace(message)
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-        });
     }
 
     private IEnumerable<Control> CountdownValidationControls(TextBlock field)
@@ -7102,6 +5145,39 @@ internal static class MainShortcutInput
     {
         InjectedModifiers.Add(args, new ModifierKeysBox(modifiers));
         return new ModifierInjection(args);
+    }
+
+    internal static void AttachSingleLineSubmit(TextBox field, Action submit, Func<bool> scopeIsSafe)
+    {
+        field.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Handled || args.Key != Key.Enter ||
+                ResolveModifiers(args) != ModifierKeys.None || !scopeIsSafe()) return;
+            args.Handled = true;
+            if (args.IsRepeat) return;
+            submit();
+        };
+    }
+
+    internal static void BindKeyboardAwareClick(ButtonBase button, Action<bool> onClick)
+    {
+        var keyboardInitiated = false;
+        button.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key is Key.Space or Key.Enter && ResolveModifiers(args) == ModifierKeys.None)
+            {
+                keyboardInitiated = true;
+            }
+        };
+        button.PreviewMouseLeftButtonDown += (_, _) => keyboardInitiated = false;
+        button.LostKeyboardFocus += (_, _) => keyboardInitiated = false;
+        button.Unloaded += (_, _) => keyboardInitiated = false;
+        button.Click += (_, _) =>
+        {
+            var immediate = keyboardInitiated;
+            keyboardInitiated = false;
+            onClick(immediate);
+        };
     }
 
     private sealed record ModifierKeysBox(ModifierKeys Modifiers);

@@ -40,7 +40,7 @@ internal static class MainCoastScenario
     internal static (bool Loaded, bool Exclusive) InspectSharedScene(MainWindow main)
     {
         if (main.CountdownReferenceDecoration.Source is not DrawingImage { IsFrozen: true } scene ||
-            !ReferenceEquals(scene, main.NotesReferenceDecoration.Source) || !main.MainReferenceDecorationsAreNonInteractive ||
+            !ReferenceEquals(scene, main.NotesReferenceDecoration.Source) || !main.MainReferenceDecorationsAreNonInteractive() ||
             main.CountdownReferenceDecoration.Focusable || main.NotesReferenceDecoration.Focusable)
             return (false, false);
         var layers = ReadLayers(scene.Drawing).ToArray();
@@ -168,7 +168,7 @@ internal static class MainCoastScenario
             using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
             using var monitor = MonitorWorkAreaResolver.OverrideForValidation(
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
-            main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".jsonl"), assetRoot ?? AppContext.BaseDirectory)
+            main = new MainWindow(workspace, new DiagnosticLogger(path + ".jsonl"), assetRoot ?? AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
                 Left = -20_000, Top = -20_000, Opacity = 0
@@ -176,7 +176,6 @@ internal static class MainCoastScenario
             using var tracking = ValidationExercises.OverrideWindowTrackingCapacityForValidation(main, new Size(3840, 2160));
             main.Show();
             SettleLayout(main);
-            var probe = new MainWindowEmptyStateProbe(main);
             var failures = new List<string>();
             var root = (FrameworkElement)main.Content;
             T Get<T>(string name) where T : FrameworkElement => (T)main.FindName(name);
@@ -214,7 +213,7 @@ internal static class MainCoastScenario
                 byte[]? horizon = null;
                 foreach (var page in new[] { WorkspaceKind.Countdowns, WorkspaceKind.Notes })
                 {
-                    probe.ShowWorkspace(page);
+                    main.ShowWorkspace(page);
                     SettleLayout(main);
                     var id = $"{width}x{height}-{page}";
                     var shot = Capture(id);
@@ -289,7 +288,7 @@ internal static class MainCoastScenario
             }
             main.Width = 864;
             main.Height = 1000;
-            probe.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             SettleLayout(main);
             var list = Get<ScrollViewer>("CountdownListRegion");
             var entry = Get<TextBox>("CountdownName");
@@ -419,7 +418,7 @@ internal static class MainCoastScenario
                 File.WriteAllBytes(Path.Combine(assets.FullName, "sanrio-official-cinnamoroll.png"), [3, 0, 2]);
                 using var locked = fault == "locked" ? File.Open(bay, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
                 var log = Path.Combine(isolated.FullName, "diagnostic.jsonl");
-                var fallback = new MainWindow(workspace, calendar, new DiagnosticLogger(log), isolated.FullName)
+                var fallback = new MainWindow(workspace, new DiagnosticLogger(log), isolated.FullName)
                     { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
                 try
                 {
@@ -430,7 +429,7 @@ internal static class MainCoastScenario
                         SettleLayout(fallback);
                         var input = (TextBox)fallback.FindName(page == WorkspaceKind.Countdowns ? "CountdownName" : "NoteText");
                         Check(input.IsVisible && input.IsEnabled && fallback.CurrentWorkspace == page &&
-                            !fallback.MainReferenceDecorationsLoaded && fallback.MainReferenceDecorationsAreNonInteractive &&
+                            !fallback.MainReferenceDecorationsLoaded() && fallback.MainReferenceDecorationsAreNonInteractive() &&
                             fallback.Content is Grid { Background: SolidColorBrush { Color.A: 255 } }, $"{fault}/{page}: artwork fallback");
                     }
                     var text = File.ReadAllText(log);

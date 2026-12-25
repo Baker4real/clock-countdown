@@ -62,7 +62,6 @@ internal static class EmptyStateOverflowScenario
         var countdownIds = new List<string>();
         var noteIds = new List<string>();
         var details = new List<string>();
-        IMainWindowEmptyStateProbe probe = new MainWindowEmptyStateProbe(main);
         try
         {
             for (var index = 1; index <= 12; index++)
@@ -83,7 +82,7 @@ internal static class EmptyStateOverflowScenario
             }
 
             main.Activate();
-            probe.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             SettleLayout(main);
             var countdownRows = Required<Panel>(main, "CountdownRows")
                 .Children
@@ -97,7 +96,7 @@ internal static class EmptyStateOverflowScenario
                 countdownRows,
                 details);
 
-            probe.ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             SettleLayout(main);
             var notesList = Required<ScrollViewer>(main, "NotesListRegion");
             var noteRows = VisualDescendants<Border>(notesList)
@@ -125,7 +124,7 @@ internal static class EmptyStateOverflowScenario
             }
 
             workspace.ApplyFilter(originalFilter);
-            probe.ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             SettleLayout(main);
             if (originalFocus is not null)
             {
@@ -295,7 +294,6 @@ internal static class EmptyStateOverflowScenario
                 new MonitorWorkArea(windowCase.WorkArea, windowCase.Dpi, windowCase.Dpi));
             var main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory);
             PrepareOffscreenWindow(main);

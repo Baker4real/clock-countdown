@@ -83,7 +83,7 @@ internal static class ControlBoxModelScenario
                 },
                 failures);
 
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             Settle(main);
             RequireAlignedRow(
                 "便签正文/日期/动作行",
@@ -173,7 +173,7 @@ internal static class ControlBoxModelScenario
                 gallery = null;
             }
             main.PreferencesPopup.IsOpen = false;
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             main.Activate();
             Settle(main);
             VerifyRenderedFocusOutset(
@@ -260,7 +260,7 @@ internal static class ControlBoxModelScenario
             Settle(main);
             VerifyIconInput(main, Required<TextBox>(main, "CountdownTime"), "10:20:30", "HH:mm:ss", failures);
 
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Notes);
+            main.ShowWorkspace(WorkspaceKind.Notes);
             Settle(main);
             VerifyPlainInput(main, Required<TextBox>(main, "NoteText"), "便签正文", "写下要记住的事情吧…", failures);
             VerifyIconInput(main, Required<TextBox>(main, "NoteSearch"), "搜索", "搜索关键词…", failures);
@@ -282,7 +282,7 @@ internal static class ControlBoxModelScenario
             main.TagManagerPopup.IsOpen = false;
             Settle(main);
 
-            new MainWindowEmptyStateProbe(main).ShowWorkspace(WorkspaceKind.Countdowns);
+            main.ShowWorkspace(WorkspaceKind.Countdowns);
             Settle(main);
             var tags = Required<TagSelector>(main, "CountdownTags");
             tags.IsPopupOpen = true;
@@ -1044,7 +1044,6 @@ internal static class ControlBoxModelScenario
     {
         return new MainWindow(
             workspace,
-            calendar,
             new DiagnosticLogger(Path.Combine(tempRoot, "diagnostic.jsonl")),
             AppContext.BaseDirectory);
     }
@@ -1116,5 +1115,6 @@ internal static class ControlBoxModelScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

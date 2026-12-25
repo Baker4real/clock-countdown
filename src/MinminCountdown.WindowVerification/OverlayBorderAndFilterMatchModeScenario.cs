@@ -61,9 +61,8 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             {
                 WithWindows((main, floating, workspace) =>
                 {
-                    var probe = new MainWindowEmptyStateProbe(main);
                     var expectedRadius = RequiredCornerRadius(main, "RadiusOverlay");
-                    var overlays = CollectOverlayDescriptors(main, floating, probe);
+                    var overlays = CollectOverlayDescriptors(main, floating);
 
                     // 1) 日间主题：逐一打开四个业务弹层（全部 6 个实例），核对透明安全槽、真实 Surface/外槽尺寸、纯暖瓷底、1 DIP 暖瓷边及共享暖棕弥散阴影。
                     foreach (var overlay in overlays)
@@ -184,12 +183,11 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             {
                 WithWindows((main, floating, workspace) =>
                 {
-                    var probe = new MainWindowEmptyStateProbe(main);
                     var seed = SeedFilterFixture(workspace, main.Dispatcher);
                     SettleBoth(main, floating);
 
-                    VerifyFilterMatchModeAndMutualExclusion(main, workspace, probe, seed, failures);
-                    VerifyAllOverlayFocusLifecycles(main, floating, workspace, probe, seed, failures);
+                    VerifyFilterMatchModeAndMutualExclusion(main, workspace, seed, failures);
+                    VerifyAllOverlayFocusLifecycles(main, floating, workspace, seed, failures);
                 });
             }
             catch (Exception exception)
@@ -393,11 +391,10 @@ internal static class OverlayBorderAndFilterMatchModeScenario
     private static void VerifyFilterMatchModeAndMutualExclusion(
         MainWindow main,
         DesktopWorkspace workspace,
-        MainWindowEmptyStateProbe probe,
         FilterFixtureSeed seed,
         ICollection<string> failures)
     {
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         main.Opacity = 1;
         main.Activate();
         SettleLayout(main);
@@ -686,7 +683,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
         MainWindow main,
         FloatingWindow floating,
         DesktopWorkspace workspace,
-        MainWindowEmptyStateProbe probe,
         FilterFixtureSeed seed,
         ICollection<string> failures)
     {
@@ -707,7 +703,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
 
         // 1) 筛选弹层（0 标签，匹配方式折叠）
         workspace.ApplyFilter(DesktopWorkspaceFilter.Empty);
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         VerifySingleOverlayFocusLifecycle(
             main,
             "筛选弹层（<2 标签）",
@@ -756,7 +752,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             failures);
 
         // 5) 便签页标签选择弹层
-        probe.ShowWorkspace(WorkspaceKind.Notes);
+        main.ShowWorkspace(WorkspaceKind.Notes);
         SettleLayout(main);
         VerifySingleOverlayFocusLifecycle(
             main,
@@ -769,7 +765,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
             failures);
 
         // 6) 倒计时页标签选择弹层（展开编辑区后）
-        probe.ShowWorkspace(WorkspaceKind.Countdowns);
+        main.ShowWorkspace(WorkspaceKind.Countdowns);
         var expandButton = Required<Button>(main, "CountdownEditorExpandButton");
         var expandedPanel = Required<FrameworkElement>(main, "MainCountdownTimeTagRow");
         var wasExpanded = expandedPanel.Visibility == Visibility.Visible;
@@ -948,8 +944,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
 
     private static OverlayDescriptor[] CollectOverlayDescriptors(
         MainWindow main,
-        FloatingWindow floating,
-        MainWindowEmptyStateProbe probe)
+        FloatingWindow floating)
     {
         var filterPopup = Required<Popup>(main, "FilterPopup");
         var filterButton = Required<Button>(main, "FilterButton");
@@ -977,7 +972,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Notes);
+                    main.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                 }),
             new OverlayDescriptor(
@@ -988,7 +983,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Notes);
+                    main.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                 }),
             new OverlayDescriptor(
@@ -999,7 +994,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    main.ShowWorkspace(WorkspaceKind.Countdowns);
                     SettleLayout(main);
                 }),
             new OverlayDescriptor(
@@ -1010,7 +1005,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    main.ShowWorkspace(WorkspaceKind.Countdowns);
                     preferencesPopup.IsOpen = true;
                     SettleLayout(main);
                 }),
@@ -1022,7 +1017,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    main.ShowWorkspace(WorkspaceKind.Countdowns);
                     SettleLayout(main);
                 }),
             new OverlayDescriptor(
@@ -1033,7 +1028,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Countdowns);
+                    main.ShowWorkspace(WorkspaceKind.Countdowns);
                     if (countdownExpandedFields.Visibility != Visibility.Visible)
                     {
                         ClickButton(countdownExpandButton, main.Dispatcher);
@@ -1049,7 +1044,7 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 main,
                 () =>
                 {
-                    probe.ShowWorkspace(WorkspaceKind.Notes);
+                    main.ShowWorkspace(WorkspaceKind.Notes);
                     SettleLayout(main);
                 }),
             new OverlayDescriptor(
@@ -1126,7 +1121,6 @@ internal static class OverlayBorderAndFilterMatchModeScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {

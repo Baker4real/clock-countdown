@@ -58,7 +58,6 @@ internal static class TagRenameSyncScenario
                 new MonitorWorkArea(new Rect(0, 0, 1920, 1032), 1, 1));
             main = new MainWindow(
                 workspace,
-                calendar,
                 new DiagnosticLogger(diagnosticPath),
                 AppContext.BaseDirectory)
             {

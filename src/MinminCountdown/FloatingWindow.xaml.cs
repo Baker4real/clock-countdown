@@ -122,138 +122,6 @@ public sealed partial class FloatingWindow : Window
         Refresh();
     }
 
-    internal bool UsesDedicatedThemePalette =>
-        _activeTheme is not null &&
-        SurfacesFollowActiveTheme &&
-        ReferenceEquals(FloatingTitle.Foreground, FindResource("FloatingClockInkBrush")) &&
-        ReferenceEquals(FloatingReminderRulesSummary.Foreground, FindResource(_activeTheme.NoteInputTextBrushKey)) &&
-        ReferenceEquals(FloatingNoteTextError.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
-        ReferenceEquals(FloatingNoteDateError.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
-        ReferenceEquals(FloatingReminderMessage.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
-        ReferenceEquals(FloatingNoteMessage.Foreground, FindResource(_activeTheme.ErrorBrushKey)) &&
-        ReferenceEquals(FloatingCountdownsButton.Style, FindResource("DuskHeaderSegmentButton")) &&
-        ReferenceEquals(FloatingNotesButton.Style, FindResource("DuskHeaderSegmentButton")) &&
-        ReferenceEquals(MinimizeToTrayButton.Style, FindResource("FloatingHeaderIconButton")) &&
-        ReferenceEquals(OpenManagerButton.Style, FindResource("FloatingHeaderIconButton")) &&
-        ReferenceEquals(CloseFloatingButton.Style, FindResource("FloatingHeaderIconButton")) &&
-        PlushSceneFollowsActiveTheme;
-
-    private bool SurfacesFollowActiveTheme =>
-        _activeTheme is not null &&
-        FloatingDayRasterScene.Visibility == Visibility.Visible &&
-        IsTransparent(TaskCard.Background) &&
-        IsTransparent(TaskCard.BorderBrush) &&
-        IsTransparent(FloatingHeaderSurface.Background) &&
-        IsTransparent(FloatingHeaderSurface.BorderBrush) &&
-        (!_coastReady || _recovery ? ReferenceEquals(FloatingThemeBackdrop.Background, FindResource("FloatingDuskSurfaceBrush")) :
-            IsTransparent(FloatingThemeBackdrop.Background)) &&
-        IsTransparent(FloatingThemeBackdrop.BorderBrush) &&
-        FloatingRows.Margin.Equals(new Thickness(11, 0, 11, 0));
-
-    internal IReadOnlyList<string> DayRasterComponentAssetNames =>
-    [
-        AssetName(DuskBay.Source),
-        AssetName(DuskTram.Source),
-        AssetName(DuskCloud.Source),
-        AssetName(DuskFlowers.Source),
-        AssetName(DuskStation.Source),
-        AssetName(DuskPetals.Source)
-    ];
-
-    internal bool DayRasterShellAndHeaderLoaded =>
-        _coastLoaded &&
-        DuskBay.Source is not null &&
-        DuskCloud.Source is not null;
-
-    internal bool DayRasterDecorationsAreNonInteractive =>
-        !FloatingDayRasterScene.IsHitTestVisible &&
-        !FloatingPlushScene.IsHitTestVisible &&
-        !DuskBay.IsHitTestVisible &&
-        !DuskTram.IsHitTestVisible &&
-        !DuskCloud.IsHitTestVisible &&
-        !DuskFlowers.IsHitTestVisible &&
-        !DuskStation.IsHitTestVisible &&
-        !DuskPetals.IsHitTestVisible &&
-        !_seasonLayer.IsHitTestVisible;
-
-    internal bool DynamicHeaderControlsRemainWpf =>
-        VisualTreeHelper.GetParent(FloatingTitle) is Border dragHandle &&
-        ReferenceEquals(dragHandle, FloatingDragHandle) &&
-        VisualTreeHelper.GetParent(FloatingDragHandle) is Grid &&
-        FloatingDragHandle.IsHitTestVisible &&
-        VisualTreeHelper.GetParent(FloatingCountdownsButton) is Grid &&
-        VisualTreeHelper.GetParent(FloatingNotesButton) is Grid &&
-        VisualTreeHelper.GetParent(MinimizeToTrayButton) is Grid &&
-        VisualTreeHelper.GetParent(OpenManagerButton) is Grid &&
-        VisualTreeHelper.GetParent(CloseFloatingButton) is Grid &&
-        FloatingCountdownsButton.IsHitTestVisible &&
-        FloatingNotesButton.IsHitTestVisible &&
-        MinimizeToTrayButton.IsHitTestVisible &&
-        OpenManagerButton.IsHitTestVisible &&
-        CloseFloatingButton.IsHitTestVisible;
-
-    private bool PlushSceneFollowsActiveTheme
-    {
-        get
-        {
-            if (_activeTheme is null)
-            {
-                return false;
-            }
-
-            var seasonOk = _coastSeason is null
-                ? _seasonLayer.Visibility == Visibility.Collapsed
-                : _seasonLayer.Source is not null && _seasonLayer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed);
-            return _coastReady && seasonOk &&
-                DuskCloud.Visibility == Visibility.Visible && DuskCloud.Source is not null &&
-                DuskTram.Source is not null && DuskTram.Visibility == (_panorama && !_recovery ? Visibility.Visible : Visibility.Collapsed) &&
-                new[] { DuskBay, DuskFlowers, DuskStation, DuskPetals }.All(layer =>
-                    layer.Source is not null && layer.Visibility == (!_recovery ? Visibility.Visible : Visibility.Collapsed));
-        }
-    }
-
-    internal bool HasAccessibleThemeTextContrast
-    {
-        get
-        {
-            if (_activeTheme is null)
-            {
-                return false;
-            }
-
-            var header = ThemeBrush(_activeTheme.HeaderBrushKey);
-            var headerText = ThemeBrush(_activeTheme.HeaderTextBrushKey);
-            var headerDanger = ThemeBrush(_activeTheme.HeaderDangerBrushKey);
-            var headerHover = ThemeBrush(_activeTheme.HeaderHoverBrushKey);
-            var headerSelected = ThemeBrush(_activeTheme.HeaderSelectedBrushKey);
-            var headerSelectedText = ThemeBrush(_activeTheme.HeaderSelectedTextBrushKey);
-            return
-                ApplicationTheme.MeetsContrast(header, headerText, 4.5) &&
-                ApplicationTheme.MeetsContrast(headerHover, headerText, 4.5) &&
-                ApplicationTheme.MeetsContrast(headerSelected, headerSelectedText, 4.5) &&
-                ApplicationTheme.MeetsContrast(header, headerDanger, 4.5) &&
-                ApplicationTheme.MeetsContrast(headerHover, headerDanger, 4.5) &&
-                ApplicationTheme.MeetsContrast(
-                    ThemeBrush(_activeTheme.NoteInputBrushKey),
-                    ThemeBrush(_activeTheme.NoteInputTextBrushKey),
-                    4.5) &&
-                ApplicationTheme.MeetsContrast(
-                    ThemeBrush(_activeTheme.NoteInputBrushKey),
-                    ThemeBrush(_activeTheme.ErrorBrushKey),
-                    4.5) &&
-                HeaderControlsHaveAccessibleStates();
-        }
-    }
-
-    internal bool IsBottomAnchored
-    {
-        get
-        {
-            var workArea = MonitorWorkAreaResolver.ResolveForWindow(this).WorkAreaDip;
-            return Math.Abs((Top + ActualHeight) - (workArea.Bottom - 12)) <= 2.5;
-        }
-    }
-
     internal IReadOnlyList<string> FloatingCountdownTexts { get; private set; } = Array.Empty<string>();
 
     internal int FloatingCountdownCount { get; private set; }
@@ -556,20 +424,6 @@ public sealed partial class FloatingWindow : Window
         Reanchor();
     }
 
-    internal void ParkOffscreenForValidation()
-    {
-        _isApplyingBottomAnchor = true;
-        try
-        {
-            Left = -20_000;
-            Top = -20_000;
-        }
-        finally
-        {
-            _isApplyingBottomAnchor = false;
-        }
-    }
-
     internal void ApplyTheme()
     {
         _lastRenderedClockSecond = long.MinValue;
@@ -728,67 +582,8 @@ public sealed partial class FloatingWindow : Window
         double offsetY) =>
         element.RenderTransform = new TranslateTransform(offsetX, offsetY);
 
-    private Color ThemeColor(string resourceKey) =>
-        ThemeBrush(resourceKey) is SolidColorBrush brush
-            ? brush.Color
-            : throw new InvalidOperationException($"悬浮窗主题资源不是纯色画刷：{resourceKey}");
-
     private void SetActiveThemeBrush(string activeResourceKey, string sourceResourceKey) =>
         Resources[activeResourceKey] = ApplicationThemeBrush(sourceResourceKey);
-
-    private bool HeaderControlsHaveAccessibleStates()
-    {
-        var originalCountdownsChecked = FloatingCountdownsButton.IsChecked;
-        var originalNotesChecked = FloatingNotesButton.IsChecked;
-        try
-        {
-            // Avoid Refresh here: it reapplies the live clock theme and would hide a boundary regression.
-            FloatingCountdownsButton.IsChecked = true;
-            FloatingNotesButton.IsChecked = false;
-            var countdownState = HeaderControlHasAccessibleContrast(FloatingCountdownsButton);
-            var noteState = HeaderControlHasAccessibleContrast(FloatingNotesButton);
-            var openManagerState = HeaderControlHasAccessibleContrast(OpenManagerButton);
-            var closeState = HeaderControlHasAccessibleContrast(CloseFloatingButton);
-
-            FloatingCountdownsButton.IsChecked = false;
-            FloatingNotesButton.IsChecked = true;
-            return
-                countdownState &&
-                noteState &&
-                openManagerState &&
-                closeState &&
-                HeaderControlHasAccessibleContrast(FloatingCountdownsButton) &&
-                HeaderControlHasAccessibleContrast(FloatingNotesButton);
-        }
-        finally
-        {
-            FloatingCountdownsButton.IsChecked = originalCountdownsChecked;
-            FloatingNotesButton.IsChecked = originalNotesChecked;
-        }
-    }
-
-    private bool HeaderControlHasAccessibleContrast(Control control)
-    {
-        control.ApplyTemplate();
-        var surface = control.Template?.FindName("Surface", control) as Border;
-        var background = control is ToggleButton { IsChecked: true } && CoastIndicator.IsVisible
-            ? CoastIndicator.Background
-            : surface?.Background is SolidColorBrush solidColorBrush && solidColorBrush.Color.A > 0
-            ? solidColorBrush
-            : (ReferenceEquals(control, FloatingCountdownsButton) || ReferenceEquals(control, FloatingNotesButton)) &&
-              FloatingHeaderSegmentTrack.Background is SolidColorBrush trackBrush && trackBrush.Color.A > 0
-                ? trackBrush
-                : FloatingHeaderSurface.Background;
-        return ApplicationTheme.MeetsContrast(background, control.Foreground, 4.5);
-    }
-
-    private static string BrushColor(Brush brush) =>
-        brush is SolidColorBrush solidColorBrush
-            ? solidColorBrush.Color.ToString()
-            : string.Empty;
-
-    private static bool IsTransparent(Brush brush) =>
-        brush is SolidColorBrush solidColorBrush && solidColorBrush.Color.A == 0;
 
     private void ConfigureControls()
     {
@@ -1913,21 +1708,6 @@ public sealed partial class FloatingWindow : Window
         }
     }
 
-    internal DeletedRecordUndo? DeleteUndoForValidation =>
-        _desktopWorkspace.UndoOffer is { Surface: WorkspaceUndoSurface.Floating } offer
-            ? offer.Payload as DeletedRecordUndo
-            : null;
-
-    internal void DismissDeleteUndoForValidation()
-    {
-        _desktopWorkspace.DismissUndo(WorkspaceUndoSurface.Floating);
-        FloatingDeleteUndoButton.Visibility = Visibility.Collapsed;
-        FloatingDeleteUndoLine.Visibility = Visibility.Collapsed;
-        ColorEmojiText.SetText(FloatingDeleteUndoText, string.Empty);
-        FloatingDeleteUndoText.ToolTip = null;
-        ArrangeNotesCommandAreaLayout();
-    }
-
     private static bool IsFloatingTextEntryFocus(IInputElement? focused)
     {
         if (focused is ComboBoxItem or DatePickerTextBox or System.Windows.Controls.Calendar or CalendarDayButton)
@@ -2745,11 +2525,6 @@ public sealed partial class FloatingWindow : Window
         // 暮蓝海湾图层由 ApplyCoastScene -> LoadCoast 按当前 DPI 按需加载。
         _assetsLoaded = true;
     }
-
-    private static string AssetName(ImageSource? source) =>
-        source is BitmapImage { UriSource: { } uri }
-            ? Path.GetFileName(uri.LocalPath)
-            : string.Empty;
 
     private static bool IsVisualDescendantOf(DependencyObject control, DependencyObject ancestor)
     {

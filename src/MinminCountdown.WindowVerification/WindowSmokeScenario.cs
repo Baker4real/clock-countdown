@@ -696,5 +696,6 @@ internal static class WindowSmokeScenario
         public void RevealPreferences(WorkspaceKind workspace)
         {
         }
+        public bool RevealNoteEditor(string noteId) => false;
     }
 }

@@ -506,7 +506,7 @@ internal static partial class ValidationReport
 
         var createAppears = selector.ProbeCreateAction("验证新标签");
         var createCollapsed = !selector.ProbeCreateAction(string.Empty);
-        var tagSearchDoesNotSubmit = !selector.CreateButtonIsDefault;
+        var tagSearchDoesNotSubmit = !selector.CreateButtonIsDefault();
         var crossDayReminderBehavior = mainWindowScenarios.CrossDayReminderBehavior;
         var reminderSummaryAdvances = mainWindowScenarios.ReminderSummaryAdvances;
         var roundTrip = ValidateRoundTrip(workspaceSnapshot.Settings);
@@ -683,8 +683,8 @@ internal static partial class ValidationReport
                 overlap.Height >= 8;
         });
         var mainCharacterDocksIntegrateWithPanel =
-            main.MainReferenceDecorationsLoaded &&
-            main.MainReferenceDecorationsFollowActiveTheme ||
+            main.MainReferenceDecorationsLoaded() &&
+            main.MainReferenceDecorationsFollowActiveTheme() ||
             legacyCharacterDocksIntegrateWithPanel;
         theme.Apply();
         main.ApplyTheme();
@@ -777,10 +777,10 @@ internal static partial class ValidationReport
         var plushSceneIntegratesWithPanel =
             Panel.GetZIndex(floatingPlushScene) > Panel.GetZIndex(taskCard) &&
             WindowScenarioAccess.PlushSceneFollowsActiveTheme(floating) &&
-            floating.DayRasterShellAndHeaderLoaded &&
+            floating.DayRasterShellAndHeaderLoaded() &&
             duskCloud.IsVisible &&
             !duskCloud.IsHitTestVisible &&
-            floating.DayRasterDecorationsAreNonInteractive;
+            floating.DayRasterDecorationsAreNonInteractive();
         var plushCharactersAreProminent = panorama ? coastFits : visiblePlushBounds.All(bounds =>
             bounds is { } visible && visible.Width >= 96 && visible.Height >= 72);
         var topPlushPressIntoHeaderBackground = panorama ? coastFits : topPlushBounds.All(bounds =>
@@ -827,8 +827,8 @@ internal static partial class ValidationReport
             floating.Top >= workArea.Top;
         var floatingHeightConstrained = floating.MaxHeight <= workArea.Height;
         floatingScenarios.TraceAnchoringForValidation("before-bottom-verdict");
-        var floatingBottomAnchored = floating.IsBottomAnchored;
-        floating.ParkOffscreenForValidation();
+        var floatingBottomAnchored = floating.IsBottomAnchored();
+        floating.ParkOffscreen();
         PumpDispatcher();
         var floatingReanchorsAfterContentChanges = floatingBottomAnchored;
         var floatingReferenceExercise = RunFloatingReferenceExercise(main, assetRoot);
@@ -1307,7 +1307,7 @@ internal static partial class ValidationReport
             ["CalendarHeaderTextRequiredWidth"] = calendarHeaderMetrics.Required,
             ["PopupSurfacesUseThemeTokens"] = Must(comboThemed && dateFamilyThemed, "弹层表面使用共享主题背景、边框与动效（#129 自 U1 迁移）"),
             ["NoDefaultSystemSurfaces"] = Must(confirmationThemed, "应用流程不残留系统窗口框或 MessageBox（#129 自 U1 迁移）"),
-            ["NoRawFloatingThemeBypass"] = Must(floating.UsesDedicatedThemePalette, "悬浮窗不用原始颜色绕过共享主题 token（#129 自 U1 迁移）"),
+            ["NoRawFloatingThemeBypass"] = Must(floating.UsesDedicatedThemePalette(), "悬浮窗不用原始颜色绕过共享主题 token（#129 自 U1 迁移）"),
             ["MainThemeBackgroundColors"] = mainThemeExercise.BackgroundColors,
             ["MainThemeCharacterOpacities"] = mainThemeExercise.CharacterOpacities,
             ["MainThemeCharacterPanelColors"] = mainThemeExercise.CharacterPanelColors,
@@ -1594,8 +1594,8 @@ internal static partial class ValidationReport
             ["ConfirmationDialogSafeDefaultActions"] = Must(confirmationCancelSafeDefault, "删除确认取消按钮仍为默认和取消动作"),
             ["ConfirmationDialogGateIsolationBehavior"] = Must(confirmationDialogGateIsolationBehavior, "删除确认对话框负向夹具可独立失败"),
             ["ConfirmationDialog"] = confirmationValidation,
-            ["FormControlsHaveAccessibleNames"] = Must(main.HasAccessibleCoreControls, "核心表单控件具有显式可访问名称（#129 自 U1 迁移）"),
-            ["StatusMessagesUseLiveRegions"] = Must(main.HasLiveStatusRegions, "动态状态消息通过 live region 播报（#129 自 U1 迁移）"),
+            ["FormControlsHaveAccessibleNames"] = Must(main.HasAccessibleCoreControls(), "核心表单控件具有显式可访问名称（#129 自 U1 迁移）"),
+            ["StatusMessagesUseLiveRegions"] = Must(main.HasLiveStatusRegions(), "动态状态消息通过 live region 播报（#129 自 U1 迁移）"),
             ["MainInitialFocusIsSafeAndDeterministic"] = Must(mainKeyboardBehavior.InitialFocusSafe, "主窗口初始焦点落在确定且非危险控件"),
             ["MainTabSequenceStartsWithWorkspaceControls"] = Must(
                 string.Join(',', mainKeyboardBehavior.TabSequence) ==
@@ -1925,12 +1925,12 @@ internal static partial class ValidationReport
             ["OfficialCharacterBackgroundCharactersExclusive"] = Must(
                 coast.Exclusive,
                 "官方角色背景只包含美乐蒂、玉桂狗与库洛米（#129 自 U1 迁移）"),
-            ["OfficialCharacterBackgroundLowContrast"] = Must(main.CharacterBackgroundRemainsSubtle, "官方角色背景保持低对比不干扰应用内容（#129 自 U1 迁移）"),
+            ["OfficialCharacterBackgroundLowContrast"] = Must(main.CharacterBackgroundRemainsSubtle(), "官方角色背景保持低对比不干扰应用内容（#129 自 U1 迁移）"),
             ["MainCharacterPanelDockCount"] = mainCharacterDocks.Length,
             ["MainCharacterPanelDocksIntegrateWithPanel"] = Must(mainCharacterDocksIntegrateWithPanel, "主窗口三个玩偶底座与工作区面板形成一体"),
-            ["MainCharacterPanelDecorationsAreNonInteractive"] = Must(main.CharacterPanelDecorationsAreNonInteractive, "主窗口角色场景栏不拦截工作区操作"),
-            ["MainReferenceDecorationAssetsLoaded"] = Must(main.MainReferenceDecorationsLoaded, "主窗口日间参考装饰资产已加载"),
-            ["MainReferenceDecorationsAreNonInteractive"] = Must(main.MainReferenceDecorationsAreNonInteractive, "主窗口日间参考装饰不会阻断真实控件输入"),
+            ["MainCharacterPanelDecorationsAreNonInteractive"] = Must(main.CharacterPanelDecorationsAreNonInteractive(), "主窗口角色场景栏不拦截工作区操作"),
+            ["MainReferenceDecorationAssetsLoaded"] = Must(main.MainReferenceDecorationsLoaded(), "主窗口日间参考装饰资产已加载"),
+            ["MainReferenceDecorationsAreNonInteractive"] = Must(main.MainReferenceDecorationsAreNonInteractive(), "主窗口日间参考装饰不会阻断真实控件输入"),
             ["MainReferenceDecorationsShareScaleAtMinimumAndWideSizes"] = Must(
                 uiQualityGates.MainReferenceDecorationScaling,
                 "主窗口日间参考装饰在最小和放大尺寸下与真实控件共用缩放坐标系"),
@@ -2044,8 +2044,8 @@ internal static partial class ValidationReport
                     AccessibleNamesHaveNoLineBreaks = accessibleNameWhitespaceIsolationBehavior
                 },
             ["MainNoteCompletionStyleScoped"] = Must(mainNoteCompletionGates, mainNoteCompletionGates.AllPassed, "兼容便签完成样式门保持通过"),
-            ["TransientPanelsOnDemand"] = Must(main.HasOnDemandPanels, "筛选、标签选择与标签管理按需交互（#129 自 U1 迁移）"),
-            ["TransientPanelsStartClosed"] = main.HasOnDemandPanels,
+            ["TransientPanelsOnDemand"] = Must(main.HasOnDemandPanels(), "筛选、标签选择与标签管理按需交互（#129 自 U1 迁移）"),
+            ["TransientPanelsStartClosed"] = main.HasOnDemandPanels(),
             ["CountdownTagPickerOpensOnDemand"] = !selector.IsPopupOpen,
             ["FilterOpensOnDemand"] = !Required<Popup>(main, "FilterPopup").IsOpen,
             ["TagManagerOpensOnDemand"] = !Required<Popup>(main, "TagManagerPopup").IsOpen,
@@ -2197,8 +2197,8 @@ internal static partial class ValidationReport
             ["FloatingWindowManualPositionPersistsAndRemainsVisibleAfterRefresh"] = Must(
                 floatingManualPlacement.PersistsAndRemainsVisibleAfterRefresh,
                 "悬浮窗手动移动后内容刷新会保留位置并限制在工作区内"),
-            ["FloatingPlushTaskWrapLoaded"] = Must(floating!.DayRasterShellAndHeaderLoaded, "悬浮窗日间 raster 外壳与头部已加载（#129 自 U1 迁移）"),
-            ["FloatingPlushMascotsLoaded"] = Must(floating.DayRasterShellAndHeaderLoaded, "悬浮窗日间角色场景已加载"),
+            ["FloatingPlushTaskWrapLoaded"] = Must(floating!.DayRasterShellAndHeaderLoaded(), "悬浮窗日间 raster 外壳与头部已加载（#129 自 U1 迁移）"),
+            ["FloatingPlushMascotsLoaded"] = Must(floating!.DayRasterShellAndHeaderLoaded(), "悬浮窗日间角色场景已加载"),
             ["FloatingPlushSceneIntegratesWithPanel"] = Must(plushSceneIntegratesWithPanel, "悬浮窗角色场景层在任务面板上方且不拦截交互"),
             ["FloatingPlushReferenceComposition"] = Must(plushReferenceComposition, "悬浮窗命中与遮挡门禁（#143）"),
             ["FloatingPlushHeaderIntegration"] = Must(plushHeaderIntegration, "悬浮窗命中与遮挡门禁（#143）"),
@@ -2329,16 +2329,16 @@ internal static partial class ValidationReport
             },
             ["FloatingScrollBarCaptureNames"] =
                 floatingReferenceExercise.ScrollBar.Captures.Keys,
-            ["FloatingDayRasterComponentAssetNames"] = floating.DayRasterComponentAssetNames,
-            ["FloatingDayRasterShellAndHeaderLoaded"] = Must(floating.DayRasterShellAndHeaderLoaded, "悬浮窗日间 shell 与无文字标题栏组件已加载"),
+            ["FloatingDayRasterComponentAssetNames"] = floating!.DayRasterComponentAssetNames(),
+            ["FloatingDayRasterShellAndHeaderLoaded"] = Must(floating!.DayRasterShellAndHeaderLoaded(), "悬浮窗日间 shell 与无文字标题栏组件已加载"),
             ["FloatingRasterSurfacesFollowTheme"] = Must(floatingThemeExercise.SurfacesFollowActiveTheme, "悬浮窗 raster 表面保持单一日间主题"),
-            ["FloatingDayRasterDecorationsAreNonInteractive"] = Must(floating.DayRasterDecorationsAreNonInteractive, "悬浮窗日间 raster 装饰不拦截鼠标命中"),
+            ["FloatingDayRasterDecorationsAreNonInteractive"] = Must(floating!.DayRasterDecorationsAreNonInteractive(), "悬浮窗日间 raster 装饰不拦截鼠标命中"),
             ["FloatingDayRasterCardStatesMatch"] = Must(floatingReferenceExercise.RasterCardStatesMatch, "悬浮窗日间 0/1/2 张倒计时及便签均按真实记录复用无文字卡片底板"),
             ["FloatingDynamicCardContentRemainsWpf"] = Must(floatingReferenceExercise.DynamicCardContentRemainsWpf, "悬浮窗卡片文字与便签勾选框仍由真实 WPF 控件渲染"),
             ["FloatingDatePickerKeyboardLifecycleWorks"] = Must(floatingUiPolish.DatePickerKeyboardLifecycleWorks, "悬浮窗两个日期选择器支持日历聚焦、Esc 关闭与按钮返焦"),
             ["FloatingFieldErrorsAppearAtSource"] = Must(floatingUiPolish.FieldErrorsAppearAtSource, "悬浮快速便签错误显示在无效字段附近并关联输入控件"),
             ["FloatingCorrectedFieldErrorsClearLiveMessage"] = Must(floatingUiPolish.CorrectedFieldErrorsClearLiveMessage, "悬浮快速便签字段修正后清除局部与全局错误"),
-            ["FloatingDynamicHeaderControlsRemainWpf"] = Must(floating.DynamicHeaderControlsRemainWpf, "悬浮窗标题、页签与命令图标仍由真实 WPF 控件渲染"),
+            ["FloatingDynamicHeaderControlsRemainWpf"] = Must(floating!.DynamicHeaderControlsRemainWpf(), "悬浮窗标题、页签与命令图标仍由真实 WPF 控件渲染"),
             ["FloatingHeaderIconAccessibility"] = Must(floatingHeaderIconAccessibility, "悬浮窗图标按钮保留 ToolTip 与可访问名称"),
             ["FloatingHeaderIconClickCommandsWork"] = Must(floatingHeaderIconClickCommandsWork, "悬浮窗打开管理与退出图标保留真实点击命令"),
             ["FloatingTrayButtonAccessibility"] = Must(floatingTrayButtonAccessibility, "悬浮窗缩小按钮提供明确 ToolTip 与可访问名称"),
@@ -2488,16 +2488,16 @@ internal static partial class ValidationReport
             floatingReferenceExercise.ScrollBar.Gates.UsesWarmThemeTokens &&
             reminderCenter.FollowsDayTheme;
         var crossInterfaceStaticDayThemeInfo =
-            ValidateCrossInterfaceStaticDayTheme(main, floating) &&
+            ValidateCrossInterfaceStaticDayTheme(main, floating!) &&
             floatingThemeExercise.PlushSceneFollowsDayTheme &&
             floatingThemeExercise.BoundaryModes.All(mode =>
                 string.Equals(mode, "Day", StringComparison.Ordinal)) &&
             reminderCenter.FollowsDayTheme;
         var crossInterfacePlushDecorationLayering =
-            main.MainReferenceDecorationsLoaded &&
+            main.MainReferenceDecorationsLoaded() &&
             uiQualityGates.MainReferenceDecorationLayerOrder &&
             mainThemeExercise.CharacterPanelDocksFollowTheme &&
-            floating.DayRasterShellAndHeaderLoaded &&
+            floating!.DayRasterShellAndHeaderLoaded() &&
             plushHeaderIntegration &&
             floatingThemeExercise.PlushSceneFollowsDayTheme;
         var crossInterfaceFilterSharing =
@@ -2518,9 +2518,9 @@ internal static partial class ValidationReport
             popupRightAxesAligned &&
             floatingReferenceExercise.ScrollBar.Gates.HitTargetUsable &&
             floatingDragInteraction.ExcludesInteractiveControls &&
-            main.MainReferenceDecorationsAreNonInteractive &&
-            main.CharacterPanelDecorationsAreNonInteractive &&
-            floating.DayRasterDecorationsAreNonInteractive;
+            main.MainReferenceDecorationsAreNonInteractive() &&
+            main.CharacterPanelDecorationsAreNonInteractive() &&
+            floating!.DayRasterDecorationsAreNonInteractive();
         // #146 战役收口（待维护者复核）：本子句原以 legacyMainReferenceCapture.UsesZeroState
         //（运行夹具零数据）作源码树硬门禁，与 #129 特意保留的设置守恒断言载体
         //（CSharp/Ui validate-only 使用有内容临时 settings）结构性冲突，致两阶段源码树模式必红。
@@ -2572,7 +2572,7 @@ internal static partial class ValidationReport
         report["UiQualityGateIsolationBehavior"] = Must(uiQualityGateIsolationBehavior, "UI 质量门禁负向夹具逐项失败且不误伤无关契约");
         datePicker.IsDropDownOpen = false;
         reminderCenterWindow.Close();
-        floating.Hide();
+        floating!.Hide();
         main.Hide();
         return report.Seal(ReferenceBaselineDeferral.FromEnvironment());
         }

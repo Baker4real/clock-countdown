@@ -396,7 +396,11 @@ internal static partial class ValidationExercises
         var workspace = DesktopWorkspace.Load(path, new SettingsStore(clock: clock));
         using var calendar = new HolidayCalendar(AppContext.BaseDirectory);
         var main = new MainWindow(workspace, calendar, new DiagnosticLogger(path + ".log"), AppContext.BaseDirectory);
-        using var coordinator = new ReminderDeliveryCoordinator(workspace, new DiagnosticLogger(path + ".log"));
+        var diagnosticLogger = new DiagnosticLogger(path + ".log");
+        using var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: diagnosticLogger),
+            logError: diagnosticLogger.Error);
         try
         {
             for (var index = 0; index < 3; index++)

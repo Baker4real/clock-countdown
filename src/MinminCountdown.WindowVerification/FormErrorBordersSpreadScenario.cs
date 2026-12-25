@@ -1217,10 +1217,10 @@ internal static class FormErrorBordersSpreadScenario
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
 
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("提醒中心未打开。");
             center.ShowInTaskbar = false;
             center.WindowStartupLocation = WindowStartupLocation.Manual;

@@ -113,6 +113,12 @@ internal static partial class VerificationSuite
         Run(results, "floating-countdown-projection-keys-and-signature", VerifyFloatingCountdownProjectionKeysAndSignature);
         Run(results, "floating-countdown-projection-follows-custom-order-and-workday-precedence", VerifyFloatingCountdownProjectionCustomOrdering);
         Run(results, "reminder-rule-preview-builder-and-plain-errors", VerifyReminderRulePreviewBuilderAndPlainErrors);
+        Run(results, "reminder-delivery-single-and-concurrent-arrivals-sort-and-gate-on-render", VerifyReminderDeliveryArrivalsSortAndRenderGate);
+        Run(results, "reminder-delivery-unrendered-and-show-or-remove-failure-preserves-pending-state", VerifyReminderDeliveryShowAndRemoveFailureRecovery);
+        Run(results, "reminder-delivery-persistence-backoff-5-10-20-30-for-delivery-and-dispositions", VerifyReminderDeliveryExponentialBackoffAndManualRetry);
+        Run(results, "reminder-delivery-dismiss-all-single-transaction-retry-isolates-new-arrivals", VerifyReminderDeliveryDismissAllSingleTransactionRetry);
+        Run(results, "reminder-delivery-countdown-target-change-invalidates-unacknowledged-relative-occurrences", VerifyReminderDeliveryCountdownTargetChangeInvalidation);
+        Run(results, "reminder-delivery-note-completion-clears-active-snoozes-and-handles-races", VerifyReminderDeliveryNoteCompletionClearsSnoozesAndHandlesRaces);
         if (externalSettingsPath is not null)
         {
             Run(

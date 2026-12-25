@@ -368,9 +368,9 @@ internal static class TimeInputSpreadScenario
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("提醒中心未打开。");
             PrepareOffscreen(center);
             SettleWindow(center);
@@ -566,7 +566,7 @@ internal static class TimeInputSpreadScenario
             var persisted = new SettingsStore(clock: clock).Load(settingsPath).Settings.ReminderStates[rule.Id];
             var expectedUntilUtc = CountdownFormatting.ToUtc(futureBeijing.Date, futureBeijing.Hour, futureBeijing.Minute, 0);
             if (coordinator.ActiveEntryCount != 0 ||
-                coordinator.ActiveWindowCount != 0 ||
+                coordinator.ActiveSurfaceCount != 0 ||
                 state.ActiveSnooze?.SnoozeUntilUtc != expectedUntilUtc ||
                 persisted != state)
             {

@@ -237,13 +237,13 @@ internal static partial class ValidationReport
 
             var repeatingId = workspace.Snapshot.Settings.Notes.Single().Id;
             var rule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             clock.UtcNow = firstDueUtc;
             var dueBeforeShow = workspace.GetDueReminders(firstDueUtc)
                 .Any(note => note.Id == repeatingId);
             coordinator.Tick(firstDueUtc);
-            var window = coordinator.ActiveWindow;
-            var windowOpened = window?.IsVisible == true && coordinator.ActiveWindowCount == 1;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
+            var windowOpened = window?.IsVisible == true && coordinator.ActiveSurfaceCount == 1;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var contentRendered =
@@ -257,13 +257,13 @@ internal static partial class ValidationReport
             var nextDueUtc = firstDueUtc.AddMinutes(30);
             clock.UtcNow = nextDueUtc;
             coordinator.Tick(nextDueUtc);
-            var nextWindow = coordinator.ActiveWindow;
+            var nextWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             var firstKey = new ActiveReminderOccurrenceKey(rule.Id, firstDueUtc);
             var secondKey = new ActiveReminderOccurrenceKey(rule.Id, nextDueUtc);
             var singleUnresolvedOccurrenceWorks =
                 window?.IsVisible == true &&
                 ReferenceEquals(nextWindow, window) &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 window.EntryCount == 1 &&
                 window.OrderedKeys.SequenceEqual([firstKey]) &&
@@ -279,7 +279,7 @@ internal static partial class ValidationReport
             var firstAcknowledged = window?.RequestAcknowledgement(firstKey) == true;
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             coordinator.Tick(nextDueUtc);
-            var secondWindow = coordinator.ActiveWindow;
+            var secondWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             secondWindow?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var secondOccurrenceKey = MinminCountdown.Core.ReminderOccurrenceKey.Create(
@@ -290,7 +290,7 @@ internal static partial class ValidationReport
                 window?.IsVisible == false &&
                 secondWindow?.IsVisible == true &&
                 !ReferenceEquals(secondWindow, window) &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 secondWindow.EntryCount == 1 &&
                 secondWindow.RenderedEntryCount == 1 &&
@@ -323,7 +323,7 @@ internal static partial class ValidationReport
                 firstAcknowledged &&
                 secondAcknowledged &&
                 secondCycleOpenedAfterDisposition &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 coordinator.ActiveEntryCount == 0 &&
                 workspace.GetDueReminderOccurrences(nextDueUtc).Count == 0;
 
@@ -474,12 +474,14 @@ internal static partial class ValidationReport
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = (FixedIntervalReminderRule)note.ReminderRules.Single();
             Directory.CreateDirectory(blockedTemporaryPath);
+            var diagnosticLogger = new DiagnosticLogger(diagnosticPath);
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                new DiagnosticLogger(diagnosticPath));
+                () => new ReminderCenterWindow(logger: diagnosticLogger),
+                logError: diagnosticLogger.Error);
             clock.UtcNow = firstDueUtc;
             coordinator.Tick(firstDueUtc);
-            var firstWindow = coordinator.ActiveWindow;
+            var firstWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             firstWindow?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var capturedOccurrenceFailed =
@@ -492,13 +494,13 @@ internal static partial class ValidationReport
 
             clock.UtcNow = nextDueUtc;
             coordinator.Tick(nextDueUtc);
-            var nextWindow = coordinator.ActiveWindow;
+            var nextWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             var failureEventsBeforeBarrierRemoved = File.ReadLines(diagnosticPath).Count(line =>
                 line.Contains("OneTimeReminderDeliveryPersistFailed", StringComparison.Ordinal));
             var nextCycleSuppressedWhileOldRetryFailed =
                 firstWindow?.IsVisible == true &&
                 ReferenceEquals(nextWindow, firstWindow) &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 firstWindow.EntryCount == 1 &&
                 firstWindow.OrderedKeys.SequenceEqual([
@@ -535,7 +537,7 @@ internal static partial class ValidationReport
                 new ActiveReminderOccurrenceKey(rule.Id, firstDueUtc)) == true;
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             coordinator.Tick(staleRetryUtc);
-            var secondWindow = coordinator.ActiveWindow;
+            var secondWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             secondWindow?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var nextOccurrenceKey =
@@ -544,7 +546,7 @@ internal static partial class ValidationReport
                 firstAcknowledged &&
                 firstWindow?.IsVisible == false &&
                 secondWindow?.IsVisible == true &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 secondWindow.OrderedKeys.SequenceEqual([
                     new ActiveReminderOccurrenceKey(rule.Id, nextDueUtc)
@@ -557,7 +559,7 @@ internal static partial class ValidationReport
             coordinator.Tick(staleRetryUtc);
             var nextOccurrenceDidNotReopen =
                 nextAcknowledged &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 coordinator.ActiveEntryCount == 0 &&
                 !workspace.GetDueReminders(staleRetryUtc)
                     .Any(candidate => candidate.Id == note.Id);
@@ -614,12 +616,14 @@ internal static partial class ValidationReport
             var noteRule = workspace.Snapshot.Settings.Notes.Single().ReminderRules.Single();
             var beforeFailure = SettingsContract.SerializeCanonical(workspace.Snapshot.Settings);
             Directory.CreateDirectory(blockedTemporaryPath);
+            var diagnosticLogger = new DiagnosticLogger(diagnosticPath);
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                new DiagnosticLogger(diagnosticPath));
+                () => new ReminderCenterWindow(logger: diagnosticLogger),
+                logError: diagnosticLogger.Error);
             clock.UtcNow = firstDueUtc;
             coordinator.Tick(firstDueUtc);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             PumpDispatcher();
             var firstRetryUtc = coordinator.NextPersistenceRetryUtc;
             var firstFailureCount = coordinator.PersistenceFailureCount;
@@ -627,7 +631,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var ordinaryCloseGuarded =
                 window?.IsVisible == true &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 firstFailureCount == 1 &&
                 firstRetryUtc == firstDueUtc.AddSeconds(5);
 
@@ -653,7 +657,7 @@ internal static partial class ValidationReport
             var disposeBehavior =
                 ordinaryCloseGuarded &&
                 window?.IsVisible == false &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 failureEvents >= 1 &&
                 stillPending &&
                 string.Equals(beforeFailure, SettingsContract.SerializeCanonical(workspace.Snapshot.Settings), StringComparison.Ordinal) &&
@@ -704,10 +708,10 @@ internal static partial class ValidationReport
             var firstNote = workspace.Snapshot.Settings.Notes.Single();
             var firstRule = firstNote.ReminderRules.Single();
             var firstKey = new ActiveReminderOccurrenceKey(firstRule.Id, firstDueUtc);
-            coordinator = new ReminderDeliveryCoordinator(workspace, null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             clock.UtcNow = firstDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow;
+            var center = coordinator.ActiveSurface as ReminderCenterWindow;
             PumpDispatcher();
             var firstRendered =
                 center?.IsVisible == true &&
@@ -732,13 +736,13 @@ internal static partial class ValidationReport
             var secondKey = new ActiveReminderOccurrenceKey(secondRule.Id, secondDueUtc);
             clock.UtcNow = secondDueUtc;
             coordinator.Tick(clock.UtcNow);
-            var sameCenter = coordinator.ActiveWindow;
+            var sameCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             PumpDispatcher();
             return
                 firstRendered &&
                 ReferenceEquals(sameCenter, center) &&
                 sameCenter?.IsVisible == true &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 2 &&
                 sameCenter.EntryCount == 2 &&
                 sameCenter.RenderedEntryCount == 2 &&
@@ -829,9 +833,10 @@ internal static partial class ValidationReport
                 sourceWindow.IsVisible &&
                 sourceWindow.WindowState == WindowState.Minimized;
             var openedSourceIds = new List<string>();
+            var diagnosticLogger = new DiagnosticLogger(diagnosticPath);
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                new DiagnosticLogger(diagnosticPath),
+                () => new ReminderCenterWindow(logger: diagnosticLogger),
                 (sourceKind, noteId) =>
                 {
                     if (sourceKind != ReminderSourceKind.Note)
@@ -841,14 +846,15 @@ internal static partial class ValidationReport
 
                     openedSourceIds.Add(noteId);
                     sourceWindow.OpenReminderSource(sourceKind, noteId);
-                });
+                },
+                diagnosticLogger.Error);
 
             clock.UtcNow = dueUtc;
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow;
+            var center = coordinator.ActiveSurface as ReminderCenterWindow;
             var singleWindowBeforeRender =
                 center?.IsVisible == true &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 Application.Current.Windows
                     .OfType<ReminderCenterWindow>()
                     .Count(window => window.IsVisible) == 1;
@@ -990,7 +996,7 @@ internal static partial class ValidationReport
             var closesWhenEmpty =
                 secondAcknowledged &&
                 center?.IsVisible == false &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 coordinator.ActiveEntryCount == 0;
 
             var reopenedDueUtc = dueUtc.AddMinutes(1);
@@ -1003,7 +1009,7 @@ internal static partial class ValidationReport
                 ReminderSchedule.CreateOnce(reopenedDueUtc))).Succeeded;
             clock.UtcNow = reopenedDueUtc;
             coordinator.Tick(reopenedDueUtc);
-            var reopenedCenter = coordinator.ActiveWindow;
+            var reopenedCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             PumpDispatcher();
             var reopens =
                 reopenedSaved &&
@@ -1011,7 +1017,7 @@ internal static partial class ValidationReport
                 !ReferenceEquals(reopenedCenter, center) &&
                 reopenedCenter.EntryCount == 1 &&
                 reopenedCenter.RenderedEntryCount == 1 &&
-                coordinator.ActiveWindowCount == 1;
+                coordinator.ActiveSurfaceCount == 1;
 
             coordinator.Dispose();
             coordinator = null;
@@ -1145,9 +1151,9 @@ internal static partial class ValidationReport
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger: null);
+                () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow;
+            var center = coordinator.ActiveSurface as ReminderCenterWindow;
             if (center is null)
             {
                 return ReminderCenterCaptureValidation.Failed;
@@ -1335,7 +1341,7 @@ internal static partial class ValidationReport
                 return true;
             }
 
-            coordinator = new ReminderDeliveryCoordinator(workspace, null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             if (!TryCreateDueNote("删除来源生命周期探针", firstDueUtc, out var deletedNote))
             {
                 return ReminderCenterSourceLifecycleExerciseResult.Failed;
@@ -1346,7 +1352,7 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var deletedRule = deletedNote.ReminderRules.Single();
             var deletedKey = new ActiveReminderOccurrenceKey(deletedRule.Id, firstDueUtc);
-            var deletedWindow = coordinator.ActiveWindow;
+            var deletedWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             Directory.CreateDirectory(blockedTemporaryPath);
             var acknowledgementFailed = deletedWindow?.RequestAcknowledgement(deletedKey) == true;
             var persistenceFailureRetainsCurrentSource =
@@ -1363,14 +1369,14 @@ internal static partial class ValidationReport
             var removesDeletedSource =
                 sourceDeleted &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 deletedWindow?.IsVisible == false;
             var cancelsDeletedSourceAcknowledgementRetry =
                 removesDeletedSource &&
                 !coordinator.HasPendingPersistenceRetry;
 
             coordinator.Dispose();
-            coordinator = new ReminderDeliveryCoordinator(workspace, null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             var disabledDueUtc = firstDueUtc.AddMinutes(1);
             if (!TryCreateDueNote("停用来源生命周期探针", disabledDueUtc, out var disabledNote))
             {
@@ -1380,7 +1386,7 @@ internal static partial class ValidationReport
             clock.UtcNow = disabledDueUtc;
             coordinator.Tick(clock.UtcNow);
             PumpDispatcher();
-            var disabledWindow = coordinator.ActiveWindow;
+            var disabledWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             var sourceDisabled = workspace.Apply(new SaveNoteChange(
                 disabledNote.Id,
                 disabledNote.Text,
@@ -1394,11 +1400,11 @@ internal static partial class ValidationReport
             var removesDisabledSource =
                 sourceDisabled &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 disabledWindow?.IsVisible == false;
 
             coordinator.Dispose();
-            coordinator = new ReminderDeliveryCoordinator(workspace, null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             var completedDueUtc = firstDueUtc.AddMinutes(2);
             if (!TryCreateDueNote("完成来源生命周期探针", completedDueUtc, out var completedNote))
             {
@@ -1408,7 +1414,7 @@ internal static partial class ValidationReport
             clock.UtcNow = completedDueUtc;
             coordinator.Tick(clock.UtcNow);
             PumpDispatcher();
-            var completedWindow = coordinator.ActiveWindow;
+            var completedWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             var sourceCompleted = workspace.Apply(new SetNoteCompletionChange(completedNote.Id, true)).Succeeded;
             clock.UtcNow = completedDueUtc.AddSeconds(1);
             coordinator.Tick(clock.UtcNow);
@@ -1416,7 +1422,7 @@ internal static partial class ValidationReport
             var removesCompletedSource =
                 sourceCompleted &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 completedWindow?.IsVisible == false;
 
             var reopenedDueUtc = firstDueUtc.AddMinutes(3);
@@ -1431,8 +1437,8 @@ internal static partial class ValidationReport
             var reopensAfterSourceRemoval =
                 removesCompletedSource &&
                 coordinator.ActiveEntryCount == 1 &&
-                coordinator.ActiveWindowCount == 1 &&
-                coordinator.ActiveWindow?.IsVisible == true;
+                coordinator.ActiveSurfaceCount == 1 &&
+                coordinator.ActiveSurface?.IsVisible == true;
 
             return new ReminderCenterSourceLifecycleExerciseResult(
                 persistenceFailureRetainsCurrentSource,
@@ -1500,9 +1506,11 @@ internal static partial class ValidationReport
 
             var repeatingId = workspace.Snapshot.Settings.Notes.Single(note =>
                 string.Equals(note.Text, repeatingReminderText, StringComparison.Ordinal)).Id;
+            var diagnosticLogger = new DiagnosticLogger(diagnosticPath);
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                new DiagnosticLogger(diagnosticPath));
+                () => new ReminderCenterWindow(logger: diagnosticLogger),
+                logError: diagnosticLogger.Error);
             clock.UtcNow = repeatingDueUtc;
             coordinator.Tick(repeatingDueUtc);
             var repeatingWindow = Application.Current.Windows
@@ -1533,7 +1541,7 @@ internal static partial class ValidationReport
             Directory.CreateDirectory(blockedTemporaryPath);
             clock.UtcNow = firstDueUtc;
             coordinator.Tick(firstDueUtc);
-            var onceWindow = coordinator.ActiveWindow;
+            var onceWindow = coordinator.ActiveSurface as ReminderCenterWindow;
             var onceRule = workspace.Snapshot.Settings.Notes
                 .Single(note => note.Id == onceId)
                 .ReminderRules.Single();
@@ -1555,7 +1563,7 @@ internal static partial class ValidationReport
                 repeatingStatePersisted &&
                 repeatingRemainsUnresolved &&
                 repeatingAcknowledged &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 onceWindow?.IsVisible == true &&
                 !ReferenceEquals(onceWindow, repeatingWindow) &&
@@ -1587,12 +1595,12 @@ internal static partial class ValidationReport
             PumpDispatcher();
             var persistenceFailureCloseGuardWorks =
                 onceWindow?.IsVisible == true &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 coordinator.PersistenceFailureCount == firstFailureCount &&
                 coordinator.NextPersistenceRetryUtc == firstRetryUtc;
             var firstFailureSingleFlight =
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 coordinator.ActiveEntryCount == 1 &&
                 coordinator.PersistenceFailureCount == 1 &&
                 coordinator.HasPendingPersistenceRetry &&
@@ -1601,7 +1609,7 @@ internal static partial class ValidationReport
 
             coordinator.Tick(firstDueUtc.AddSeconds(4));
             var noEarlyRetry = coordinator.PersistenceFailureCount == 1 &&
-                               coordinator.ActiveWindowCount == 1;
+                               coordinator.ActiveSurfaceCount == 1;
             coordinator.Tick(firstDueUtc.AddSeconds(5));
             var secondRetryUtc = coordinator.NextPersistenceRetryUtc;
             coordinator.Tick(firstDueUtc.AddSeconds(15));
@@ -1624,7 +1632,7 @@ internal static partial class ValidationReport
                 fourthRetryUtc == firstDueUtc.AddSeconds(65) &&
                 fifthRetryUtc == firstDueUtc.AddSeconds(95) &&
                 coordinator.PersistenceFailureCount == 5 &&
-                coordinator.ActiveWindowCount == 1;
+                coordinator.ActiveSurfaceCount == 1;
 
             Directory.Delete(blockedTemporaryPath);
             coordinator.Tick(firstDueUtc.AddSeconds(95));
@@ -1638,17 +1646,17 @@ internal static partial class ValidationReport
                 delivered &&
                 coordinator.ActiveOccurrenceConfirmed &&
                 !coordinator.HasPendingPersistenceRetry &&
-                coordinator.ActiveWindowCount == 1 &&
+                coordinator.ActiveSurfaceCount == 1 &&
                 onceWindow?.PersistenceFailureVisible == false &&
                 dismiss?.IsEnabled == true;
             coordinator.Tick(firstDueUtc.AddSeconds(96));
-            successSingleFlight &= coordinator.ActiveWindowCount == 1;
+            successSingleFlight &= coordinator.ActiveSurfaceCount == 1;
             var acknowledged = onceWindow?.RequestAcknowledgement(onceKey) == true;
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             persistenceFailureCloseGuardWorks &=
                 acknowledged &&
                 onceWindow?.IsVisible == false &&
-                coordinator.ActiveWindowCount == 0;
+                coordinator.ActiveSurfaceCount == 0;
 
             return new ReminderDeliveryExerciseResult(
                 pendingBeforeRender && onceEntryRendered,

@@ -201,7 +201,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             var writeObservedConfirmed = true;
             files.OnWriteAttempt = () =>
             {
-                if (coordinator.ActiveWindow is { } activeWindow)
+                if (coordinator.ActiveSurface is ReminderCenterWindow activeWindow)
                 {
                     writeObservedRenderedCount = activeWindow.RenderedEntryCount;
                     writeObservedDispositionsDisabled =
@@ -216,7 +216,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
 
             clock.UtcNow = DuskDueUtc.AddMinutes(1);
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#402 AC1：到点提醒未打开提醒中心。");
 
             Check(
@@ -427,7 +427,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             coordinator = CreateCoordinator(workspace, (srcKind, srcId) => openedSources.Add((srcKind, srcId)));
             clock.UtcNow = DuskDueUtc.AddMinutes(1);
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException($"#402 AC1 [{kind}]：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsAcknowledgeEnabled(key), 2000);
@@ -579,7 +579,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             Check(
                 files.CommitCount == 1 &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 !center.IsVisible &&
                 finalStateMatches,
                 $"#402 AC1 [{kind}]：恢复后手动重试结果或重开持久化不一致：commits={files.CommitCount}, entries={coordinator.ActiveEntryCount}, " +
@@ -624,7 +624,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             clock.UtcNow = DuskDueUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#402 AC1：资格守卫提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(
@@ -702,7 +702,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             clock.UtcNow = DuskDueUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException("#402 AC2：退避探针提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(center.Dispatcher, () => center.IsFailureVisible(key), 2000);
@@ -836,7 +836,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                     files.CommitCount == 1 &&
                     stateCommits == 1 &&
                     coordinator.ActiveEntryCount == 0 &&
-                    coordinator.ActiveWindowCount == 0 &&
+                    coordinator.ActiveSurfaceCount == 0 &&
                     !workspace.Snapshot.Settings.Notes.Single().IsCompleted,
                     $"#402 AC2：立即重试快速双发产生重复提交或未移除：commits={files.CommitCount}, stateCommits={stateCommits}, entries={coordinator.ActiveEntryCount}",
                     failures);
@@ -850,7 +850,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             clock.UtcNow = DuskDueUtc.AddMinutes(29);
             coordinator.Tick(clock.UtcNow);
             Check(
-                coordinator.ActiveEntryCount == 0 && coordinator.ActiveWindowCount == 0,
+                coordinator.ActiveEntryCount == 0 && coordinator.ActiveSurfaceCount == 0,
                 "#402 AC2：下一基础周期前 1 分钟提前触发了提醒。",
                 failures);
 
@@ -858,7 +858,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             var nextKey = new ActiveReminderOccurrenceKey(repeatingRule.Id, nextBaseCycleUtc);
             clock.UtcNow = nextBaseCycleUtc;
             coordinator.Tick(clock.UtcNow);
-            var reopenedCenter = coordinator.ActiveWindow;
+            var reopenedCenter = coordinator.ActiveSurface as ReminderCenterWindow;
             Check(reopenedCenter is not null, "#402 AC2：送达/处置失败重试后基础 30 分钟重复规则未按原周期再次触发。", failures);
             if (reopenedCenter is not null)
             {
@@ -1068,7 +1068,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
             clock.UtcNow = DuskDueUtc;
             coordinator = CreateCoordinator(workspace);
             coordinator.Tick(clock.UtcNow);
-            var center = coordinator.ActiveWindow
+            var center = coordinator.ActiveSurface as ReminderCenterWindow
                 ?? throw new InvalidOperationException($"#402 AC3 [{modeLabel}]：提醒中心未打开。");
             Settle(center);
             WindowValidationInput.WaitUntil(
@@ -1277,9 +1277,7 @@ internal static class ReminderDeliveryAndBatchRetryScenario
         Action<ReminderSourceKind, string>? openSource = null) =>
         new(
             workspace,
-            logger: null,
-            openSource: openSource,
-            windowFactory: () => new ReminderCenterWindow(assetRoot: AppContext.BaseDirectory)
+            () => new ReminderCenterWindow(assetRoot: AppContext.BaseDirectory)
             {
                 ShowInTaskbar = false,
                 ShowActivated = false,
@@ -1288,7 +1286,8 @@ internal static class ReminderDeliveryAndBatchRetryScenario
                 Top = 40,
                 Opacity = 0.01,
                 Topmost = false
-            });
+            },
+            openSource: openSource);
 
     private static bool RaisePreviewKeyWithRepeat(UIElement target, Key key, bool isRepeat)
     {

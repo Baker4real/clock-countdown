@@ -1157,7 +1157,10 @@ internal static partial class ValidationExercises
             Top = -20_000,
             Opacity = 0
         };
-        using var coordinator = new ReminderDeliveryCoordinator(workspace, logger);
+        using var coordinator = new ReminderDeliveryCoordinator(
+            workspace,
+            () => new ReminderCenterWindow(logger: logger),
+            logError: logger.Error);
         try
         {
             main.Show();
@@ -1208,7 +1211,7 @@ internal static partial class ValidationExercises
                 !memory.ReminderStates.ContainsKey(rule.Id) &&
                 !disk.ReminderStates.ContainsKey(rule.Id) &&
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0;
+                coordinator.ActiveSurfaceCount == 0;
         }
         finally
         {

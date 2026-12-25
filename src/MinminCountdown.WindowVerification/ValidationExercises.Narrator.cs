@@ -127,7 +127,7 @@ internal static partial class ValidationExercises
                 "无法建立讲述人送达失败探针。");
             Directory.CreateDirectory(deliverySettingsPath + ".tmp");
             deliveryClock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(deliveryWorkspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(deliveryWorkspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
             FlushNarrator(Dispatcher.CurrentDispatcher);
             Must(

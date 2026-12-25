@@ -36,9 +36,9 @@ internal static partial class ValidationExercises
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
             Directory.CreateDirectory(settingsPath + ".tmp");
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var window = coordinator.ActiveWindow;
+            var window = coordinator.ActiveSurface as ReminderCenterWindow;
             window?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             var center = window ?? throw new InvalidOperationException("提醒中心未打开。");
@@ -147,9 +147,9 @@ internal static partial class ValidationExercises
             var keyAlpha = new ActiveReminderOccurrenceKey(ruleAlpha.Id, dueUtc);
             var keyBeta = new ActiveReminderOccurrenceKey(ruleBeta.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("提醒中心未打开。");
             center.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
@@ -248,7 +248,7 @@ internal static partial class ValidationExercises
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             Must(
                 coordinator.ActiveEntryCount == 0 &&
-                coordinator.ActiveWindowCount == 0 &&
+                coordinator.ActiveSurfaceCount == 0 &&
                 workspace.Snapshot.Settings.ReminderStates[ruleAlpha.Id].LastDispositionOccurrenceKey ==
                     ReminderOccurrenceKey.Create(ruleAlpha, dueUtc).ToString(),
                 "聚焦知道了按钮上的 Enter 没有原生确认最后一条并收起空中心。");
@@ -293,9 +293,9 @@ internal static partial class ValidationExercises
                     ReminderSchedule.CreateOnce(dueUtc.AddMinutes(15)))).Succeeded,
                 "无法建立到达二次条目。");
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("提醒中心未打开。");
             center.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
@@ -380,9 +380,9 @@ internal static partial class ValidationExercises
                 .ReminderRules.Single();
             var keyAlpha = new ActiveReminderOccurrenceKey(ruleAlpha.Id, dueUtc);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("提醒中心未打开。");
             center.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
@@ -469,11 +469,11 @@ internal static partial class ValidationExercises
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
             var key = new ActiveReminderOccurrenceKey(rule.Id, dueUtc);
+            var center = new ReminderCenterWindow();
+            var surface = new ForwardingReminderCenterSurface(center);
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => surface);
             coordinator.Tick(dueUtc);
-            var center = coordinator.ActiveWindow ??
-                         throw new InvalidOperationException("提醒中心未打开。");
             center.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             Must(
@@ -498,12 +498,10 @@ internal static partial class ValidationExercises
                 Must(
                     !center.RequestSnooze(key, ReminderSnoozeOption.TenMinutes, null),
                     "完成等待重试期间稍后提醒探针应被拒绝。");
-                Must(
-                    !coordinator.InvokeSnoozeRequestForValidation(
-                        key,
-                        ReminderSnoozeOption.TenMinutes,
-                        null),
-                    "完成等待重试期间直达调度器的稍后提醒请求应被互斥门拒绝。");
+                surface.RaiseDirectSnooze(
+                    key,
+                    ReminderSnoozeOption.TenMinutes,
+                    null);
                 WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
                 Must(
                     VisualDescendants<TextBlock>(center).Count(text =>
@@ -565,9 +563,9 @@ internal static partial class ValidationExercises
             var note = workspace.Snapshot.Settings.Notes.Single();
             var rule = note.ReminderRules.Single();
             clock.UtcNow = dueUtc;
-            coordinator = new ReminderDeliveryCoordinator(workspace, logger: null);
+            coordinator = new ReminderDeliveryCoordinator(workspace, () => new ReminderCenterWindow());
             coordinator.Tick(dueUtc);
-            coordinator.ActiveWindow?.UpdateLayout();
+            (coordinator.ActiveSurface as ReminderCenterWindow)?.UpdateLayout();
             WindowValidationInput.Pump(Dispatcher.CurrentDispatcher);
             Must(
                 coordinator.ActiveOccurrenceConfirmed,
@@ -660,8 +658,7 @@ internal static partial class ValidationExercises
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger: null,
-                windowFactory: () => closedWindow);
+                () => closedWindow);
             var threw = false;
             try
             {
@@ -674,7 +671,7 @@ internal static partial class ValidationExercises
 
             Must(threw, "提醒中心展示失败应继续向宿主抛出。");
             Must(
-                coordinator.ActiveWindow is null && coordinator.ActiveEntryCount == 0,
+                coordinator.ActiveSurface is null && coordinator.ActiveEntryCount == 0,
                 "展示失败后调度器不应缓存半建窗口或未展示条目。");
             Must(
                 closedWindow.EntryCount == 0,
@@ -882,16 +879,14 @@ internal static partial class ValidationExercises
                 WindowStartupLocation = WindowStartupLocation.Manual,
                 Left = -20_000,
                 Top = -20_000,
-                Opacity = 0,
-                RemoveEntryThrowsForValidation = true
+                Opacity = 0
             };
             closedWindow.Show();
             closedWindow.ForceClose();
             clock.UtcNow = dueUtc;
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger: null,
-                windowFactory: () => closedWindow);
+                () => new ForwardingReminderCenterSurface(closedWindow, throwOnRemoveEntry: true));
             var threw = false;
             try
             {
@@ -907,7 +902,7 @@ internal static partial class ValidationExercises
                 closedWindow.EntryCount == 1,
                 "注入的条目回滚失败未命中，回滚原子性断言无效。");
             Must(
-                coordinator.ActiveWindow is null && coordinator.ActiveEntryCount == 0,
+                coordinator.ActiveSurface is null && coordinator.ActiveEntryCount == 0,
                 "条目回滚抛异常时协调器仍必须清理缓存窗口与活动条目。");
             var reloaded = DesktopWorkspace.Load(settingsPath, new SettingsStore(clock: clock));
             Must(
@@ -981,8 +976,9 @@ internal static partial class ValidationExercises
         };
         var coordinator = new ReminderDeliveryCoordinator(
             workspace,
-            logger,
-            (kind, id) => main.OpenReminderSource(kind, id));
+            () => new ReminderCenterWindow(logger: logger),
+            (kind, id) => main.OpenReminderSource(kind, id),
+            logger.Error);
         try
         {
             main.Show();
@@ -1006,7 +1002,7 @@ internal static partial class ValidationExercises
             clock.UtcNow = dueUtc;
             coordinator.Tick(dueUtc);
             WindowValidationInput.Pump(main.Dispatcher);
-            var center = coordinator.ActiveWindow ??
+            var center = coordinator.ActiveSurface as ReminderCenterWindow ??
                          throw new InvalidOperationException("提醒中心未打开。");
             Must(
                 coordinator.ActiveEntryCount == 2,
@@ -1227,4 +1223,89 @@ internal static partial class ValidationExercises
                 AutomationProperties.GetName(border),
                 $"当前提醒来源便签：{note.Text}；未选择",
                 StringComparison.Ordinal));
+
+    private sealed class ForwardingReminderCenterSurface : IReminderCenterSurface
+    {
+        private readonly ReminderCenterWindow _inner;
+        private readonly bool _throwOnRemoveEntry;
+
+        public ForwardingReminderCenterSurface(
+            ReminderCenterWindow inner,
+            bool throwOnRemoveEntry = false)
+        {
+            _inner = inner;
+            _throwOnRemoveEntry = throwOnRemoveEntry;
+            _inner.EntryRendered += (sender, args) => EntryRendered?.Invoke(this, args);
+            _inner.AcknowledgeRequested += (sender, args) => AcknowledgeRequested?.Invoke(this, args);
+            _inner.AcknowledgeAllRequested += (sender, args) => AcknowledgeAllRequested?.Invoke(this, args);
+            _inner.SnoozeRequested += (sender, args) => SnoozeRequested?.Invoke(this, args);
+            _inner.CompleteRequested += (sender, args) => CompleteRequested?.Invoke(this, args);
+            _inner.OpenSourceRequested += (sender, args) => OpenSourceRequested?.Invoke(this, args);
+            _inner.RetryRequested += (sender, args) => RetryRequested?.Invoke(this, args);
+            _inner.Closed += (sender, args) => Closed?.Invoke(this, args);
+        }
+
+        public bool IsVisible => _inner.IsVisible;
+
+        public event EventHandler<ReminderCenterEntryEventArgs>? EntryRendered;
+
+        public event EventHandler<ReminderCenterEntryEventArgs>? AcknowledgeRequested;
+
+        public event EventHandler<EventArgs>? AcknowledgeAllRequested;
+
+        public event EventHandler<ReminderCenterSnoozeEventArgs>? SnoozeRequested;
+
+        public event EventHandler<ReminderCenterEntryEventArgs>? CompleteRequested;
+
+        public event EventHandler<ReminderCenterEntryEventArgs>? OpenSourceRequested;
+
+        public event EventHandler<ReminderCenterEntryEventArgs>? RetryRequested;
+
+        public event EventHandler? Closed;
+
+        public void RaiseDirectSnooze(
+            ActiveReminderOccurrenceKey key,
+            ReminderSnoozeOption option,
+            DateTimeOffset? customBeijing) =>
+            SnoozeRequested?.Invoke(this, new ReminderCenterSnoozeEventArgs(key, option, customBeijing));
+
+        public void Show() => _inner.Show();
+
+        public void AddEntry(ReminderCenterItem item) => _inner.AddEntry(item);
+
+        public void RemoveEntry(ActiveReminderOccurrenceKey key)
+        {
+            if (_throwOnRemoveEntry)
+            {
+                throw new InvalidOperationException("注入的条目回滚失败。");
+            }
+
+            _inner.RemoveEntry(key);
+        }
+
+        public void SetDeliveryReady(ActiveReminderOccurrenceKey key) => _inner.SetDeliveryReady(key);
+
+        public void ShowPersistenceFailure(
+            ActiveReminderOccurrenceKey key,
+            ReminderPersistenceFailureKind kind,
+            TimeSpan? retryDelay = null) =>
+            _inner.ShowPersistenceFailure(key, kind, retryDelay);
+
+        public void ShowCustomSnoozeError(ActiveReminderOccurrenceKey key, string message) =>
+            _inner.ShowCustomSnoozeError(key, message);
+
+        public void NotifyReminderArrived() => _inner.NotifyReminderArrived();
+
+        public void UpdateTime(DateTimeOffset nowUtc) => _inner.UpdateTime(nowUtc);
+
+        public void ConfirmCompleteNote(
+            ActiveReminderOccurrenceKey key,
+            string noteText,
+            Func<bool> commitCompletion) =>
+            _inner.ConfirmCompleteNote(key, noteText, commitCompletion);
+
+        public void CloseWhenEmpty() => _inner.CloseWhenEmpty();
+
+        public void ForceClose() => _inner.ForceClose();
+    }
 }

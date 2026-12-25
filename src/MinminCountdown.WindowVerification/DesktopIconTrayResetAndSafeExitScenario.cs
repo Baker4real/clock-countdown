@@ -529,14 +529,14 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
 
             coordinator = new ReminderDeliveryCoordinator(
                 workspace,
-                logger,
-                (kind, id) => lifecycle.OpenReminderSource(kind, id),
                 () =>
                 {
                     var center = new ReminderCenterWindow(floating, logger, assetRoot: AppContext.BaseDirectory);
                     SharedWindowIcon.ApplyTo(center);
                     return center;
-                });
+                },
+                (kind, id) => lifecycle.OpenReminderSource(kind, id),
+                logger.Error);
 
             void RequestShutdown()
             {
@@ -582,9 +582,9 @@ internal static class DesktopIconTrayResetAndSafeExitScenario
             clock.Advance(TimeSpan.FromMinutes(6));
             coordinator.Tick(clock.UtcNow);
             WindowValidationInput.Pump(floating.Dispatcher);
-            Require(coordinator.ActiveEntryCount == 1 && coordinator.ActiveWindow?.IsVisible == true,
+            Require(coordinator.ActiveEntryCount == 1 && coordinator.ActiveSurface?.IsVisible == true,
                 "AC3: 管理窗口隐藏后，到点提醒仍必须正常调度并弹出提醒中心。");
-            coordinator.ActiveWindow!.ForceClose();
+            coordinator.ActiveSurface!.ForceClose();
             WindowValidationInput.Pump(floating.Dispatcher);
 
             // 2) 搜索词绝不当作未保存草稿（负例对照）

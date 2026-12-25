@@ -66,13 +66,31 @@ function Resolve-PublicationReference {
 }
 
 function Test-PublicationHashReference {
-    param([object]$Context,[string]$Document,[string]$Target,[string]$Expected,[bool]$RepositoryRelative)
+    param(
+        [object]$Context,
+        [string]$Document,
+        [string]$Target,
+        [string]$Expected,
+        [bool]$RepositoryRelative,
+        [bool]$InCurrentSourceBindings = $false
+    )
     # app、verification、window-verification 和 logs 是未版本化运行产物；这些身份记录不声称属于Git树。
     if ($Target -match '^(?:[a-z][a-z0-9+.-]*:|//|(?:app|verification|window-verification|logs)/)' -and -not $Context.Snapshot.Files.ContainsKey($Target)) {
         $Context.Result.ExternalReferences++
         return
     }
     $path = Resolve-PublicationReference $Context.Snapshot $Document $Target -RepositoryRelative:$RepositoryRelative
+    # 按 ADR-0005：已登记冻结的历史证据文档在 current_source_bindings 中指向旧版视觉基线 manifest 时，
+    # 若该基线仍在树内则照常校验其 SHA-256；若旧基线已按留存策略移出工作树，则校验哈希格式并计为历史归档引用，
+    # 不强迫改写已结案历史目录；目录内本地截图与兄弟 JSON 仍按树内 blob 严格校验。
+    if ($InCurrentSourceBindings -and
+        $Context.FrozenHistoricalSourceBindings.Contains($Document) -and
+        $path -cmatch '^assets/ui-references/(?:main-window|floating-window)/[^/]+/\d{4}-\d{2}-\d{2}-v\d+/manifest\.json$' -and
+        -not $Context.Snapshot.Files.ContainsKey($path)) {
+        if ($Expected -cnotmatch '^[0-9A-Fa-f]{64}$') { $Context.Failures.Add("InvalidHash: $Document -> $Target"); return }
+        $Context.Result.ExternalReferences++
+        return
+    }
     $Context.Result.HashReferences++
     if (-not $Context.Snapshot.Files.ContainsKey($path)) {
         $Context.Failures.Add("MissingEvidence: $Document -> $Target [$($Context.Snapshot.Tree)]")
@@ -86,25 +104,32 @@ function Test-PublicationHashReference {
 }
 
 function Visit-PublicationEvidenceObject {
-    param([object]$Context,[string]$Document,[object]$Node,[bool]$RepositoryRelative=$false)
+    param(
+        [object]$Context,
+        [string]$Document,
+        [object]$Node,
+        [bool]$RepositoryRelative = $false,
+        [bool]$InCurrentSourceBindings = $false
+    )
     if ($null -eq $Node -or $Node -is [string] -or $Node -is [ValueType]) { return }
     if ($Node -is [System.Collections.IDictionary]) {
         if ($Node.Contains('path') -and $Node['path'] -is [string]) {
             $hashKey = if ($Node.Contains('sha256')) { 'sha256' } elseif ($Node.Contains('pngSha256')) { 'pngSha256' } else { $null }
-            if ($hashKey) { Test-PublicationHashReference $Context $Document $Node.path ([string]$Node[$hashKey]) $RepositoryRelative }
+            if ($hashKey) { Test-PublicationHashReference $Context $Document $Node.path ([string]$Node[$hashKey]) $RepositoryRelative $InCurrentSourceBindings }
         }
         foreach ($key in @($Node.Keys)) {
             if ($key -notlike 'run_artifact_*' -and $key.EndsWith('_sha256',[StringComparison]::Ordinal)) {
                 $pathKey = $key.Substring(0,$key.Length-7)
                 if ($Node.Contains($pathKey) -and $Node[$pathKey] -is [string]) {
-                    Test-PublicationHashReference $Context $Document $Node[$pathKey] ([string]$Node[$key]) $RepositoryRelative
+                    Test-PublicationHashReference $Context $Document $Node[$pathKey] ([string]$Node[$key]) $RepositoryRelative $InCurrentSourceBindings
                 }
             }
             $rootRelative = $RepositoryRelative -or $key -in @('sourceBinding','current_source_bindings','captures')
-            Visit-PublicationEvidenceObject $Context $Document $Node[$key] $rootRelative
+            $inBindings = $InCurrentSourceBindings -or ($key -ceq 'current_source_bindings')
+            Visit-PublicationEvidenceObject $Context $Document $Node[$key] $rootRelative $inBindings
         }
     } elseif ($Node -is [System.Collections.IEnumerable]) {
-        foreach ($child in $Node) { Visit-PublicationEvidenceObject $Context $Document $child $RepositoryRelative }
+        foreach ($child in $Node) { Visit-PublicationEvidenceObject $Context $Document $child $RepositoryRelative $InCurrentSourceBindings }
     }
 }
 
@@ -148,7 +173,14 @@ function Test-CountdownPublicationEvidence {
                 }
             }
         }
-        $context = [pscustomobject]@{Snapshot=$snapshot;Result=$result;Failures=$failures;Visited=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)}
+        $frozenBindings = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $context = [pscustomobject]@{
+            Snapshot = $snapshot
+            Result = $result
+            Failures = $failures
+            Visited = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            FrozenHistoricalSourceBindings = $frozenBindings
+        }
         $requiredRoots = @()
         $registryPath = 'docs/agents/publication-evidence.json'
         if ($snapshot.Files.ContainsKey($registryPath)) {
@@ -157,6 +189,18 @@ function Test-CountdownPublicationEvidence {
             $requiredRoots = @($registry.roots)
             foreach ($root in $requiredRoots) {
                 if ($root -notlike 'docs/evidence/*.json' -or -not $snapshot.Files.ContainsKey($root)) { $failures.Add("MissingEvidenceRoot: $root [$($snapshot.Tree)]") }
+            }
+            if ($null -ne $registry.PSObject.Properties['frozenHistoricalSourceBindings']) {
+                if ($registry.frozenHistoricalSourceBindings -isnot [array]) { throw 'Invalid frozenHistoricalSourceBindings registry.' }
+                foreach ($frozenDoc in @($registry.frozenHistoricalSourceBindings)) {
+                    $frozenText = [string]$frozenDoc
+                    if ($frozenText -notlike 'docs/evidence/*.json' -or -not $snapshot.Files.ContainsKey($frozenText)) {
+                        $failures.Add("MissingFrozenEvidenceBinding: $frozenText [$($snapshot.Tree)]")
+                    }
+                    else {
+                        [void]$frozenBindings.Add($frozenText)
+                    }
+                }
             }
         }
         foreach ($path in @($snapshot.Files.Keys | Where-Object { $_ -like 'docs/evidence/*.json' } | Sort-Object)) {

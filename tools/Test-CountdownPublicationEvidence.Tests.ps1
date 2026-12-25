@@ -94,6 +94,72 @@ try {
     Write-Fixture 'docs/evidence/required.json' '{"entries":[]}'
     Git @('add','docs/evidence/required.json')
     Check (@((Probe).Report.Failures -match 'MissingHashScope').Count -gt 0) 'registered-root-cannot-drop-its-byte-scope'
+
+    # ADR-0005：冻结历史证据文档的 current_source_bindings 指向已退役视觉基线时放行（仍校验哈希格式、在树哈希与同目录本地文件）；
+    # 未列入 frozenHistoricalSourceBindings 的文档仍严格拒绝缺失基线。先将上一反例篡改的 manifest.json 恢复为合法哈希。
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/manifest.json') -Value @{
+        hash_scope='git-blob'; receipts=@(@{path='data.json';sha256=$canonicalHash;run_artifact_sha256=$originalHash})
+    }
+    Write-Fixture 'docs/evidence/required.json' '{"hash_scope":"git-blob","entries":[]}'
+    Write-Fixture 'docs/evidence/frozen/local.png' 'frozen local pixels'
+    $frozenLocalSha = (Get-FileHash -LiteralPath (Join-Path $fixture 'docs/evidence/frozen/local.png') -Algorithm SHA256).Hash
+    $retiredMainManifest = 'assets/ui-references/main-window/864x1000/2099-01-01-v1/manifest.json'
+    $retiredMainSha = 'A' * 64
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/frozen/binding.json') -Value @{
+        hash_scope = 'git-blob'
+        current_source_bindings = @{
+            'main-window' = @{ manifest = $retiredMainManifest; manifest_sha256 = $retiredMainSha }
+        }
+        entries = @(@{ path = 'local.png'; sha256 = $frozenLocalSha })
+    }
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/agents/publication-evidence.json') -Value @{
+        schemaVersion = 1
+        roots = @('docs/evidence/required.json', 'docs/evidence/frozen/binding.json')
+        frozenHistoricalSourceBindings = @('docs/evidence/frozen/binding.json')
+    }
+    Git @('add','docs')
+    $frozenRetiredProbe = Probe
+    Check ($frozenRetiredProbe.ExitCode -eq 0 -and $frozenRetiredProbe.Report.Valid -and $frozenRetiredProbe.Report.ExternalReferences -ge 1) 'frozen-historical-binding-tolerates-retired-baseline-manifest'
+
+    # 冻结文档中若在树内存在该基线但字节被篡改，仍须严格报 HashMismatch。
+    Write-Fixture $retiredMainManifest '{"tampered":true}'
+    Git @('add', $retiredMainManifest)
+    Check (@((Probe).Report.Failures -match 'HashMismatch').Count -gt 0) 'frozen-historical-binding-still-hashes-in-tree-manifest'
+    Git @('rm', '--cached', '--quiet', $retiredMainManifest)
+
+    # 冻结文档中若哈希格式非法，仍须报 InvalidHash。
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/frozen/binding.json') -Value @{
+        hash_scope = 'git-blob'
+        current_source_bindings = @{
+            'main-window' = @{ manifest = $retiredMainManifest; manifest_sha256 = 'not-a-sha256' }
+        }
+        entries = @(@{ path = 'local.png'; sha256 = $frozenLocalSha })
+    }
+    Git @('add','docs/evidence/frozen/binding.json')
+    Check (@((Probe).Report.Failures -match 'InvalidHash').Count -gt 0) 'frozen-historical-binding-rejects-invalid-hash-format'
+
+    # 恢复合法冻结文档，但移除同目录本地 PNG -> 仍须严格报 MissingEvidence。
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/evidence/frozen/binding.json') -Value @{
+        hash_scope = 'git-blob'
+        current_source_bindings = @{
+            'main-window' = @{ manifest = $retiredMainManifest; manifest_sha256 = $retiredMainSha }
+        }
+        entries = @(@{ path = 'local.png'; sha256 = $frozenLocalSha })
+    }
+    Git @('add','docs/evidence/frozen/binding.json')
+    Git @('rm', '--cached', '--quiet', 'docs/evidence/frozen/local.png')
+    Check (@((Probe).Report.Failures -match 'MissingEvidence').Count -gt 0) 'frozen-historical-binding-still-requires-local-evidence-files'
+    Git @('add','docs/evidence/frozen/local.png')
+
+    # 未列入 frozenHistoricalSourceBindings 的文档指向缺失基线 -> 仍须严格报 MissingEvidence。
+    Write-CountdownEvidenceJson -Path (Join-Path $fixture 'docs/agents/publication-evidence.json') -Value @{
+        schemaVersion = 1
+        roots = @('docs/evidence/required.json', 'docs/evidence/frozen/binding.json')
+        frozenHistoricalSourceBindings = @()
+    }
+    Git @('add','docs/agents/publication-evidence.json')
+    Check (@((Probe).Report.Failures -match 'MissingEvidence').Count -gt 0) 'unlisted-root-still-rejects-missing-baseline-manifest'
+
     $passed = $true
     [pscustomobject]@{Valid=$true;Checks=@($checks)} | ConvertTo-Json -Depth 5 -Compress
 }

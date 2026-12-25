@@ -100,6 +100,12 @@ jobs:
           $buildExit = $LASTEXITCODE
           if ($buildExit -ne 0) { exit $buildExit }
 
+      - name: Run headless core verification
+        shell: pwsh
+        run: |
+          & ./verification/MinminCountdown.Verification.exe verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Prepare display for work-area geometry tests
         shell: pwsh
         run: |
@@ -128,6 +134,25 @@ jobs:
           $suiteExit = $LASTEXITCODE
           if ($suiteExit -ne 0) { exit $suiteExit }
 
+      - name: Test external-close lifecycle
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage ExternalClose -StageTimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run headless Core tests
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./Countdown.Core.Tests.ps1
+          $testExit = $LASTEXITCODE
+          if ($testExit -ne 0) { exit $testExit }
+
+      - name: Run read-only install validation
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage InstallValidate -StageTimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Preserve suite diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -139,19 +164,6 @@ jobs:
             logs/idle-processor-selftest-child.json
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Test external-close lifecycle
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage ExternalClose -StageTimeoutSeconds 180
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Test release contract
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\Countdown.Core.Tests.ps1 -ReleaseContractOnly
-          $testExit = $LASTEXITCODE
-          if ($testExit -ne 0) { exit $testExit }
 
       - name: Collect crash evidence
         if: ${{ failure() }}

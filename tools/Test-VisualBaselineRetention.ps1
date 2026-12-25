@@ -11,9 +11,9 @@ $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot 'Countdown.VisualBaselineRetention.psm1') -Force
 $workRoot = Join-Path $FixtureParent ('minmin-visual-baseline-retention-' + [guid]::NewGuid().ToString('N'))
-$currentVersion = '2026-12-23-v109'
-$previousVersion = '2026-11-10-v77'
-$olderVersion = '2026-11-09-v76'
+$currentVersion = '2099-01-01-v3'
+$previousVersion = '2098-12-31-v2'
+$olderVersion = '2098-12-30-v1'
 $currentManifestPaths = [System.Collections.Generic.List[string]]::new()
 $failures = [System.Collections.Generic.List[string]]::new()
 

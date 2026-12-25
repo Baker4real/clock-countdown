@@ -47,6 +47,54 @@ function New-CountdownStatusTestProcess {
     }
 }
 
+# 直调 Countdown.Installer.psm1 的 Get-CountdownLoginTaskDefinition 生成期望登录任务，
+# 保持 Get-CountdownInstallStatus.ps1 单文件自包含的同时锁死两端全部 13 项登录任务字段契约。
+$statusInstallerModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force -PassThru
+
+function New-CountdownStatusTaskFromInstallerDefinition {
+    param(
+        [Parameter(Mandatory)] [string] $ExecutablePath,
+        [Parameter(Mandatory)] [string] $SessionSid,
+        [Parameter(Mandatory)] [string] $UserId,
+        [string] $State = 'Running'
+    )
+
+    $definition = & $statusInstallerModule {
+        param($ExePath)
+        Get-CountdownLoginTaskDefinition -ExecutablePath $ExePath
+    } $ExecutablePath
+    [pscustomobject]@{
+        State = $State
+        Enabled = [bool] $definition.Enabled
+        Actions = @($definition.Actions | ForEach-Object {
+                [pscustomobject]@{
+                    Type = $_.Type
+                    Execute = "`"$($_.Execute)`""
+                    Arguments = $_.Arguments
+                    WorkingDirectory = $_.WorkingDirectory
+                }
+            })
+        Triggers = @($definition.Triggers | ForEach-Object {
+                [pscustomobject]@{
+                    Type = $_.Type
+                    Enabled = [bool] $_.Enabled
+                    UserSid = $SessionSid
+                }
+            })
+        UserSid = $SessionSid
+        LogonType = $definition.LogonType
+        RunLevel = $definition.RunLevel
+        Priority = [int] $definition.Priority
+        ExecutionTimeLimit = $definition.ExecutionTimeLimit
+        MultipleInstances = $definition.MultipleInstances
+        DisallowStartIfOnBatteries = [bool] $definition.DisallowStartIfOnBatteries
+        StopIfGoingOnBatteries = [bool] $definition.StopIfGoingOnBatteries
+        AllowDemandStart = [bool] $definition.AllowDemandStart
+        AllowHardTerminate = [bool] $definition.AllowHardTerminate
+        UserId = $UserId
+    }
+}
+
 function New-CountdownStatusTestCase {
     param([Parameter(Mandatory)] [string] $Name)
 
@@ -76,23 +124,7 @@ function New-CountdownStatusTestCase {
             New-CountdownStatusTestProcess -ProcessId 4243 -ExecutablePath 'D:\dev-checkout\app\MinminCountdown.exe'
             New-CountdownStatusTestProcess -ProcessId 4244 -ExecutablePath $null
         )
-        Task = [pscustomobject]@{
-            State = 'Running'
-            Enabled = $true
-            Actions = @([pscustomobject]@{ Type = 'Exec'; Execute = "`"$exePath`""; Arguments = $null; WorkingDirectory = $null })
-            Triggers = @([pscustomobject]@{ Type = 'Logon'; Enabled = $true; UserSid = $statusSessionSid })
-            UserSid = $statusSessionSid
-            LogonType = 'Interactive'
-            RunLevel = 'Limited'
-            Priority = 4
-            ExecutionTimeLimit = 'PT0S'
-            MultipleInstances = 'IgnoreNew'
-            DisallowStartIfOnBatteries = $false
-            StopIfGoingOnBatteries = $false
-            AllowDemandStart = $true
-            AllowHardTerminate = $true
-            UserId = 'MINMIN-OFFICE\status-account-sentinel'
-        }
+        Task = New-CountdownStatusTaskFromInstallerDefinition -ExecutablePath $exePath -SessionSid $statusSessionSid -UserId 'MINMIN-OFFICE\status-account-sentinel'
     }
 }
 
@@ -262,18 +294,26 @@ try {
     Assert-Equal 'Disabled' ([string] $driftedTask.loginTask.state) 'Status reports the disabled task state'
     Assert-Equal 'action,trigger,principal,logonType,runLevel,executionTimeLimit,multipleInstances,disallowStartIfOnBatteries,stopIfGoingOnBatteries,allowDemandStart,allowHardTerminate,enabled' (@($driftedTask.loginTask.mismatches) -join ',') 'Status names every login task property that differs from the expected definition'
 
-    # 与安装器的期望定义逐项一致（#259 评审）：每个字段单独偏离都不能被状态命令接受。安装器分段另在首次安装与任务更新后
-    # 读回它真实注册的假任务，证明 matchesExpected=true 的正向路径也经过同一命令。
+    # 与安装器的期望定义逐项一致（#259 / #418）：直接从 Countdown.Installer.psm1 的 Get-CountdownLoginTaskDefinition
+    # 构造基线任务，验证基准 matchesExpected=true 且 mismatches=@()，再对全部 13 个登录任务字段逐项单独变异，
+    # 证明任意单字段漂移都会被状态命令精确检出。
     $statusSingleFieldDrifts = @(
+        [pscustomobject]@{ Name = 'action-working-directory'; Mismatch = 'action'; Apply = { param($Task) $Task.Actions[0].WorkingDirectory = 'D:\elsewhere' } }
+        [pscustomobject]@{ Name = 'other-logon-user'; Mismatch = 'trigger'; Apply = { param($Task) $Task.Triggers[0].UserSid = $statusOtherSid } }
+        [pscustomobject]@{ Name = 'other-principal'; Mismatch = 'principal'; Apply = { param($Task) $Task.UserSid = $statusOtherSid } }
+        [pscustomobject]@{ Name = 'logon-type-password'; Mismatch = 'logonType'; Apply = { param($Task) $Task.LogonType = 'Password' } }
+        [pscustomobject]@{ Name = 'run-level-highest'; Mismatch = 'runLevel'; Apply = { param($Task) $Task.RunLevel = 'Highest' } }
         [pscustomobject]@{ Name = 'priority-five'; Mismatch = 'priority'; Apply = { param($Task) $Task.Priority = 5 } }
+        [pscustomobject]@{ Name = 'execution-time-limit-72h'; Mismatch = 'executionTimeLimit'; Apply = { param($Task) $Task.ExecutionTimeLimit = 'PT72H' } }
+        [pscustomobject]@{ Name = 'multiple-instances-parallel'; Mismatch = 'multipleInstances'; Apply = { param($Task) $Task.MultipleInstances = 'Parallel' } }
         [pscustomobject]@{ Name = 'battery-start-refused'; Mismatch = 'disallowStartIfOnBatteries'; Apply = { param($Task) $Task.DisallowStartIfOnBatteries = $true } }
         [pscustomobject]@{ Name = 'battery-stop'; Mismatch = 'stopIfGoingOnBatteries'; Apply = { param($Task) $Task.StopIfGoingOnBatteries = $true } }
         [pscustomobject]@{ Name = 'demand-start-refused'; Mismatch = 'allowDemandStart'; Apply = { param($Task) $Task.AllowDemandStart = $false } }
         [pscustomobject]@{ Name = 'hard-terminate-refused'; Mismatch = 'allowHardTerminate'; Apply = { param($Task) $Task.AllowHardTerminate = $false } }
-        [pscustomobject]@{ Name = 'other-principal'; Mismatch = 'principal'; Apply = { param($Task) $Task.UserSid = $statusOtherSid } }
-        [pscustomobject]@{ Name = 'other-logon-user'; Mismatch = 'trigger'; Apply = { param($Task) $Task.Triggers[0].UserSid = $statusOtherSid } }
-        [pscustomobject]@{ Name = 'action-working-directory'; Mismatch = 'action'; Apply = { param($Task) $Task.Actions[0].WorkingDirectory = 'D:\elsewhere' } }
+        [pscustomobject]@{ Name = 'disabled-task'; Mismatch = 'enabled'; Apply = { param($Task) $Task.Enabled = $false } }
     )
+    Assert-Equal 13 $statusSingleFieldDrifts.Count 'Single-field drift matrix covers all 13 login task checks'
+    Assert-Equal 13 @($statusSingleFieldDrifts.Mismatch | Sort-Object -Unique).Count 'Single-field drift matrix covers 13 distinct mismatch names'
     foreach ($statusDrift in $statusSingleFieldDrifts) {
         $statusCase = New-CountdownStatusTestCase -Name $statusDrift.Name
         & $statusDrift.Apply $statusCase.Task

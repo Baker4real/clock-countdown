@@ -209,6 +209,17 @@ foreach ($retiredAsset in @(
     Assert-Equal $true ($installedReference -in @($releaseContract.RetiredRuntimeFiles)) "Retired asset remains in the historical retired-file metadata: $installedReference"
 }
 Assert-Equal ($expectedBuildAssets -join ',') ($actualBuildAssets -join ',') 'Release contract exposes the exact build asset mappings'
+# .csproj <Content> 与 Countdown.ReleaseContract.psm1 BuildAssets 精确集合对等（含正反合成自测）。
+Import-Module (Join-Path $PSScriptRoot 'tools\Countdown.Tooling.BaselineGuards.psm1') -Force
+$csprojXmlText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\MinminCountdown\MinminCountdown.csproj'), [System.Text.Encoding]::UTF8)
+$csprojParityIssues = @(Get-CsprojBuildAssetParityIssues -CsprojXmlText $csprojXmlText -ContractBuildAssets @($releaseContract.BuildAssets))
+Assert-Equal '' ($csprojParityIssues -join ' | ') 'MinminCountdown.csproj <Content> set exactly equals ReleaseContract.BuildAssets'
+$csprojWithExtra = $csprojXmlText.Replace('</Project>', "  <ItemGroup><Content Include=`"..\..\synthetic-extra.png`" Link=`"assets\synthetic-extra.png`" CopyToOutputDirectory=`"PreserveNewest`" /></ItemGroup>`n</Project>")
+$csprojExtraIssues = @(Get-CsprojBuildAssetParityIssues -CsprojXmlText $csprojWithExtra -ContractBuildAssets @($releaseContract.BuildAssets))
+Assert-Equal 1 $csprojExtraIssues.Count 'Adding an undeclared <Content> entry to MinminCountdown.csproj fails the parity guard'
+$csprojWithRemoved = [regex]::Replace($csprojXmlText, '<Content Include="\.\.\\\.\.\\countdown-icon\.ico"[^\r\n]*/>', '')
+$csprojRemovedIssues = @(Get-CsprojBuildAssetParityIssues -CsprojXmlText $csprojWithRemoved -ContractBuildAssets @($releaseContract.BuildAssets))
+Assert-Equal 1 $csprojRemovedIssues.Count 'Removing a declared <Content> entry from MinminCountdown.csproj fails the parity guard'
 Assert-Equal ($expectedFloatingPlushAssets -join ',') (@($releaseContract.FloatingPlushAssets) -join ',') 'Release contract retains only active dusk floating assets in the repository asset list'
 Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains 'CompatibilityFixtureFiles') 'Release contract no longer exposes a legacy-host compatibility fixture list'
 Assert-Equal $false ($releaseContract.PSObject.Properties.Name -contains 'LegacyFloatingRegressionAssets') 'Release contract no longer exposes a legacy floating regression asset list'

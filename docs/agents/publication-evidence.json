@@ -8,5 +8,10 @@
     "docs/evidence/clock-countdown-issue-339-sliding-pill-baseline/capture-manifest.json",
     "docs/evidence/clock-countdown-issue-339-sliding-pill-baseline/review-sheets.json",
     "docs/evidence/clock-countdown-issue-339-review-fixes/baseline-manifest.json"
+  ],
+  "frozenHistoricalSourceBindings": [
+    "docs/evidence/clock-countdown-issue-253-final-surfaces/final-source-binding.json",
+    "docs/evidence/clock-countdown-issue-339-sliding-pill-baseline/capture-manifest.json",
+    "docs/evidence/clock-countdown-issue-339-review-fixes/baseline-manifest.json"
   ]
 }

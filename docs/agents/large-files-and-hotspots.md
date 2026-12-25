@@ -33,7 +33,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `src/MinminCountdown.WindowVerification/ReminderCenterCreamPolishAndRightAxisScenario*.cs` | `rg -n '^\s*(internal|private)\s+static\s+' src/MinminCountdown.WindowVerification -g 'ReminderCenterCreamPolishAndRightAxisScenario*.cs'` |
 | `src/MinminCountdown.WindowVerification/ValidationReport.*.cs` | `rg -n '^\s*private\s+static\s+' src/MinminCountdown.WindowVerification -g 'ValidationReport*.cs'`（含 `ValidationReport.Create.cs` 与预门闸/后门闸并发批次 `ValidationReport.StandaloneBatch.cs`） |
 | `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` | `rg -n 'public const string Version|CanonicalSourcePaths|CaptureSpecs' src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` |
-| `src/MinminCountdown.Verification/VerificationSuite.cs` | `rg -n '^\s*(private|public|internal)\s+static\s+' src/MinminCountdown.Verification/VerificationSuite.cs` |
+| `src/MinminCountdown.Verification/VerificationSuite*.cs` | `rg -n '^\s*(private|public|internal)\s+(static\s+|sealed\s+)?' src/MinminCountdown.Verification -g 'VerificationSuite*.cs'`（按迁移、持久化恢复、工作区事务、日历排序、部署等价与测试桩拆分为分部文件） |
 | `src/MinminCountdown.Core/SettingsContract.cs` | `rg -n '^\s*(public|private|internal)\s+(sealed\s+|static\s+)?(class|record|enum|\S+\s+\w+\s*\()' src/MinminCountdown.Core/SettingsContract.cs` |
 | `src/MinminCountdown/FloatingWindow.xaml.cs` | `rg -n '^\s*(public|private|internal)\s+' src/MinminCountdown/FloatingWindow.xaml.cs` |
 | `src/MinminCountdown/App.xaml.cs` | `rg -n '^\s*(public|private|internal|protected)\s+' src/MinminCountdown/App.xaml.cs` |
@@ -42,7 +42,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 | `tools/Countdown.SuiteRun.psm1` | `rg -n '^function ' tools/Countdown.SuiteRun.psm1` |
 | `Countdown.Installer.psm1` | `rg -n '^function ' Countdown.Installer.psm1` |
 | `Countdown.Deployer.psm1` | `rg -n '^function ' Countdown.Deployer.psm1` |
-| `tools/Test-CountdownTooling.ps1` | `rg -n 'Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1` |
+| `tools/Test-CountdownTooling.ps1` 与 `tools/Countdown.Tooling.*.psm1` | `rg -n 'Register-ToolingCheck|Add-ToolingCheck|^function ' tools/Test-CountdownTooling.ps1 tools/Countdown.Tooling.*.psm1`（支持 `-Check <Name>` 按检查项名称单项快跑） |
 | `tools/PopupValidationContract.cs` | `rg -n '^\s*(public|private|internal)\s+(static\s+)?' tools/PopupValidationContract.cs` |
 | `Countdown.Core.Tests.ps1` | `rg -n '^function |Write-TestSegmentTiming|^\s*#\s+#\d+' Countdown.Core.Tests.ps1`（核心主入口与 2 路零嵌套并发编排） |
 | `Countdown.Core.Tests.Installer.ps1` | `rg -n '^\s*function |New-CountdownInstallerTestCase' Countdown.Core.Tests.Installer.ps1`（安装器事务/回滚/重试单元测试；瞬时占用测试的 `-FileLockRetryMilliseconds` 须 `>= 250`） |
@@ -72,7 +72,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 核对画面先按场景找下面的证据。每次只看一个状态的同尺寸图；预览被省略时，文件名、尺寸和哈希只能证明文件身份，不能算目视通过。旧稿合成新状态时用无字底层，检查透明边界、旧读数残影及按钮两侧遮挡。
 
 - **方向参考图与现役双窗基线**：`assets/ui-references/` 根级 `*-ai-optimized-*.png`（5 张方向参考图），现役版本号由 `src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs` 的 `Version` 唯一声明，对应 `assets/ui-references/main-window/864x1000/<Version>/`（9 帧）与 `assets/ui-references/floating-window/520x390/<Version>/`（5 帧）。
-- **底层贴图资产与分带生成依赖**：悬浮窗外壳与标题栏底图在 `assets/floating-plush/component-day-*.png`；管理窗口双工作区装饰场景图在 `assets/main-decorations/main-*-scene-day.png`，由 `tools/Build-MainDayOrnamentScene.ps1` 按 `tools/MainDecorationSceneBands.psd1` 的分带配置生成并由 `tools/Test-MainDayOrnamentScene.ps1` 校验带外纯净度（改动装饰贴图时须同步检查分带配置，并经官方 Build 重新生成载荷清单）。
+- **底层贴图资产**：现役「暮蓝金霞」分层海岸、列车、花瓣与四季底图位于 `assets/floating-plush/dusk-*.png`，来源、用途与哈希口径见 `assets/floating-plush/SOURCES.md`；三丽鸥官方透明立绘在仓库根 `sanrio-official-*.png`。原暖粉单层图（`assets/floating-plush/component-day-*.png`、`assets/main-decorations/main-*-scene-day.png`）及其分带生成/校验脚本已于 #407/#410/#417 退役移除；改动随包贴图须同步维护 `MinminCountdown.csproj` `<Content>` 与 `Countdown.ReleaseContract.psm1` `BuildAssets`（由 Tooling `release-contract:csproj-content-parity` 守卫）并经官方 Build 重新生成载荷清单。
 - **版本化次级窗口与状态实拍证据**：`docs/evidence/clock-countdown-issue-253-final-surfaces/` 与 `docs/evidence/clock-countdown-issue-250-surfaces/`（提醒中心、规则编辑器、确认框、四大弹层、错误态与系统高对比度），以及同级 `issue-247-countdown-rows`、`issue-249-note-rows`、`issue-251-density-scroll-context`、`issue-255-focus-policy`、`issue-339-sliding-pill-baseline` 目录。
 - **本机实拍（未跟踪）**。从当前工作树的本轮阶段日志核对场景和时间，再查 `logs/ui-captures/` 下的对应目录，避免误选其他运行。按 [本机验证](../../README.md#本机验证) 用 `Get-CountdownSuiteEvidence.ps1 -CaptureDirectory` 递归列出 PNG 和实际存在的 `failure*.txt`。`-Limit` 只限制两份路径列表，计数与图片指纹覆盖全部子目录。归档前后比较 `ImageCount` 与 `Fingerprint`，另查 `FailureCount`。同名图按相对路径区分，指纹不含失败文本。
 
@@ -80,7 +80,7 @@ intent: 提供仓库源码与测试的精确搜索根、超长文件符号索引
 
 规划或修改任一窗口（含提醒中心、规则编辑器、确认框等次级窗口）的配色、圆角、间距或共享控件前，先核对以下四处跨文件耦合契约：
 
-- **双窗基线源码绑定（`src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs`）**：`Main.CanonicalSourcePaths` 与 `Floating.CanonicalSourcePaths` 同时绑定 `src/MinminCountdown/App.xaml`、`src/MinminCountdown/ApplicationTheme.cs`、`src/MinminCountdown/ColorEmojiRendering.cs` 与 `src/MinminCountdown/UiControls.cs`。即使改动仅面向次级窗口，触及上述任一共享文件都会使双窗 14 帧基线 `sourceBinding` 失配（`CSharp` 阶段返回退出码 `75`），拆票与收尾须包含官方 `BaselineGenerate` 换版步骤及 `docs/evidence/` 现役源绑定同步（由 Tooling `visual-baseline:evidence-bindings` 校验）。
+- **双窗基线源码绑定（`src/MinminCountdown.WindowVerification/VisualReferenceBaseline.cs`）**：`Main.CanonicalSourcePaths` 与 `Floating.CanonicalSourcePaths` 同时绑定 `src/MinminCountdown/App.xaml`、`src/MinminCountdown/ApplicationTheme.cs`、`src/MinminCountdown/ColorEmojiRendering.cs` 与 `src/MinminCountdown/UiControls.cs`（阶段 B 按 [ADR-0005](../adr/0005-visual-baseline-scope-and-frozen-evidence.md) 拆解 `UiControls.cs` 后收窄为仅绑定实际参与双窗渲染的文件，排除纯次级窗确认框与窗铬）。触及现役双窗绑定文件会使 14 帧基线 `sourceBinding` 失配（`CSharp` 阶段返回退出码 `75`），收尾须包含官方 `BaselineGenerate` 换版步骤并更新 `DESIGN.md` 现役锚点；已结案的 `docs/evidence/` 历史目录按 ADR-0005 保持冻结归档，不再随基线换版改写。
 - **动态间距覆写探针（`src/MinminCountdown.WindowVerification/SpacingTokenWiringScenario.cs`）**：`SpacingTokensWiredAcrossWindows` 在运行态临时覆写 `SpacingUnit`、`SpacingFieldRow`、`SpacingBlockGap`、`SpacingCardPadding`，断言管理窗口、悬浮窗、提醒中心、规则编辑器与 `TagSelector` 的绑定边距同步变化，并显式校验不随 token 变化的排除字面量（如提醒中心根与顶栏 `14` DIP）。调整既有间距前先核对该探针列表，保持共享 token 绑定不断裂。
 - **共享表面圆角探针（`src/MinminCountdown.WindowVerification/ValidationExercises.LayoutProbes.cs`）**：`SharedSurfaceRadii` 按 `Section`（`RadiusOverlay` `12`）、`Card`（`RadiusCard` `8`）、`WindowShell`（`0`）、`Control`（`RadiusControl` `9`）、`Chip`（`RadiusChip` `5`）对管理窗口、悬浮窗、提醒中心与规则编辑器取样；升级卡片或区块圆角等级时同步更新对应取样角色。
 - **配色表同值与漂移门禁（`tools/Test-DesignTokenDrift.ps1`）**：`ApplicationTheme.Tokens` 新增或改色须采用独立 ARGB 色值（不扩充 `DESIGN.md` §13.1 同值 alias 白名单）并同步 §13.4 对比度表，`src/MinminCountdown/App.xaml` 不写入 `<Color>` 或字面色值。

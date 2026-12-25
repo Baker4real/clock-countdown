@@ -13,7 +13,7 @@ Countdown.Validation.psm1 的 Get-CountdownVisualBaseline 读取它。本工具�
 基线目录和现役版本的编号。作废且没留下目录的编号只记在 DESIGN.md，需人工核对。-WhatIf 只列出将改的文件。
 
 .EXAMPLE
-pwsh -NoLogo -NoProfile -File ./tools/Set-CountdownBaselineVersion.ps1 -Version 2026-12-23-v109 -WhatIf
+pwsh -NoLogo -NoProfile -File ./tools/Set-CountdownBaselineVersion.ps1 -Version 2099-01-01-v1 -WhatIf
 
 -Version 换成重拍当天的日期和下一个未用编号。与现役版本相同或编号不够大时工具拒绝执行，后者会报出下一个可用编号。
 #>
@@ -170,17 +170,16 @@ else {
 }
 
 $documents = Invoke-CountdownGit -Arguments @('grep', '-l', '-z', '-F', '-e', $oldVersion, '--', '.',
-    ':(exclude)assets', ':(exclude)*.ps1', ':(exclude)*.psm1', ':(exclude)*.cs')
+    ':(exclude)assets', ':(exclude)docs/evidence', ':(exclude)*.ps1', ':(exclude)*.psm1', ':(exclude)*.cs')
 if ($documents.ExitCode -gt 1) {
     throw "git grep 失败：$($documents.Error)"
 }
 if ($documents.Lines.Count -gt 0) {
-    "仍提到 $oldVersion 的其他文件（叙述与聚合哈希需人工更新）："
+    "仍提到 $oldVersion 的其他文件（叙述与聚合哈希需人工更新；docs/evidence/ 按 ADR-0005 冻结不改）："
     $documents.Lines | ForEach-Object { "  $_" }
 }
 '下一步：'
 '  1. 按 README「本机验证」经启动器跑 Build，再单独跑 BaselineGenerate 生成 {0} 的双 manifest。' -f $Version
 '  2. 运行 tools/Compare-CountdownVisualBaseline.ps1 -From {0} -To {1} 比对两版（旧版默认读 HEAD，不要求旧目录仍在工作树；其他历史用 -FromCommit 固定提交），在 DESIGN.md 记录新基线与聚合哈希，并把其中指向现役基线的锚点改到 {1}（Tooling 的 visual-baseline:design-anchors 逐条核对）。' -f $oldVersion, $Version
-'  3. 同步更新 docs/evidence/ 下登记的现役源绑定 JSON（current_source_bindings 及其父清单 source_binding.sha256，均为 UTF-8 无 BOM + LF），由 Tooling 的 visual-baseline:evidence-bindings 按工作树核对。'
-'  4. 经启动器跑 CSharp 复验；Tooling 放在生成、DESIGN.md 与证据绑定更新之后跑；拟提交文件 git add 后再跑 tools/Test-CountdownPublicationEvidence.ps1 -Source Index -Json 复核暂存树。'
+'  3. 经启动器跑 CSharp 复验；Tooling 放在生成与 DESIGN.md 锚点更新之后跑；docs/evidence/ 下已结案历史目录按 ADR-0005 保持冻结不改写；拟提交文件 git add 后再跑 tools/Test-CountdownPublicationEvidence.ps1 -Source Index -Json 复核暂存树。'
 $global:LASTEXITCODE = 0

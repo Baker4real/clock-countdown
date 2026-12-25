@@ -1576,6 +1576,37 @@ exit $LASTEXITCODE
     Assert-Equal 0 $installerHolidayCheckExit 'Successful check-only under the December fixture exits zero'
     Assert-Equal $installerHolidayCase.PackageAggregate ([string] $installerHolidayCheck.package.aggregateSha256) 'Check-only still validates the package manifest under the holiday exemption'
     Assert-Equal $installerHolidayTreeBefore (Get-CountdownInstallerTestTree -Root $installerHolidayCaseRoot -Detailed) 'Holiday-exempt check-only leaves the package and install tree unchanged'
+
+    # #418 节假日年度覆盖双实现边界矩阵对等：ReleaseContract 与自包含 Installer 必须对全部边界日期与年份组合返回完全一致的结果。
+    $installerHolidayParityModule = Import-Module (Join-Path $PSScriptRoot 'Countdown.Installer.psm1') -Force -PassThru
+    $installerHolidayParityMatrix = @(
+        [pscustomobject]@{ Name = 'nov-30-missing-next'; BeijingNow = [DateTimeOffset]'2026-11-30T23:59:59+08:00'; Years = @(2026); ExpectedCovered = $true; ExpectedMissing = $null }
+        [pscustomobject]@{ Name = 'dec-01-missing-next'; BeijingNow = [DateTimeOffset]'2026-12-01T00:00:00+08:00'; Years = @(2026); ExpectedCovered = $false; ExpectedMissing = 2027 }
+        [pscustomobject]@{ Name = 'dec-01-covered-next'; BeijingNow = [DateTimeOffset]'2026-12-01T00:00:00+08:00'; Years = @(2026, 2027); ExpectedCovered = $true; ExpectedMissing = $null }
+        [pscustomobject]@{ Name = 'dec-31-missing-next'; BeijingNow = [DateTimeOffset]'2026-12-31T23:59:59+08:00'; Years = @(2026); ExpectedCovered = $false; ExpectedMissing = 2027 }
+        [pscustomobject]@{ Name = 'dec-31-covered-next'; BeijingNow = [DateTimeOffset]'2026-12-31T23:59:59+08:00'; Years = @(2026, 2027); ExpectedCovered = $true; ExpectedMissing = $null }
+        [pscustomobject]@{ Name = 'jan-01-next-year'; BeijingNow = [DateTimeOffset]'2027-01-01T00:00:00+08:00'; Years = @(2026, 2027); ExpectedCovered = $true; ExpectedMissing = $null }
+        [pscustomobject]@{ Name = 'dec-01-empty-dir'; BeijingNow = [DateTimeOffset]'2026-12-01T12:00:00+08:00'; Years = @(); ExpectedCovered = $false; ExpectedMissing = 2027 }
+        [pscustomobject]@{ Name = 'dec-01-rollover-2027-missing-2028'; BeijingNow = [DateTimeOffset]'2027-12-01T00:00:00+08:00'; Years = @(2026, 2027); ExpectedCovered = $false; ExpectedMissing = 2028 }
+    )
+    foreach ($parityCase in $installerHolidayParityMatrix) {
+        $parityPkgRoot = Join-Path $installerTestRoot ("holiday-parity-$($parityCase.Name)")
+        $parityHolidayDir = Join-Path $parityPkgRoot 'app\holiday-data'
+        [void] [System.IO.Directory]::CreateDirectory($parityHolidayDir)
+        foreach ($year in $parityCase.Years) {
+            [System.IO.File]::WriteAllText((Join-Path $parityHolidayDir "$year.json"), "{}", $installerUtf8)
+        }
+        $contractCov = Test-CountdownHolidayYearCoverage -BeijingNow $parityCase.BeijingNow -PackagedYears $parityCase.Years
+        $installerCov = & $installerHolidayParityModule {
+            param($PkgRoot, $Now)
+            Test-CountdownInstallerHolidayYearCoverage -PackageRoot $PkgRoot -BeijingNow $Now
+        } $parityPkgRoot $parityCase.BeijingNow
+        Assert-Equal $parityCase.ExpectedCovered ([bool] $contractCov.Covered) "Holiday coverage contract expectation: $($parityCase.Name)"
+        Assert-Equal ([bool] $contractCov.Covered) ([bool] $installerCov.Covered) "Holiday coverage parity (Covered): $($parityCase.Name)"
+        Assert-Equal ([string] $parityCase.ExpectedMissing) ([string] $contractCov.MissingYear) "Holiday missing year contract expectation: $($parityCase.Name)"
+        Assert-Equal ([string] $contractCov.MissingYear) ([string] $installerCov.MissingYear) "Holiday coverage parity (MissingYear): $($parityCase.Name)"
+        Assert-Equal ([string] $contractCov.Message) ([string] $installerCov.Message) "Holiday coverage parity (Message): $($parityCase.Name)"
+    }
     }
 
     if ($installerMode -in @('All', 'RealExeOnly')) {

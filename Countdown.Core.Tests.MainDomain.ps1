@@ -33,10 +33,12 @@ $netCoreRefPackRoot = Join-Path $floatingBottomStatusDotnetRoot 'packs\Microsoft
 $windowsDesktopRefPackRoot = Join-Path $floatingBottomStatusDotnetRoot 'packs\Microsoft.WindowsDesktop.App.Ref'
 $netCoreRefPack = Join-Path $netCoreRefPackRoot (
     Get-ChildItem -LiteralPath $netCoreRefPackRoot -Directory |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'ref\net10.0') -PathType Container } |
         Sort-Object { [version] $_.Name } -Descending |
         Select-Object -First 1 -ExpandProperty Name)
 $windowsDesktopRefPack = Join-Path $windowsDesktopRefPackRoot (
     Get-ChildItem -LiteralPath $windowsDesktopRefPackRoot -Directory |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'ref\net10.0') -PathType Container } |
         Sort-Object { [version] $_.Name } -Descending |
         Select-Object -First 1 -ExpandProperty Name)
 $floatingBottomStatusRefs = @(

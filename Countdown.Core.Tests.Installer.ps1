@@ -670,9 +670,17 @@ try {
     $taskUpdate = Invoke-CountdownInstallerTest
     Assert-Equal $true ([bool] $taskUpdate.succeeded) "Install with a mismatched login task succeeds: $($taskUpdate.failedStage) $($taskUpdate.error)"
     Assert-Equal 'updated' ([string] $taskUpdate.loginTask.action) 'Result JSON reports the mismatched login task as updated'
+function Format-CountdownInstallerTestPublicPath {
+    param([AllowNull()] [AllowEmptyString()] [string] $Text)
+    [regex]::Replace([string] $Text, '(?i)([\\/]+Users[\\/]+)[^\\/:*?"<>|\r\n]+', {
+            param($Match)
+            $Match.Groups[1].Value + '<user>'
+        })
+}
+
     $expectedTaskChanges = @(
         'enabled=False->True'
-        'action=Exec C:\Users\<user>\AppData\Local\MinminCountdown\MinminCountdown.exe --legacy-start (in ' + $installerCase.Root + ')->Exec ' + $installerCase.ExePath
+        'action=Exec C:\Users\<user>\AppData\Local\MinminCountdown\MinminCountdown.exe --legacy-start (in ' + (Format-CountdownInstallerTestPublicPath $installerCase.Root) + ')->Exec ' + (Format-CountdownInstallerTestPublicPath $installerCase.ExePath)
         'trigger=Logon for other user->Logon for interactive user'
         'principal=other user->interactive user'
         'logonType=Password->Interactive'
@@ -707,7 +715,7 @@ try {
             } }
         [pscustomobject]@{ Name = 'shortcut-owned-stale'; Action = 'updated'; Reason = ''; Arrange = {
                 Write-CountdownInstallerTestShortcut -Path (Join-Path $installerCase.Desktop $installerShortcutName) -TargetPath $installerCase.ExePath -Arguments '--legacy-launcher' -WorkingDirectory $installerCase.Root -IconLocation "$(Join-Path $installerCase.Root 'countdown-icon.ico'),0"
-            }; Changes = { "arguments=--legacy-launcher->|workingDirectory=$($installerCase.Root)->$(Join-Path $installerCase.Root 'app')|iconLocation=$(Join-Path $installerCase.Root 'countdown-icon.ico'),0->$($installerCase.ExePath),0" } }
+            }; Changes = { "arguments=--legacy-launcher->|workingDirectory=$(Format-CountdownInstallerTestPublicPath $installerCase.Root)->$(Format-CountdownInstallerTestPublicPath (Join-Path $installerCase.Root 'app'))|iconLocation=$(Format-CountdownInstallerTestPublicPath (Join-Path $installerCase.Root 'countdown-icon.ico')),0->$(Format-CountdownInstallerTestPublicPath $installerCase.ExePath),0" } }
         [pscustomobject]@{ Name = 'shortcut-foreign-target'; Action = 'kept-foreign'; Reason = 'other-target'; Changes = { '' }; Arrange = {
                 Write-CountdownInstallerTestShortcut -Path (Join-Path $installerCase.Desktop $installerShortcutName) -TargetPath (Join-Path (Split-Path -Parent $installerCase.Root) 'elsewhere\other-app.exe')
             } }

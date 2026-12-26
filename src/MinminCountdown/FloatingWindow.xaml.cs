@@ -14,11 +14,14 @@ using System.Windows.Threading;
 using MinminCountdown.Core;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace MinminCountdown;
 
 public sealed partial class FloatingWindow : Window
 {
+    private const double FixedWidthDip = 520;
+    private const double FixedHeightDip = 390;
     private const double CountdownScrollBarSafeOffset = 76;
     private readonly DesktopWorkspace _desktopWorkspace;
     private readonly HolidayCalendar _calendar;
@@ -54,6 +57,7 @@ public sealed partial class FloatingWindow : Window
     private IReadOnlyList<ReminderRule> _floatingReminderRules = Array.Empty<ReminderRule>();
     private FloatingThemePalette? _activeTheme;
     private bool _isApplyingBottomAnchor;
+    private bool _isReconcilingFixedSize;
     private bool _trackManualWindowPlacement;
     private bool _hasManualWindowPlacement;
     private Point? _bottomAnchorPosition;
@@ -96,7 +100,18 @@ public sealed partial class FloatingWindow : Window
         ConfigureControls();
         WireEvents();
         WindowWorkAreaGeometry.TrackChanges(this, Reanchor);
-        DpiChanged += (_, args) => ApplyCoastScene(ApplicationTheme.HighContrastEnabled, args.NewDpi.DpiScaleX);
+        DpiChanged += (_, args) =>
+        {
+            EnforceFixedPhysicalSize(args.NewDpi);
+            ApplyCoastScene(ApplicationTheme.HighContrastEnabled, args.NewDpi.DpiScaleX);
+        };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                EnforceFixedPhysicalSize();
+            }
+        };
         Loaded += (_, _) =>
         {
             ArrangeClockScene();
@@ -378,18 +393,68 @@ public sealed partial class FloatingWindow : Window
         handle != IntPtr.Zero &&
         !PInvoke.IsWindowVisible(new HWND(handle));
 
+    private void EnforceFixedPhysicalSize(DpiScale? knownDpi = null)
+    {
+        if (_isReconcilingFixedSize)
+        {
+            return;
+        }
+
+        _isReconcilingFixedSize = true;
+        try
+        {
+            if (Math.Abs(MinWidth - FixedWidthDip) > 0.01) MinWidth = FixedWidthDip;
+            if (Math.Abs(MaxWidth - FixedWidthDip) > 0.01) MaxWidth = FixedWidthDip;
+            if (Math.Abs(Width - FixedWidthDip) > 0.01) Width = FixedWidthDip;
+            if (Math.Abs(MinHeight - FixedHeightDip) > 0.01) MinHeight = FixedHeightDip;
+            if (Math.Abs(MaxHeight - FixedHeightDip) > 0.01) MaxHeight = FixedHeightDip;
+            if (Math.Abs(Height - FixedHeightDip) > 0.01) Height = FixedHeightDip;
+
+            if (PresentationSource.FromVisual(this) is not HwndSource { Handle: var handle } || handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var dpi = knownDpi ?? VisualTreeHelper.GetDpi(this);
+            if (dpi.DpiScaleX <= 0 || dpi.DpiScaleY <= 0)
+            {
+                return;
+            }
+
+            var expectedWidth = (int)Math.Round(FixedWidthDip * dpi.DpiScaleX);
+            var expectedHeight = (int)Math.Round(FixedHeightDip * dpi.DpiScaleY);
+            var hwnd = new HWND(handle);
+            if (PInvoke.GetWindowRect(hwnd, out var physical) &&
+                ((physical.right - physical.left) != expectedWidth || (physical.bottom - physical.top) != expectedHeight))
+            {
+                PInvoke.SetWindowPos(
+                    hwnd,
+                    HWND.Null,
+                    0,
+                    0,
+                    expectedWidth,
+                    expectedHeight,
+                    SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+            }
+        }
+        finally
+        {
+            _isReconcilingFixedSize = false;
+        }
+    }
+
     internal void Reanchor()
     {
+        EnforceFixedPhysicalSize();
         var workArea = MonitorWorkAreaResolver.ResolveForWindow(this).WorkAreaDip;
         var minimumLeft = workArea.Left + 12;
-        var maximumLeft = Math.Max(minimumLeft, workArea.Right - ActualWidth - 12);
+        var maximumLeft = Math.Max(minimumLeft, workArea.Right - FixedWidthDip - 12);
         var minimumTop = workArea.Top + 12;
-        var maximumTop = Math.Max(minimumTop, workArea.Bottom - ActualHeight - 12);
+        var maximumTop = Math.Max(minimumTop, workArea.Bottom - FixedHeightDip - 12);
 
         _isApplyingBottomAnchor = true;
         try
         {
-            MaxHeight = Math.Max(280, workArea.Height - 24);
             if (_hasManualWindowPlacement)
             {
                 Left = Math.Clamp(Left, minimumLeft, maximumLeft);

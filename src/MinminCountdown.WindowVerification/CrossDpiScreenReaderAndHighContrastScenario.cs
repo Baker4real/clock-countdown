@@ -303,6 +303,72 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
 
             var floatingDpiEvents = 0;
             floating.DpiChanged += (_, _) => floatingDpiEvents++;
+            void AssertFloatingPhysicalAndMascotIntegrity(string stageLabel, int expectedDpi)
+            {
+                var dpi = VisualTreeHelper.GetDpi(floating);
+                var expectedPhysW = (int)Math.Round(520 * dpi.DpiScaleX);
+                var expectedPhysH = (int)Math.Round(390 * dpi.DpiScaleY);
+                var gotPhys = MonitorGeometryValidation.TryGetWindowPhysicalSize(floating, out var physW, out var physH);
+                RequireTrue(
+                    Math.Abs(floating.ActualWidth - 520) <= 1 && Math.Abs(floating.ActualHeight - 390) <= 1 &&
+                    gotPhys && Math.Abs(physW - expectedPhysW) <= 1 && Math.Abs(physH - expectedPhysH) <= 1 &&
+                    floating.FloatingNoteText.Text == "悬浮窗跨屏未保存草稿" &&
+                    !floating.FloatingPlushScene.IsHitTestVisible && !floating.FloatingDayRasterScene.IsHitTestVisible,
+                    $"AC1 悬浮窗在 {stageLabel}（{expectedDpi} DPI）尺寸/物理HWND/草稿/装饰异常：logical={floating.ActualWidth:F1}x{floating.ActualHeight:F1} physical={physW}x{physH} expected={expectedPhysW}x{expectedPhysH}。",
+                    failures);
+
+                foreach (var (mascotName, mascot) in new (string, FrameworkElement)[]
+                         {
+                             ("DuskBay", floating.DuskBay),
+                             ("DuskFlowers", floating.DuskFlowers),
+                             ("DuskStation", floating.DuskStation),
+                             ("DuskPetals", floating.DuskPetals)
+                         })
+                {
+                    if (!mascot.IsVisible) continue;
+                    var tl = mascot.TranslatePoint(new Point(0, 0), floating);
+                    var br = mascot.TranslatePoint(new Point(mascot.ActualWidth, mascot.ActualHeight), floating);
+                    RequireTrue(
+                        tl.X >= -0.5 && tl.Y >= -0.5 &&
+                        br.X <= floating.ActualWidth + 0.5 && br.Y <= floating.ActualHeight + 0.5,
+                        $"AC1 悬浮窗在 {stageLabel}（{expectedDpi} DPI）固定画布装饰 {mascotName} 越界被裁切：rect=({tl.X:F1},{tl.Y:F1})..({br.X:F1},{br.Y:F1}) window={floating.ActualWidth:F1}x{floating.ActualHeight:F1}。",
+                        failures);
+                }
+
+                // 物理窗口边界内按实际物理像素光栅化外层内容，确认右侧与底侧 1px 外缘保留透明边距、不被硬切。
+                if (gotPhys && physW > 4 && physH > 4)
+                {
+                    var rootVisual = VisualTreeHelper.GetChildrenCount(floating) > 0
+                        ? VisualTreeHelper.GetChild(floating, 0) as Visual ?? floating
+                        : floating;
+                    var rtb = new RenderTargetBitmap(physW, physH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                    var prevOpacity = floating.Opacity;
+                    floating.Opacity = 1;
+                    floating.UpdateLayout();
+                    try { rtb.Render(rootVisual); }
+                    finally { floating.Opacity = prevOpacity; }
+
+                    var stride = physW * 4;
+                    var pixels = new byte[stride * physH];
+                    rtb.CopyPixels(pixels, stride, 0);
+                    var rightOpaque = 0;
+                    for (var y = 0; y < physH; y++)
+                    {
+                        if (pixels[y * stride + (physW - 1) * 4 + 3] >= 180) rightOpaque++;
+                    }
+                    var bottomOpaque = 0;
+                    var lastRow = (physH - 1) * stride;
+                    for (var x = 0; x < physW; x++)
+                    {
+                        if (pixels[lastRow + x * 4 + 3] >= 180) bottomOpaque++;
+                    }
+                    RequireTrue(
+                        rightOpaque == 0 && bottomOpaque == 0,
+                        $"AC1 悬浮窗在 {stageLabel}（{expectedDpi} DPI）物理边缘出现硬切不透明像素：rightOpaque={rightOpaque}/{physH}, bottomOpaque={bottomOpaque}/{physW}, physical={physW}x{physH}。",
+                        failures);
+                }
+            }
+
             foreach (var targetDpi in new[] { 96, 120, 144 })
             {
                 var cur = VisualTreeHelper.GetDpi(floating).PixelsPerInchX;
@@ -311,11 +377,36 @@ internal static class CrossDpiScreenReaderAndHighContrastScenario
                     var inj = MonitorGeometryValidation.InjectDpiChangeForValidation(floating, targetDpi / cur);
                     RequireTrue(inj is { Reached: true }, $"AC1 FloatingWindow WM_DPICHANGED 到 {targetDpi} 失败。", failures);
                 }
-                RequireTrue(
-                    Math.Abs(floating.ActualWidth - 520) <= 1 && Math.Abs(floating.ActualHeight - 390) <= 1 &&
-                    floating.FloatingNoteText.Text == "悬浮窗跨屏未保存草稿" &&
-                    !floating.FloatingPlushScene.IsHitTestVisible && !floating.FloatingDayRasterScene.IsHitTestVisible,
-                    $"AC1 悬浮窗在 {targetDpi} DPI 尺寸/草稿/装饰不可命中异常。", failures);
+                AssertFloatingPhysicalAndMascotIntegrity($"standard-{targetDpi}", targetDpi);
+            }
+
+            // 对抗性跨 DPI 回归：复现 SetDisplayConfig 在 WS_EX_LAYERED 透明窗上下发二次缩放缩水建议矩形
+            // （144->120 给 542x407、120->96 给 416x312、96->120 给 520x390），以及外部 SetWindowPos 缩水后
+            // WM_DISPLAYCHANGE 自愈。
+            foreach (var (stageLabel, targetDpi, badW, badH) in new[]
+                     {
+                         ("adversarial-144to120-542x407", 120, 542, 407),
+                         ("adversarial-120to96-416x312", 96, 416, 312),
+                         ("adversarial-96to120-520x390", 120, 520, 390)
+                     })
+            {
+                var inj = MonitorGeometryValidation.InjectDpiChangeWithSuggestedRectForValidation(floating, targetDpi, badW, badH);
+                RequireTrue(inj is { Reached: true }, $"AC1 FloatingWindow 对抗性 WM_DPICHANGED（{stageLabel}）失败。", failures);
+                AssertFloatingPhysicalAndMascotIntegrity(stageLabel, targetDpi);
+            }
+
+            RequireTrue(
+                MonitorGeometryValidation.ForceWindowPhysicalSizeForValidation(floating, 520, 390),
+                "AC1 FloatingWindow 模拟外部 SetWindowPos(520,390) 失败。", failures);
+            MonitorGeometryValidation.SendDisplayChangeForValidation(floating);
+            AssertFloatingPhysicalAndMascotIntegrity("adversarial-displaychange-heal-120", 120);
+
+            var backTo144Cur = VisualTreeHelper.GetDpi(floating).PixelsPerInchX;
+            if (Math.Abs(backTo144Cur - 144) > 0.5)
+            {
+                var restoreInj = MonitorGeometryValidation.InjectDpiChangeForValidation(floating, 144 / backTo144Cur);
+                RequireTrue(restoreInj is { Reached: true }, "AC1 FloatingWindow 还原到 144 DPI 失败。", failures);
+                AssertFloatingPhysicalAndMascotIntegrity("restore-144", 144);
             }
             RequireTrue(floatingDpiEvents >= 2, $"AC1 未观察到真实 FloatingWindow.DpiChanged 事件（count={floatingDpiEvents}）。", failures);
 

@@ -32,6 +32,8 @@ FindWindow
 
 // FloatingWindow.xaml.cs
 IsWindowVisible
+SetWindowPos
+SET_WINDOW_POS_FLAGS
 
 // WindowWorkAreaGeometry.cs
 WM_DISPLAYCHANGE

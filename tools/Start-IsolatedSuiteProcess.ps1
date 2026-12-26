@@ -12,11 +12,11 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $FilePath,
+    [string] $FilePath = '',
     [string[]] $ArgumentList = @(),
-    [Parameter(Mandatory)] [string] $WorkingDirectory,
-    [Parameter(Mandatory)] [string] $StdoutPath,
-    [Parameter(Mandatory)] [string] $StderrPath,
+    [string] $WorkingDirectory = '',
+    [string] $StdoutPath = '',
+    [string] $StderrPath = '',
     [string] $DesktopName = 'MinminSuiteIso',
     [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 1800,
     [string] $ProcessIdentityPath,
@@ -26,6 +26,15 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$missing = [System.Collections.Generic.List[string]]::new()
+if ([string]::IsNullOrWhiteSpace($FilePath)) { $missing.Add('-FilePath') }
+if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) { $missing.Add('-WorkingDirectory') }
+if ([string]::IsNullOrWhiteSpace($StdoutPath)) { $missing.Add('-StdoutPath') }
+if ([string]::IsNullOrWhiteSpace($StderrPath)) { $missing.Add('-StderrPath') }
+if ($missing.Count -gt 0) {
+    throw "Start-IsolatedSuiteProcess: 缺少必选参数 $($missing -join ', ')。"
+}
 
 Import-Module -Name (Join-Path $PSScriptRoot 'Countdown.NativeHelpers.psm1') -Force
 

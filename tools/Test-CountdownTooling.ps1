@@ -424,6 +424,11 @@ Register-ToolingCheck -Name 'xaml:no-raw-decorative-image' -Action {
     Add-ToolingCheck -Name 'xaml:no-raw-decorative-image' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'xaml:transparent-fixed-window-dpi-guard' -Action {
+    $r = Invoke-ToolingTransparentFixedWindowDpiGuardCheck -RepositoryRoot $repoRoot -XamlByName (Get-CachedAppXaml) -CodeByName (Get-CachedAppCode)
+    Add-ToolingCheck -Name 'xaml:transparent-fixed-window-dpi-guard' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'csharp:no-mainwindow-static-refs' -Action {
     $r = Invoke-ToolingNoMainWindowStaticRefsCheck -RepositoryRoot $repoRoot -CodeByName (Get-CachedAppCode)
     Add-ToolingCheck -Name 'csharp:no-mainwindow-static-refs' -Passed $r.Passed -Detail $r.Detail

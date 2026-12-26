@@ -977,28 +977,40 @@ function Invoke-ToolingInstallerRetryBudgetCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
-function Get-SuiteLauncherMandatoryStageIssues {
-    param([Parameter(Mandatory)] [System.Management.Automation.Language.ScriptBlockAst] $Ast)
+function Get-NonInteractiveMandatoryParamIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.ScriptBlockAst] $Ast,
+        [string[]] $RequiredParamNames = @()
+    )
     $issues = [System.Collections.Generic.List[string]]::new()
     if ($null -eq $Ast.ParamBlock) {
         $issues.Add('缺少 param 块')
         return @($issues)
     }
-    $stageParam = $Ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Stage' } | Select-Object -First 1
-    if ($null -eq $stageParam) {
-        $issues.Add('未找到 $Stage 参数')
-        return @($issues)
+    foreach ($reqName in $RequiredParamNames) {
+        $found = $Ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $reqName } | Select-Object -First 1
+        if ($null -eq $found) {
+            $issues.Add("未找到 `$$reqName 参数")
+        }
     }
-    foreach ($attr in $stageParam.Attributes) {
-        if ($attr -is [System.Management.Automation.Language.AttributeAst] -and $attr.TypeName.Name -ieq 'Parameter') {
-            foreach ($named in $attr.NamedArguments) {
-                if ($named.ArgumentName -ieq 'Mandatory') {
-                    $issues.Add('第 ' + $attr.Extent.StartLineNumber + ' 行 $Stage 带有 Mandatory 属性，无 TTY 漏传参数时会挂死等待 stdin；请改为默认空数组并在正文立即 throw')
+    foreach ($p in $Ast.ParamBlock.Parameters) {
+        $pName = $p.Name.VariablePath.UserPath
+        foreach ($attr in $p.Attributes) {
+            if ($attr -is [System.Management.Automation.Language.AttributeAst] -and $attr.TypeName.Name -ieq 'Parameter') {
+                foreach ($named in $attr.NamedArguments) {
+                    if ($named.ArgumentName -ieq 'Mandatory') {
+                        $issues.Add("第 $($attr.Extent.StartLineNumber) 行 `$$pName 带有 Mandatory 属性，无 TTY 漏传参数时会挂死等待 stdin；请改为默认空值并在正文立即 throw")
+                    }
                 }
             }
         }
     }
     @($issues)
+}
+
+function Get-SuiteLauncherMandatoryStageIssues {
+    param([Parameter(Mandatory)] [System.Management.Automation.Language.ScriptBlockAst] $Ast)
+    Get-NonInteractiveMandatoryParamIssues -Ast $Ast -RequiredParamNames @('Stage')
 }
 
 function Invoke-ToolingSuiteNonInteractiveStageCheck {
@@ -1012,24 +1024,38 @@ function Invoke-ToolingSuiteNonInteractiveStageCheck {
         $cnt = @(Get-SuiteLauncherMandatoryStageIssues -Ast ([System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $t, [ref] $e))).Count
         if ($cnt -ne $case.Issues) { $selfTestFailures.Add("self-test $($case.Name): expected $($case.Issues), got $cnt") }
     }
+    $issues = [System.Collections.Generic.List[string]]::new()
     $suiteLauncherPath = Join-Path $RepositoryRoot 'tools\Invoke-CountdownSuiteLowImpact.ps1'
     $slTokens = $null; $slErrors = $null
     $slAst = [System.Management.Automation.Language.Parser]::ParseFile($suiteLauncherPath, [ref] $slTokens, [ref] $slErrors)
-    $issues = @(Get-SuiteLauncherMandatoryStageIssues -Ast $slAst)
+    foreach ($item in @(Get-SuiteLauncherMandatoryStageIssues -Ast $slAst)) { $issues.Add("Invoke-CountdownSuiteLowImpact.ps1: $item") }
+
+    $isoLauncherPath = Join-Path $RepositoryRoot 'tools\Start-IsolatedSuiteProcess.ps1'
+    $isoTokens = $null; $isoErrors = $null
+    $isoAst = [System.Management.Automation.Language.Parser]::ParseFile($isoLauncherPath, [ref] $isoTokens, [ref] $isoErrors)
+    foreach ($item in @(Get-NonInteractiveMandatoryParamIssues -Ast $isoAst -RequiredParamNames @('FilePath', 'WorkingDirectory', 'StdoutPath', 'StderrPath'))) {
+        $issues.Add("Start-IsolatedSuiteProcess.ps1: $item")
+    }
+
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         $fastFailOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $suiteLauncherPath 2>&1 | ForEach-Object { "$_" })
         $fastFailExit = $LASTEXITCODE
+        $isoFastFailOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File $isoLauncherPath 2>&1 | ForEach-Object { "$_" })
+        $isoFastFailExit = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $prevEap
     }
     if ($fastFailExit -eq 0 -or -not (($fastFailOut -join "`n") -match '缺少必选参数 -Stage')) {
-        $issues += "无 -Stage 非交互运行未快速报缺参错（exit=$fastFailExit）"
+        $issues.Add("Invoke-CountdownSuiteLowImpact.ps1 无 -Stage 非交互运行未快速报缺参错（exit=$fastFailExit）")
+    }
+    if ($isoFastFailExit -eq 0 -or -not (($isoFastFailOut -join "`n") -match '缺少必选参数')) {
+        $issues.Add("Start-IsolatedSuiteProcess.ps1 漏传必选参数非交互运行未快速报缺参错（exit=$isoFastFailExit）")
     }
     $problems = @($selfTestFailures) + @($issues)
-    $detail = if ($problems.Count -eq 0) { 'Invoke-CountdownSuiteLowImpact.ps1 漏传 -Stage 立即非零退出（无 Mandatory stdin 挂起）；自检 2 例通过' } else { $problems -join ' | ' }
+    $detail = if ($problems.Count -eq 0) { 'Invoke-CountdownSuiteLowImpact.ps1 与 Start-IsolatedSuiteProcess.ps1 漏传必选参数均立即非零退出（无 Mandatory stdin 挂起）；自检 2 例通过' } else { $problems -join ' | ' }
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 

@@ -116,3 +116,11 @@ WPF 内置文本引擎会把 `Segoe UI Emoji` 的彩色字体层退化成前景�
 - diff 在列表上引入多步指针拖拽（暂缓每秒刷新重建）时，核对全局快捷键守卫（`MainShortcutScopeIsSafe`）在拖拽活跃期返回 `false`，且工作区变更回调（`RefreshAll`）对非 tick 的列表结构变化（新增/删除/改名/改期/改序/筛选）立即取消拖拽，防止陈旧拖拽预览在松手时覆盖刚撤销或后台提交的数据；同时保留单纯每秒时间 tick 不打断拖拽的契约。
 
 反例：PRD #411 独立代码审查发现 `MainWindow.xaml.cs` 的 `RenderCountdowns` 在 `_reminderSourceCountdownId != null` 时从 `snapshot.Settings.Countdowns` 筛选，导致自定义顺序下点「打开来源」退回创建顺序并把早建已到期项排到未到期之前；同次审查发现拖拽期间 `Ctrl+Z` / `Ctrl+2` / `Ctrl+F` 未被 `MainShortcutScopeIsSafe` 拦截且外部新增倒计时未取消拖拽，已于 `352d0d6` 修复并补齐实窗回归。
+
+## 跨 DPI 与几何验证禁止同义反复自证
+
+向运行中窗口注入 `WM_DPICHANGED` 或工作区变化时，若测试辅助始终按 `current * factor` 构造理想 `suggestedRect`，且断言只读逻辑 `ActualWidth`/`ActualHeight`，测试就退化为对测试夹具算术的自证，无法拦住 Windows `SetDisplayConfig` 在透明分层窗（`AllowsTransparency="True"` / `WS_EX_LAYERED`）上下发缩水矩形或物理 HWND 与固定画布失配的问题。固定尺寸透明窗的 XAML 锁尺与物理对账接线已由 Tooling 的 `xaml:transparent-fixed-window-dpi-guard` 静态守住；验证代码本身是否同义反复需在评审时判断：
+
+- diff 新增或修改跨 DPI / 跨屏几何验证时，核对是否包含至少一条**对抗性缩水或错算输入**（如缩小版 `suggestedRect`、外部 `SetWindowPos` 后发 `WM_DISPLAYCHANGE`），并同步核验 Win32 物理 `GetWindowRect` 与内容/装饰元素边界不被硬切；仅注入理想比例矩形或仅断言逻辑宽高的记为缺陷。
+
+反例：`FloatingWindow` 在 144 DPI 启动后经系统 `SetDisplayConfig`（`Display 4107`）切至 120 DPI 时缩成 `542×407 px`（二次缩放 `120/144`），右侧库洛米（`DuskStation` 右沿 `507 DIP`）与底部被窗口边界硬切；原有 `CrossDpiScreenReaderAndHighContrastScenario` 因只调用等比 `InjectDpiChangeForValidation` 且只看逻辑宽高、14 张视觉基线又全为冷启动单 DPI，未能拦下。现已在 `FloatingWindow` 锁定 `520×390` 并接入 `GetWindowRect`/`SetWindowPos` 物理对账，并补齐对抗性缩水矩形与外缘像素防裁切回归。

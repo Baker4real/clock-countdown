@@ -21,6 +21,7 @@
 
 ## 工作流指针
 
+- 编码标准（Code Review 规则）：`CODING_STANDARDS.md`
 - GitHub Issues、Spec 与拆票：`docs/agents/issue-tracker.md`
 - Triage 标签：`docs/agents/triage-labels.md`
 - 领域文档与 ADR 路由：`docs/agents/domain.md`

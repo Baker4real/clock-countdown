@@ -514,6 +514,97 @@ function Invoke-ToolingNoRawDecorativeImageCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 固定尺寸透明分层窗口（<Window AllowsTransparency="True" ResizeMode="NoResize">）在 Windows SetDisplayConfig /
+# 跨 DPI WM_DPICHANGED 切换时容易采信缩水建议矩形导致内容硬切；要求 XAML 锁定 Min/Max 尺寸并在后台接入物理 HWND 对账。
+function Get-TransparentFixedWindowDpiGuardLeaks {
+    param(
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $XamlByName,
+        [Parameter(Mandatory)] [System.Collections.IDictionary] $CodeByName
+    )
+    $xamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml'
+    $leaks = [System.Collections.Generic.List[string]]::new()
+    $checkedWindows = 0
+
+    foreach ($entry in $XamlByName.GetEnumerator()) {
+        $fileName = [string]$entry.Key
+        $doc = [xml]$entry.Value
+        $root = $doc.DocumentElement
+        if ($null -eq $root -or $root.LocalName -ne 'Window') { continue }
+        if ($root.GetAttribute('AllowsTransparency') -ine 'True') { continue }
+        if ($root.GetAttribute('ResizeMode') -ine 'NoResize') { continue }
+
+        $checkedWindows++
+        $w = 0.0; $h = 0.0; $minW = 0.0; $maxW = 0.0; $minH = 0.0; $maxH = 0.0
+        $wOk = [double]::TryParse($root.GetAttribute('Width'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$w)
+        $hOk = [double]::TryParse($root.GetAttribute('Height'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$h)
+        $minWOk = [double]::TryParse($root.GetAttribute('MinWidth'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$minW)
+        $maxWOk = [double]::TryParse($root.GetAttribute('MaxWidth'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$maxW)
+        $minHOk = [double]::TryParse($root.GetAttribute('MinHeight'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$minH)
+        $maxHOk = [double]::TryParse($root.GetAttribute('MaxHeight'), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$maxH)
+
+        $sizeLocked = $wOk -and $hOk -and $minWOk -and $maxWOk -and $minHOk -and $maxHOk -and
+            ([Math]::Abs($minW - $w) -le 0.01) -and ([Math]::Abs($maxW - $w) -le 0.01) -and
+            ([Math]::Abs($minH - $h) -le 0.01) -and ([Math]::Abs($maxH - $h) -le 0.01)
+        if (-not $sizeLocked) {
+            $leaks.Add("${fileName} 是固定尺寸透明窗，但未在 XAML 同时锁定与 Width/Height 一致的 MinWidth/MaxWidth/MinHeight/MaxHeight")
+        }
+
+        $classAttr = $root.GetAttribute('Class', $xamlNamespace)
+        $baseName = if (-not [string]::IsNullOrWhiteSpace($classAttr)) {
+            ($classAttr -split '\.')[-1]
+        } else {
+            [System.IO.Path]::GetFileNameWithoutExtension($fileName)
+        }
+        $matchingCode = @(foreach ($codeEntry in $CodeByName.GetEnumerator()) {
+                if ($codeEntry.Key -eq "${baseName}.xaml.cs" -or $codeEntry.Key -like "${baseName}.*.cs") {
+                    [string]$codeEntry.Value
+                }
+            }) -join "`n"
+        $hasDpiWire = $matchingCode -match '\bDpiChanged\s*\+='
+        $hasPhysicalReconcile = ($matchingCode -match '\bSetWindowPos\s*\(') -and ($matchingCode -match '\bGetWindowRect\s*\(')
+        if (-not ($hasDpiWire -and $hasPhysicalReconcile)) {
+            $leaks.Add("${fileName} 对应后台（${baseName}*.cs）未接入 DpiChanged 物理 HWND 尺寸对账（需同时调用 GetWindowRect 与 SetWindowPos）")
+        }
+    }
+
+    [pscustomobject]@{
+        Leaks = @($leaks)
+        CheckedWindows = $checkedWindows
+    }
+}
+
+function Invoke-ToolingTransparentFixedWindowDpiGuardCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.Collections.IDictionary] $XamlByName,
+        [System.Collections.IDictionary] $CodeByName
+    )
+    if ($null -eq $XamlByName) { $XamlByName = Get-ToolingApplicationXamlByName -RepositoryRoot $RepositoryRoot }
+    if ($null -eq $CodeByName) { $CodeByName = Get-ToolingApplicationCodeByName -RepositoryRoot $RepositoryRoot }
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    $goodCode = @{ 'WinA.xaml.cs' = 'public sealed partial class WinA : Window { WinA() { DpiChanged += (_, _) => Reconcile(); } void Reconcile() { PInvoke.GetWindowRect(h, out var r); PInvoke.SetWindowPos(h, default, 0, 0, w, hh, flags); } }' }
+    foreach ($case in @(
+            @{ Name = 'missing-minmax-lock'; Leaks = 1; Xaml = @{ 'WinA.xaml' = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="App.WinA" AllowsTransparency="True" ResizeMode="NoResize" Width="520" Height="390" />' }; Code = $goodCode },
+            @{ Name = 'missing-dpi-physical-reconcile'; Leaks = 1; Xaml = @{ 'WinA.xaml' = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="App.WinA" AllowsTransparency="True" ResizeMode="NoResize" Width="520" Height="390" MinWidth="520" MaxWidth="520" MinHeight="390" MaxHeight="390" />' }; Code = @{ 'WinA.xaml.cs' = 'public sealed partial class WinA : Window { }' } },
+            @{ Name = 'popup-transparent-allowed'; Leaks = 0; Xaml = @{ 'Main.xaml' = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="App.Main"><Popup AllowsTransparency="True" /></Window>' }; Code = @{} },
+            @{ Name = 'non-transparent-noresize-allowed'; Leaks = 0; Xaml = @{ 'Dlg.xaml' = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="App.Dlg" ResizeMode="NoResize" Width="400" Height="300" />' }; Code = @{} },
+            @{ Name = 'locked-and-reconciled-allowed'; Leaks = 0; Xaml = @{ 'WinA.xaml' = '<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="App.WinA" AllowsTransparency="True" ResizeMode="NoResize" Width="520" Height="390" MinWidth="520" MaxWidth="520" MinHeight="390" MaxHeight="390" />' }; Code = $goodCode }
+        )) {
+        $caseLeaks = @((Get-TransparentFixedWindowDpiGuardLeaks -XamlByName $case.Xaml -CodeByName $case.Code).Leaks).Count
+        if ($caseLeaks -ne $case.Leaks) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Leaks), got $caseLeaks")
+        }
+    }
+    $scan = Get-TransparentFixedWindowDpiGuardLeaks -XamlByName $XamlByName -CodeByName $CodeByName
+    $problems = @($selfTestFailures) + @($scan.Leaks)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描 $($XamlByName.Count) 个 XAML，$($scan.CheckedWindows) 个固定尺寸透明窗均锁定 Min/Max 并接入物理 HWND DPI 对账；自检 5 例通过"
+    } else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-ToolingApplicationXamlByName,
     Get-ToolingApplicationCodeByName,
@@ -528,4 +619,6 @@ Export-ModuleMember -Function `
     Get-WindowUiFontFamilyLeaks,
     Invoke-ToolingWindowUiFontFamilyCheck,
     Get-RawDecorativeImageLeaks,
-    Invoke-ToolingNoRawDecorativeImageCheck
+    Invoke-ToolingNoRawDecorativeImageCheck,
+    Get-TransparentFixedWindowDpiGuardLeaks,
+    Invoke-ToolingTransparentFixedWindowDpiGuardCheck

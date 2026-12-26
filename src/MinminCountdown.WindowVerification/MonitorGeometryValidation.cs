@@ -80,6 +80,80 @@ internal static class MonitorGeometryValidation
         return new DpiChangeInjection(before.PixelsPerInchX, after.PixelsPerInchX, target);
     }
 
+    // 对抗性 WM_DPICHANGED 注入：显式指定 Windows 下发的建议物理宽高（如 SetDisplayConfig 在透明窗上
+    // 产生的二次缩放缩水矩形），验证窗口不采信错误建议矩形并维持物理尺寸不变式。
+    internal static DpiChangeInjection? InjectDpiChangeWithSuggestedRectForValidation(
+        Window window,
+        int targetDpi,
+        int suggestedPhysicalWidth,
+        int suggestedPhysicalHeight)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var current))
+        {
+            return null;
+        }
+
+        var before = VisualTreeHelper.GetDpi(window);
+        var after = SendDpiChanged(window, targetDpi, new PhysicalRect
+        {
+            Left = current.Left,
+            Top = current.Top,
+            Right = current.Left + suggestedPhysicalWidth,
+            Bottom = current.Top + suggestedPhysicalHeight
+        });
+        return new DpiChangeInjection(before.PixelsPerInchX, after.PixelsPerInchX, targetDpi);
+    }
+
+    internal static bool TryGetWindowPhysicalSize(Window window, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var rect))
+        {
+            return false;
+        }
+
+        width = rect.Right - rect.Left;
+        height = rect.Bottom - rect.Top;
+        return true;
+    }
+
+    internal static bool ForceWindowPhysicalSizeForValidation(Window window, int physicalWidth, int physicalHeight)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        const uint swpFlags = 0x0002 | 0x0004 | 0x0010; // SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
+        var ok = SetWindowPos(handle, IntPtr.Zero, 0, 0, physicalWidth, physicalHeight, swpFlags);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+        return ok;
+    }
+
+    internal static void SendDisplayChangeForValidation(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        SendMessageW(handle, 0x007E, IntPtr.Zero, IntPtr.Zero);
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            WindowValidationInput.Pump(window.Dispatcher);
+            window.UpdateLayout();
+        }
+    }
+
     // 向窗口发送一次真实的 WM_DPICHANGED（建议矩形为新 DPI 下的物理矩形），推进 4 轮消息与布局，
     // 返回窗口此时的 DPI。
     private static DpiScale SendDpiChanged(Window window, int target, PhysicalRect suggested)
@@ -380,6 +454,17 @@ internal static class MonitorGeometryValidation
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(IntPtr hwnd, out PhysicalRect rect);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        IntPtr hwnd,
+        IntPtr hwndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint flags);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);

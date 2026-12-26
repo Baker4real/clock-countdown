@@ -46,7 +46,7 @@ $installerMigrationUtc = '2026-11-14T09:19:30.0000000+00:00'
 # 交互会话登录用户与另一个用户的 SID（假值）：登录任务的主体与登录触发器按 SID 判断是不是交互用户（#281）。
 $installerSessionSid = 'S-1-5-21-2810000000-2810000001-2810000002-1001'
 $installerOtherSid = 'S-1-5-21-2810000000-2810000001-2810000002-2002'
-# 桌面快捷方式的读写用生产 port（WScript.Shell），只落在每个用例自己的临时桌面目录里；桌面目录本身经假 port 给出（#281）。
+# 桌面快捷方式的读写用生产 port（IShellLinkW/IPersistFile 纯 Unicode COM），只落在每个用例自己的临时桌面目录里；桌面目录本身经假 port 给出（#281）。
 $installerTestModulePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'Countdown.Installer.psm1'))
 $installerTestLoadedModules = @(Get-Module -Name 'Countdown.Installer')
 if (-not ($installerTestLoadedModules.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($installerTestLoadedModules[0].Path) -and
@@ -223,7 +223,6 @@ $installerPorts = [pscustomobject]@{
     }
 }
 
-$installerTestWScriptShell = New-Object -ComObject WScript.Shell
 $installerSourceFileHashCache = @{}
 foreach ($installerCachedName in @('Install-CountdownProgram.ps1', 'Countdown.Installer.psm1')) {
     $cachedFullPath = Join-Path $PSScriptRoot $installerCachedName
@@ -236,7 +235,8 @@ foreach ($installerCachedName in @('Install-CountdownProgram.ps1', 'Countdown.In
     }
 }
 
-# 在临时桌面上直接用 WScript.Shell 写一个快捷方式（不经安装器），时间戳固定在安装之前：被改写时字节或时间会变。
+# 在临时桌面上直接用纯 Unicode Shell Link port 写一个快捷方式（不依赖受系统 ANSI 代码页限制的 WScript.Shell），
+# 时间戳固定在安装之前：被改写时字节或时间会变。
 function Write-CountdownInstallerTestShortcut {
     param(
         [Parameter(Mandatory)] [string] $Path,
@@ -246,22 +246,22 @@ function Write-CountdownInstallerTestShortcut {
         [AllowEmptyString()] [string] $IconLocation = ''
     )
 
-    $link = $installerTestWScriptShell.CreateShortcut($Path)
-    $link.TargetPath = $TargetPath
-    $link.Arguments = $Arguments
-    $link.WorkingDirectory = $WorkingDirectory
-    # WScript.Shell 不接受空的图标位置；不给时保留快捷方式默认的“无图标”。
-    if (-not [string]::IsNullOrEmpty($IconLocation)) { $link.IconLocation = $IconLocation }
-    $link.Save()
+    [void] (& $installerWindowsPorts.WriteShortcut $Path ([pscustomobject]@{
+        TargetPath = $TargetPath
+        Arguments = $Arguments
+        WorkingDirectory = $WorkingDirectory
+        IconLocation = $IconLocation
+    }))
     [System.IO.File]::SetCreationTimeUtc($Path, $installerUserDataTimeUtc)
     [System.IO.File]::SetLastWriteTimeUtc($Path, $installerUserDataTimeUtc)
 }
 
-# 直接用 WScript.Shell 读回快捷方式：目标|参数|工作目录|图标。
+# 直接用纯 Unicode Shell Link port 读回快捷方式：目标|参数|工作目录|图标。
 function Read-CountdownInstallerTestShortcut {
     param([Parameter(Mandatory)] [string] $Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '<missing>' }
-    $link = $installerTestWScriptShell.CreateShortcut($Path)
+    $link = & $installerWindowsPorts.ReadShortcut $Path
+    if ($null -eq $link -or -not [bool] $link.IsShellLink) { return '<not-shell-link>' }
     "$($link.TargetPath)|$($link.Arguments)|$($link.WorkingDirectory)|$($link.IconLocation)"
 }
 
@@ -551,11 +551,11 @@ try {
     # 事务标记、旧版本目录和候选目录都不在；状态命令读回运行中的已安装 EXE、与期望一致的登录任务和清单记录的提交。
     $installerCase = New-CountdownInstallerTestCase -Name 'first-install'
     $firstInstall = Invoke-CountdownInstallerTest
-    Assert-Equal $true ([bool] $firstInstall.succeeded) 'First install succeeds'
+    Assert-Equal $true ([bool] $firstInstall.succeeded) "First install succeeds: stage=$($firstInstall.failedStage) error=$($firstInstall.error)"
     Assert-Equal $true ($null -eq $firstInstall.failedStage) 'First install reports no failed stage'
     Assert-Equal $true ([bool] $firstInstall.firstInstall) 'First install is reported as a first install'
-    Assert-Equal 'created|0' "$($firstInstall.loginTask.action)|$(@($firstInstall.loginTask.changes).Count)" 'First install creates the missing login task'
-    Assert-Equal "$installerShortcutName|created||0" "$($firstInstall.desktopShortcut.name)|$($firstInstall.desktopShortcut.action)|$($firstInstall.desktopShortcut.reason)|$(@($firstInstall.desktopShortcut.changes).Count)" 'First install creates the missing desktop shortcut'
+    Assert-Equal 'created|0' "$(if ($null -ne $firstInstall.loginTask) { "$($firstInstall.loginTask.action)|$(@($firstInstall.loginTask.changes).Count)" } else { '<null>' })" 'First install creates the missing login task'
+    Assert-Equal "$installerShortcutName|created||0" "$(if ($null -ne $firstInstall.desktopShortcut) { "$($firstInstall.desktopShortcut.name)|$($firstInstall.desktopShortcut.action)|$($firstInstall.desktopShortcut.reason)|$(@($firstInstall.desktopShortcut.changes).Count)" } else { '<null>' })" 'First install creates the missing desktop shortcut'
     Assert-Equal "$($installerCase.ExePath)||$(Join-Path $installerCase.Root 'app')|$($installerCase.ExePath),0" (Read-CountdownInstallerTestShortcut -Path (Join-Path $installerCase.Desktop $installerShortcutName)) 'The desktop shortcut starts the installed EXE with no arguments from the program directory and shows the icon embedded in the EXE'
     Assert-Equal $installerShortcutName ((@(Get-ChildItem -LiteralPath $installerCase.Desktop -Force) | ForEach-Object { $_.Name }) -join ',') 'First install puts only the shortcut on the desktop'
     $firstTask = $installerCase.Tasks[$installerCase.TaskName]
@@ -731,8 +731,9 @@ try {
         $restOfDesktopBefore = Get-CountdownInstallerTestTree -Root $installerCase.Desktop -Exclude @($installerShortcutName) -Detailed
         $shortcutResult = Invoke-CountdownInstallerTest
         Assert-Equal $true ([bool] $shortcutResult.succeeded) "Install succeeds whatever shares the shortcut name: $($shortcutCase.Name) $($shortcutResult.failedStage) $($shortcutResult.error)"
-        $reportedChanges = (@($shortcutResult.desktopShortcut.changes) | ForEach-Object { "$($_.item)=$($_.before)->$($_.after)" }) -join '|'
-        Assert-Equal "$installerShortcutName|$($shortcutCase.Action)|$($shortcutCase.Reason)|$(& $shortcutCase.Changes)" "$($shortcutResult.desktopShortcut.name)|$($shortcutResult.desktopShortcut.action)|$($shortcutResult.desktopShortcut.reason)|$reportedChanges" "Result JSON reports what the install did with the desktop shortcut: $($shortcutCase.Name)"
+        $reportedChanges = if ($null -ne $shortcutResult.desktopShortcut) { (@($shortcutResult.desktopShortcut.changes) | ForEach-Object { "$($_.item)=$($_.before)->$($_.after)" }) -join '|' } else { '<null>' }
+        $reportedShortcutSummary = if ($null -ne $shortcutResult.desktopShortcut) { "$($shortcutResult.desktopShortcut.name)|$($shortcutResult.desktopShortcut.action)|$($shortcutResult.desktopShortcut.reason)|$reportedChanges" } else { '<null>' }
+        Assert-Equal "$installerShortcutName|$($shortcutCase.Action)|$($shortcutCase.Reason)|$(& $shortcutCase.Changes)" $reportedShortcutSummary "Result JSON reports what the install did with the desktop shortcut: $($shortcutCase.Name)"
         Assert-Equal $restOfDesktopBefore (Get-CountdownInstallerTestTree -Root $installerCase.Desktop -Exclude @($installerShortcutName) -Detailed) "Install leaves every other desktop item as it was: $($shortcutCase.Name)"
         Assert-Equal $false ($installerCase.Json.Contains('other-app.exe', [System.StringComparison]::OrdinalIgnoreCase)) "Result JSON does not echo where a foreign shortcut points: $($shortcutCase.Name)"
         if ($shortcutCase.Action -eq 'updated') {
@@ -742,6 +743,17 @@ try {
             Assert-Equal $desktopBefore (Get-CountdownInstallerTestTree -Root $installerCase.Desktop -Detailed) "Install leaves the same-named desktop item byte for byte as it was: $($shortcutCase.Name)"
         }
     }
+
+    # 跨代码页 Unicode 快捷方式读写回归：路径同时包含中文与阿拉伯文字符（分别越出 en-US CP1252 与 zh-CN CP936 ANSI 代码页），
+    # 证明生产快捷方式 port 在任意 Windows 区域设置下均可无损读写，不再触发 WScript.Shell 的 ANSI 保存失败。
+    $unicodeShortcutDir = Join-Path $installerTestRoot 'unicode-shortcut-roundtrip'
+    [void] [System.IO.Directory]::CreateDirectory($unicodeShortcutDir)
+    $unicodeShortcutPath = Join-Path $unicodeShortcutDir ("敏敏子-$([char]0x0645)$([char]0x0631).lnk")
+    $unicodeTargetPath = Join-Path $unicodeShortcutDir 'app\MinminCountdown.exe'
+    $unicodeWorkingDir = Join-Path $unicodeShortcutDir 'app'
+    Write-CountdownInstallerTestShortcut -Path $unicodeShortcutPath -TargetPath $unicodeTargetPath -Arguments '--check' -WorkingDirectory $unicodeWorkingDir -IconLocation "$unicodeTargetPath,0"
+    Assert-Equal $true (Test-Path -LiteralPath $unicodeShortcutPath -PathType Leaf) 'Unicode shortcut port saves filenames outside the system ANSI code page'
+    Assert-Equal "$unicodeTargetPath|--check|$unicodeWorkingDir|$unicodeTargetPath,0" (Read-CountdownInstallerTestShortcut -Path $unicodeShortcutPath) 'Unicode shortcut port reads back exact target, arguments, working directory and icon location'
 
     # #282 换程序前的设置保护：写下事务标记后，把设置及其两代备份快照到事务目录 install-transaction\settings-snapshot\，
     # 用候选 EXE 的无界面迁移在事务目录里的副本上演练，再用产品的等价判定核对快照与迁移结果。迁移等价时安装继续；

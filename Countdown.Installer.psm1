@@ -136,14 +136,6 @@ function Test-CountdownTransientFileLock {
 $script:InstallerReadyTimeoutMsOverride = 0
 $script:InstallerStopTimeoutMsOverride = 0
 $script:InstallerFileLockRetryMsOverride = 0
-$script:InstallerWScriptShell = $null
-
-function Get-CountdownInstallerWScriptShell {
-    if ($null -eq $script:InstallerWScriptShell) {
-        $script:InstallerWScriptShell = New-Object -ComObject WScript.Shell
-    }
-    return $script:InstallerWScriptShell
-}
 
 # 遇到短暂占用时有界重试一个文件系统动作：间隔从 100 毫秒起翻倍、最长 1 秒，过了时限仍被占用就抛出最后一次的错误。
 # 动作按动态作用域读调用方的变量，所以这里的局部变量都带 retry 前缀。
@@ -349,13 +341,126 @@ function Get-CountdownInstallerFileSha256 {
 }
 
 function Initialize-CountdownInstallerFastIo {
-    if ('CountdownInstallerFastIo' -as [type]) { return }
+    if (('CountdownInstallerFastIo' -as [type]) -and ('CountdownInstallerShellLink' -as [type])) { return }
     $source = @'
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+internal class CountdownShellLinkCoClass { }
+
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+internal interface ICountdownShellLinkW
+{
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
+    void GetIDList(out IntPtr ppidl);
+    void SetIDList(IntPtr pidl);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cch);
+    void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cch);
+    void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cch);
+    void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
+    void GetHotkey(out short pwHotkey);
+    void SetHotkey(short wHotkey);
+    void GetShowCmd(out int piShowCmd);
+    void SetShowCmd(int iShowCmd);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cch, out int piIcon);
+    void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, uint dwReserved);
+    void Resolve(IntPtr hwnd, uint fFlags);
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+}
+
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+internal interface ICountdownPersistFileW
+{
+    void GetClassID(out Guid pClassID);
+    [PreserveSig] int IsDirty();
+    void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+    void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+    void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+    void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+}
+
+public sealed class CountdownInstallerShellLinkData
+{
+    public string TargetPath { get; set; }
+    public string Arguments { get; set; }
+    public string WorkingDirectory { get; set; }
+    public string IconLocation { get; set; }
+}
+
+// 纯 UTF-16 Unicode Shell Link 读写：绕开 WScript.Shell（wshom.ocx）按系统 ANSI 代码页转码路径，
+// 避免在英文系统（CP1252）或含非本地代码页字符路径下保存中文快捷方式名失败。
+public static class CountdownInstallerShellLink
+{
+    public static CountdownInstallerShellLinkData Read(string path)
+    {
+        var link = (ICountdownShellLinkW)new CountdownShellLinkCoClass();
+        try
+        {
+            ((ICountdownPersistFileW)link).Load(path, 0);
+            var target = new StringBuilder(1024);
+            link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            var arguments = new StringBuilder(2048);
+            link.GetArguments(arguments, arguments.Capacity);
+            var workingDir = new StringBuilder(1024);
+            link.GetWorkingDirectory(workingDir, workingDir.Capacity);
+            var iconPath = new StringBuilder(1024);
+            link.GetIconLocation(iconPath, iconPath.Capacity, out int iconIndex);
+            return new CountdownInstallerShellLinkData
+            {
+                TargetPath = target.ToString(),
+                Arguments = arguments.ToString(),
+                WorkingDirectory = workingDir.ToString(),
+                IconLocation = iconPath.ToString() + "," + iconIndex
+            };
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(link);
+        }
+    }
+
+    public static void Write(string path, string targetPath, string arguments, string workingDirectory, string iconLocation)
+    {
+        var link = (ICountdownShellLinkW)new CountdownShellLinkCoClass();
+        try
+        {
+            var persistFile = (ICountdownPersistFileW)link;
+            if (File.Exists(path))
+            {
+                persistFile.Load(path, 0);
+            }
+            link.SetPath(targetPath ?? string.Empty);
+            link.SetArguments(arguments ?? string.Empty);
+            link.SetWorkingDirectory(workingDirectory ?? string.Empty);
+            if (!string.IsNullOrEmpty(iconLocation))
+            {
+                int comma = iconLocation.LastIndexOf(',');
+                if (comma >= 0 && int.TryParse(iconLocation.Substring(comma + 1), out int iconIndex))
+                {
+                    link.SetIconLocation(iconLocation.Substring(0, comma), iconIndex);
+                }
+                else
+                {
+                    link.SetIconLocation(iconLocation, 0);
+                }
+            }
+            persistFile.Save(path, true);
+        }
+        finally
+        {
+            Marshal.FinalReleaseComObject(link);
+        }
+    }
+}
 
 public static class CountdownInstallerFastIo
 {
@@ -450,12 +555,12 @@ public static class CountdownInstallerFastIo
                 try { [System.IO.File]::Delete($tempDll) } catch { }
             }
         }
-        if (-not ('CountdownInstallerFastIo' -as [type]) -and [System.IO.File]::Exists($cachedDll)) {
+        if (-not (('CountdownInstallerFastIo' -as [type]) -and ('CountdownInstallerShellLink' -as [type])) -and [System.IO.File]::Exists($cachedDll)) {
             [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($cachedDll))
         }
     }
     catch { }
-    if (-not ('CountdownInstallerFastIo' -as [type])) {
+    if (-not (('CountdownInstallerFastIo' -as [type]) -and ('CountdownInstallerShellLink' -as [type]))) {
         Add-Type -TypeDefinition $source -Language CSharp
     }
 }
@@ -2150,7 +2255,7 @@ function New-CountdownInstallerWindowsPorts {
             & $expand $template
         }
         # 桌面上同名的项（#281）：不存在时返回空。文件头是 Shell Link 的头长 0x4C 与 CLSID 00021401-0000-0000-C000-000000000046 时
-        # 经 WScript.Shell 读出目标、参数、工作目录与图标；同名的目录或别的文件只报告不是 Shell Link，不解析它的内容。
+        # 经纯 Unicode IShellLinkW/IPersistFile 读出目标、参数、工作目录与图标；同名的目录或别的文件只报告不是 Shell Link，不解析它的内容。
         ReadShortcut = {
             param([string] $Path)
             if (-not (Test-Path -LiteralPath $Path)) { return $null }
@@ -2162,7 +2267,8 @@ function New-CountdownInstallerWindowsPorts {
                 $isShellLink = [Convert]::ToHexString($header) -eq '4C0000000114020000000000C000000000000046'
             }
             if (-not $isShellLink) { return [pscustomobject]@{ IsShellLink = $false } }
-            $link = (Get-CountdownInstallerWScriptShell).CreateShortcut($Path)
+            Initialize-CountdownInstallerFastIo
+            $link = [CountdownInstallerShellLink]::Read($Path)
             [pscustomobject]@{
                 IsShellLink = $true
                 TargetPath = [string] $link.TargetPath
@@ -2174,12 +2280,13 @@ function New-CountdownInstallerWindowsPorts {
         # 按期望定义写快捷方式：不存在时新建；已有的（属于安装器的）只改这四项，其余属性（如快捷键）照旧。
         WriteShortcut = {
             param([string] $Path, [object] $Definition)
-            $link = (Get-CountdownInstallerWScriptShell).CreateShortcut($Path)
-            $link.TargetPath = [string] $Definition.TargetPath
-            $link.Arguments = [string] $Definition.Arguments
-            $link.WorkingDirectory = [string] $Definition.WorkingDirectory
-            $link.IconLocation = [string] $Definition.IconLocation
-            $link.Save()
+            Initialize-CountdownInstallerFastIo
+            [CountdownInstallerShellLink]::Write(
+                $Path,
+                [string] $Definition.TargetPath,
+                [string] $Definition.Arguments,
+                [string] $Definition.WorkingDirectory,
+                [string] $Definition.IconLocation)
         }
         # 删除安装器自己的快捷方式（#283：首次安装回滚时删掉本次创建的那个；调用方删之前已重读确认它属于安装器）。
         RemoveShortcut = {

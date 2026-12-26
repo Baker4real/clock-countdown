@@ -243,6 +243,360 @@ function Invoke-ToolingCiDisplayBeforeGeometryCheck {
     [pscustomobject]@{ Passed = ($selfTestOk -and $problems.Count -eq 0); Detail = $detail }
 }
 
+function Get-PowerShellStatementKeywordCommandIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [Parameter(Mandatory)] [string] $ContextLabel
+    )
+    $statementKeywords = @('try', 'catch', 'finally', 'if', 'elseif', 'else', 'switch', 'for', 'while', 'do', 'trap')
+    $issues = [System.Collections.Generic.List[string]]::new()
+    foreach ($cmd in $Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $name = $cmd.GetCommandName()
+        if (-not [string]::IsNullOrWhiteSpace($name) -and $name.ToLowerInvariant() -in $statementKeywords) {
+            $issues.Add("$ContextLabel 第 $($cmd.Extent.StartLineNumber) 行：语句关键字 '$name' 被解析为命令（常见于括号表达式内写 try/if，运行期报 CommandNotFoundException）")
+        }
+    }
+    return @($issues)
+}
+
+function Get-CiWorkflowPwshRunBlocks {
+    param([Parameter(Mandatory)] [string] $WorkflowText)
+    $lines = @($WorkflowText -split "`r?`n")
+    $blocks = [System.Collections.Generic.List[object]]::new()
+    $currentJob = 'workflow'
+    $jobDefaultShell = ''
+    $inSteps = $false
+    $stepsIndent = -1
+    $stepIndent = -1
+    $stepName = ''
+    $stepShell = ''
+    $stepRunCode = $null
+    $stepRunLine = 0
+
+    $flushStep = {
+        if ($null -ne $stepRunCode) {
+            $effectiveShell = if (-not [string]::IsNullOrWhiteSpace($stepShell)) { $stepShell } else { $jobDefaultShell }
+            if ($effectiveShell.Trim().ToLowerInvariant() -eq 'pwsh') {
+                $blocks.Add([pscustomobject]@{
+                        Job = $currentJob
+                        Step = if (-not [string]::IsNullOrWhiteSpace($stepName)) { $stepName } else { "line-$stepRunLine" }
+                        StartLine = $stepRunLine
+                        Code = $stepRunCode
+                    })
+            }
+        }
+        $stepName = ''
+        $stepShell = ''
+        $stepRunCode = $null
+        $stepRunLine = 0
+    }
+
+    $i = 0
+    while ($i -lt $lines.Count) {
+        $line = $lines[$i]
+        $trimmed = $line.Trim()
+        if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { $i++; continue }
+        $indent = $line.Length - $line.TrimStart(' ').Length
+
+        if ($indent -eq 2 -and $line -match '^  ([A-Za-z0-9_-]+):\s*$') {
+            . $flushStep
+            $currentJob = $Matches[1]
+            $jobDefaultShell = ''
+            $inSteps = $false
+            $stepsIndent = -1
+            $stepIndent = -1
+            $i++
+            continue
+        }
+
+        if (-not $inSteps -and $line -match '^\s+shell:\s*([A-Za-z0-9_-]+)\s*(?:#.*)?$') {
+            $jobDefaultShell = $Matches[1]
+            $i++
+            continue
+        }
+
+        if ($line -match '^(\s*)steps:\s*(?:#.*)?$') {
+            . $flushStep
+            $inSteps = $true
+            $stepsIndent = $Matches[1].Length
+            $stepIndent = -1
+            $i++
+            continue
+        }
+
+        if (-not $inSteps) { $i++; continue }
+
+        if ($indent -le $stepsIndent) {
+            . $flushStep
+            $inSteps = $false
+            $i++
+            continue
+        }
+
+        if ($line -match '^(\s*)-\s+(.*)$') {
+            $candidateIndent = $Matches[1].Length
+            if ($stepIndent -lt 0 -or $candidateIndent -le $stepIndent) {
+                . $flushStep
+                $stepIndent = $candidateIndent
+                $rest = $Matches[2]
+                if ($rest -match '^name:\s*(.+)$') { $stepName = $Matches[1].Trim().Trim("'`"") }
+                elseif ($rest -match '^shell:\s*([A-Za-z0-9_-]+)') { $stepShell = $Matches[1] }
+                elseif ($rest -match '^run:\s*([|>][-+]?)\s*(?:#.*)?$') {
+                    $stepRunLine = $i + 1
+                    $runBlockIndent = $candidateIndent + 2
+                    $rawLines = [System.Collections.Generic.List[string]]::new()
+                    $i++
+                    while ($i -lt $lines.Count) {
+                        $nextLine = $lines[$i]
+                        if ($nextLine.Trim() -eq '') { $rawLines.Add(''); $i++; continue }
+                        $nextIndent = $nextLine.Length - $nextLine.TrimStart(' ').Length
+                        if ($nextIndent -le $runBlockIndent) { break }
+                        $rawLines.Add($nextLine)
+                        $i++
+                    }
+                    $nonEmpty = @($rawLines | Where-Object { $_.Trim() -ne '' })
+                    $minIndent = if ($nonEmpty.Count -gt 0) { ($nonEmpty | ForEach-Object { $_.Length - $_.TrimStart(' ').Length } | Measure-Object -Minimum).Minimum } else { 0 }
+                    $stepRunCode = (@($rawLines | ForEach-Object { if ($_.Length -ge $minIndent) { $_.Substring($minIndent) } else { '' } }) -join "`n")
+                    continue
+                }
+                elseif ($rest -match '^run:\s*(.+)$') {
+                    $stepRunLine = $i + 1
+                    $stepRunCode = $Matches[1].Trim()
+                }
+                $i++
+                continue
+            }
+        }
+
+        if ($stepIndent -ge 0 -and $indent -eq ($stepIndent + 2)) {
+            if ($line -match '^\s+name:\s*(.+)$') {
+                $stepName = $Matches[1].Trim().Trim("'`"")
+            }
+            elseif ($line -match '^\s+shell:\s*([A-Za-z0-9_-]+)\s*(?:#.*)?$') {
+                $stepShell = $Matches[1]
+            }
+            elseif ($line -match '^(\s*)run:\s*([|>][-+]?)\s*(?:#.*)?$') {
+                $stepRunLine = $i + 1
+                $runKeyIndent = $Matches[1].Length
+                $rawLines = [System.Collections.Generic.List[string]]::new()
+                $i++
+                while ($i -lt $lines.Count) {
+                    $nextLine = $lines[$i]
+                    if ($nextLine.Trim() -eq '') { $rawLines.Add(''); $i++; continue }
+                    $nextIndent = $nextLine.Length - $nextLine.TrimStart(' ').Length
+                    if ($nextIndent -le $runKeyIndent) { break }
+                    $rawLines.Add($nextLine)
+                    $i++
+                }
+                $nonEmpty = @($rawLines | Where-Object { $_.Trim() -ne '' })
+                $minIndent = if ($nonEmpty.Count -gt 0) { ($nonEmpty | ForEach-Object { $_.Length - $_.TrimStart(' ').Length } | Measure-Object -Minimum).Minimum } else { 0 }
+                $stepRunCode = (@($rawLines | ForEach-Object { if ($_.Length -ge $minIndent) { $_.Substring($minIndent) } else { '' } }) -join "`n")
+                continue
+            }
+            elseif ($line -match '^\s+run:\s*(.+)$') {
+                $stepRunLine = $i + 1
+                $stepRunCode = $Matches[1].Trim()
+            }
+        }
+        $i++
+    }
+    . $flushStep
+    return @($blocks)
+}
+
+function Test-CiWorkflowPwshRunSyntax {
+    param(
+        [Parameter(Mandatory)] [string] $WorkflowText,
+        [string] $WorkflowLabel = 'workflow'
+    )
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $blocks = @(Get-CiWorkflowPwshRunBlocks -WorkflowText $WorkflowText)
+    foreach ($block in $blocks) {
+        $sanitized = [regex]::Replace($block.Code, '\$\{\{[^}]*\}\}', "'__GHA_EXPR__'")
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($sanitized, [ref] $tokens, [ref] $errors)
+        $ctx = "$WorkflowLabel/$($block.Job)/$($block.Step) (line $($block.StartLine))"
+        if ($errors.Count -gt 0) {
+            $msgs = @($errors | ForEach-Object { $_.Message }) -join '; '
+            $problems.Add("${ctx} 语法错误：$msgs")
+        }
+        foreach ($kwIssue in @(Get-PowerShellStatementKeywordCommandIssues -Ast $ast -ContextLabel $ctx)) {
+            $problems.Add($kwIssue)
+        }
+    }
+    return [pscustomobject]@{ BlockCount = $blocks.Count; Problems = [string[]]@($problems) }
+}
+
+function Invoke-ToolingCiPwshRunSyntaxCheck {
+    param([Parameter(Mandatory)] [string] $RepositoryRoot)
+    $selfTestCases = @(
+        @{
+            Name = 'valid-multiline-try'
+            ExpectedProblems = 0
+            Text = "jobs:`n  build:`n    steps:`n      - name: Check SDK`n        shell: pwsh`n        run: |`n          `$ok = `$false`n          if (`$LASTEXITCODE -eq 0) {`n            try { `$ok = `$true } catch { `$ok = `$false }`n          }"
+        },
+        @{
+            Name = 'bad-paren-try-acff6d9'
+            ExpectedProblems = 1
+            Text = "jobs:`n  geom:`n    steps:`n      - name: Check SDK`n        shell: pwsh`n        run: |`n          `$ok = (`$LASTEXITCODE -eq 0) -and (try { [bool] ((`$raw | ConvertFrom-Json).Valid) } catch { `$false })"
+        },
+        @{
+            Name = 'bad-paren-if'
+            ExpectedProblems = 1
+            Text = "jobs:`n  lint:`n    steps:`n      - name: Run lint`n        shell: pwsh`n        run: git status && (if (Get-Command actionlint) { actionlint })"
+        },
+        @{
+            Name = 'bad-syntax-unclosed'
+            ExpectedProblems = 1
+            Text = "jobs:`n  broken:`n    steps:`n      - name: Broken`n        shell: pwsh`n        run: |`n          if (`$true { 'unclosed'"
+        },
+        @{
+            Name = 'non-pwsh-bash-ignored'
+            ExpectedProblems = 0
+            Text = "jobs:`n  linux:`n    steps:`n      - name: Bash step`n        shell: bash`n        run: |`n          if [ -f a ]; then echo ok; fi"
+        }
+    )
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $selfTestCases) {
+        $res = Test-CiWorkflowPwshRunSyntax -WorkflowText $case.Text -WorkflowLabel $case.Name
+        $caseProblems = @($res.Problems)
+        if ($caseProblems.Count -ne $case.ExpectedProblems) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.ExpectedProblems) problem(s), got $($caseProblems.Count) ($($caseProblems -join '; '))")
+        }
+    }
+
+    $workflowDir = Join-Path $RepositoryRoot '.github\workflows'
+    $workflowFiles = @(if (Test-Path -LiteralPath $workflowDir -PathType Container) {
+        Get-ChildItem -LiteralPath $workflowDir -File | Where-Object Extension -in @('.yml', '.yaml') | Sort-Object Name
+    })
+    $totalBlocks = 0
+    $problems = [System.Collections.Generic.List[string]]::new()
+    foreach ($wf in $workflowFiles) {
+        $wfText = [System.IO.File]::ReadAllText($wf.FullName)
+        $res = Test-CiWorkflowPwshRunSyntax -WorkflowText $wfText -WorkflowLabel $wf.Name
+        $totalBlocks += $res.BlockCount
+        foreach ($p in @($res.Problems)) { $problems.Add($p) }
+    }
+    if ($totalBlocks -eq 0) {
+        $problems.Add('未在 .github/workflows/*.yml 中提取到任何 shell: pwsh 的 run 块')
+    }
+
+    $allProblems = @($selfTestFailures) + @($problems)
+    $detail = if ($allProblems.Count -eq 0) {
+        "扫描 $($workflowFiles.Count) 个工作流中的 $totalBlocks 个 pwsh run 块均通过语法与语句关键字 AST 校验；自检 $($selfTestCases.Count) 例通过"
+    } else {
+        $allProblems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($allProblems.Count -eq 0); Detail = $detail }
+}
+
+function Invoke-ToolingChildUtf8ConsoleCheck {
+    param([Parameter(Mandatory)] [string] $RepositoryRoot)
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $toolingScript = Join-Path $RepositoryRoot 'tools\Test-CountdownTooling.ps1'
+    $tokens = $null
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($toolingScript, [ref] $tokens, [ref] $errors)
+    $startFn = $ast.Find({
+            param($n)
+            $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Start-ToolingChildProcess'
+        }, $true)
+    if ($null -eq $startFn) {
+        $problems.Add('tools/Test-CountdownTooling.ps1 缺少 Start-ToolingChildProcess 函数')
+    }
+    else {
+        $cnwAssignments = @($startFn.FindAll({
+                    param($n)
+                    $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                    $n.Left -is [System.Management.Automation.Language.MemberExpressionAst] -and
+                    $n.Left.Member.Extent.Text -eq 'CreateNoWindow'
+                }, $true))
+        $hasTrue = @($cnwAssignments | Where-Object { $_.Right.Extent.Text.Trim() -ieq '$true' }).Count -gt 0
+        $hasFalse = @($cnwAssignments | Where-Object { $_.Right.Extent.Text.Trim() -ieq '$false' }).Count -gt 0
+        if ($hasTrue -or -not $hasFalse) {
+            $problems.Add('Start-ToolingChildProcess 必须设置 CreateNoWindow = $false 以继承父进程 UTF-8 (CP65001) 控制台，避免 en-US CI 退化为 CP437')
+        }
+    }
+
+    # 模拟 Countdown.SuiteRun.psm1（CreateNoWindow = $true）拉起 Tooling -> 子 pwsh (CreateNoWindow = $false) -> 孙 & pwsh，
+    # 核验三代全部保持 CP65001 且中文无损往返；在非 UTF-8 OEM 系统上另跑 CreateNoWindow = $true 反例证明能检出回归。
+    $pwshExe = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+    $hostOemCp = [System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
+    $outerScript = @'
+$u = [System.Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = $u
+[Console]::OutputEncoding = $u
+$OutputEncoding = $u
+$pwsh = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source
+function Invoke-Probe([bool]$CreateNoWindow, [string]$CommandText) {
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $CreateNoWindow
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $u
+    $psi.StandardErrorEncoding = $u
+    foreach ($a in @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', $CommandText)) { [void]$psi.ArgumentList.Add($a) }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $out = $p.StandardOutput.ReadToEnd().Trim()
+    $p.WaitForExit()
+    $p.Dispose()
+    return $out
+}
+$childCmd = '$g = & pwsh -NoLogo -NoProfile -NonInteractive -Command ''Write-Output ([Console]::OutputEncoding.CodePage.ToString() + ":PNG 逐字节一致 1|无效 Stage：Ui")''; Write-Output ("$([Console]::OutputEncoding.CodePage)|$g")'
+$goodOut = Invoke-Probe -CreateNoWindow $false -CommandText $childCmd
+$negCp = Invoke-Probe -CreateNoWindow $true -CommandText 'Write-Output ([Console]::OutputEncoding.CodePage)'
+[pscustomobject]@{
+    OuterCp = [Console]::OutputEncoding.CodePage
+    GoodOut = $goodOut
+    NegCp = $negCp
+} | ConvertTo-Json -Compress
+'@
+    $outerPsi = [System.Diagnostics.ProcessStartInfo]::new($pwshExe)
+    $outerPsi.UseShellExecute = $false
+    $outerPsi.CreateNoWindow = $true
+    $outerPsi.RedirectStandardOutput = $true
+    $outerPsi.RedirectStandardError = $true
+    $outerPsi.StandardOutputEncoding = $utf8NoBom
+    $outerPsi.StandardErrorEncoding = $utf8NoBom
+    foreach ($a in @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', $outerScript)) { [void]$outerPsi.ArgumentList.Add($a) }
+    $outerProc = [System.Diagnostics.Process]::Start($outerPsi)
+    $outerStdout = $outerProc.StandardOutput.ReadToEnd().Trim()
+    $outerStderr = $outerProc.StandardError.ReadToEnd().Trim()
+    $outerProc.WaitForExit()
+    $outerExit = $outerProc.ExitCode
+    $outerProc.Dispose()
+
+    $probeSummary = ''
+    if ($outerExit -ne 0 -or [string]::IsNullOrWhiteSpace($outerStdout)) {
+        $problems.Add("UTF-8 控制台探针进程失败（exit=$outerExit）：$outerStderr")
+    }
+    else {
+        try {
+            $probe = $outerStdout | ConvertFrom-Json -ErrorAction Stop
+            $expectedGood = '65001|65001:PNG 逐字节一致 1|无效 Stage：Ui'
+            if ([int]$probe.OuterCp -ne 65001) { $problems.Add("外层编码页应为 65001，实测 $($probe.OuterCp)") }
+            if ([string]$probe.GoodOut -cne $expectedGood) { $problems.Add("子/孙 pwsh 继承 UTF-8 失配：期望 '$expectedGood'，实测 '$($probe.GoodOut)'") }
+            if ($hostOemCp -ne 65001 -and [string]$probe.NegCp -eq '65001') {
+                $problems.Add("反例未触发退化（OEM=$hostOemCp 时 CreateNoWindow=`$true 仍返回 65001）")
+            }
+            $probeSummary = "Outer=$($probe.OuterCp), Inherited=$($probe.GoodOut), CreateNoWindowTrueNegCtrl=$($probe.NegCp) (OEM=$hostOemCp)"
+        }
+        catch {
+            $problems.Add("UTF-8 控制台探针 JSON 解析失败：$($_.Exception.Message)；stdout=$outerStdout")
+        }
+    }
+
+    $detail = if ($problems.Count -eq 0) {
+        "Start-ToolingChildProcess 静态与跨语言运行态探针通过：$probeSummary"
+    } else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 function Invoke-ToolingPowerShellParseCheck {
     param([Parameter(Mandatory)] [string] $RepositoryRoot)
     $parseErrors = [System.Collections.Generic.List[string]]::new()
@@ -253,13 +607,16 @@ function Invoke-ToolingPowerShellParseCheck {
     foreach ($scriptPath in $scriptPaths) {
         $tokens = $null
         $errors = $null
-        [System.Management.Automation.Language.Parser]::ParseFile($scriptPath.FullName, [ref] $tokens, [ref] $errors) | Out-Null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath.FullName, [ref] $tokens, [ref] $errors)
         if ($errors.Count -gt 0) {
             $messages = @($errors | ForEach-Object { $_.Message }) -join '; '
             $parseErrors.Add("$($scriptPath.FullName): $messages")
         }
+        foreach ($kwIssue in @(Get-PowerShellStatementKeywordCommandIssues -Ast $ast -ContextLabel $scriptPath.Name)) {
+            $parseErrors.Add($kwIssue)
+        }
     }
-    $detail = if ($parseErrors.Count -eq 0) { "$($scriptPaths.Count) scripts/modules" } else { $parseErrors -join ' | ' }
+    $detail = if ($parseErrors.Count -eq 0) { "$($scriptPaths.Count) scripts/modules（语法 + 语句关键字误用 AST 校验）" } else { $parseErrors -join ' | ' }
     [pscustomobject]@{ Passed = ($parseErrors.Count -eq 0); Detail = $detail }
 }
 
@@ -1846,6 +2203,11 @@ Export-ModuleMember -Function `
     Invoke-ToolingCiIdleChildArtifactCheck,
     Test-CiDisplayBeforeWindowStages,
     Invoke-ToolingCiDisplayBeforeGeometryCheck,
+    Get-PowerShellStatementKeywordCommandIssues,
+    Get-CiWorkflowPwshRunBlocks,
+    Test-CiWorkflowPwshRunSyntax,
+    Invoke-ToolingCiPwshRunSyntaxCheck,
+    Invoke-ToolingChildUtf8ConsoleCheck,
     Invoke-ToolingPowerShellParseCheck,
     Get-EnclosingFunctionAst,
     Get-ProcessCaptureEncodingGaps,

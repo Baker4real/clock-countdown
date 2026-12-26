@@ -369,6 +369,11 @@ Register-ToolingCheck -Name 'ci:display-before-geometry' -Action {
     Add-ToolingCheck -Name 'ci:display-before-geometry' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'ci:pwsh-run-syntax' -Action {
+    $r = Invoke-ToolingCiPwshRunSyntaxCheck -RepositoryRoot $repoRoot
+    Add-ToolingCheck -Name 'ci:pwsh-run-syntax' -Passed $r.Passed -Detail $r.Detail
+}
+
 Register-ToolingCheck -Name 'powershell:parse' -Action {
     $r = Invoke-ToolingPowerShellParseCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'powershell:parse' -Passed $r.Passed -Detail $r.Detail
@@ -377,6 +382,11 @@ Register-ToolingCheck -Name 'powershell:parse' -Action {
 Register-ToolingCheck -Name 'process-capture:explicit-encoding' -Action {
     $r = Invoke-ToolingProcessCaptureEncodingCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'process-capture:explicit-encoding' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'tooling:child-utf8-console' -Action {
+    $r = Invoke-ToolingChildUtf8ConsoleCheck -RepositoryRoot $repoRoot
+    Add-ToolingCheck -Name 'tooling:child-utf8-console' -Passed $r.Passed -Detail $r.Detail
 }
 
 Register-ToolingChildCheck -Name 'build-preflight:contract' -ScriptPath (Join-Path $PSScriptRoot 'Test-BuildPreflightContract.ps1') -ArgumentList @('-RepositoryRoot', $repoRoot) -Weight 2 -Evaluator {

@@ -5,6 +5,9 @@ param([string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
 Import-Module (Join-Path $PSScriptRoot 'Countdown.BuildPreflight.psm1') -Force
 
 $passed = 0

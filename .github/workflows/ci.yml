@@ -16,14 +16,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  windows:
-    name: Windows build and contracts
+  tooling:
+    name: Tooling and publication contracts
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
@@ -31,6 +31,126 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Bind publication diff range
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BASE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MANUAL_BASE: ${{ inputs.publication_base }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          $range = & .\tools\Test-CountdownPublicationDiff.ps1 -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE -PullRequestBase $env:PR_BASE -ManualBase $env:MANUAL_BASE -CandidateCommit $env:CANDIDATE_SHA -Json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $range.Valid) { throw ($range.Failures -join '; ') }
+          "COUNTDOWN_DIFF_BASE=$($range.BaseCommit)" >> $env:GITHUB_ENV
+          "COUNTDOWN_DIFF_CANDIDATE=$($range.CandidateCommit)" >> $env:GITHUB_ENV
+
+      - name: Check evidence in the published Git tree
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Test-CountdownPublicationEvidence.ps1 -Source Commit -Commit $env:GITHUB_SHA -Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run low-impact tooling guards
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Invoke-CountdownSuiteLowImpact.ps1 -Stage Tooling -StageTimeoutSeconds 300
+          $suiteExit = $LASTEXITCODE
+          if ($suiteExit -ne 0) { exit $suiteExit }
+
+      - name: Preserve tooling diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-evidence-tooling-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            logs/suite-runs/*.json
+            logs/suite-runs/*.log
+            logs/idle-processor-selftest-child.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    name: Build C# artifacts
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Check preinstalled .NET 10 SDK
+        id: preflight
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
+          $ec = $LASTEXITCODE
+          Write-Output $raw
+          $ok = $false
+          if ($ec -eq 0) {
+            try { $ok = [bool] (($raw | ConvertFrom-Json).Valid) } catch { $ok = $false }
+          }
+          "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 10
+        if: ${{ steps.preflight.outputs.sdk_ready != 'true' }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.404'
+
+      - name: Run read-only build preflight after SDK setup
+        if: ${{ steps.preflight.outputs.sdk_ready != 'true' }}
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json
+          $preflightExit = $LASTEXITCODE
+          if ($preflightExit -ne 0) { exit $preflightExit }
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Build C# artifacts
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\Build-CountdownApplication.ps1
+          $buildExit = $LASTEXITCODE
+          if ($buildExit -ne 0) { exit $buildExit }
+
+      - name: Upload built artifacts for parallel test jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          compression-level: 1
+          retention-days: 1
+          path: |
+            app/
+            verification/
+            window-verification/
+            src/MinminCountdown.WindowVerification/bin/Release/net10.0-windows/win-x64/
+
+  window-geometry:
+    name: Window geometry and external close
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
 
       - name: Enable crash dumps for the application
         # validate-only occasionally exits 0xC0000409 (fast fail) and passes on rerun.
@@ -60,51 +180,25 @@ jobs:
           finally { $wer.Dispose() }
           Write-Output "LocalDumps for MinminCountdown.exe: minidump, up to 5, in $dumpFolder"
 
-      - name: Bind publication diff range
-        shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PUSH_BASE: ${{ github.event.before }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          MANUAL_BASE: ${{ inputs.publication_base }}
-          CANDIDATE_SHA: ${{ github.sha }}
-        run: |
-          $range = & .\tools\Test-CountdownPublicationDiff.ps1 -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE -PullRequestBase $env:PR_BASE -ManualBase $env:MANUAL_BASE -CandidateCommit $env:CANDIDATE_SHA -Json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not $range.Valid) { throw ($range.Failures -join '; ') }
-          "COUNTDOWN_DIFF_BASE=$($range.BaseCommit)" >> $env:GITHUB_ENV
-          "COUNTDOWN_DIFF_CANDIDATE=$($range.CandidateCommit)" >> $env:GITHUB_ENV
-
-      - name: Check evidence in the published Git tree
+      - name: Check preinstalled .NET 10 SDK
+        id: preflight
         shell: pwsh
         run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Test-CountdownPublicationEvidence.ps1 -Source Commit -Commit $env:GITHUB_SHA -Json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
+          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 10
+        if: ${{ steps.preflight.outputs.sdk_ready != 'true' }}
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.404'
 
-      - name: Run read-only build preflight
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json
-          $preflightExit = $LASTEXITCODE
-          if ($preflightExit -ne 0) { exit $preflightExit }
-
-      - name: Build C# artifacts
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\Build-CountdownApplication.ps1
-          $buildExit = $LASTEXITCODE
-          if ($buildExit -ne 0) { exit $buildExit }
-
-      - name: Run headless core verification
-        shell: pwsh
-        run: |
-          & ./verification/MinminCountdown.Verification.exe verify
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Download built artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Prepare display for work-area geometry tests
         shell: pwsh
@@ -127,41 +221,20 @@ jobs:
           & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage GeometryPreflight -AppPath (Join-Path $PWD 'app') -ExpectedDllSha256 $dllHash -StageTimeoutSeconds 90
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run low-impact tooling and popup guards
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Invoke-CountdownSuiteLowImpact.ps1 -Stage ValidationHarness,Tooling -MaxParallel 1 -StageTimeoutSeconds 300
-          $suiteExit = $LASTEXITCODE
-          if ($suiteExit -ne 0) { exit $suiteExit }
-
       - name: Test external-close lifecycle
         shell: pwsh
         run: |
           & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage ExternalClose -StageTimeoutSeconds 180
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run headless Core tests
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./Countdown.Core.Tests.ps1
-          $testExit = $LASTEXITCODE
-          if ($testExit -ne 0) { exit $testExit }
-
-      - name: Run read-only install validation
-        shell: pwsh
-        run: |
-          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage InstallValidate -StageTimeoutSeconds 180
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Preserve suite diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: suite-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: suite-evidence-window-geometry-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             logs/suite-runs/*.json
             logs/suite-runs/*.log
-            logs/idle-processor-selftest-child.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -171,12 +244,9 @@ jobs:
         run: |
           $evidence = Join-Path $env:RUNNER_TEMP 'crash-evidence'
           [void][IO.Directory]::CreateDirectory($evidence)
-          # Application Error 1000 names the faulting module and offset, WER 1001 carries
-          # the fast-fail code, .NET Runtime 1025/1026 carry managed messages and stacks.
-          # The job times out after 30 minutes, so 40 minutes covers all of its steps.
           $events = @()
           try {
-            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-40) } -ErrorAction Stop |
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction Stop |
               Where-Object { $_.ProviderName -in 'Application Error', 'Windows Error Reporting', '.NET Runtime' } |
               Sort-Object TimeCreated)
           }
@@ -201,7 +271,186 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: crash-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          name: crash-evidence-window-geometry-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/crash-evidence
           if-no-files-found: ignore
+          retention-days: 14
+
+  window-harness:
+    name: Validation harness and popup guards
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Enable crash dumps for the application
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $werPath = 'SOFTWARE\Microsoft\Windows\Windows Error Reporting'
+          $service = Get-Service -Name WerSvc -ErrorAction SilentlyContinue
+          if ($null -ne $service -and $service.StartType -eq 'Disabled') { Set-Service -Name WerSvc -StartupType Manual }
+          $dumpFolder = Join-Path $env:RUNNER_TEMP 'crash-dumps'
+          [void][IO.Directory]::CreateDirectory($dumpFolder)
+          $dumps = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey("$werPath\LocalDumps\MinminCountdown.exe")
+          try {
+            $dumps.SetValue('DumpFolder', $dumpFolder, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            $dumps.SetValue('DumpType', 1, [Microsoft.Win32.RegistryValueKind]::DWord)
+            $dumps.SetValue('DumpCount', 5, [Microsoft.Win32.RegistryValueKind]::DWord)
+          }
+          finally { $dumps.Dispose() }
+          $wer = [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($werPath)
+          try { $wer.SetValue('DontShowUI', 1, [Microsoft.Win32.RegistryValueKind]::DWord) }
+          finally { $wer.Dispose() }
+
+      - name: Check preinstalled .NET 10 SDK
+        id: preflight
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
+          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 10
+        if: ${{ steps.preflight.outputs.sdk_ready != 'true' }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.404'
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Prepare display for work-area geometry tests
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Write-Output "CI display: $($bounds.Width)x$($bounds.Height)"
+          if ($bounds.Width -lt 1920 -or $bounds.Height -lt 1080) {
+            throw 'The display cannot host the required work-area geometry fixtures.'
+          }
+
+      - name: Run low-impact validation harness
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Invoke-CountdownSuiteLowImpact.ps1 -Stage ValidationHarness -MaxParallel 1 -StageTimeoutSeconds 300
+          $suiteExit = $LASTEXITCODE
+          if ($suiteExit -ne 0) { exit $suiteExit }
+
+      - name: Preserve suite diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-evidence-window-harness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            logs/suite-runs/*.json
+            logs/suite-runs/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Collect crash evidence
+        if: ${{ failure() }}
+        shell: pwsh
+        run: |
+          $evidence = Join-Path $env:RUNNER_TEMP 'crash-evidence'
+          [void][IO.Directory]::CreateDirectory($evidence)
+          $events = @()
+          try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction Stop |
+              Where-Object { $_.ProviderName -in 'Application Error', 'Windows Error Reporting', '.NET Runtime' } |
+              Sort-Object TimeCreated)
+          }
+          catch {
+            if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { Write-Warning "Application event query failed: $($_.Exception.Message)" }
+          }
+          $eventText = @($events | ForEach-Object { "[$($_.TimeCreated.ToString('o'))] $($_.ProviderName) $($_.Id)`n$($_.Message)`n" })
+          [IO.File]::WriteAllLines((Join-Path $evidence 'application-events.txt'), [string[]] $eventText)
+          foreach ($source in @(
+              @{ Path = (Join-Path $env:RUNNER_TEMP 'crash-dumps'); Name = 'dumps' },
+              @{ Path = 'D:\agents\run-evidence\clock-countdown-validation'; Name = 'validation-evidence' })) {
+            if (-not (Test-Path -LiteralPath $source.Path)) { continue }
+            try { Copy-Item -LiteralPath $source.Path -Destination (Join-Path $evidence $source.Name) -Recurse -Force -ErrorAction Stop }
+            catch { Write-Warning "Copying $($source.Path) failed: $($_.Exception.Message)" }
+          }
+
+      - name: Upload crash evidence
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: crash-evidence-window-harness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crash-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  headless-core:
+    name: Headless verification, Core tests, and install validation
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Check preinstalled .NET 10 SDK
+        id: preflight
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
+          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 10
+        if: ${{ steps.preflight.outputs.sdk_ready != 'true' }}
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.404'
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: build-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Run headless core verification
+        shell: pwsh
+        run: |
+          & ./verification/MinminCountdown.Verification.exe verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run headless Core tests
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./Countdown.Core.Tests.ps1
+          $testExit = $LASTEXITCODE
+          if ($testExit -ne 0) { exit $testExit }
+
+      - name: Run read-only install validation
+        shell: pwsh
+        run: |
+          & pwsh.exe -NoLogo -NoProfile -NonInteractive -File ./tools/Invoke-CountdownSuiteLowImpact.ps1 -Stage InstallValidate -StageTimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Preserve suite diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-evidence-headless-core-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            logs/suite-runs/*.json
+            logs/suite-runs/*.log
+          if-no-files-found: warn
           retention-days: 14

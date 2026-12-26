@@ -177,19 +177,45 @@ function Invoke-ToolingCiIdleChildArtifactCheck {
 function Test-CiDisplayBeforeWindowStages {
     param([Parameter(Mandatory)] [string] $WorkflowText)
     $effectiveText = Remove-YamlCommentLines -WorkflowText $WorkflowText
-    $displayMatch = [regex]::Match($effectiveText, 'Set-DisplayResolution\b[^\r\n]*-Width\s+1920\b[^\r\n]*-Height\s+1080\b')
-    if (-not $displayMatch.Success) {
-        return @('ci.yml 缺少 Set-DisplayResolution -Width 1920 -Height 1080 步骤')
+    $displayPattern = 'Set-DisplayResolution\b[^\r\n]*-Width\s+1920\b[^\r\n]*-Height\s+1080\b'
+    $requiredStages = @('GeometryPreflight', 'ValidationHarness', 'ExternalClose')
+
+    # 若工作流声明了 jobs:，按顶层 job 块分别校验每个含窗口阶段的 job 内自身是否有前置 Set-DisplayResolution 1920x1080；
+    # 否则保留单段文本校验以兼容简化夹具。
+    $jobsHeader = [regex]::Match($effectiveText, '(?m)^jobs:\s*$')
+    $scopes = [System.Collections.Generic.List[object]]::new()
+    if ($jobsHeader.Success) {
+        $jobsBody = $effectiveText.Substring($jobsHeader.Index + $jobsHeader.Length)
+        $jobMatches = @([regex]::Matches($jobsBody, '(?m)^  ([A-Za-z0-9_-]+):\s*$'))
+        for ($i = 0; $i -lt $jobMatches.Count; $i++) {
+            $start = $jobMatches[$i].Index
+            $end = if ($i + 1 -lt $jobMatches.Count) { $jobMatches[$i + 1].Index } else { $jobsBody.Length }
+            $scopes.Add([pscustomobject]@{
+                    Name = $jobMatches[$i].Groups[1].Value
+                    Text = $jobsBody.Substring($start, $end - $start)
+                })
+        }
     }
+    if ($scopes.Count -eq 0) {
+        $scopes.Add([pscustomobject]@{ Name = 'workflow'; Text = $effectiveText })
+    }
+
     $problems = [System.Collections.Generic.List[string]]::new()
-    foreach ($stageName in @('GeometryPreflight', 'ValidationHarness', 'ExternalClose')) {
-        $stageMatch = [regex]::Match($effectiveText, "-Stage\s+[^\r\n]*\b$stageName\b")
-        if (-not $stageMatch.Success) {
+    foreach ($stageName in $requiredStages) {
+        $matchedScopes = @($scopes | Where-Object { [regex]::IsMatch($_.Text, "-Stage\s+[^\r\n]*\b$stageName\b") })
+        if ($matchedScopes.Count -eq 0) {
             $problems.Add("ci.yml 缺少 $stageName 阶段")
             continue
         }
-        if ($displayMatch.Index -gt $stageMatch.Index) {
-            $problems.Add("Set-DisplayResolution 1920x1080 必须排在 $stageName 之前")
+        foreach ($scope in $matchedScopes) {
+            $displayMatch = [regex]::Match($scope.Text, $displayPattern)
+            $stageMatch = [regex]::Match($scope.Text, "-Stage\s+[^\r\n]*\b$stageName\b")
+            if (-not $displayMatch.Success) {
+                $problems.Add("ci.yml 的 job '$($scope.Name)' 运行 $stageName 但缺少 Set-DisplayResolution -Width 1920 -Height 1080 步骤")
+            }
+            elseif ($displayMatch.Index -gt $stageMatch.Index) {
+                $problems.Add("job '$($scope.Name)' 中 Set-DisplayResolution 1920x1080 必须排在 $stageName 之前")
+            }
         }
     }
     return @($problems)
@@ -197,16 +223,20 @@ function Test-CiDisplayBeforeWindowStages {
 
 function Invoke-ToolingCiDisplayBeforeGeometryCheck {
     param([Parameter(Mandatory)] [string] $RepositoryRoot)
+    $multiJobValid = "jobs:`n  geom:`n    steps:`n      - run: Set-DisplayResolution -Width 1920 -Height 1080`n      - run: -Stage GeometryPreflight`n      - run: -Stage ExternalClose`n  harness:`n    steps:`n      - run: Set-DisplayResolution -Width 1920 -Height 1080`n      - run: -Stage ValidationHarness"
+    $multiJobMissingInSecond = "jobs:`n  geom:`n    steps:`n      - run: Set-DisplayResolution -Width 1920 -Height 1080`n      - run: -Stage GeometryPreflight`n      - run: -Stage ExternalClose`n  harness:`n    steps:`n      - run: -Stage ValidationHarness"
     $selfTestOk = (
         @(Test-CiDisplayBeforeWindowStages -WorkflowText "Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 0 -and
         @(Test-CiDisplayBeforeWindowStages -WorkflowText "-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`nSet-DisplayResolution -Width 1920 -Height 1080`n-Stage ExternalClose").Count -eq 2 -and
-        @(Test-CiDisplayBeforeWindowStages -WorkflowText "# Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 1
+        @(Test-CiDisplayBeforeWindowStages -WorkflowText "# Set-DisplayResolution -Width 1920 -Height 1080`n-Stage GeometryPreflight`n-Stage ValidationHarness,Tooling`n-Stage ExternalClose").Count -eq 3 -and
+        @(Test-CiDisplayBeforeWindowStages -WorkflowText $multiJobValid).Count -eq 0 -and
+        @(Test-CiDisplayBeforeWindowStages -WorkflowText $multiJobMissingInSecond).Count -eq 1
     )
     $problems = @(Test-CiDisplayBeforeWindowStages -WorkflowText ([System.IO.File]::ReadAllText((Join-Path $RepositoryRoot '.github/workflows/ci.yml'))))
     $detail = if (-not $selfTestOk) {
-        '自测失配：未能区分 Set-DisplayResolution 前置与后置顺序'
+        '自测失配：未能按 job 区分 Set-DisplayResolution 前置与后置/缺失'
     } elseif ($problems.Count -eq 0) {
-        'ci.yml 的 Set-DisplayResolution 1920x1080 位于 GeometryPreflight / ValidationHarness / ExternalClose 之前（含正反例自测）'
+        'ci.yml 中每个含 GeometryPreflight / ValidationHarness / ExternalClose 的 job 均在阶段前调用 Set-DisplayResolution 1920x1080（含单/多 job 正反例自测 5 例）'
     } else {
         $problems -join ' | '
     }

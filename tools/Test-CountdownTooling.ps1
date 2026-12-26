@@ -3,6 +3,7 @@
 param(
     [switch] $Json,
     [string] $Check = 'All',
+    [ValidateRange(1, 8)] [int] $MaxParallel = 4,
     [string] $BaseCommit = $env:COUNTDOWN_DIFF_BASE,
     [string] $CandidateCommit = $env:COUNTDOWN_DIFF_CANDIDATE,
     [ValidateSet('Index','Commit')][string] $EvidenceSource = $(if ($env:GITHUB_ACTIONS -eq 'true') { 'Commit' } else { 'Index' }),
@@ -11,6 +12,17 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+[System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance)
+$script:ToolingOemFallbackEncoding = try {
+    [System.Text.Encoding]::GetEncoding([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage)
+}
+catch {
+    [System.Console]::OutputEncoding
+}
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = $utf8NoBom
+$OutputEncoding = $utf8NoBom
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $failures = [System.Collections.Generic.List[string]]::new()
@@ -27,12 +39,15 @@ function Get-ToolingTestRoots {
 }
 $testRootsSeen = [System.Collections.Generic.HashSet[string]]::new([string[]] @(Get-ToolingTestRoots), [System.StringComparer]::OrdinalIgnoreCase)
 $testRootLeaks = [System.Collections.Generic.List[string]]::new()
+$script:SuspendPerCheckRootLeakScan = $false
 
 function Add-ToolingCheck {
     param([Parameter(Mandatory)] [string] $Name, [Parameter(Mandatory)] [bool] $Passed, [string] $Detail = '')
-    $newRoots = @(Get-ToolingTestRoots | Where-Object { $testRootsSeen.Add($_) } | ForEach-Object { [System.IO.Path]::GetRelativePath($repoRoot, $_) })
-    if ($newRoots.Count -gt 0) {
-        if ($Passed) { $testRootLeaks.Add("$Name 通过却留下 $($newRoots -join '、')") } else { $Detail = "$Detail；失败现场：$($newRoots -join '、')" }
+    if (-not $script:SuspendPerCheckRootLeakScan) {
+        $newRoots = @(Get-ToolingTestRoots | Where-Object { $testRootsSeen.Add($_) } | ForEach-Object { [System.IO.Path]::GetRelativePath($repoRoot, $_) })
+        if ($newRoots.Count -gt 0) {
+            if ($Passed) { $testRootLeaks.Add("$Name 通过却留下 $($newRoots -join '、')") } else { $Detail = "$Detail；失败现场：$($newRoots -join '、')" }
+        }
     }
     $checks.Add([pscustomobject]@{ Name = $Name; Status = if ($Passed) { 'processed' } else { 'failed' }; Detail = $Detail })
     if (-not $Passed) { $failures.Add("$Name：$Detail") }
@@ -136,22 +151,130 @@ function Get-CachedRepoScriptFiles {
     $toolingCache.RepoScriptFiles
 }
 
+$pwshExe = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+
+function ConvertFrom-ToolingProcessBytes {
+    param([byte[]] $Bytes)
+    if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return '' }
+    try {
+        return [System.Text.UTF8Encoding]::new($false, $true).GetString($Bytes)
+    }
+    catch [System.Text.DecoderFallbackException] {
+        return $script:ToolingOemFallbackEncoding.GetString($Bytes)
+    }
+}
+
+function Start-ToolingChildProcess {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $ScriptPath,
+        [string[]] $ArgumentList = @()
+    )
+
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($pwshExe)
+    $psi.WorkingDirectory = $repoRoot
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    foreach ($baseArg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $ScriptPath)) {
+        [void]$psi.ArgumentList.Add($baseArg)
+    }
+    foreach ($extraArg in $ArgumentList) {
+        [void]$psi.ArgumentList.Add($extraArg)
+    }
+    $proc = [System.Diagnostics.Process]::new()
+    $proc.StartInfo = $psi
+    if (-not $proc.Start()) {
+        $proc.Dispose()
+        throw "无法启动 Tooling 子检查进程：$Name ($ScriptPath)"
+    }
+    $stdoutBuffer = [System.IO.MemoryStream]::new()
+    $stderrBuffer = [System.IO.MemoryStream]::new()
+    [pscustomobject]@{
+        Name = $Name
+        Process = $proc
+        StdoutBuffer = $stdoutBuffer
+        StderrBuffer = $stderrBuffer
+        StdoutTask = $proc.StandardOutput.BaseStream.CopyToAsync($stdoutBuffer)
+        StderrTask = $proc.StandardError.BaseStream.CopyToAsync($stderrBuffer)
+    }
+}
+
+function Complete-ToolingChildProcess {
+    param([Parameter(Mandatory)] [object] $Handle)
+    [void]$Handle.Process.WaitForExit()
+    [void]$Handle.StdoutTask.GetAwaiter().GetResult()
+    [void]$Handle.StderrTask.GetAwaiter().GetResult()
+    $stdout = ConvertFrom-ToolingProcessBytes -Bytes $Handle.StdoutBuffer.ToArray()
+    $stderr = ConvertFrom-ToolingProcessBytes -Bytes $Handle.StderrBuffer.ToArray()
+    $exitCode = $Handle.Process.ExitCode
+    $Handle.StdoutBuffer.Dispose()
+    $Handle.StderrBuffer.Dispose()
+    $Handle.Process.Dispose()
+    [pscustomobject]@{
+        Name = $Handle.Name
+        ExitCode = $exitCode
+        Stdout = $stdout
+        Stderr = $stderr
+    }
+}
+
+function Format-ToolingCombinedOutput {
+    param([AllowNull()] [string] $Stdout, [AllowNull()] [string] $Stderr)
+    $parts = @($Stdout, $Stderr) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    (($parts -join ' ') -replace '\s+', ' ').Trim()
+}
+
 $checkRegistry = [ordered]@{}
 function Register-ToolingCheck {
     param(
         [Parameter(Mandatory)] [string] $Name,
         [Parameter(Mandatory)] [scriptblock] $Action
     )
-    $checkRegistry[$Name] = $Action
+    $checkRegistry[$Name] = [pscustomobject]@{ Kind = 'Inline'; Name = $Name; Action = $Action }
+}
+
+function Register-ToolingChildCheck {
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [Parameter(Mandatory)] [string] $ScriptPath,
+        [string[]] $ArgumentList = @(),
+        [int] $Weight = 1,
+        [Parameter(Mandatory)] [scriptblock] $Evaluator
+    )
+    $checkRegistry[$Name] = [pscustomobject]@{
+        Kind = 'Child'
+        Name = $Name
+        ScriptPath = $ScriptPath
+        ArgumentList = $ArgumentList
+        Weight = $Weight
+        Evaluator = $Evaluator
+    }
+}
+
+function Invoke-ToolingChildEvaluation {
+    param(
+        [Parameter(Mandatory)] [object] $Entry,
+        [Parameter(Mandatory)] [object] $Outcome
+    )
+    try {
+        & $Entry.Evaluator $Outcome.ExitCode $Outcome.Stdout $Outcome.Stderr
+    }
+    catch {
+        $combined = Format-ToolingCombinedOutput -Stdout $Outcome.Stdout -Stderr $Outcome.Stderr
+        Add-ToolingCheck -Name $Entry.Name -Passed $false -Detail ("子检查解析异常（exit=$($Outcome.ExitCode)）：$($_.Exception.Message)；输出：$combined")
+    }
 }
 
 Register-ToolingCheck -Name 'required-paths' -Action {
     foreach ($requiredPath in $requiredPaths) { Test-RequiredPath -RelativePath $requiredPath }
 }
 
-Register-ToolingCheck -Name 'ticket-coverage:regression' -Action {
-    $coverageTest = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownTicketCoverage.Tests.ps1') | ConvertFrom-Json
-    Add-ToolingCheck -Name 'ticket-coverage:regression' -Passed ($LASTEXITCODE -eq 0 -and [bool] $coverageTest.Valid) -Detail ($coverageTest | ConvertTo-Json -Compress)
+Register-ToolingChildCheck -Name 'ticket-coverage:regression' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownTicketCoverage.Tests.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $coverageTest = $stdout | ConvertFrom-Json
+    Add-ToolingCheck -Name 'ticket-coverage:regression' -Passed ($exitCode -eq 0 -and [bool] $coverageTest.Valid) -Detail ($coverageTest | ConvertTo-Json -Compress)
 }
 
 Register-ToolingCheck -Name 'issue-acceptance:self-test' -Action {
@@ -166,60 +289,67 @@ Register-ToolingCheck -Name 'issue-writeback:self-test' -Action {
     Add-ToolingCheck -Name 'issue-writeback:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $writebackTest.Valid -and $writebackPathAliasOk) -Detail ("$($writebackTest | ConvertTo-Json -Compress); pathAlias=$writebackPathAliasOk")
 }
 
-Register-ToolingCheck -Name 'issue-writeback:regression' -Action {
-    $writebackRegression = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-IssueWriteback.ps1') -Json | ConvertFrom-Json -Depth 20
-    $writebackPassed = $LASTEXITCODE -eq 0 -and [bool] $writebackRegression.Valid -and !(Test-Path -LiteralPath $writebackRegression.Root)
+Register-ToolingChildCheck -Name 'issue-writeback:regression' -ScriptPath (Join-Path $PSScriptRoot 'Test-IssueWriteback.ps1') -ArgumentList @('-Json') -Weight 23 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $writebackRegression = $stdout | ConvertFrom-Json -Depth 20
+    $writebackPassed = $exitCode -eq 0 -and [bool] $writebackRegression.Valid -and !(Test-Path -LiteralPath $writebackRegression.Root)
     Add-ToolingCheck -Name 'issue-writeback:regression' -Passed $writebackPassed -Detail ($writebackRegression | ConvertTo-Json -Compress -Depth 20)
 }
 
-Register-ToolingCheck -Name 'publication-diff:regression' -Action {
-    $diffRegression = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.Tests.ps1') -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'publication-diff:regression' -Passed ($LASTEXITCODE -eq 0 -and [bool] $diffRegression.Valid) -Detail ($diffRegression | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'publication-diff:regression' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.Tests.ps1') -ArgumentList @('-Json') -Weight 10 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $diffRegression = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'publication-diff:regression' -Passed ($exitCode -eq 0 -and [bool] $diffRegression.Valid) -Detail ($diffRegression | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'design-token:self-test' -Action {
-    $designTokenSelfTest = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-DesignTokenDrift.ps1') -SelfTest -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'design-token:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $designTokenSelfTest.Valid) -Detail ($designTokenSelfTest | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'design-token:self-test' -ScriptPath (Join-Path $PSScriptRoot 'Test-DesignTokenDrift.ps1') -ArgumentList @('-SelfTest', '-Json') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $designTokenSelfTest = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'design-token:self-test' -Passed ($exitCode -eq 0 -and [bool] $designTokenSelfTest.Valid) -Detail ($designTokenSelfTest | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'design-token:drift' -Action {
-    $designTokenDrift = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-DesignTokenDrift.ps1') -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'design-token:drift' -Passed ($LASTEXITCODE -eq 0 -and [bool] $designTokenDrift.Valid) -Detail ($designTokenDrift | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'design-token:drift' -ScriptPath (Join-Path $PSScriptRoot 'Test-DesignTokenDrift.ps1') -ArgumentList @('-Json') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $designTokenDrift = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'design-token:drift' -Passed ($exitCode -eq 0 -and [bool] $designTokenDrift.Valid) -Detail ($designTokenDrift | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'core-segment:self-test' -Action {
-    $coreSegmentSelfTest = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownCoreSegment.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'core-segment:self-test' -Passed ($LASTEXITCODE -eq 0) -Detail (($coreSegmentSelfTest -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'core-segment:self-test' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownCoreSegment.ps1') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'core-segment:self-test' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'idle-processor:report-write-sharing-retry' -Action {
-    $idleReportWrite = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownIdleReportWrite.ps1')) -join [Environment]::NewLine
-    $idleReportWriteReport = $idleReportWrite | ConvertFrom-Json -Depth 8
-    Add-ToolingCheck -Name 'idle-processor:report-write-sharing-retry' -Passed ($LASTEXITCODE -eq 0 -and [bool] $idleReportWriteReport.Valid) -Detail $idleReportWrite
+Register-ToolingChildCheck -Name 'idle-processor:report-write-sharing-retry' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownIdleReportWrite.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $idleReportWriteReport = $stdout | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'idle-processor:report-write-sharing-retry' -Passed ($exitCode -eq 0 -and [bool] $idleReportWriteReport.Valid) -Detail $stdout.Trim()
 }
 
-Register-ToolingCheck -Name 'idle-processor:self-test' -Action {
-    $idleProcessorSelfTest = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownIdleProcessorMeasurement.ps1')) -join [Environment]::NewLine
-    $idleProcessorReport = $idleProcessorSelfTest | ConvertFrom-Json -Depth 8
+Register-ToolingChildCheck -Name 'idle-processor:self-test' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownIdleProcessorMeasurement.ps1') -Weight 16 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $idleProcessorReport = $stdout | ConvertFrom-Json -Depth 8
     $idleChildReportPath = [string] $idleProcessorReport.ChildIntegrationReportPath
     $idleChildReportPersisted = -not [string]::IsNullOrWhiteSpace($idleChildReportPath) -and [IO.File]::Exists($idleChildReportPath)
-    Add-ToolingCheck -Name 'idle-processor:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $idleProcessorReport.Valid) -Detail (($idleProcessorReport.Failures -join '; ') + "; childReport=$idleChildReportPath")
+    Add-ToolingCheck -Name 'idle-processor:self-test' -Passed ($exitCode -eq 0 -and [bool] $idleProcessorReport.Valid) -Detail (($idleProcessorReport.Failures -join '; ') + "; childReport=$idleChildReportPath")
     Add-ToolingCheck -Name 'idle-processor:child-report-persisted' -Passed $idleChildReportPersisted -Detail "childReport=$idleChildReportPath"
 }
 
-Register-ToolingCheck -Name 'deployment:Test-CountdownWindowPreflightContract.ps1' -Action {
-    $windowPreflightContract = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownWindowPreflightContract.ps1') -Json | ConvertFrom-Json -Depth 12 -ErrorAction Stop
-    Add-ToolingCheck -Name 'deployment:Test-CountdownWindowPreflightContract.ps1' -Passed ($LASTEXITCODE -eq 0 -and [bool]$windowPreflightContract.Valid) -Detail ($windowPreflightContract | ConvertTo-Json -Compress -Depth 12)
+Register-ToolingChildCheck -Name 'deployment:Test-CountdownWindowPreflightContract.ps1' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownWindowPreflightContract.ps1') -ArgumentList @('-Json') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $windowPreflightContract = $stdout | ConvertFrom-Json -Depth 12 -ErrorAction Stop
+    Add-ToolingCheck -Name 'deployment:Test-CountdownWindowPreflightContract.ps1' -Passed ($exitCode -eq 0 -and [bool]$windowPreflightContract.Valid) -Detail ($windowPreflightContract | ConvertTo-Json -Compress -Depth 12)
 }
 
-Register-ToolingCheck -Name 'validation:extraction-source-ownership' -Action {
-    $validationExtraction = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownValidationExtraction.ps1') | ConvertFrom-Json -Depth 8 -ErrorAction Stop
-    Add-ToolingCheck -Name 'validation:extraction-source-ownership' -Passed ($LASTEXITCODE -eq 0 -and [int]$validationExtraction.FailureCount -eq 0) -Detail ($validationExtraction | ConvertTo-Json -Compress -Depth 8)
+Register-ToolingChildCheck -Name 'validation:extraction-source-ownership' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownValidationExtraction.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $validationExtraction = $stdout | ConvertFrom-Json -Depth 8 -ErrorAction Stop
+    Add-ToolingCheck -Name 'validation:extraction-source-ownership' -Passed ($exitCode -eq 0 -and [int]$validationExtraction.FailureCount -eq 0) -Detail ($validationExtraction | ConvertTo-Json -Compress -Depth 8)
 }
 
-Register-ToolingCheck -Name 'validation:extraction-recursive-negative-control' -Action {
-    $validationExtractionSelfTest = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownValidationExtraction.ps1') -SelfTest | ConvertFrom-Json -Depth 8 -ErrorAction Stop
-    Add-ToolingCheck -Name 'validation:extraction-recursive-negative-control' -Passed ($LASTEXITCODE -eq 0 -and [bool]$validationExtractionSelfTest.Valid) -Detail ($validationExtractionSelfTest | ConvertTo-Json -Compress -Depth 8)
+Register-ToolingChildCheck -Name 'validation:extraction-recursive-negative-control' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownValidationExtraction.ps1') -ArgumentList @('-SelfTest') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $validationExtractionSelfTest = $stdout | ConvertFrom-Json -Depth 8 -ErrorAction Stop
+    Add-ToolingCheck -Name 'validation:extraction-recursive-negative-control' -Passed ($exitCode -eq 0 -and [bool]$validationExtractionSelfTest.Valid) -Detail ($validationExtractionSelfTest | ConvertTo-Json -Compress -Depth 8)
 }
 
 Register-ToolingCheck -Name 'ci:local-parity' -Action {
@@ -247,19 +377,19 @@ Register-ToolingCheck -Name 'process-capture:explicit-encoding' -Action {
     Add-ToolingCheck -Name 'process-capture:explicit-encoding' -Passed $r.Passed -Detail $r.Detail
 }
 
-Register-ToolingCheck -Name 'build-preflight:contract' -Action {
-    $buildPreflightContract = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-BuildPreflightContract.ps1') -RepositoryRoot $repoRoot 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'build-preflight:contract' -Passed ($LASTEXITCODE -eq 0) -Detail (($buildPreflightContract -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'build-preflight:contract' -ScriptPath (Join-Path $PSScriptRoot 'Test-BuildPreflightContract.ps1') -ArgumentList @('-RepositoryRoot', $repoRoot) -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'build-preflight:contract' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'suite-run:lifecycle' -Action {
-    $suiteRunLifecycle = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteRunLifecycle.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:lifecycle' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteRunLifecycle -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:lifecycle' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteRunLifecycle.ps1') -Weight 7 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:lifecycle' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'isolation:guard' -Action {
-    $suiteIsolationGuard = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteIsolationGuard.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'isolation:guard' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteIsolationGuard -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'isolation:guard' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteIsolationGuard.ps1') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'isolation:guard' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
 Register-ToolingCheck -Name 'tooling:no-orphan-test-scripts' -Action {
@@ -267,71 +397,74 @@ Register-ToolingCheck -Name 'tooling:no-orphan-test-scripts' -Action {
     Add-ToolingCheck -Name 'tooling:no-orphan-test-scripts' -Passed $r.Passed -Detail $r.Detail
 }
 
-Register-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Action {
-    $crashDialogWatchdog = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-IsolatedCrashDialogWatchdog.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($LASTEXITCODE -eq 0) -Detail (($crashDialogWatchdog -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'isolation:crash-dialog-watchdog' -ScriptPath (Join-Path $PSScriptRoot 'Test-IsolatedCrashDialogWatchdog.ps1') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'isolation:crash-dialog-watchdog' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'native-helpers:unit-tests' -Action {
-    $nativeHelpersOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownNativeHelpers.ps1')) -join [Environment]::NewLine
-    $nativeHelpersReport = $nativeHelpersOut | ConvertFrom-Json -Depth 8
-    Add-ToolingCheck -Name 'native-helpers:unit-tests' -Passed ($LASTEXITCODE -eq 0 -and [bool] $nativeHelpersReport.Valid) -Detail $nativeHelpersOut
+Register-ToolingChildCheck -Name 'native-helpers:unit-tests' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownNativeHelpers.ps1') -Weight 4 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $nativeHelpersReport = $stdout | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'native-helpers:unit-tests' -Passed ($exitCode -eq 0 -and [bool] $nativeHelpersReport.Valid) -Detail $stdout.Trim()
 }
 
-Register-ToolingCheck -Name 'suite-run:state-write-retry' -Action {
-    $suiteRunStateWrite = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteRunStateWrite.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:state-write-retry' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteRunStateWrite -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:state-write-retry' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteRunStateWrite.ps1') -Weight 3 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:state-write-retry' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'suite-run:read-only-evidence' -Action {
-    $inspection = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteInspection.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:read-only-evidence' -Passed ($LASTEXITCODE -eq 0) -Detail (($inspection -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:read-only-evidence' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteInspection.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:read-only-evidence' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'suite-run:screenshot-retention' -Action {
-    $suiteScreenshotRetention = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteScreenshotRetention.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:screenshot-retention' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteScreenshotRetention -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:screenshot-retention' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteScreenshotRetention.ps1') -Weight 4 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:screenshot-retention' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'suite-run:failure-excerpt' -Action {
-    $suiteStageExcerpt = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteStageFailureExcerpt.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:failure-excerpt' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteStageExcerpt -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:failure-excerpt' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteStageFailureExcerpt.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:failure-excerpt' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'suite-run:load-preflight' -Action {
-    $suiteLoadPreflight = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteLoadPreflight.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'suite-run:load-preflight' -Passed ($LASTEXITCODE -eq 0) -Detail (($suiteLoadPreflight -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'suite-run:load-preflight' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteLoadPreflight.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'suite-run:load-preflight' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'visual-baseline:dpi-preflight-self-test' -Action {
-    $visualBaselineDpi = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownVisualBaselineDpi.ps1')) -join [Environment]::NewLine
-    $visualBaselineDpiReport = $visualBaselineDpi | ConvertFrom-Json -Depth 8
-    Add-ToolingCheck -Name 'visual-baseline:dpi-preflight-self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $visualBaselineDpiReport.Valid) -Detail $visualBaselineDpi
+Register-ToolingChildCheck -Name 'visual-baseline:dpi-preflight-self-test' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownVisualBaselineDpi.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $visualBaselineDpiReport = $stdout | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'visual-baseline:dpi-preflight-self-test' -Passed ($exitCode -eq 0 -and [bool] $visualBaselineDpiReport.Valid) -Detail $stdout.Trim()
 }
 
-Register-ToolingCheck -Name 'visual-baseline:previous-version-retention' -Action {
-    $visualBaselineRetention = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-VisualBaselineRetention.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'visual-baseline:previous-version-retention' -Passed ($LASTEXITCODE -eq 0) -Detail (($visualBaselineRetention -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'visual-baseline:previous-version-retention' -ScriptPath (Join-Path $PSScriptRoot 'Test-VisualBaselineRetention.ps1') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'visual-baseline:previous-version-retention' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'visual-baseline:compare-from-commit' -Action {
-    $visualBaselineCompare = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CompareCountdownVisualBaseline.ps1') 2>&1 | ForEach-Object { "$_" })
-    Add-ToolingCheck -Name 'visual-baseline:compare-from-commit' -Passed ($LASTEXITCODE -eq 0) -Detail (($visualBaselineCompare -join ' ') -replace '\s+', ' ')
+Register-ToolingChildCheck -Name 'visual-baseline:compare-from-commit' -ScriptPath (Join-Path $PSScriptRoot 'Test-CompareCountdownVisualBaseline.ps1') -Weight 2 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    Add-ToolingCheck -Name 'visual-baseline:compare-from-commit' -Passed ($exitCode -eq 0) -Detail (Format-ToolingCombinedOutput -Stdout $stdout -Stderr $stderr)
 }
 
-Register-ToolingCheck -Name 'publication-evidence:regression' -Action {
-    $evidenceRegression = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationEvidence.Tests.ps1') -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'publication-evidence:regression' -Passed ($LASTEXITCODE -eq 0 -and $evidenceRegression.Valid) -Detail ($evidenceRegression | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'publication-evidence:regression' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownPublicationEvidence.Tests.ps1') -ArgumentList @('-Json') -Weight 18 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $evidenceRegression = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'publication-evidence:regression' -Passed ($exitCode -eq 0 -and $evidenceRegression.Valid) -Detail ($evidenceRegression | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'docs:local-links' -Action {
-    $publicationEvidence = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationEvidence.ps1') -RepositoryRoot $repoRoot -Source $EvidenceSource -Commit $EvidenceCommit -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'docs:local-links' -Passed $publicationEvidence.Valid -Detail ($publicationEvidence | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'docs:local-links' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownPublicationEvidence.ps1') -ArgumentList @('-RepositoryRoot', $repoRoot, '-Source', $EvidenceSource, '-Commit', $EvidenceCommit, '-Json') -Weight 11 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $publicationEvidence = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'docs:local-links' -Passed ($exitCode -eq 0 -and [bool] $publicationEvidence.Valid) -Detail ($publicationEvidence | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'suite-run:closeout-contract' -Action {
-    $completionRegression = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-SuiteCompletion.ps1') -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'suite-run:closeout-contract' -Passed ($LASTEXITCODE -eq 0 -and $completionRegression.Valid) -Detail ($completionRegression | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'suite-run:closeout-contract' -ScriptPath (Join-Path $PSScriptRoot 'Test-SuiteCompletion.ps1') -ArgumentList @('-Json') -Weight 11 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $completionRegression = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'suite-run:closeout-contract' -Passed ($exitCode -eq 0 -and $completionRegression.Valid) -Detail ($completionRegression | ConvertTo-Json -Compress -Depth 10)
 }
 
 Register-ToolingCheck -Name 'visual-baseline:fixture-shape' -Action {
@@ -499,10 +632,10 @@ Register-ToolingCheck -Name 'powershell:no-wscript-shell-shortcut' -Action {
     Add-ToolingCheck -Name 'powershell:no-wscript-shell-shortcut' -Passed $r.Passed -Detail $r.Detail
 }
 
-Register-ToolingCheck -Name 'live-window-inspector:self-test' -Action {
-    $liveInspectorOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Inspect-CountdownLiveWindow.ps1') -SelfTest -Json) -join [Environment]::NewLine
-    $liveInspectorReport = $liveInspectorOut | ConvertFrom-Json -Depth 8
-    Add-ToolingCheck -Name 'live-window-inspector:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $liveInspectorReport.Valid) -Detail $liveInspectorOut
+Register-ToolingChildCheck -Name 'live-window-inspector:self-test' -ScriptPath (Join-Path $PSScriptRoot 'Inspect-CountdownLiveWindow.ps1') -ArgumentList @('-SelfTest', '-Json') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $liveInspectorReport = $stdout | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'live-window-inspector:self-test' -Passed ($exitCode -eq 0 -and [bool] $liveInspectorReport.Valid) -Detail $stdout.Trim()
 }
 
 Register-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Action {
@@ -523,24 +656,90 @@ Register-ToolingCheck -Name 'visual-baseline:core-source-coverage' -Action {
 if ([string]::IsNullOrWhiteSpace($BaseCommit)) { $BaseCommit = 'origin/main' }
 if ([string]::IsNullOrWhiteSpace($CandidateCommit)) { $CandidateCommit = 'HEAD' }
 
-Register-ToolingCheck -Name 'git:publication-diff-check' -Action {
-    $diffCheck = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.ps1') -RepositoryRoot $repoRoot -BaseCommit $BaseCommit -CandidateCommit $CandidateCommit -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'git:publication-diff-check' -Passed ($LASTEXITCODE -eq 0 -and [bool] $diffCheck.Valid) -Detail ($diffCheck | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'git:publication-diff-check' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownPublicationDiff.ps1') -ArgumentList @('-RepositoryRoot', $repoRoot, '-BaseCommit', $BaseCommit, '-CandidateCommit', $CandidateCommit, '-Json') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $diffCheck = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'git:publication-diff-check' -Passed ($exitCode -eq 0 -and [bool] $diffCheck.Valid) -Detail ($diffCheck | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'utf8-bom-drift:self-test' -Action {
-    $bomSelfTest = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownUtf8BomDrift.ps1') -SelfTest -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'utf8-bom-drift:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $bomSelfTest.Valid) -Detail ($bomSelfTest | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'utf8-bom-drift:self-test' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownUtf8BomDrift.ps1') -ArgumentList @('-SelfTest', '-Json') -Weight 5 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $bomSelfTest = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'utf8-bom-drift:self-test' -Passed ($exitCode -eq 0 -and [bool] $bomSelfTest.Valid) -Detail ($bomSelfTest | ConvertTo-Json -Compress -Depth 10)
 }
 
-Register-ToolingCheck -Name 'git:utf8-bom-drift' -Action {
-    $bomDriftCheck = & pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Test-CountdownUtf8BomDrift.ps1') -RepositoryRoot $repoRoot -BaseCommit $BaseCommit -CandidateCommit $CandidateCommit -Json | ConvertFrom-Json -Depth 10
-    Add-ToolingCheck -Name 'git:utf8-bom-drift' -Passed ($LASTEXITCODE -eq 0 -and [bool] $bomDriftCheck.Valid) -Detail ($bomDriftCheck | ConvertTo-Json -Compress -Depth 10)
+Register-ToolingChildCheck -Name 'git:utf8-bom-drift' -ScriptPath (Join-Path $PSScriptRoot 'Test-CountdownUtf8BomDrift.ps1') -ArgumentList @('-RepositoryRoot', $repoRoot, '-BaseCommit', $BaseCommit, '-CandidateCommit', $CandidateCommit, '-Json') -Weight 1 -Evaluator {
+    param($exitCode, $stdout, $stderr)
+    $bomDriftCheck = $stdout | ConvertFrom-Json -Depth 10
+    Add-ToolingCheck -Name 'git:utf8-bom-drift' -Passed ($exitCode -eq 0 -and [bool] $bomDriftCheck.Valid) -Detail ($bomDriftCheck | ConvertTo-Json -Compress -Depth 10)
 }
 
 if ($Check -ieq 'All') {
-    foreach ($entry in $checkRegistry.GetEnumerator()) {
-        & $entry.Value
+    if ($MaxParallel -gt 1) {
+        $script:SuspendPerCheckRootLeakScan = $true
+        $childQueue = [System.Collections.Generic.Queue[object]]::new()
+        $childEntries = @($checkRegistry.Values | Where-Object { $_.Kind -eq 'Child' } | Sort-Object -Property @{ Expression = { $_.Weight }; Descending = $true })
+        foreach ($entry in $childEntries) { $childQueue.Enqueue($entry) }
+
+        $running = [System.Collections.Generic.List[object]]::new()
+        $completedOutcomes = @{}
+
+        $pumpPool = {
+            for ($i = $running.Count - 1; $i -ge 0; $i--) {
+                $slot = $running[$i]
+                if ($slot.Handle.Process.HasExited) {
+                    $completedOutcomes[$slot.Entry.Name] = Complete-ToolingChildProcess -Handle $slot.Handle
+                    $running.RemoveAt($i)
+                }
+            }
+            while ($running.Count -lt $MaxParallel -and $childQueue.Count -gt 0) {
+                $nextEntry = $childQueue.Dequeue()
+                $handle = Start-ToolingChildProcess -Name $nextEntry.Name -ScriptPath $nextEntry.ScriptPath -ArgumentList $nextEntry.ArgumentList
+                $running.Add([pscustomobject]@{ Entry = $nextEntry; Handle = $handle })
+            }
+        }
+
+        try {
+            & $pumpPool
+            foreach ($entry in @($checkRegistry.Values | Where-Object { $_.Kind -eq 'Inline' })) {
+                & $entry.Action
+                & $pumpPool
+            }
+            while ($running.Count -gt 0 -or $childQueue.Count -gt 0) {
+                & $pumpPool
+                if ($running.Count -gt 0) {
+                    [System.Threading.Thread]::Sleep(15)
+                }
+            }
+        }
+        finally {
+            foreach ($slot in $running) {
+                try { if (-not $slot.Handle.Process.HasExited) { $slot.Handle.Process.Kill($true) } } catch { }
+                try { $slot.Handle.Process.Dispose() } catch { }
+            }
+            $script:SuspendPerCheckRootLeakScan = $false
+        }
+
+        foreach ($entry in @($checkRegistry.Values | Where-Object { $_.Kind -eq 'Child' })) {
+            Invoke-ToolingChildEvaluation -Entry $entry -Outcome $completedOutcomes[$entry.Name]
+        }
+
+        $finalNewRoots = @(Get-ToolingTestRoots | Where-Object { $testRootsSeen.Add($_) } | ForEach-Object { [System.IO.Path]::GetRelativePath($repoRoot, $_) })
+        if ($finalNewRoots.Count -gt 0 -and $failures.Count -eq 0) {
+            $testRootLeaks.Add("并发子测试通过却留下 $($finalNewRoots -join '、')")
+        }
+    }
+    else {
+        foreach ($entry in $checkRegistry.Values) {
+            if ($entry.Kind -eq 'Inline') {
+                & $entry.Action
+            }
+            else {
+                $handle = Start-ToolingChildProcess -Name $entry.Name -ScriptPath $entry.ScriptPath -ArgumentList $entry.ArgumentList
+                $outcome = Complete-ToolingChildProcess -Handle $handle
+                Invoke-ToolingChildEvaluation -Entry $entry -Outcome $outcome
+            }
+        }
     }
     $testRootDetail = if ($testRootLeaks.Count -eq 0) { '通过的子测试没在 logs\ 与仓库根留下 *-test-* 测试根' } else { "$($testRootLeaks -join ' | ')：断言全部通过后删掉测试根，断言失败时才留作现场" }
     Add-ToolingCheck -Name 'tests:leftover-test-roots' -Passed ($testRootLeaks.Count -eq 0) -Detail $testRootDetail
@@ -548,7 +747,15 @@ if ($Check -ieq 'All') {
 else {
     $matchedKey = @($checkRegistry.Keys | Where-Object { $_ -ieq $Check } | Select-Object -First 1)
     if ($matchedKey.Count -eq 1) {
-        & $checkRegistry[$matchedKey[0]]
+        $entry = $checkRegistry[$matchedKey[0]]
+        if ($entry.Kind -eq 'Inline') {
+            & $entry.Action
+        }
+        else {
+            $handle = Start-ToolingChildProcess -Name $entry.Name -ScriptPath $entry.ScriptPath -ArgumentList $entry.ArgumentList
+            $outcome = Complete-ToolingChildProcess -Handle $handle
+            Invoke-ToolingChildEvaluation -Entry $entry -Outcome $outcome
+        }
         if ($testRootLeaks.Count -gt 0) {
             Add-ToolingCheck -Name 'tests:leftover-test-roots' -Passed $false -Detail "$($testRootLeaks -join ' | ')：断言全部通过后删掉测试根，断言失败时才留作现场"
         }

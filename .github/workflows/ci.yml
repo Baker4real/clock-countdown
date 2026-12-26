@@ -186,7 +186,11 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
-          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          $ec = $LASTEXITCODE
+          $ok = $false
+          if ($ec -eq 0) {
+            try { $ok = [bool] (($raw | ConvertFrom-Json).Valid) } catch { $ok = $false }
+          }
           "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 10
@@ -315,7 +319,11 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
-          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          $ec = $LASTEXITCODE
+          $ok = $false
+          if ($ec -eq 0) {
+            try { $ok = [bool] (($raw | ConvertFrom-Json).Valid) } catch { $ok = $false }
+          }
           "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 10
@@ -411,7 +419,11 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $raw = @(& pwsh.exe -NoLogo -NoProfile -NonInteractive -File .\tools\Test-CountdownBuildPreflight.ps1 -Json) -join [Environment]::NewLine
-          $ok = ($LASTEXITCODE -eq 0) -and (try { [bool] (($raw | ConvertFrom-Json).Valid) } catch { $false })
+          $ec = $LASTEXITCODE
+          $ok = $false
+          if ($ec -eq 0) {
+            try { $ok = [bool] (($raw | ConvertFrom-Json).Valid) } catch { $ok = $false }
+          }
           "sdk_ready=$($ok.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 10

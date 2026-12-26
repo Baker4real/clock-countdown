@@ -21,6 +21,7 @@ catch {
     [System.Console]::OutputEncoding
 }
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = $utf8NoBom
 [Console]::OutputEncoding = $utf8NoBom
 $OutputEncoding = $utf8NoBom
 
@@ -174,7 +175,8 @@ function Start-ToolingChildProcess {
     $psi = [System.Diagnostics.ProcessStartInfo]::new($pwshExe)
     $psi.WorkingDirectory = $repoRoot
     $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
+    # 继承父进程已切到 UTF-8 (CP65001) 的隐藏/父控制台；CreateNoWindow=$true 会新建 OS OEM 代码页控制台（en-US CI 为 CP437），导致子/孙 pwsh 中文输出变成 '????'。
+    $psi.CreateNoWindow = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     foreach ($baseArg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $ScriptPath)) {

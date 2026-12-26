@@ -536,6 +536,14 @@ function Get-CountdownInstallerTestFileHash {
     }
 }
 
+function Format-CountdownInstallerTestPublicPath {
+    param([AllowNull()] [AllowEmptyString()] [string] $Text)
+    [regex]::Replace([string] $Text, '(?i)([\\/]+Users[\\/]+)[^\\/:*?"<>|\r\n]+', {
+            param($Match)
+            $Match.Groups[1].Value + '<user>'
+        })
+}
+
 # 设置及其两代备份的 SHA-256（不在的记 missing），核对快照与现役设置用。
 function Get-CountdownInstallerTestSettingsFamily {
     param([Parameter(Mandatory)] [string] $Directory)
@@ -670,14 +678,6 @@ try {
     $taskUpdate = Invoke-CountdownInstallerTest
     Assert-Equal $true ([bool] $taskUpdate.succeeded) "Install with a mismatched login task succeeds: $($taskUpdate.failedStage) $($taskUpdate.error)"
     Assert-Equal 'updated' ([string] $taskUpdate.loginTask.action) 'Result JSON reports the mismatched login task as updated'
-function Format-CountdownInstallerTestPublicPath {
-    param([AllowNull()] [AllowEmptyString()] [string] $Text)
-    [regex]::Replace([string] $Text, '(?i)([\\/]+Users[\\/]+)[^\\/:*?"<>|\r\n]+', {
-            param($Match)
-            $Match.Groups[1].Value + '<user>'
-        })
-}
-
     $expectedTaskChanges = @(
         'enabled=False->True'
         'action=Exec C:\Users\<user>\AppData\Local\MinminCountdown\MinminCountdown.exe --legacy-start (in ' + (Format-CountdownInstallerTestPublicPath $installerCase.Root) + ')->Exec ' + (Format-CountdownInstallerTestPublicPath $installerCase.ExePath)
@@ -704,6 +704,16 @@ function Format-CountdownInstallerTestPublicPath {
     foreach ($secret in @('installer-account-sentinel', 'MINMIN-OFFICE', 'legacy-task-owner', 'S-1-5-21-2810000000')) {
         Assert-Equal $false ($installerCase.Json.Contains($secret, [System.StringComparison]::OrdinalIgnoreCase)) "Result JSON reports the login task change without accounts or SIDs: $secret"
     }
+
+    # 安装根位于 Users\<account>\ 下时，结果 JSON 的 installRoot 与 diagnosticLogPath 同样只保留 <user> 占位，
+    # 不因 %TEMP% 或 %LOCALAPPDATA% 所在路径不同而暴露账户名。
+    $installerCase = New-CountdownInstallerTestCase -Name 'Users\installer-account-sentinel\profile-redaction'
+    $installerCase.TaskName = 'Minmin Countdown Installer profile-redaction'
+    $profileRedactionCheck = Invoke-CountdownInstallerTest -CheckOnly
+    Assert-Equal $true ([bool] $profileRedactionCheck.succeeded) "CheckOnly under Users\<account> succeeds: $($profileRedactionCheck.failedStage) $($profileRedactionCheck.error)"
+    Assert-Equal (Format-CountdownInstallerTestPublicPath $installerCase.Root) ([string] $profileRedactionCheck.installRoot) 'Result JSON redacts the user profile segment in installRoot'
+    Assert-Equal (Format-CountdownInstallerTestPublicPath (Join-Path $installerCase.Root 'logs\application.jsonl')) ([string] $profileRedactionCheck.diagnosticLogPath) 'Result JSON redacts the user profile segment in diagnosticLogPath'
+    Assert-Equal $false ($installerCase.Json.Contains('installer-account-sentinel', [System.StringComparison]::OrdinalIgnoreCase)) 'Result JSON under Users\<account> carries no user account segment'
 
     # 桌面快捷方式的三种情况（#281），都在已装好的 v1 上升级；桌面上另有一个用户自己的文件，安装器不碰。
     # 属于安装器的判定：同名的 敏敏子倒计时.lnk 是一个 Shell Link，且目标是本安装根的已安装 EXE。
@@ -965,7 +975,7 @@ function Format-CountdownInstallerTestPublicPath {
     Assert-Equal $true ($exitedClock.Elapsed.TotalSeconds -lt 20) "The install does not wait out the readiness timeout once the new version has exited: $([int] $exitedClock.Elapsed.TotalSeconds) s"
     Assert-Equal 'rolled-back|6002|4103,6002' "$($exitedAtOnce.rollback.outcome)|$($exitedAtOnce.restartedProcess.processId)|$(Get-CountdownInstallerTestRunning)" "The install rolls back and the previous version runs again: $(@($exitedAtOnce.rollback.problems) -join '；')"
     Assert-Equal $true (([string] $exitedAtOnce.error).Contains('0x00000001') -and ([string] $exitedAtOnce.error).Length -le 401) "Result JSON carries a bounded error summary that names the exit code: $($exitedAtOnce.error)"
-    Assert-Equal (Join-Path $installerCase.Root 'logs\application.jsonl') ([string] $exitedAtOnce.diagnosticLogPath) 'Result JSON of an early exit names where the diagnostic log is'
+    Assert-Equal (Format-CountdownInstallerTestPublicPath (Join-Path $installerCase.Root 'logs\application.jsonl')) ([string] $exitedAtOnce.diagnosticLogPath) 'Result JSON of an early exit names where the diagnostic log is'
 
     # #283 失败回滚：换程序之后、新版本达到启动就绪之前任何一步失败，都停止新版本、把程序目录换回、用本次安装的快照恢复
     # 设置及其两代备份、恢复被改过的登录任务，再经登录任务启动旧版本并等到启动就绪；都做到才清除事务标记、删除候选与事务目录。
@@ -1028,7 +1038,7 @@ function Format-CountdownInstallerTestPublicPath {
     Assert-Equal 'app,runtime-status.json' ((@($installerOwnEntries | Where-Object { Test-Path -LiteralPath (Join-Path $installerCase.Root $_) })) -join ',') 'Rollback leaves no transaction marker, candidate, previous-version or transaction directory'
     Assert-Equal $false ([bool] $notReady.transactionMarkerPresent) 'Result JSON reports no transaction marker after a complete rollback'
     Assert-Equal $taskBefore (Get-CountdownInstallerTestTaskDefinition -Task $installerCase.Tasks[$installerCase.TaskName]) 'Rollback leaves a login task this install did not change as it was'
-    Assert-Equal (Join-Path $installerCase.Root 'logs\application.jsonl') ([string] $notReady.diagnosticLogPath) 'Result JSON names where the diagnostic log is'
+    Assert-Equal (Format-CountdownInstallerTestPublicPath (Join-Path $installerCase.Root 'logs\application.jsonl')) ([string] $notReady.diagnosticLogPath) 'Result JSON names where the diagnostic log is'
     Assert-Equal $true (([string] $notReady.error).Length -gt 0 -and ([string] $notReady.error).Length -le 401) 'Result JSON carries a bounded error summary'
     foreach ($secret in @('settings-content-sentinel-280', 'migrated by the new version', 'installer-account-sentinel', 'MINMIN-OFFICE')) {
         Assert-Equal $false ($installerCase.Json.Contains($secret, [System.StringComparison]::OrdinalIgnoreCase)) "Result JSON of a rollback leaves out settings content and the account: $secret"

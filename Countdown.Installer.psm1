@@ -1869,7 +1869,7 @@ function Install-CountdownProgram {
         failedStage = $null
         reason = $null
         error = $null
-        installRoot = $InstallRoot
+        installRoot = ConvertTo-CountdownInstallPublicText -Text $InstallRoot
         taskName = $TaskName
         # 中断恢复（#284）：安装停在安装锁之前时为空。
         recovery = $null
@@ -1901,9 +1901,9 @@ function Install-CountdownProgram {
     try {
         # 安装路径检查与设置指纹只读、不需要锁：被安装锁拒绝的结果里也有设置指纹。
         $layout = Resolve-CountdownInstallerLayout -InstallRoot $InstallRoot
-        $result.installRoot = $layout.Root
+        $result.installRoot = ConvertTo-CountdownInstallPublicText -Text $layout.Root
         # 应用的诊断日志（新版本起不来的原因在这里），在安装根里，安装与回滚都不动它。
-        $result.diagnosticLogPath = Join-Path $layout.Root 'logs\application.jsonl'
+        $result.diagnosticLogPath = ConvertTo-CountdownInstallPublicText -Text (Join-Path $layout.Root 'logs\application.jsonl')
         $result.settings.before = Get-CountdownSettingsFingerprint -Path $layout.SettingsPath
 
         # 全包精确闭包必须先于安装锁、中断恢复和任何 Windows port。中断恢复会改安装根，

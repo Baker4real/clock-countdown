@@ -494,6 +494,17 @@ Register-ToolingCheck -Name 'powershell:no-wpf-add-type-in-tools' -Action {
     Add-ToolingCheck -Name 'powershell:no-wpf-add-type-in-tools' -Passed $r.Passed -Detail $r.Detail
 }
 
+Register-ToolingCheck -Name 'powershell:no-wscript-shell-shortcut' -Action {
+    $r = Invoke-ToolingNoWScriptShellShortcutCheck -RepositoryRoot $repoRoot -ScriptFiles (Get-CachedRepoScriptFiles)
+    Add-ToolingCheck -Name 'powershell:no-wscript-shell-shortcut' -Passed $r.Passed -Detail $r.Detail
+}
+
+Register-ToolingCheck -Name 'live-window-inspector:self-test' -Action {
+    $liveInspectorOut = @(& pwsh -NoLogo -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Inspect-CountdownLiveWindow.ps1') -SelfTest -Json) -join [Environment]::NewLine
+    $liveInspectorReport = $liveInspectorOut | ConvertFrom-Json -Depth 8
+    Add-ToolingCheck -Name 'live-window-inspector:self-test' -Passed ($LASTEXITCODE -eq 0 -and [bool] $liveInspectorReport.Valid) -Detail $liveInspectorOut
+}
+
 Register-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Action {
     $r = Invoke-ToolingInstallerRetryBudgetCheck -RepositoryRoot $repoRoot
     Add-ToolingCheck -Name 'installer:transient-lock-retry-budget' -Passed $r.Passed -Detail $r.Detail

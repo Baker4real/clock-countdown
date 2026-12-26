@@ -167,8 +167,25 @@ if ($requested.Count -ne 1 -or $requested[0] -cne $expectedCounters) {
     $failures.Add("每次都应读 CPU 总量、GPU 引擎与进程三组计数器：期望「$expectedCounters」，实际「$($requested -join '」「')」")
 }
 
+# 阶段过滤语义：纯无头阶段（Build/IncrementalBuild/Core/InstallValidate/Tooling）免受前台 GPU 负载误杀；
+# 含任一窗口/视觉/空闲采样阶段时仍必须触发后台负载预检。
+Import-Module (Join-Path $PSScriptRoot 'Countdown.SuiteStages.psm1') -Force
+foreach ($stageCase in @(
+        @{ Name = 'single-install-validate-headless'; Stages = @('InstallValidate'); Expected = $false },
+        @{ Name = 'all-headless-stages'; Stages = @('Build', 'IncrementalBuild', 'Core', 'InstallValidate', 'Tooling'); Expected = $false },
+        @{ Name = 'window-csharp-requires-preflight'; Stages = @('CSharp'); Expected = $true },
+        @{ Name = 'mixed-headless-and-validation-harness'; Stages = @('Build', 'ValidationHarness', 'Tooling'); Expected = $true },
+        @{ Name = 'closeout-five-stages-requires-preflight'; Stages = @('Build', 'Core', 'CSharp', 'SourceValidation', 'InstallValidate'); Expected = $true },
+        @{ Name = 'idle-processor-measurement-requires-preflight'; Stages = @('IdleProcessorMeasurement'); Expected = $true }
+    )) {
+    $requires = Test-CountdownSuiteRequiresLoadPreflight -Stage $stageCase.Stages
+    if ($requires -ne $stageCase.Expected) {
+        $failures.Add("负载预检阶段过滤 $($stageCase.Name)：期望 $($stageCase.Expected)，实际 $requires")
+    }
+}
+
 if ($failures.Count -gt 0) {
     throw "suite-load-preflight 失败：$($failures -join '；')"
 }
 Write-Output ('suite-load-preflight: PASS（经 module 用假计数器与假等待：完整样本取三次平均与进程排名、单个实例无效只丢该条、' +
-    '缺整类样本隔一秒重取且每次采样各五次、连取五次仍缺返回错误原文、没有错误输出时写明、终止错误收进摘要）')
+    '缺整类样本隔一秒重取且每次采样各五次、连取五次仍缺返回错误原文、没有错误输出时写明、终止错误收进摘要；无头/窗口阶段过滤 6 例通过）')

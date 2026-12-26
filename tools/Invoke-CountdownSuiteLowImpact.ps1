@@ -131,8 +131,9 @@ try {
 
     # 挖矿或游戏吃满 CPU/GPU 时，窗口阶段的参考帧 300ms 超时会被误报成回归：开跑前采样（Countdown.SuiteBackgroundLoad.psm1），
     # 超阈值就列出最忙的进程并停下；计数器读不全时跳过预检，不挡运行。只报告，不结束任何进程；CI 机器专用，不查。
+    # 纯无头阶段（Build、IncrementalBuild、Core、InstallValidate、Tooling）由 Test-CountdownSuiteRequiresLoadPreflight 豁免。
     if (-not $SkipLoadPreflight -and $env:GITHUB_ACTIONS -ne 'true' -and
-        @($Stage | Where-Object { $_ -notin @('Build', 'Tooling') }).Count -gt 0) {
+        (Test-CountdownSuiteRequiresLoadPreflight -Stage $Stage)) {
         $load = Measure-SuiteBackgroundLoad
         if ($load.Error) {
             Write-Host "[suite] 性能计数器读不全，跳过后台负载预检：$($load.Error)"

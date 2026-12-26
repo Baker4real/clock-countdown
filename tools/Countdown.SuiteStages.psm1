@@ -135,4 +135,20 @@ function Test-CountdownSuiteEntryPreflight {
     }
 }
 
-Export-ModuleMember -Function Get-CountdownRequiredSuiteStage, Resolve-CountdownSuiteMaxParallel, Test-CountdownSuiteEntryPreflight
+function Test-CountdownSuiteRequiresLoadPreflight {
+    <#
+    .SYNOPSIS
+        判断本轮待运行阶段是否需要 CPU/GPU 后台负载预检。
+        纯无头阶段（Build、IncrementalBuild、Core、InstallValidate、Tooling）不开 WPF 窗口也不做 300ms 渲染帧采样，
+        免受前台游戏等 GPU 负载误杀；任何包含窗口、渲染帧或空闲处理器采样的阶段仍执行后台负载预检。
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]] $Stage = @()
+    )
+
+    $headlessStages = @('Build', 'IncrementalBuild', 'Core', 'InstallValidate', 'Tooling')
+    return @($Stage | Where-Object { $_ -notin $headlessStages }).Count -gt 0
+}
+
+Export-ModuleMember -Function Get-CountdownRequiredSuiteStage, Resolve-CountdownSuiteMaxParallel, Test-CountdownSuiteEntryPreflight, Test-CountdownSuiteRequiresLoadPreflight

@@ -1710,6 +1710,104 @@ function Invoke-ToolingNoWpfAddTypeInToolsCheck {
     [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
 }
 
+# 禁止仓内 PowerShell 脚本再使用走系统 ANSI 代码页（CP_ACP）的 WScript.Shell 创建/读取快捷方式：
+# en-US Windows（CP1252）会把“敏敏子倒计时.lnk”等中文路径 best-fit 成非法问号，造成“本机 zh-CN 绿、CI 红”。
+# 快捷方式读写统一使用纯 UTF-16 Unicode 的 IShellLinkW / IPersistFile COM interop（见 Countdown.Installer.psm1）。
+function Get-WScriptShellShortcutIssues {
+    param(
+        [Parameter(Mandatory)] [System.Management.Automation.Language.Ast] $Ast,
+        [Parameter(Mandatory)] [string] $RelativePath
+    )
+
+    $issues = [System.Collections.Generic.List[string]]::new()
+    $wscriptProgId = 'WScript.' + 'Shell'
+    $createShortcutName = 'Create' + 'Shortcut'
+
+    $stringHits = @($Ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+                $node.Value.IndexOf($wscriptProgId, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+            }, $true))
+    foreach ($hit in $stringHits) {
+        $effectiveLines = @(
+            ($hit.Value.Replace("`r`n", "`n") -split "`n") |
+                Where-Object { $_ -notmatch '^\s*//' }
+        )
+        $effectiveText = $effectiveLines -join "`n"
+        if ($effectiveText.IndexOf($wscriptProgId, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            $issues.Add("${RelativePath}:$($hit.Extent.StartLineNumber)：禁止引用 $wscriptProgId（非中文 Windows 会因 CP_ACP 破坏中文 .lnk 路径，请改用纯 UTF-16 IShellLinkW/IPersistFile）")
+        }
+    }
+
+    $invokeHits = @($Ast.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and
+                $node.Member -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+                [string]::Equals($node.Member.Value, $createShortcutName, [System.StringComparison]::OrdinalIgnoreCase)
+            }, $true))
+    foreach ($hit in $invokeHits) {
+        $issues.Add("${RelativePath}:$($hit.Extent.StartLineNumber)：禁止调用 $createShortcutName（请改用纯 UTF-16 IShellLinkW/IPersistFile）")
+    }
+
+    @($issues)
+}
+
+function Invoke-ToolingNoWScriptShellShortcutCheck {
+    param(
+        [Parameter(Mandatory)] [string] $RepositoryRoot,
+        [System.IO.FileInfo[]] $ScriptFiles
+    )
+
+    if ($null -eq $ScriptFiles) {
+        $ScriptFiles = @(@(
+            Get-ChildItem -LiteralPath $RepositoryRoot -File
+            Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'tools') -File
+        ) | Where-Object { $_.Extension -in @('.ps1', '.psm1') } | Sort-Object FullName -Unique)
+    }
+
+    $wscriptProgId = 'WScript.' + 'Shell'
+    $createShortcutName = 'Create' + 'Shortcut'
+    $cases = @(
+        @{ Name = 'comobject-progid-rejected'; Path = 'Countdown.Installer.psm1'; Issues = 1; Source = "`$w = New-Object -ComObject '$wscriptProgId'" },
+        @{ Name = 'create-shortcut-call-rejected'; Path = 'tools/Helper.ps1'; Issues = 1; Source = "`$lnk = `$shell.$createShortcutName(`$path)" },
+        @{ Name = 'unicode-shell-link-allowed'; Path = 'Countdown.Installer.psm1'; Issues = 0; Source = '[CountdownInstallerFastIo]::WriteShortcut($path, $target, $args, $wd, $icon)' },
+        @{ Name = 'csharp-comment-in-herestring-ignored'; Path = 'Countdown.Installer.psm1'; Issues = 0; Source = "`$src = @'`n// avoid $wscriptProgId ANSI bug`npublic class Demo {}`n'@" },
+        @{ Name = 'csharp-progid-in-herestring-rejected'; Path = 'Countdown.Installer.psm1'; Issues = 1; Source = "`$src = @'`nvar t = Type.GetTypeFromProgID(`"$wscriptProgId`");`n'@" },
+        @{ Name = 'comment-ignored'; Path = 'Countdown.Installer.psm1'; Issues = 0; Source = "# 不要使用 $wscriptProgId 的 $createShortcutName" }
+    )
+
+    $selfTestFailures = [System.Collections.Generic.List[string]]::new()
+    foreach ($case in $cases) {
+        $tokens = $null
+        $errors = $null
+        $caseAst = [System.Management.Automation.Language.Parser]::ParseInput($case.Source, [ref] $tokens, [ref] $errors)
+        $caseIssues = @(Get-WScriptShellShortcutIssues -Ast $caseAst -RelativePath $case.Path)
+        if ($caseIssues.Count -ne $case.Issues) {
+            $selfTestFailures.Add("self-test $($case.Name): expected $($case.Issues) issue(s), got $($caseIssues.Count) ($($caseIssues -join '; '))")
+        }
+    }
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $ScriptFiles) {
+        $rel = [System.IO.Path]::GetRelativePath($RepositoryRoot, $file.FullName).Replace('\', '/')
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $tokens, [ref] $errors)
+        foreach ($issue in @(Get-WScriptShellShortcutIssues -Ast $ast -RelativePath $rel)) {
+            $failures.Add($issue)
+        }
+    }
+
+    $problems = @($selfTestFailures) + @($failures)
+    $detail = if ($problems.Count -eq 0) {
+        "扫描全仓 $($ScriptFiles.Count) 个 PowerShell 脚本零 $wscriptProgId/$createShortcutName 残留（快捷方式读写全走纯 UTF-16 IShellLinkW/IPersistFile）；自检 $($cases.Count) 例通过"
+    }
+    else {
+        $problems -join ' | '
+    }
+    [pscustomobject]@{ Passed = ($problems.Count -eq 0); Detail = $detail }
+}
+
 Export-ModuleMember -Function `
     Get-JoinPathScriptLeaves,
     Get-CiWorkflowScripts,
@@ -1746,4 +1844,6 @@ Export-ModuleMember -Function `
     Get-HardcodedWindowFactsIssues,
     Invoke-ToolingNoHardcodedWindowFactsCheck,
     Get-WpfAddTypeIssues,
-    Invoke-ToolingNoWpfAddTypeInToolsCheck
+    Invoke-ToolingNoWpfAddTypeInToolsCheck,
+    Get-WScriptShellShortcutIssues,
+    Invoke-ToolingNoWScriptShellShortcutCheck

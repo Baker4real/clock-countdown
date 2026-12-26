@@ -155,12 +155,20 @@ function Invoke-CountdownStatusTestRead {
     $text | ConvertFrom-Json -DateKind String
 }
 
+function Format-CountdownStatusTestPublicPath {
+    param([AllowNull()] [AllowEmptyString()] [string] $Text)
+    [regex]::Replace([string] $Text, '(?i)([\\/]+Users[\\/]+)[^\\/:*?"<>|\r\n]+', {
+            param($Match)
+            $Match.Groups[1].Value + '<user>'
+        })
+}
+
 try {
     # 曳光弹：应用在运行、EXE 与清单一致、任务定义符合期望、有设置文件、没有事务标记。
     $statusCase = New-CountdownStatusTestCase -Name 'running'
     $running = Invoke-CountdownStatusTestRead -Label 'running'
     Assert-Equal 1 ([int] $running.schemaVersion) 'Status reports schema version one'
-    Assert-Equal $statusCase.Root ([string] $running.installRoot) 'Status names the install root it read'
+    Assert-Equal (Format-CountdownStatusTestPublicPath $statusCase.Root) ([string] $running.installRoot) 'Status names the install root it read'
     Assert-Equal 'present' ([string] $running.manifest) 'Status finds the payload manifest in the program directory'
     Assert-Equal $statusCommit ([string] $running.commit) 'Status reports the commit recorded in the payload manifest'
     Assert-Equal $statusAggregate ([string] $running.aggregateSha256) 'Status reports the aggregate hash recorded in the payload manifest'
@@ -170,7 +178,7 @@ try {
     Assert-Equal $true ([bool] $running.running) 'Status reports the application running'
     Assert-Equal 1 @($running.processes).Count 'Status lists only the process whose image is the installed EXE'
     Assert-Equal $PID ([int] $running.processes[0].processId) 'Status reports the process id'
-    Assert-Equal $statusCase.ExePath ([string] $running.processes[0].path) 'Status reports the process image path'
+    Assert-Equal (Format-CountdownStatusTestPublicPath $statusCase.ExePath) ([string] $running.processes[0].path) 'Status reports the process image path'
     Assert-Equal 3 ([int] $running.processes[0].sessionId) 'Status reports the process session'
     Assert-Equal '2026-11-14T09:15:30.0000000Z' ([string] $running.processes[0].startTimeUtc) 'Status reports the process start time in UTC'
     Assert-Equal $statusCase.TaskName ([string] $running.loginTask.name) 'Status names the login task it read'
@@ -184,6 +192,13 @@ try {
     Assert-Equal $statusSettingsSha256 ([string] $running.settings.sha256) 'Status reports the settings SHA-256'
     Assert-Equal $false ([bool] $running.transactionMarkerPresent) 'Status reports no unfinished install transaction'
     Assert-Equal $false $running.installInProgress 'Status reports no install, switch or rollback in progress while nobody holds the install lock'
+
+    # 安装根位于 Users\<account>\ 下时，installRoot 与 processes[].path 必须脱敏为 <user>，避免泄漏本机账号名。
+    $statusCase = New-CountdownStatusTestCase -Name 'Users\status-account-sentinel\profile-redaction'
+    $statusCase.TaskName = 'Minmin Countdown Status profile-redaction'
+    $profileRedactedStatus = Invoke-CountdownStatusTestRead -Label 'users-profile-redaction'
+    Assert-Equal (Format-CountdownStatusTestPublicPath $statusCase.Root) ([string] $profileRedactedStatus.installRoot) 'Status redacts the user profile segment in installRoot'
+    Assert-Equal (Format-CountdownStatusTestPublicPath $statusCase.ExePath) ([string] $profileRedactedStatus.processes[0].path) 'Status redacts the user profile segment in process image path'
 
     # 另一个运行持有全机安装锁（安装、切换或回退正在进行）：状态命令只看锁在不在，读到有运行在进行；它不取锁、不等待。
     $statusLockHolder = Start-CountdownTestLockHolder -Name $statusLockName
@@ -337,7 +352,7 @@ try {
     Assert-Equal '' (Get-CountdownStatusTestTreeState -Root $realRoot) 'Status command with real Windows queries creates nothing in the install root'
     $realText = $realOutput -join "`n"
     $realStatus = $realText | ConvertFrom-Json -DateKind String
-    Assert-Equal $realRoot ([string] $realStatus.installRoot) 'Real status names the install root it read'
+    Assert-Equal (Format-CountdownStatusTestPublicPath $realRoot) ([string] $realStatus.installRoot) 'Real status names the install root it read'
     Assert-Equal 'missing' ([string] $realStatus.manifest) 'Real status reports the payload manifest missing'
     Assert-Equal $false ([bool] $realStatus.exe.present) 'Real status reports the EXE missing'
     Assert-Equal $false ([bool] $realStatus.running) 'Real status finds no process running an EXE that does not exist'

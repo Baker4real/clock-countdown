@@ -22,6 +22,14 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $field = { param($Object, [string] $Name) $property = $Object.PSObject.Properties[$Name]; if ($property) { $property.Value } }
+# 公开结果保留本机 Users 路径的形状，但把账户一段换成 <user>；替换是幂等的。
+$publicText = {
+    param([AllowNull()] [AllowEmptyString()] [string] $Text)
+    [regex]::Replace([string] $Text, '(?i)([\\/]+Users[\\/]+)[^\\/:*?"<>|\r\n]+', {
+            param($Match)
+            $Match.Groups[1].Value + '<user>'
+        })
+}
 
 if ($null -eq $Port) {
     $Port = [pscustomobject]@{
@@ -121,7 +129,7 @@ $processes = @(
         ForEach-Object {
             [ordered]@{
                 processId = [int] $_.ProcessId
-                path = [string] $_.ExecutablePath
+                path = & $publicText ([string] $_.ExecutablePath)
                 sessionId = [int] $_.SessionId
                 startTimeUtc = if ($_.CreationDate) { & $utc $_.CreationDate } else { $null }
             }
@@ -175,7 +183,7 @@ catch [UnauthorizedAccessException] { $inProgress = $true }
 
 [ordered]@{
     schemaVersion = 1
-    installRoot = $root
+    installRoot = & $publicText $root
     manifest = $manifest
     commit = $commit
     aggregateSha256 = $aggregate
